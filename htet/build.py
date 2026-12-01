@@ -64,14 +64,27 @@ used=[g for t in TS for g in t['tags']];ids=[t['id'] for t in TS]
 assert len(ids)==len(set(ids)) and sorted(used)==sorted(set(used))==sorted(TOP),'every tag in exactly one syllabus topic'
 NOTES={t['id']:open(f"revise/{t['id']}.html",encoding='utf8').read() for t in TS if os.path.exists(f"revise/{t['id']}.html")}
 assert {f[:-5] for f in os.listdir('revise')}<=set(ids),'note file with no syllabus topic'
+for k,v in [*NOTES.items(),('syllabus.json',json.dumps(SY,ensure_ascii=False))]:assert not re.search('[०-९]',v),'Hindi digits in '+k+': use 0-9'
 D_CS.update(mods=SY['mods'],sylsrc=SY['source'],notes=NOTES)
+# offline explanations (explain/<year>.json): first line names the keyed answer, checked here
+EX={};[EX.update(json.load(open(f,encoding='utf8'))) for f in sorted(glob.glob('explain/*.json'))]
+for i,e in EX.items():
+    q=next((q for q in QS if q['i']==i),None);assert q,'explanation for unknown question '+i
+    m=re.match(r'\*\*(?:Answer|उत्तर): ([A-D](?: or [A-D])*)\b',e)
+    assert (q['a']=='*') or (m and m[1].split(' or ')==['ABCD'[k-1] for k in q['a']]),'explanation answer differs from key: '+i
+miss={}
+for q in QS:
+    if q['i'] not in EX:miss.setdefault(q['t'].split('.')[0],[]).append(q['i'])
+assert not miss,'questions with no explanation (add them to explain/<year>.json): '+str(miss)
+print('explained',len(EX),'of',len(QS))
+D_CS.update(ex=EX)
 D_CS.update(name='PGT Computer Science',lvl='PGT',mp='CS: ',ml='Computer Science',ms='CS',mn=60,part=2026,syl=True,date=[2026,11,26,15],when='Level 3 is on 26 December 2026, 3:00 to 5:30 pm.',about=ABOUT_CS)
 js=lambda o:json.dumps(o,ensure_ascii=False,separators=(',',':')).replace('</','<\\/')
 if os.path.exists('page.html'):
     rd=lambda n:open('src/'+n,encoding='utf8').read()
     font='data:font/woff2;base64,'+base64.b64encode(open('src/lexend-latin.woff2','rb').read()).decode()
     ORDER=['core.js','store.js','app.js','ui.js','home.js','mock.js','view.js','result.js','progress.js','repeats.js','guide.js','revise.js','ai.js','data.js']
-    h=rd('../page.html').replace('/*CSS*/',rd('styles.css').replace('__LEXEND__',font)).replace('/*JS*/','\n'.join(rd(n) for n in ORDER)).replace('/*DATA*/','const D='+js(D_CS)+';')
+    h=rd('../page.html').replace('/*CSS*/',(rd('theme.css')+rd('styles.css')).replace('__LEXEND__',font)).replace('/*JS*/','\n'.join(rd(n) for n in ORDER)).replace('/*DATA*/','const D='+js(D_CS)+';')
     open('../public/index.html','w').write(h); print('page MB',len(h.encode())/1e6)
 print('questions',len(QS),'repeat groups',len(REP))
 if __name__=='__main__' and os.environ.get('SHOW'):

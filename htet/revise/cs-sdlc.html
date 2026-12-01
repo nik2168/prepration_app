@@ -1,0 +1,411 @@
+<figure class="cover"><img src="revise/img/cs-sdlc.webp" alt="Two people look at code on a laptop screen in an office" loading="lazy"><figcaption>Developers reviewing code on a laptop. The software development life cycle (SDLC) organises this kind of work into stages. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AProgrammers.jpg" target="_blank" rel="noopener">Lbronn, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 21 questions in 2020, 2021, 2022, 2023, 2024 and 2026. They cover the stages of the SDLC (requirements, feasibility, design, planning, testing), the models (waterfall, RAD, spiral), the software documents (SRS), cost estimation (COCOMO), and design principles (coupling and cohesion). Learn what each stage produces, the four steps of the spiral model, and the full forms.</p>
+
+<h2>Introduction: what is the SDLC?</h2>
+<div class="def"><b>Definition</b> The <b>Software Development Life Cycle (SDLC)</b> is the set of phases a computer system goes through, from the first idea to its retirement. A model (such as waterfall or spiral) is a way of arranging these phases. The SDLC itself does not prescribe how the work is done.</div>
+<p>The syllabus lists seven major stages: requirement gathering and analysis (survey), investigation and fact recording (feasibility study), software design, development (coding), testing, implementation, and maintenance. Note the bracketed names: the survey is the requirements stage, and the feasibility study is the investigation stage.</p>
+<p class="src">Source: Wikipedia "Systems development life cycle" (local copy in the SE_Wiki folder), Phases section; the syllabus line for this topic.</p>
+
+<h2>Core idea: the stages in order</h2>
+<p>The phases are usually done in this order, although they can overlap and repeat. Each stage has a clear output, and HTET questions often ask for the output or the stage that produces it.</p>
+<ol class="steps">
+<li><b>Feasibility study (investigation, conceptualisation):</b> decide whether the project is worth doing. Output: a feasibility report. A study should cover operational, financial (economic), technical, human-factor and legal aspects.</li>
+<li><b>Requirements analysis (survey):</b> find out what the user needs. Ask who will use the system, what it must do, and where and when. Output: the <b>SRS</b> (Software Requirement Specification) document.</li>
+<li><b>Design:</b> decide how the system will work: the hardware, software and network, the modules, screens and data. Output: design documents.</li>
+<li><b>Development / construction (coding):</b> write the code and test the parts (units).</li>
+<li><b>Testing:</b> check that the whole system meets the requirements. Output: test results and defect reports.</li>
+<li><b>Implementation / deployment:</b> install the system, train users, and move to live use.</li>
+<li><b>Maintenance:</b> fix faults and change the system after it goes live. This is the longest stage in the life of most software.</li>
+</ol>
+<p class="src">Sources: Wikipedia "Systems development life cycle", Conceptualization, Requirements analysis, Design, Construction, Acceptance, Deployment sections; Wikipedia "Feasibility study"; NIOS Computer Science 330, Lesson 27 "Project Management Skills" (SDLC milestones and closure, pp. 8–9).</p>
+
+<h2>Diagrams</h2>
+<p>The three figures show the SDLC cycle, the sequence of the waterfall model, and the four quadrants of the spiral model.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 290" role="img" aria-label="SDLC cycle: feasibility, requirements, design and coding across the top, then testing, implementation and maintenance back along the bottom, returning to feasibility">
+<rect class="ab" x="20" y="40" width="150" height="40" rx="8"/><text x="95" y="65" text-anchor="middle" font-size="12">Feasibility study</text>
+<rect class="bx" x="200" y="40" width="150" height="40" rx="8"/><text x="275" y="65" text-anchor="middle" font-size="12">Requirements</text>
+<rect class="bx" x="380" y="40" width="150" height="40" rx="8"/><text x="455" y="65" text-anchor="middle" font-size="12">Design</text>
+<rect class="bx" x="560" y="40" width="150" height="40" rx="8"/><text x="635" y="65" text-anchor="middle" font-size="12">Coding</text>
+<rect class="bx" x="560" y="200" width="150" height="40" rx="8"/><text x="635" y="225" text-anchor="middle" font-size="12">Testing</text>
+<rect class="bx" x="380" y="200" width="150" height="40" rx="8"/><text x="455" y="225" text-anchor="middle" font-size="12">Implementation</text>
+<rect class="bx" x="200" y="200" width="150" height="40" rx="8"/><text x="275" y="225" text-anchor="middle" font-size="12">Maintenance</text>
+<line class="al" x1="170" y1="60" x2="200" y2="60" stroke-width="2"/>
+<line class="al" x1="350" y1="60" x2="380" y2="60" stroke-width="2"/>
+<line class="al" x1="530" y1="60" x2="560" y2="60" stroke-width="2"/>
+<line class="al" x1="635" y1="80" x2="635" y2="200" stroke-width="2"/>
+<line class="al" x1="560" y1="220" x2="530" y2="220" stroke-width="2"/>
+<line class="al" x1="380" y1="220" x2="350" y2="220" stroke-width="2"/>
+<path class="al" d="M200 220 H95 V82" fill="none" stroke-width="2"/>
+<text class="m" x="380" y="270" text-anchor="middle" font-size="12">Top row: stages 1 to 4. Bottom row: stages 5 to 7, then back to stage 1.</text>
+</svg><figcaption>Figure 1. The SDLC cycle, clockwise from the top. The cycle repeats for each new version or change (Wikipedia, SDLC; NIOS 330, Lesson 27).</figcaption></figure>
+
+<figure><svg viewBox="0 0 360 400" role="img" aria-label="Waterfall model: six phases in strict sequence, top to bottom">
+<rect class="bx" x="60" y="8" width="240" height="40" rx="6"/><text x="180" y="32" text-anchor="middle">1. Requirements</text>
+<rect class="bx" x="60" y="68" width="240" height="40" rx="6"/><text x="180" y="92" text-anchor="middle">2. Design</text>
+<rect class="bx" x="60" y="128" width="240" height="40" rx="6"/><text x="180" y="152" text-anchor="middle">3. Coding</text>
+<rect class="bx" x="60" y="188" width="240" height="40" rx="6"/><text x="180" y="212" text-anchor="middle">4. Testing</text>
+<rect class="bx" x="60" y="248" width="240" height="40" rx="6"/><text x="180" y="272" text-anchor="middle">5. Deployment</text>
+<rect class="bx" x="60" y="308" width="240" height="40" rx="6"/><text x="180" y="332" text-anchor="middle">6. Maintenance</text>
+<line class="al" x1="180" y1="48" x2="180" y2="66" stroke-width="2"/>
+<line class="al" x1="180" y1="108" x2="180" y2="126" stroke-width="2"/>
+<line class="al" x1="180" y1="168" x2="180" y2="186" stroke-width="2"/>
+<line class="al" x1="180" y1="228" x2="180" y2="246" stroke-width="2"/>
+<line class="al" x1="180" y1="288" x2="180" y2="306" stroke-width="2"/>
+<text class="m" x="180" y="385" text-anchor="middle" font-size="12">Each phase ends before the next starts.</text>
+</svg><figcaption>Figure 2. Waterfall model: a strictly sequential flow. Testing comes only after coding, which Royce called risky (Wikipedia, Waterfall model).</figcaption></figure>
+
+<figure class="wide"><svg viewBox="0 0 480 400" role="img" aria-label="Spiral model: four steps, objectives, risks, develop and validate, plan, clockwise around a spiral">
+<rect class="bx" x="10" y="40" width="120" height="70" rx="6"/>
+<text x="70.0" y="66" text-anchor="middle" font-size="12">1. Objectives,</text>
+<text x="70.0" y="82" text-anchor="middle" font-size="12">alternatives,</text>
+<text x="70.0" y="98" text-anchor="middle" font-size="12">constraints</text>
+<rect class="ab" x="350" y="40" width="120" height="70" rx="6"/>
+<text x="410.0" y="66" text-anchor="middle" font-size="12">2. Identify and</text>
+<text x="410.0" y="82" text-anchor="middle" font-size="12">resolve risks</text>
+<rect class="bx" x="350" y="300" width="120" height="70" rx="6"/>
+<text x="410.0" y="326" text-anchor="middle" font-size="12">3. Develop and</text>
+<text x="410.0" y="342" text-anchor="middle" font-size="12">validate</text>
+<rect class="bx" x="10" y="300" width="120" height="70" rx="6"/>
+<text x="70.0" y="326" text-anchor="middle" font-size="12">4. Plan the</text>
+<text x="70.0" y="342" text-anchor="middle" font-size="12">next iteration</text>
+<path class="al" d="M240.0 192.0 L240.9 191.5 L241.9 191.2 L243.0 190.9 L244.1 190.8 L245.3 190.8 L246.5 191.0 L247.8 191.4 L249.0 191.9 L250.2 192.6 L251.4 193.4 L252.5 194.4 L253.5 195.6 L254.4 196.9 L255.1 198.4 L255.8 200.0 L256.2 201.7 L256.4 203.5 L256.5 205.3 L256.3 207.2 L255.9 209.2 L255.2 211.1 L254.4 213.0 L253.3 214.8 L252.0 216.5 L250.5 218.1 L248.7 219.6 L246.8 220.9 L244.7 222.0 L242.4 222.9 L240.0 223.5 L237.5 223.9 L234.9 224.0 L232.3 223.8 L229.6 223.4 L227.0 222.6 L224.4 221.5 L221.9 220.2 L219.5 218.5 L217.2 216.5 L215.2 214.3 L213.3 211.9 L211.8 209.2 L210.4 206.3 L209.4 203.2 L208.8 200.0 L208.4 196.7 L208.4 193.3 L208.8 189.9 L209.6 186.4 L210.7 183.1 L212.2 179.8 L214.1 176.7 L216.3 173.7 L218.9 171.0 L221.8 168.5 L225.0 166.3 L228.4 164.4 L232.1 162.9 L236.0 161.7 L240.0 161.0 L244.1 160.7 L248.3 160.8 L252.5 161.4 L256.7 162.5 L260.8 164.0 L264.7 165.9 L268.5 168.3 L272.1 171.1 L275.3 174.3 L278.2 177.9 L280.8 181.8 L283.0 186.0 L284.7 190.5 L286.0 195.2 L286.8 200.0 L287.0 204.9 L286.7 209.9 L285.9 214.9 L284.6 219.9 L282.7 224.7 L280.3 229.3 L277.4 233.7 L274.0 237.8 L270.2 241.6 L266.0 245.0 L261.3 247.9 L256.4 250.4 L251.1 252.3 L245.6 253.7 L240.0 254.5 L234.2 254.7 L228.5 254.3 L222.7 253.3 L217.0 251.7 L211.5 249.4 L206.1 246.6 L201.1 243.2 L196.4 239.2 L192.1 234.8 L188.3 229.8 L185.0 224.5 L182.3 218.8 L180.1 212.7 L178.6 206.5 L177.8 200.0 L177.6 193.4 L178.1 186.8 L179.3 180.3 L181.2 173.8 L183.9 167.6 L187.1 161.6 L191.1 155.9 L195.6 150.7 L200.7 145.9 L206.3 141.6 L212.4 137.9 L218.8 134.9 L225.7 132.5 L232.7 130.9 L240.0 130.0" fill="none" stroke-width="2"/>
+<text class="m" x="240" y="392" text-anchor="middle" font-size="12">Clockwise from the top-left. Each turn is one iteration.</text>
+</svg><figcaption>Figure 3. Spiral model (Boehm, 1986). Each turn goes through the four quadrants, and the highlighted quadrant is the risk step. The spiral can take the form of waterfall, prototype or incremental steps, depending on the risks.</figcaption></figure>
+</div>
+
+<h2>Requirements and the SRS</h2>
+<p>The <b>SRS (Software Requirement Specification)</b> is the main document of the requirements stage. It is the contract between the client and the developers. It states the <b>functional requirements</b> (what the system does) and the <b>non-functional requirements</b> (how well it does it: speed, security, usability). It may also state the goals of implementation. It does <b>not</b> contain the algorithms for coding, which belong to the design stage.</p>
+<div class="ex"><b>Worked example:</b> A school wants an online fee system.
+<ol class="steps">
+<li>Functional requirement: a parent can pay a fee and get a receipt.</li>
+<li>Non-functional requirement: the page must load in under 3 seconds on a 3G phone.</li>
+<li>Algorithm for computing the late fee: this belongs to design, not the SRS.</li></ol></div>
+
+<h2>Feasibility study</h2>
+<p>The feasibility study decides whether the project should go ahead. A standard study checks these areas:</p>
+<div class="cards">
+<div><h3>Technical</h3><p>Do we have the hardware, software and people? Can the system be built? This also covers the size and complexity of the project.</p></div>
+<div><h3>Economic (financial)</h3><p>Is the cost less than the benefit? Cost-benefit analysis is used here.</p></div>
+<div><h3>Operational</h3><p>Will the users accept and use the system?</p></div>
+<div><h3>Legal</h3><p>Does the system follow the law and the contract?</p></div>
+<div><h3>Schedule</h3><p>Can it be finished in time? A Gantt chart is used in planning.</p></div>
+</div>
+<p class="src">Sources: Wikipedia "Systems development life cycle", Conceptualization section (operational, financial, technical, human-factor and legal aspects); Wikipedia "Feasibility study". The five-area list above (with schedule) is standard textbook knowledge, not a quote from the local copies.</p>
+
+<h2>Models of software development</h2>
+<h3>Waterfall model</h3>
+<div class="ex"><b>What it is:</b> the phases run one after another in sequence. The next phase starts only when the previous one is complete (Figure 2).
+<ol class="steps">
+<li>Requirements, then design, then coding, then testing, then deployment, then maintenance.</li>
+<li><b>Good for:</b> small projects with clear, fixed requirements.</li>
+<li><b>Weakness:</b> testing comes only at the end. Royce (1970) said this was "risky". Changes are costly once a phase is done.</li></ol>
+<p class="src">Source: Wikipedia "Waterfall model", History section (Benington 1956; Royce 1970; Bell and Thayer 1976).</p></div>
+
+<h3>V-model</h3>
+<div class="ex"><b>What it is:</b> a variant of waterfall. Each development phase on the left has a matching testing phase on the right: requirements with acceptance testing, system design with system testing, architectural design with integration testing, and coding with unit testing. See the V-model figure in the Testing topic.
+<ol class="steps">
+<li>The left arm goes down: requirements, design, coding.</li>
+<li>The right arm goes up: unit, integration, system, acceptance testing.</li>
+<li>Testing is planned at the same time as the matching development stage.</li></ol>
+<p class="src">Standard textbook knowledge (the V-model page was not available in the local copies).</p></div>
+
+<h3>Spiral model</h3>
+<div class="ex"><b>What it is:</b> a risk-driven model by Barry Boehm (1986). Development goes around a spiral. Each turn has four quadrants (Figure 3):
+<ol class="steps">
+<li>Determine objectives, alternatives and constraints.</li>
+<li>Identify and resolve risks (prototypes and analysis are used here).</li>
+<li>Develop and validate the next version of the product.</li>
+<li>Plan the next iteration, with the review of stakeholders.</li></ol>
+<p><b>Good for:</b> large, high-risk projects. The radius of the spiral grows with each turn. The model can act like a waterfall, a prototype or an incremental model, depending on the risks.</p>
+<p class="src">Source: Wikipedia "Spiral model", introduction and History sections (Boehm 1986, 1988).</p></div>
+
+<h3>Prototype model</h3>
+<div class="ex"><b>What it is:</b> a working model of part of the system is built early. Users try it and give feedback, and the requirements become clear. A prototype can be <b>throwaway</b> (thrown away after the requirements are clear) or <b>evolutionary</b> (refined into the final product).
+<ol class="steps">
+<li>Collect the basic requirements.</li>
+<li>Build a quick prototype (screens, sample reports).</li>
+<li>User tries it, gives feedback, and the prototype is changed.</li>
+<li>When the requirements are agreed, the real system is built.</li></ol>
+<p class="src">Standard textbook knowledge (the prototyping page in the local copies is empty).</p></div>
+
+<h3>Iterative and incremental models</h3>
+<div class="ex"><b>What it is:</b> the product is built in parts. Each part adds more features until the product is complete. Iterative models refine the whole system in rounds, while incremental models add pieces.
+<ol class="steps">
+<li>Build version 1 with the core features, test it, and deliver it.</li>
+<li>Add the next set of features, test again, and deliver version 2.</li>
+<li>Repeat until all requirements are met.</li></ol>
+<p class="src">Source: Wikipedia "Incremental build model", opening paragraph (it combines waterfall with the iterative philosophy of prototyping).</p></div>
+
+<h3>RAD (Rapid Application Development)</h3>
+<div class="ex"><b>What it is:</b> a collection of methods that puts less emphasis on planning and more on an adaptive process. Prototypes are used, often instead of full design specifications. RAD was a response to the weaknesses of the waterfall model.
+<ol class="steps">
+<li>Requirements are gathered in workshops with users.</li>
+<li>Prototypes are built fast and refined with users.</li>
+<li>Development and delivery happen in short cycles.</li></ol>
+<p class="src">Source: Wikipedia "Rapid application development", opening and History sections.</p></div>
+
+<h2>Planning, maintenance and quality tools</h2>
+<p><b>Gantt chart:</b> a bar chart that shows the tasks of a project against time. It is a planning tool, used in the planning phase. <b>Maintenance:</b> the stage after deployment. It has four kinds: corrective (fix faults), adaptive (change to a new environment), perfective (add features or improve), and preventive (avoid future problems). Standard textbook knowledge.</p>
+<p><b>Configuration management:</b> tracking and controlling changes to the software. A phase is <b>baselined</b> when it is finished and documented. After that, any change must go through change control (identification, validation, analysis).</p>
+<p class="src">Source: NIOS Computer Science 330, Lesson 27 "Project Management Skills", 27.1 (milestones checklist), 27.3 (configuration management, baseline and change control), pp. 7–10.</p>
+
+<h2>Design principles (for the design stage)</h2>
+<p>A good design has <b>low coupling</b> (modules depend on each other as little as possible) and <b>high cohesion</b> (each module does one related job). Low coupling means a change in one module needs little change in others. The design is written in the design phase, not in the SRS.</p>
+
+<h2>Numericals: basic COCOMO estimate</h2>
+<p>The Boehm simple model (basic COCOMO, organic mode) estimates effort in person-months (PM) from size in thousands of lines of code (KLOC): <b>E = 3.2 × (KLOC)^1.05</b>. Use a calculator or the power rule: (KLOC)^1.05 = KLOC × KLOC^0.05.</p>
+<div class="nqs">
+<div class="nq"><p class="q">A project has 10 KLOC. Estimate the effort E using E = 3.2 × (KLOC)^1.05.</p>
+<dl><dt>Given</dt><dd>KLOC = 10, E = 3.2 × (KLOC)^1.05</dd><dt>Find</dt><dd>E in person-months</dd></dl>
+<ol class="steps">
+<li>10^1.05 = 10 × 10^0.05 = 10 × 1.122 = 11.22</li>
+<li>E = 3.2 × 11.22 = 35.9 PM</li></ol>
+<p class="ans">Answer: about 35.9 person-months</p>
+<p>Exam method: for 10 KLOC, 10^1.05 is about 11.2, so E is about 3.2 × 11.2 = 36 PM.</p></div>
+
+<div class="nq"><p class="q">A project has 32 KLOC. Estimate E.</p>
+<dl><dt>Given</dt><dd>KLOC = 32</dd><dt>Find</dt><dd>E in person-months</dd></dl>
+<ol class="steps">
+<li>32^1.05 = e^(1.05 × ln 32) = e^(1.05 × 3.4657) = e^3.639 = 38.06</li>
+<li>E = 3.2 × 38.06 = 121.8 PM</li></ol>
+<p class="ans">Answer: about 121.8 person-months</p></div>
+</div>
+
+<h2>Comparing the models at a glance</h2>
+<p>The table gives the key facts that HTET questions use. Read across each row.</p>
+<table>
+<tr><th>Model</th><th>Main idea</th><th>When to use</th><th>Main weakness</th></tr>
+<tr><td>Waterfall</td><td>Phases in one sequence, each finished before the next</td><td>Small projects, requirements that do not change</td><td>Testing only at the end; hard to change requirements</td></tr>
+<tr><td>V-model</td><td>Waterfall with a test phase matching each development phase</td><td>Projects where testing must be planned early</td><td>Still rigid when requirements change</td></tr>
+<tr><td>Prototype</td><td>Build a working model early and refine it with users</td><td>Unclear or changing user requirements</td><td>Can become a poor final product if it is not rebuilt properly</td></tr>
+<tr><td>Iterative / incremental</td><td>Build the product in parts, adding features each round</td><td>Large systems where early parts can be used</td><td>Needs careful planning of parts and interfaces</td></tr>
+<tr><td>Spiral</td><td>Four quadrants per turn, driven by risk</td><td>Large, high-risk projects</td><td>Costly; needs expert risk analysis</td></tr>
+<tr><td>RAD</td><td>Less planning, prototypes, user-driven design</td><td>Projects driven by user interface needs</td><td>Needs many users and skilled developers</td></tr>
+</table>
+<p class="src">Sources: Wikipedia "Waterfall model", "Spiral model", "Rapid application development", "Incremental build model" (local copies); V-model and prototype rows are standard textbook knowledge.</p>
+
+<h2>Roles in the SDLC</h2>
+<p>Each stage has a main person. Questions often ask who does the work.</p>
+<div class="cards">
+<div><h3>System analyst</h3><p>Studies the business, finds the requirements and designs the improved system (HTET 2024 Q121).</p></div>
+<div><h3>Programmer / developer</h3><p>Writes the code from the design.</p></div>
+<div><h3>Tester</h3><p>Plans and runs test cases against the requirements.</p></div>
+<div><h3>Project manager</h3><p>Plans the schedule, the cost and the team. Uses Gantt charts and milestones (NIOS 330, Lesson 27).</p></div>
+</div>
+
+<h2>What the SRS contains, in more detail</h2>
+<p>A typical SRS has these parts: the purpose and scope; the users and their roles; the functional requirements, one by one; the non-functional requirements (performance, security, reliability, usability, portability); the interfaces with other systems; and the acceptance criteria. Each requirement gets a number, so that it can be traced later to the design and to the tests. Traceability is the link from a requirement to the design and test that cover it (HTET 2026 Q116 uses this word).</p>
+<p class="src">Standard textbook knowledge; the SRS page in the local copies is empty. Traceability is named in HTET 2026 Q116.</p>
+
+<h2>Coupling and cohesion, with an example</h2>
+<div class="ex"><b>Example:</b> A payroll system has modules for salary, tax and leave.
+<ol class="steps">
+<li><b>Good design:</b> the tax module only computes tax from a salary figure it receives through a defined interface. A change in the tax rule changes only the tax module (low coupling).</li>
+<li><b>Good design:</b> the tax module does only tax work (high cohesion).</li>
+<li><b>Poor design:</b> the tax module reads the leave database directly and also prints payslips. A change in the leave table breaks the tax module (high coupling), and the module does too many unrelated jobs (low cohesion).</li></ol></div>
+
+<h2>Maintenance in detail</h2>
+<div class="cards">
+<div><h3>Corrective</h3><p>Fix faults found after release.</p></div>
+<div><h3>Adaptive</h3><p>Change the software to work with a new operating system or hardware.</p></div>
+<div><h3>Perfective</h3><p>Add features or improve speed and usability.</p></div>
+<div><h3>Preventive</h3><p>Make the code easier to change so that future faults are avoided.</p></div>
+</div>
+<p class="src">Standard textbook knowledge; the four kinds are not in the local copies.</p>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>SRS vs Design</h3><p>SRS says <b>what</b> the system must do. Design says <b>how</b> it will be built. Algorithms for coding belong to design.</p></div>
+<div><h3>Feasibility vs Requirements analysis</h3><p>Feasibility asks whether the project should go ahead. Requirements analysis asks what the users need.</p></div>
+<div><h3>Waterfall vs Spiral</h3><p>Waterfall is a single sequence with no loop. Spiral repeats the four quadrants in each turn and is driven by risk.</p></div>
+<div><h3>Throwaway vs Evolutionary prototype</h3><p>Throwaway: the prototype is discarded. Evolutionary: the prototype grows into the product.</p></div>
+<div><h3>Low coupling vs High cohesion</h3><p>Coupling is how much modules depend on each other. Cohesion is how focused one module is.</p></div>
+<div><h3>Maintenance vs Testing</h3><p>Testing checks a new system before it goes live. Maintenance changes it after it is live.</p></div>
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Full form questions:</b> learn SDLC (System Development Life Cycle), MVC (Model View Controller), RAD (Rapid Application Development).</li>
+<li><b>Stage questions:</b> ask "what is the output?" Analysis = requirements (who, what, where, when). Design = how the system works (hardware, software, network). Planning = Gantt charts and schedules.</li>
+<li><b>Model questions:</b> waterfall = sequence; spiral = risk-driven; RAD = prototypes and less planning.</li>
+<li><b>Calculation questions:</b> plug the number into the formula, and round the answer to one decimal place.</li>
+</ol>
+
+<h2>HTET past questions, solved</h2>
+<p>The keys are the ones printed by <code>pq.py</code>. A <b>trap</b> note gives the reasoning where a key looks doubtful.</p>
+
+<h3>HTET 2020 Q140</h3>
+<p>Question: The Software Requirements Specification (SRS) document does not include which of the following? (A) Algorithms for software implementation (B) Non-functional requirements (C) Functional requirements (D) Goals of implementation</p>
+<div class="ex"><b>Answer: (A)</b>
+<ol class="steps">
+<li>The SRS states what the system must do, and how well. It does not give the coding algorithms, which come in design.</li>
+<li>(B) and (C) are both required content, and (D) goals are often stated in the SRS.</li></ol></div>
+
+<h3>HTET 2020 Q143</h3>
+<p>Question: Which of the following is not covered by the vital philosophies of software engineering? (A) Software security (B) Software reuse (C) Software processes (D) Software validation</p>
+<div class="ex"><b>Key: (A) Software security (per pq.py)</b>
+<ol class="steps">
+<li>The key says software security is not one of the core philosophies. Reuse, processes and validation are standard parts of the software engineering core.</li></ol>
+<div class="trap"><b>Trap (cannot verify):</b> The list of "vital philosophies" comes from one particular textbook, and the local copies do not contain it. I could not check the key against a source. The key has not been changed. Check it against the book the paper follows before relying on it.</div></div>
+
+<h3>HTET 2021 Q116</h3>
+<p>Question: Which step in the waterfall model involves a meeting with the customer to understand the requirements? (A) Requirement Gathering (B) SRS (C) Implementation (D) Customer review</p>
+<div class="ex"><b>Answer: (A) Requirement Gathering</b>
+<ol class="steps">
+<li>The first waterfall phase is requirements, where the analyst meets the customer to learn what is needed.</li>
+<li>(B) SRS is the document that results from that meeting. (C) is much later. (D) is not a waterfall phase name.</li></ol></div>
+
+<h3>HTET 2021 Q131</h3>
+<p>Question: Arrange these activities to form a general software engineering process model: (a) Modelling (b) Planning (c) Deployment (d) Construction (e) Communication. (A) a, b, c, d, e (B) b, c, e, a, d (C) e, b, a, d, c (D) a, e, d, b, c</p>
+<div class="ex"><b>Answer: (C) e, b, a, d, c</b>
+<ol class="steps">
+<li>The general framework runs: Communication (e), Planning (b), Modelling (a), Construction (d), Deployment (c).</li>
+<li>Only option C starts with communication and ends with deployment in this order.</li></ol></div>
+
+<h3>HTET 2022 Q104</h3>
+<p>Question: The LOC oriented software estimation model E = 3.2 × (KLOC)^1.05 is called: (A) Walston–Felix model (B) Bailey–Basili model (C) Boehm simple model (D) Doty model for KLOC &gt; 9</p>
+<div class="ex"><b>Answer: (C) Boehm simple model</b>
+<ol class="steps">
+<li>The formula with coefficient 3.2 and exponent 1.05 is Boehm's basic (simple) COCOMO for the organic mode.</li>
+<li>(A) Walston–Felix, (B) Bailey–Basili and (D) Doty are other LOC-based models with their own constants. Only the 3.2 and 1.05 pair is Boehm's simple model.</li></ol></div>
+
+<h3>HTET 2022 Q121</h3>
+<p>Question: The term "bath tub curve" is related to: (A) Software wear out rate (B) Software failure rate (C) Requirement analysis (D) Hardware failure rate</p>
+<div class="ex"><b>Answer: (D) Hardware failure rate</b>
+<ol class="steps">
+<li>The bathtub curve shows failure rate against time for hardware: high early failures, a long flat middle, then wear-out.</li>
+<li>Software does not wear out in the same way, so (A) and (B) are wrong.</li></ol>
+<p class="src">Standard textbook knowledge (the bathtub page in the local copies is empty).</p></div>
+
+<h3>HTET 2022 Q133</h3>
+<p>Question: Match the tools for UML analysis modelling. Column I: i. Power Designer, ii. Rational Rose, iii. Visio, iv. Argo UML. Column II: a. IBM, b. Microsoft, c. Sybase, d. Open source. (A) i-b, ii-a, iii-d, iv-c (B) i-c, ii-a, iii-b, iv-d (C) i-d, ii-b, iii-c, iv-a (D) i-c, ii-d, iii-a, iv-b</p>
+<div class="ex"><b>Answer: (B) i-c, ii-a, iii-b, iv-d</b>
+<ol class="steps">
+<li>Power Designer is from Sybase (c). Rational Rose is from IBM (a), which acquired Rational Software.</li>
+<li>Visio is from Microsoft (b). Argo UML is open source (d).</li></ol>
+<p class="src">Standard textbook knowledge (the tool-vendor facts are not in the local copies).</p></div>
+
+<h3>HTET 2023 Q96</h3>
+<p>Question: Which phase answers the questions of who will use the system, what the system will do, and where and when it will be used? (A) Analysis (B) Design (C) Implementation (D) Planning</p>
+<div class="ex"><b>Answer: (A) Analysis</b>
+<ol class="steps">
+<li>Analysis (requirements) finds out the users, the functions, and the place and time of use.</li>
+<li>Design decides how the system works. Implementation builds it. Planning sets the schedule.</li></ol></div>
+
+<h3>HTET 2023 Q110</h3>
+<p>Question: Full form of MVC is: (A) Memory Virtual Controller (B) Model View Container (C) Maximum View Container (D) Model View Controller</p>
+<div class="ex"><b>Answer: (D) Model View Controller</b>
+<ol class="steps">
+<li>MVC is a design pattern with a Model (data), a View (display) and a Controller (input and logic).</li></ol></div>
+
+<h3>HTET 2023 Q127</h3>
+<p>Question: Project size is related with: (A) Technical feasibility (B) Economical feasibility (C) Organizational feasibility (D) Testing feasibility</p>
+<div class="ex"><b>Key: (A) Technical feasibility (per pq.py)</b>
+<ol class="steps">
+<li>In the usual feasibility study, the size and complexity of the project are checked under technical feasibility: can we build it with our resources?</li></ol>
+<div class="trap"><b>Trap (weak key):</b> Some texts place project size under economic or schedule feasibility, because a bigger project costs more and takes longer. The key (A) is the most common answer in the standard list. I could not check it against a printed source. The key has not been changed.</div></div>
+
+<h3>HTET 2023 Q128</h3>
+<p>Question: The ............ phase of the system decides how the system will operate in terms of hardware, software and network infrastructure. (A) Analysis (B) Design (C) Implementation (D) Planning</p>
+<div class="ex"><b>Answer: (B) Design</b>
+<ol class="steps">
+<li>Design decides the hardware, software and network structure of the system.</li></ol></div>
+
+<h3>HTET 2024 Q103</h3>
+<p>Question: Full form of MVC is: (A) Memory Virtual Controller (B) Model View Container (C) Maximum View Controller (D) Model View Controller</p>
+<div class="ex"><b>Answer: (D) Model View Controller</b>
+<ol class="steps">
+<li>Same as 2023 Q110. Note the only change: option C is "Maximum View Controller", which is still wrong.</li></ol></div>
+
+<h3>HTET 2024 Q121</h3>
+<p>Question: ........ analyses the business situation, identifies opportunities for improvements and designs an information system to implement the improvement. (A) System Analyst (B) Developer (C) Programmer (D) Debugger</p>
+<div class="ex"><b>Answer: (A) System Analyst</b>
+<ol class="steps">
+<li>A systems analyst studies the business and designs the improved system.</li>
+<li>A developer or programmer writes code. A debugger finds faults.</li></ol></div>
+
+<h3>HTET 2024 Q136</h3>
+<p>Question: ........ is a collection of methodologies that emerged in response to the weakness of waterfall model development and its variations. (A) Break-even Point (B) Rapid Application Development (C) Acceptance Test Design (D) Throwaway Prototyping</p>
+<div class="ex"><b>Answer: (B) Rapid Application Development</b>
+<ol class="steps">
+<li>The Wikipedia RAD article says RAD was a response to plan-driven waterfall processes.</li>
+<li>(A) is a cost-volume term. (C) is a testing activity. (D) is one prototype type, not a collection of methods.</li></ol></div>
+
+<h3>HTET 2024 Q141</h3>
+<p>Question: Full form of SDLC is: (A) System Development Life Cycle (B) Software Data Life Cycle (C) Software Design Life Cycle (D) System Design Life Cycle</p>
+<div class="ex"><b>Answer: (A) System Development Life Cycle</b>
+<ol class="steps">
+<li>The Wikipedia SDLC article gives "system development life cycle" as one of the long forms of SDLC, the one this question uses.</li>
+<li>(B), (C) and (D) are not the standard expansions.</li></ol>
+<p class="src">Source: Wikipedia "Systems development life cycle", opening paragraph.</p></div>
+
+<h3>HTET 2024 Q144</h3>
+<p>Question: Gantt charts are used in ........ phase. (A) Analysis (B) Planning (C) Design (D) Implementation</p>
+<div class="ex"><b>Answer: (B) Planning</b>
+<ol class="steps">
+<li>A Gantt chart shows tasks against time. It is a planning and scheduling tool.</li></ol></div>
+
+<h3>HTET 2026 Q111</h3>
+<p>Question: Implementation metric for scalability under increasing user concurrency? (A) Throughput (TPS) vs. response time (B) Lines of code (C) CPU utilization (D) Memory footprint</p>
+<div class="ex"><b>Key: (A) Throughput vs response time (per pq.py)</b>
+<ol class="steps">
+<li>Scalability under more users is measured by how the throughput (transactions per second) and the response time change as concurrency rises.</li>
+<li>(B) LOC measures size. (C) and (D) are resource figures, not scalability.</li></ol></div>
+
+<h3>HTET 2026 Q116</h3>
+<p>Question: Requirement Gathering artifact: primary client-developer contract with functional and non-functional requirements and traceability? (A) SRS document (B) Use case diagrams only (C) High-level design (D) Feasibility report</p>
+<div class="ex"><b>Answer: (A) SRS document</b>
+<ol class="steps">
+<li>The SRS is the contract that lists the functional and non-functional requirements.</li>
+<li>Use case diagrams are only part of it. High-level design and the feasibility report come from other stages.</li></ol></div>
+
+<h3>HTET 2026 Q117</h3>
+<p>Question: Feasibility study: technique quantifying technical feasibility against SLAs via prototyping and benchmarking? (A) Performance assessment with load metrics (B) Cost-benefit only (C) Stakeholder analysis (D) Risk matrix</p>
+<div class="ex"><b>Key: (A) Performance assessment with load metrics (per pq.py)</b>
+<ol class="steps">
+<li>Benchmarking and prototyping measure performance against the service levels (SLAs), using load figures. That is option A.</li>
+<li>(B) is economic only. (C) and (D) are other analyses.</li></ol>
+<p class="src">Standard textbook knowledge; the question's wording is specific, so treat it as the key's reasoning.</p></div>
+
+<h3>HTET 2026 Q118</h3>
+<p>Question: Design principle for minimal module changes via interfaces? (A) Inheritance (B) Low coupling with high cohesion (C) Data encapsulation only (D) Cohesion only</p>
+<div class="ex"><b>Answer: (B) Low coupling with high cohesion</b>
+<ol class="steps">
+<li>Low coupling means a change in one module needs little change in others, which is what "minimal module changes" describes.</li>
+<li>Cohesion alone (D) or encapsulation alone (C) does not give that result.</li></ol></div>
+
+<h3>HTET 2026 Q119</h3>
+<p>Question: Coding practice for cross-platform compatibility via consistent API patterns across versions? (A) Variable naming only (B) Indentation standards (C) Defensive programming with version-agnostic APIs and polyfills (D) Comment density</p>
+<div class="ex"><b>Answer: (C)</b>
+<ol class="steps">
+<li>Defensive programming with version-agnostic APIs and polyfills is the only option that deals with compatibility across platforms and versions.</li>
+<li>(A), (B) and (D) are style rules, not compatibility practices.</li></ol></div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>SDLC stages: feasibility, requirements (SRS), design, coding, testing, implementation, maintenance.</li>
+<li>Feasibility areas: technical, economic, operational, legal, schedule.</li>
+<li>SRS: functional and non-functional requirements. No coding algorithms.</li>
+<li>Waterfall: sequential, testing last, risky. Spiral: risk-driven, four quadrants, clockwise. RAD: prototypes and less planning.</li>
+<li>Prototype: throwaway or evolutionary. Incremental: add pieces until complete.</li>
+<li>Gantt chart: planning. MVC: Model View Controller.</li>
+<li>Basic COCOMO (organic): E = 3.2 × (KLOC)^1.05 person-months. Boehm simple model.</li>
+<li>Good design: low coupling, high cohesion.</li>
+</ul>
+</div>
+
+<h2>Practice (10 MCQs)</h2>
+<details class="quiz"><summary>Q1. The stage in which the requirements are collected from users is: (A) Testing (B) Requirements analysis (C) Maintenance (D) Deployment</summary><p><b>Answer: (B)</b> Requirements analysis (the survey stage) finds out what the users need.</p></details>
+<details class="quiz"><summary>Q2. The document that records functional and non-functional requirements is: (A) SRS (B) Gantt chart (C) Test plan (D) Flowchart</summary><p><b>Answer: (A)</b> The SRS (Software Requirement Specification).</p></details>
+<details class="quiz"><summary>Q3. In the spiral model, the step that deals with risk is: (A) Plan the next iteration (B) Identify and resolve risks (C) Develop and validate (D) Determine objectives only</summary><p><b>Answer: (B)</b> The second quadrant is risk analysis.</p></details>
+<details class="quiz"><summary>Q4. The waterfall model is best described as: (A) Repeating spiral (B) Sequential, one phase after another (C) Random (D) Parallel</summary><p><b>Answer: (B)</b> Each phase is completed before the next starts.</p></details>
+<details class="quiz"><summary>Q5. Gantt charts are mainly used to: (A) Estimate hardware (B) Plan and schedule tasks against time (C) Write code (D) Test units</summary><p><b>Answer: (B)</b> Gantt charts show tasks against time (planning phase).</p></details>
+<details class="quiz"><summary>Q6. Basic COCOMO organic effort for 10 KLOC: (A) 10 PM (B) 35.9 PM (C) 3.2 PM (D) 1000 PM</summary><p><b>Answer: (B)</b> E = 3.2 × 10^1.05 = 3.2 × 11.22 = 35.9 PM.</p></details>
+<details class="quiz"><summary>Q7. A low-coupling, high-cohesion design makes: (A) More changes per module (B) Changes in one module need few changes elsewhere (C) More dependencies (D) Less testing</summary><p><b>Answer: (B)</b> Low coupling limits the effect of a change.</p></details>
+<details class="quiz"><summary>Q8. Which is the first phase of the SDLC in the usual order? (A) Maintenance (B) Feasibility study (C) Testing (D) Deployment</summary><p><b>Answer: (B)</b> The feasibility study decides whether the project should go ahead.</p></details>
+<details class="quiz"><summary>Q9. Maintenance in the SDLC means: (A) Writing the first code (B) Fixing and changing the system after it goes live (C) Writing the SRS (D) Choosing the hardware</summary><p><b>Answer: (B)</b> Maintenance comes after deployment.</p></details>
+<details class="quiz"><summary>Q10. Full form of RAD is: (A) Rapid Application Development (B) Rapid Advanced Design (C) Random Application Data (D) Run All Delivery</summary><p><b>Answer: (A)</b> Rapid Application Development (HTET 2024 Q136).</p></details>
+
+<p class="src">Sources used: Wikipedia "Systems development life cycle", "Waterfall model", "Spiral model", "Feasibility study", "Incremental build model", "Rapid application development" (local copies in the SE_Wiki folder); NIOS Computer Science 330, Lesson 27 "Project Management Skills" (pp. 7–10, milestones, communication, configuration management); NCERT CS Class 11, Ch 4 for the problem-solving link to design and coding. Standard textbook knowledge (not in the local copies) is marked where used: the V-model, the prototype types, the maintenance types, the five feasibility areas, the bathtub curve, the tool vendors, the COCOMO constants, and the process model order in 2021 Q131.</p>

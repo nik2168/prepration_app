@@ -1,0 +1,319 @@
+<figure class="cover"><img src="revise/img/cs-algo.webp" alt="A laptop screen full of program code, with a hand on the keyboard" loading="lazy"><figcaption>A programmer typing code. Coding is the step that follows designing an algorithm. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AComputerProgrammer.jpg" target="_blank" rel="noopener">Free-Photos from Pixabay, CC0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 7 questions in 2023, 2024 and 2026. Four are straight definitions: pictorial form of an algorithm (flowchart), step-by-step solution (algorithm), a set of rules for calculation (algorithm), and a self-calling procedure (recursive). Two test the properties of an algorithm (finiteness, generality, definiteness). One tests the program constructs (sequence). Learn the definitions, the five properties, the flowchart symbols, and the three program constructs. Then practise tracing loops by hand.</p>
+
+<h2>Introduction: problem solving and algorithms</h2>
+<div class="def"><b>Definition</b> An <b>algorithm</b> is a finite sequence of steps that, when followed, gives the desired output or completes a task. NCERT says it must lead to the result in a finite amount of time.</div>
+<p>We follow ordered steps every day, for example when riding a bicycle or making tea. A computer also needs exact steps for every task. This is why, in programming, the first step is to understand the problem and write an algorithm. Only after that do we write the program. <em>Source: NCERT CS Class 11, Ch 4 (Introduction to Problem Solving), pp. 62–64.</em></p>
+
+<h2>Core idea: the problem-solving cycle</h2>
+<p>NCERT lists four main steps for solving a problem with a computer. The syllabus also lists <b>implementation</b> (putting the working program into use). NCERT's own cycle ends with testing and debugging.</p>
+<ol class="steps">
+<li><b>Analyse the problem:</b> read the problem carefully. Decide the inputs and the outputs.</li>
+<li><b>Develop an algorithm:</b> write the steps of the solution. A problem can have more than one algorithm. Choose the most suitable one.</li>
+<li><b>Code:</b> convert the algorithm into a high-level language such as Python or C++. Document the code.</li>
+<li><b>Test and debug:</b> test on different inputs. Fix errors (debug) and test again. Repeat until no errors remain.</li>
+</ol>
+<p class="src">Source: NCERT CS Class 11, Ch 4, 4.2 "Steps for problem solving" and 4.2.4 "Testing and Debugging", pp. 62–63.</p>
+
+<h2>Characteristics of a good algorithm</h2>
+<p>NCERT lists five characteristics. Learn them as a set.</p>
+<div class="cards">
+<div><h3>Precision</h3><p>Each step is stated clearly and exactly.</p></div>
+<div><h3>Uniqueness</h3><p>The result of each step depends only on the input and the result of the step before it.</p></div>
+<div><h3>Finiteness</h3><p>The algorithm always stops after a finite number of steps.</p></div>
+<div><h3>Input</h3><p>The algorithm receives zero or more inputs.</p></div>
+<div><h3>Output</h3><p>The algorithm produces at least one output.</p></div>
+</div>
+<p class="src">Source: NCERT CS Class 11, Ch 4, 4.3 "Algorithm", characteristics of a good algorithm, p. 65.</p>
+<div class="trap"><b>Note on names:</b> HTET sometimes uses other names for the properties, such as "Effectiveness", "Definiteness" and "Generality". NCERT Ch 4 does not use these names. Precision is the NCERT idea closest to definiteness. Read each option in the sense the question gives it, and do not assume it matches the NCERT list word for word.</div>
+
+<h2>How to write and show an algorithm</h2>
+<p>When you write an algorithm, state three things clearly: the <b>input</b> (what the user gives), the <b>processing</b> (what calculation is done), and the <b>output</b> (what is shown). NCERT Example 4.1 follows this pattern for the square of a number: input num, process num × num, output square.</p>
+<p>There are two standard ways to show an algorithm: a <b>flowchart</b> (a diagram) and <b>pseudocode</b> (plain-language steps with keywords such as INPUT, COMPUTE, PRINT, IF/ELSE, WHILE). Pseudocode is for people to read. A computer cannot run it directly.</p>
+<p class="src">Source: NCERT CS Class 11, Ch 4, Example 4.1 (pp. 66–67), 4.4 "Representation of Algorithms" (p. 66), 4.4.2 "Pseudocode" (p. 68).</p>
+
+<h2>Flowchart</h2>
+<div class="def"><b>Definition</b> A <b>flowchart</b> is a visual representation of an algorithm. It is made of boxes, diamonds and other shapes joined by arrows. Each shape is one step, and each arrow shows the order of steps.</div>
+<p>Flowchart symbols are standard. These five are the ones that matter for the exam:</p>
+<table>
+<tr><th>Symbol</th><th>Name</th><th>Use</th></tr>
+<tr><td>Rounded (stadium) shape</td><td>Terminator (Start/End)</td><td>Where the flow begins and ends</td></tr>
+<tr><td>Rectangle</td><td>Process (action)</td><td>One calculation or action</td></tr>
+<tr><td>Diamond</td><td>Decision</td><td>A yes/no (true/false) question. The path splits in two.</td></tr>
+<tr><td>Parallelogram</td><td>Input/Output (data)</td><td>Reading or displaying data</td></tr>
+<tr><td>Arrow</td><td>Connector / flow line</td><td>Shows the order between shapes</td></tr>
+</table>
+<p class="src">Source: NCERT CS Class 11, Ch 4, Table 4.1 "Shapes or symbols to draw flow charts", p. 66.</p>
+
+<h2>Program constructs: sequence, selection, repetition</h2>
+<p>Every program, however big, is built from three basic constructs. The syllabus calls the third one <b>recurrence</b>. NCERT calls it <b>repetition</b> (also called iteration or loop). Do not confuse it with <b>recursion</b>, where a procedure calls itself.</p>
+<div class="cards">
+<div><h3>1. Sequence</h3><p>All steps run one after another, from top to bottom, with no condition.</p></div>
+<div><h3>2. Selection</h3><p>A condition decides which path runs: IF/ELSE.</p></div>
+<div><h3>3. Repetition (recurrence)</h3><p>A group of steps repeats while a condition holds: WHILE, FOR.</p></div>
+</div>
+<p class="src">Source: NCERT CS Class 11, Ch 4, 4.5.1 Sequence (p. 70), 4.5.2 Selection (pp. 70–71), 4.5.3 Repetition (pp. 74–76).</p>
+
+<h3>Sequence: worked example</h3>
+<div class="ex"><b>Example:</b> add two numbers.
+<ol class="steps">
+<li>INPUT num1</li>
+<li>INPUT num2</li>
+<li>COMPUTE Result = num1 + num2</li>
+<li>PRINT Result</li>
+</ol>
+<p>The four steps run in order with no condition. This is a sequence.</p></div>
+
+<h3>Selection: worked example</h3>
+<div class="ex"><b>Example:</b> print the larger of two numbers a and b.
+<ol class="steps">
+<li>INPUT a, b</li>
+<li>IF a &gt; b THEN PRINT a ELSE PRINT b</li>
+<li>STOP</li>
+</ol>
+<p>The condition <code>a &gt; b</code> decides which path runs. This is selection.</p></div>
+
+<h3>Repetition: worked example</h3>
+<div class="ex"><b>Example (NCERT Example 4.8):</b> average of 5 numbers.
+<ol class="steps">
+<li>SET count = 0, sum = 0</li>
+<li>WHILE count &lt; 5, REPEAT steps 3 to 5</li>
+<li>INPUT num</li>
+<li>sum = sum + num</li>
+<li>count = count + 1</li>
+<li>COMPUTE average = sum / 5</li>
+<li>PRINT average</li>
+</ol>
+<p>The counter <code>count</code> goes up by 1 on each pass. The loop stops when count reaches 5. When the number of passes is unknown in advance, NCERT (Example 4.9, numbers entered until 0) uses a WHILE loop that tests the value itself.</p></div>
+<p class="src">Source: NCERT CS Class 11, Ch 4, Examples 4.8 and 4.9, pp. 75–76.</p>
+
+<h2>Diagrams</h2>
+<p>Three figures cover the exam picture: the flowchart symbols, the problem-solving cycle, and a flowchart that finds the largest of three numbers.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 170" role="img" aria-label="Five flowchart symbols: terminator, process, decision, input/output, arrow">
+<rect class="ab" x="20" y="40" width="120" height="50" rx="25"/><text x="80" y="70" text-anchor="middle">Start / End</text>
+<rect class="bx" x="170" y="40" width="120" height="50"/><text x="230" y="70" text-anchor="middle">Process</text>
+<polygon class="bx" points="380,35 440,65 380,95 320,65"/><text x="380" y="70" text-anchor="middle" font-size="12">Decision</text>
+<polygon class="bx" points="500,40 580,40 565,90 485,90"/><text x="532" y="70" text-anchor="middle" font-size="12">Input/Output</text>
+<line class="al" x1="620" y1="65" x2="710" y2="65" stroke-width="2"/><text x="665" y="95" text-anchor="middle" class="m" font-size="12">Arrow</text>
+<text x="80" y="120" text-anchor="middle" class="m" font-size="12">Terminator</text>
+<text x="230" y="120" text-anchor="middle" class="m" font-size="12">one action</text>
+<text x="380" y="120" text-anchor="middle" class="m" font-size="12">yes / no</text>
+<text x="532" y="120" text-anchor="middle" class="m" font-size="12">data in / out</text>
+<text x="665" y="120" text-anchor="middle" class="m" font-size="12">order of flow</text>
+</svg><figcaption>Figure 1. Standard flowchart symbols (NCERT CS Class 11, Ch 4, Table 4.1).</figcaption></figure>
+
+<figure><svg viewBox="0 0 360 330" role="img" aria-label="Problem solving cycle: analyse, algorithm, coding, testing and debugging, with a loop back">
+<rect class="bx" x="100" y="10" width="160" height="46" rx="8"/><text x="180" y="38" text-anchor="middle">1. Analyse</text>
+<rect class="bx" x="100" y="96" width="160" height="46" rx="8"/><text x="180" y="124" text-anchor="middle">2. Algorithm</text>
+<rect class="bx" x="100" y="182" width="160" height="46" rx="8"/><text x="180" y="210" text-anchor="middle">3. Code</text>
+<rect class="ab" x="100" y="268" width="160" height="46" rx="8"/><text x="180" y="296" text-anchor="middle">4. Test and debug</text>
+<line class="al" x1="180" y1="56" x2="180" y2="94" stroke-width="2"/>
+<line class="al" x1="180" y1="142" x2="180" y2="180" stroke-width="2"/>
+<line class="al" x1="180" y1="228" x2="180" y2="266" stroke-width="2"/>
+<path class="al" d="M260 291 H300 V33 H262" fill="none" stroke-width="2"/>
+<text class="m" x="318" y="170" font-size="12" transform="rotate(-90 318 170)" text-anchor="middle">error found: repeat</text>
+</svg><figcaption>Figure 2. The problem-solving cycle. If testing finds an error, the cycle repeats (NCERT Ch 4, Figure 4.1 and 4.2.4).</figcaption></figure>
+
+<figure class="wide"><svg viewBox="0 0 600 500" role="img" aria-label="Flowchart to find the largest of three numbers a, b, c">
+<rect class="ab" x="250" y="10" width="100" height="36" rx="18"/><text x="300" y="33" text-anchor="middle">Start</text>
+<polygon class="bx" points="230,62 370,62 350,96 250,96"/><text x="300" y="84" text-anchor="middle" font-size="13">INPUT a, b, c</text>
+<rect class="bx" x="230" y="120" width="140" height="36"/><text x="300" y="143" text-anchor="middle" font-size="13">big = a</text>
+<polygon class="bx" points="300,180 380,215 300,250 220,215"/><text x="300" y="220" text-anchor="middle" font-size="12">b &gt; big ?</text>
+<rect class="bx" x="420" y="197" width="130" height="36"/><text x="485" y="220" text-anchor="middle" font-size="13">big = b</text>
+<polygon class="bx" points="300,270 380,305 300,340 220,305"/><text x="300" y="310" text-anchor="middle" font-size="12">c &gt; big ?</text>
+<rect class="bx" x="420" y="287" width="130" height="36"/><text x="485" y="310" text-anchor="middle" font-size="13">big = c</text>
+<rect class="bx" x="230" y="366" width="140" height="36"/><text x="300" y="389" text-anchor="middle" font-size="13">PRINT big</text>
+<rect class="ab" x="250" y="438" width="100" height="36" rx="18"/><text x="300" y="461" text-anchor="middle">Stop</text>
+<line class="al" x1="300" y1="46" x2="300" y2="60" stroke-width="2"/>
+<line class="al" x1="300" y1="96" x2="300" y2="118" stroke-width="2"/>
+<line class="al" x1="300" y1="156" x2="300" y2="178" stroke-width="2"/>
+<line class="al" x1="380" y1="215" x2="418" y2="215" stroke-width="2"/><text class="a" x="398" y="208" text-anchor="middle" font-size="12">Yes</text>
+<line class="al" x1="300" y1="250" x2="300" y2="268" stroke-width="2"/><text class="m" x="292" y="276" text-anchor="end" font-size="12">No</text>
+<path class="al" d="M485 233 V258 H300" fill="none" stroke-width="2"/>
+<line class="al" x1="380" y1="305" x2="418" y2="305" stroke-width="2"/><text class="a" x="398" y="298" text-anchor="middle" font-size="12">Yes</text>
+<line class="al" x1="300" y1="340" x2="300" y2="364" stroke-width="2"/><text class="m" x="292" y="366" text-anchor="end" font-size="12">No</text>
+<path class="al" d="M485 323 V352 H300" fill="none" stroke-width="2"/>
+<line class="al" x1="300" y1="402" x2="300" y2="436" stroke-width="2"/>
+</svg><figcaption>Figure 3. Largest of three numbers a, b, c. The big = a step is followed by two comparisons. It uses sequence and selection.</figcaption></figure>
+</div>
+
+<h2>Numericals: tracing algorithms (dry run)</h2>
+<p>Exam questions often give an algorithm or flowchart and ask for the output or the number of loop passes. The method is the NCERT "dry run": input a value and run the steps by hand, writing down each variable after every pass (NCERT 4.6, Verifying Algorithms, pp. 76–78).</p>
+<div class="nqs">
+<div class="nq"><p class="q">Trace the sum of digits of 1234 with this algorithm: SET sum = 0; WHILE t &gt; 0: sum = sum + (t MOD 10); t = t DIV 10. What is the final sum?</p>
+<dl><dt>Given</dt><dd>t = 1234, sum = 0</dd><dt>Find</dt><dd>final value of sum</dd></dl>
+<table>
+<tr><th>Pass</th><th>t (start)</th><th>t MOD 10</th><th>sum</th><th>t DIV 10</th></tr>
+<tr><td>1</td><td>1234</td><td>4</td><td>4</td><td>123</td></tr>
+<tr><td>2</td><td>123</td><td>3</td><td>7</td><td>12</td></tr>
+<tr><td>3</td><td>12</td><td>2</td><td>9</td><td>1</td></tr>
+<tr><td>4</td><td>1</td><td>1</td><td>10</td><td>0</td></tr>
+</table>
+<ol class="steps"><li>When t = 0 the WHILE test fails and the loop stops.</li><li>Four passes ran: 4 + 3 + 2 + 1 = 10.</li></ol>
+<p class="ans">Answer: 10</p>
+<p>Exam method: 1234 has four digits, so the loop runs four times. Each pass adds the last digit.</p></div>
+
+<div class="nq"><p class="q">Run the flowchart in Figure 3 with a = 12, b = 45, c = 27. What is big at the end, and how many comparisons are made?</p>
+<dl><dt>Given</dt><dd>a = 12, b = 45, c = 27</dd><dt>Find</dt><dd>big, number of comparisons</dd></dl>
+<ol class="steps">
+<li>big = a = 12</li>
+<li>b &gt; big? 45 &gt; 12 is Yes, so big = b = 45</li>
+<li>c &gt; big? 27 &gt; 45 is No, so big stays 45</li>
+<li>PRINT 45</li>
+</ol>
+<p class="ans">Answer: 45. Two comparisons.</p>
+<p>Exam method: write Yes or No for each decision. The number of decisions is the number of comparisons.</p></div>
+
+<div class="nq"><p class="q">A pseudocode loop accepts five numbers, 2, 4, 6, 8, 10, and prints their average (NCERT Example 4.8). What is printed, and how many passes does the loop make?</p>
+<dl><dt>Given</dt><dd>count = 0, sum = 0; WHILE count &lt; 5</dd><dt>Find</dt><dd>average, number of passes</dd></dl>
+<ol class="steps">
+<li>sum = 2 + 4 + 6 + 8 + 10 = 30</li>
+<li>count goes 0 to 5 in steps of 1, so the loop makes 5 passes.</li>
+<li>average = 30 / 5 = 6</li>
+</ol>
+<p class="ans">Answer: 6, with 5 passes.</p></div>
+
+<div class="nq"><p class="q">Trace this WHILE loop. What are the final sum and the number of passes?<br><code>i = 1; sum = 0; WHILE i &lt;= 10: sum = sum + i; i = i + 2</code></p>
+<dl><dt>Given</dt><dd>i starts at 1 and goes up by 2 each pass</dd><dt>Find</dt><dd>sum, number of passes</dd></dl>
+<ol class="steps">
+<li>Values of i that enter the loop body: 1, 3, 5, 7, 9. Then i = 11, and 11 &lt;= 10 is false, so the loop stops.</li>
+<li>sum = 1 + 3 + 5 + 7 + 9 = 25</li>
+<li>Passes: 5.</li>
+</ol>
+<p class="ans">Answer: sum = 25, 5 passes.</p>
+<p>Exam method: number of passes = (last value − first value) ÷ step + 1 = (9 − 1) ÷ 2 + 1 = 5.</p></div>
+
+<div class="nq"><p class="q">How many times does FOR i = 10 TO 1 STEP −3 run, and what values does i take?</p>
+<dl><dt>Given</dt><dd>start = 10, end = 1, step = −3</dd><dt>Find</dt><dd>number of passes, values of i</dd></dl>
+<ol class="steps">
+<li>i = 10, 7, 4, 1. The next value would be −2, which is below 1, so the loop stops.</li>
+</ol>
+<p class="ans">Answer: 4 passes (10, 7, 4, 1).</p>
+<p>Exam method: ⌊(10 − 1) ÷ 3⌋ + 1 = 3 + 1 = 4.</p></div>
+
+<div class="nq"><p class="q">Find GCD(45, 54) by repeated subtraction: subtract the smaller number from the larger until the two are equal. How many subtractions are needed?</p>
+<dl><dt>Given</dt><dd>a = 45, b = 54</dd><dt>Find</dt><dd>GCD and number of subtractions</dd></dl>
+<ol class="steps">
+<li>54 − 45 = 9, pair (45, 9)</li>
+<li>45 − 9 = 36, pair (36, 9)</li>
+<li>36 − 9 = 27, pair (27, 9)</li>
+<li>27 − 9 = 18, pair (18, 9)</li>
+<li>18 − 9 = 9, pair (9, 9). The numbers are equal, so stop.</li>
+</ol>
+<p class="ans">Answer: GCD = 9, with 5 subtractions.</p>
+<p>Check with Euclid's method: 54 ÷ 45 leaves remainder 9; 45 ÷ 9 leaves remainder 0. The last non-zero divisor is 9.</p></div>
+
+<div class="nq"><p class="q">Find 5! with this loop: f = 1; FOR k = 1 TO 5: f = f × k. What is f?</p>
+<ol class="steps"><li>1 × 1 = 1, × 2 = 2, × 3 = 6, × 4 = 24, × 5 = 120</li></ol>
+<p class="ans">Answer: 120</p></div>
+
+<div class="nq"><p class="q">Reverse the number 1234: r = 0; WHILE t &gt; 0: r = r × 10 + (t MOD 10); t = t DIV 10. What is r?</p>
+<ol class="steps"><li>Pass 1: r = 4. Pass 2: r = 43. Pass 3: r = 432. Pass 4: r = 4321.</li></ol>
+<p class="ans">Answer: 4321</p></div>
+
+<div class="nq"><p class="q">Check the sum of the first six natural numbers with the formula N(N + 1) ÷ 2, as NCERT does in 4.6.</p>
+<ol class="steps"><li>N = 6: 6 × 7 ÷ 2 = 21. Adding by hand, 1 + 2 + 3 + 4 + 5 + 6 = 21 as well.</li></ol>
+<p class="ans">Answer: 21</p></div>
+</div>
+
+<h2>MCQ method</h2>
+<p>Questions on this topic are of four kinds. Each has a quick method.</p>
+<ol class="steps">
+<li><b>Definition questions:</b> spot the key phrase. "Step by step" and "set of rules" mean algorithm. "Pictorial" means flowchart. "Calls itself" means recursive.</li>
+<li><b>Property questions:</b> match each option against the NCERT list. Finite steps = Finiteness. Fixed result for each step = Uniqueness (or definiteness).</li>
+<li><b>Construct questions:</b> ask whether there is a condition (selection), a repeat (repetition), or neither (sequence).</li>
+<li><b>Trace questions:</b> write down every variable after every pass. Count the passes with the formula in the Numericals section.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>Algorithm vs Program</h3><p>An algorithm is a set of steps in plain language or a diagram, independent of any language. A program is the same steps written in a programming language.</p></div>
+<div><h3>Flowchart vs Pseudocode</h3><p>A flowchart is a diagram. Pseudocode is written steps in words. Both can show the same algorithm. Pseudocode has no standard syntax.</p></div>
+<div><h3>Repetition vs Recursion</h3><p>Repetition (a loop) repeats steps while a condition holds. Recursion is a procedure that calls itself. The syllabus word "recurrence" means repetition here.</p></div>
+<div><h3>Sequence vs Selection</h3><p>Sequence runs with no condition. Selection has a condition that chooses a path.</p></div>
+<div><h3>Syntax error vs Logic error</h3><p>A syntax error stops the program from producing any output. A logic error gives output, but the output is wrong (NCERT 4.2.4).</p></div>
+<div><h3>Terminator vs Process vs Decision</h3><p>Rounded ends mark start and stop. A rectangle is one action. A diamond is a yes/no question with two paths.</p></div>
+</div>
+
+<h2>HTET past questions, solved</h2>
+<p>Each answer below is the key that <code>pq.py</code> prints. Where the key looks doubtful, a <b>trap</b> note gives the reasoning.</p>
+
+<h3>HTET 2023 Q120</h3>
+<p>Question: Pictorial representation of an algorithm is called as: (A) Image (B) Picture (C) Flowchart (D) Pseudocode</p>
+<div class="ex"><b>Answer: (C) Flowchart</b>
+<ol class="steps">
+<li>A flowchart is the pictorial form of an algorithm (NCERT Ch 4, 4.4.1).</li>
+<li>(A) and (B) are general words, not the technical name.</li>
+<li>(D) Pseudocode is written in words, not drawn.</li></ol></div>
+
+<h3>HTET 2023 Q143</h3>
+<p>Question: Step by step description of how to arrive at a solution to a given problem is known as: (A) Algorithm (B) Plan (C) ASCII Code (D) UNICODE</p>
+<div class="ex"><b>Answer: (A) Algorithm</b>
+<ol class="steps">
+<li>NCERT 4.3: "Such a finite sequence of steps required to get the desired output is called an algorithm."</li>
+<li>(B) "Plan" is a general word, not the technical term. (C) and (D) are character codes, not solutions.</li></ol></div>
+
+<h3>HTET 2024 Q129</h3>
+<p>Question: Which procedure calls itself again and again until the base condition is met? (A) Nested (B) Functional (C) Recursive (D) Operational</p>
+<div class="ex"><b>Answer: (C) Recursive</b>
+<ol class="steps">
+<li>"Calls itself" with a base condition is the definition of recursion.</li>
+<li>(A) Nested means placed inside another. (B) and (D) are not the name for this idea.</li></ol></div>
+
+<h3>HTET 2024 Q148</h3>
+<p>Question: A set of rules for carrying out some calculation, either by hand or by machine, is: (A) Function (B) Procedure (C) Algorithm (D) Formula</p>
+<div class="ex"><b>Answer: (C) Algorithm</b>
+<ol class="steps">
+<li>"Set of rules for calculation, by hand or machine" is the definition of an algorithm.</li>
+<li>A formula is a single equation, not an ordered set of steps.</li></ol></div>
+
+<h3>HTET 2026 Q113</h3>
+<p>Question: Algorithm property provable by induction regardless of input size? (A) Effectiveness (B) Finiteness (C) Generality (D) Definiteness</p>
+<div class="ex"><b>Key: (C) Generality (per pq.py)</b>
+<ol class="steps">
+<li>NCERT Ch 4 does not use the word "Generality", so the NCERT text cannot settle this option.</li>
+<li>The idea "the algorithm stops for every input size" is termination, which NCERT calls Finiteness. Proofs of termination are often done by induction on the input size.</li></ol>
+<div class="trap"><b>Trap (doubtful key):</b> The key is C, but I think D (Finiteness) fits the wording better. "Regardless of input size" refers to termination for every size, and termination is the NCERT Finiteness property. Generality means the algorithm works for a whole class of problems. This is a judgement from the wording, not from a printed source. The key has not been changed. Confirm against the official answer key before relying on it.</div></div>
+
+<h3>HTET 2026 Q114</h3>
+<p>Question: A flowchart with multiple reachable STOP symbols violates which algorithm property? (A) Output definiteness (single result) (B) Input requirement (C) Effectiveness (D) Finiteness</p>
+<div class="ex"><b>Key: (D) Finiteness (per pq.py)</b>
+<ol class="steps">
+<li>Having several STOP symbols does not stop the algorithm from ending. It can still end after finitely many steps, so Finiteness is not broken.</li>
+<li>If different STOP points give different results, the result is not single. NCERT's requirement that the output is well defined (Uniqueness, and the idea of one clear result) is broken. This matches option (A).</li></ol>
+<div class="trap"><b>Trap (doubtful key):</b> My answer is A. Multiple reachable STOPs make the output depend on the path taken, so the single-result property fails. The key D (Finiteness) does not follow, because the algorithm can still finish. Source: NCERT CS Class 11, Ch 4, 4.3 (Finiteness and Uniqueness). The key has not been changed. Check the official key.</div></div>
+
+<h3>HTET 2026 Q115</h3>
+<p>Question: Program construct ensuring deterministic execution, where each statement is processed once in fixed order? (A) Recurrence (B) Sequence (C) Recursion (D) Selection</p>
+<div class="ex"><b>Answer: (B) Sequence</b>
+<ol class="steps">
+<li>NCERT 4.5.1: "the statements are executed one after another, i.e., in a sequence."</li>
+<li>Recurrence (repetition) and selection both involve a repeat or a condition. Recursion is a technique, not one of the three constructs.</li></ol></div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Problem solving: analyse, develop algorithm, code, test and debug (NCERT Ch 4).</li>
+<li>Algorithm: finite, precise steps with a fixed result. Five characteristics: Precision, Uniqueness, Finiteness, Input, Output.</li>
+<li>Flowchart: the pictorial form of an algorithm. Five symbols: Terminator, Process, Decision, Input/Output, Arrow.</li>
+<li>Pseudocode: written steps in words. It is for reading, not for running.</li>
+<li>Three constructs: Sequence (no condition), Selection (a condition picks a path), Repetition/Recurrence (a loop).</li>
+<li>Loop passes for FOR: (last − first) ÷ step + 1. For WHILE, write down each value and count.</li>
+<li>Recursion (a procedure calling itself) is not the same as repetition.</li>
+</ul>
+</div>
+
+<h2>Practice (10 MCQs)</h2>
+<details class="quiz"><summary>Q1. The pictorial representation of an algorithm is: (A) Flowchart (B) Pseudocode (C) Program (D) Syntax</summary><p><b>Answer: (A)</b> A flowchart is the diagram form of an algorithm (NCERT 4.4.1).</p></details>
+<details class="quiz"><summary>Q2. Which symbol is used for a yes/no question in a flowchart? (A) Rectangle (B) Diamond (C) Parallelogram (D) Rounded end</summary><p><b>Answer: (B)</b> The diamond (Decision) splits the path on a condition. The parallelogram is for input and output.</p></details>
+<details class="quiz"><summary>Q3. The property of an algorithm that it stops after a finite number of steps is: (A) Precision (B) Finiteness (C) Uniqueness (D) Input</summary><p><b>Answer: (B)</b> Finiteness (NCERT 4.3).</p></details>
+<details class="quiz"><summary>Q4. "Clap your hands five times" is an example of: (A) Sequence (B) Selection (C) Repetition (D) Input</summary><p><b>Answer: (C)</b> Steps done again and again are repetition (NCERT 4.5.3).</p></details>
+<details class="quiz"><summary>Q5. IF/ELSE is the keyword of which construct? (A) Sequence (B) Selection (C) Repetition (D) Recursion</summary><p><b>Answer: (B)</b> IF/ELSE chooses a path on a condition.</p></details>
+<details class="quiz"><summary>Q6. For a = 5, b = 9, c = 7, the largest value is: (A) 5 (B) 7 (C) 9 (D) 21</summary><p><b>Answer: (C)</b> big = 5; 9 &gt; 5 so big = 9; 7 &gt; 9 is false. Big = 9.</p></details>
+<details class="quiz"><summary>Q7. How many times does FOR i = 1 TO 10 STEP 3 run? (A) 3 (B) 4 (C) 10 (D) 1</summary><p><b>Answer: (B)</b> i = 1, 4, 7, 10. (10 − 1) ÷ 3 = 3, plus 1 = 4.</p></details>
+<details class="quiz"><summary>Q8. Adding 1 to 5 with a WHILE loop gives: (A) 10 (B) 15 (C) 20 (D) 25</summary><p><b>Answer: (B)</b> 1 + 2 + 3 + 4 + 5 = 15.</p></details>
+<details class="quiz"><summary>Q9. A procedure that calls itself again and again is: (A) Iterative (B) Recursive (C) Sequential (D) Selective</summary><p><b>Answer: (B)</b> Recursive (see HTET 2024 Q129).</p></details>
+<details class="quiz"><summary>Q10. The purpose of a dry run (NCERT 4.6) is: (A) to compile the code (B) to run the algorithm by hand on sample inputs and check it (C) to set up the printer (D) to save the file</summary><p><b>Answer: (B)</b> A dry run takes an input and runs each step by hand (NCERT 4.6).</p></details>
+
+<p class="src">Sources used: NCERT CS Class 11, Ch 4 "Introduction to Problem Solving" (pp. 62–78). This chapter covers the whole syllabus line for this topic: the problem-solving cycle, the need for an algorithm, designing algorithms with flowcharts and pseudocode, the concept of programming, and the three constructs. Syllabus implementation (putting the program to use) is not separately described in NCERT Ch 4 and is covered only by the cycle above.</p>

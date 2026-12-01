@@ -1,59 +1,881 @@
-<p class="key"><b>Most asked:</b> which command is DDL or DML (4 times since 2020), VIEW = virtual table (3), UPDATE changes values (2), DROP vs DELETE (2). Also asked: ALTER adds a column, HAVING vs WHERE, ORDER BY, aggregate functions.</p>
+<figure class="cover"><img src="revise/img/cs-sql.webp" alt="Stacks of labelled boxes of punched cards in a storage hall" loading="lazy"><figcaption>Stacked boxes of punched cards in storage, an early way to keep records. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AIBM_card_storage.NARA.jpg" target="_blank" rel="noopener">NARA, Public domain, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 19 questions from 2020 to 2024, the most of any database topic. The pattern is clear. <b>Which command belongs to DDL or DML</b> (2020 Q91, 2021 Q113, Q118, Q132, 2024 Q97) came 5 times. <b>View = virtual table</b> came 3 times (2021 Q102, 2023 Q139, 2024 Q93). <b>DROP vs DELETE</b>, <b>UPDATE</b>, <b>ALTER</b>, <b>ORDER BY</b>, <b>HAVING</b>, aggregate functions, nested queries and set difference came once or twice each. Every one of these is solved below. The page also teaches the full syllabus line (advantages, data types, commands, clauses and functions) with outputs that were really run.</p>
 
-<h2>Command groups</h2>
+<h2>Introduction: what SQL is</h2>
+<div class="def"><b>Definition</b> <b>SQL</b> (Structured Query Language, संरचित क्वेरी भाषा) is the standard language used to create, fill, change and question a <b>relational database</b> (संबंधात्मक डेटाबेस). A <b>DBMS</b> (database management system) such as MySQL, Oracle or PostgreSQL receives SQL statements and carries them out.</div>
+<p>SQL is a <b>non-procedural</b> language: you state <i>what</i> result you want, not <i>how</i> to find it (NIOS Computer Science 330, Lesson 23). The DBMS decides how to find the rows.</p>
+<div class="cards">
+<div><h3>Advantages of SQL</h3><p>Non-procedural: you state the result, not the steps. One standard language works on many DBMS products. Short English-like commands. One language does everything: define tables, store data, query, control access. Works on one table or on several joined tables.</p></div>
+<div><h3>Rules of writing SQL</h3><p>Commands are <b>not case-sensitive</b>: SELECT and select mean the same. Each statement ends with a <b>semicolon (;)</b>. A statement may run over many lines and ends only at the semicolon. Text and dates go inside quotes; numbers do not.</p></div>
+</div>
+<div class="trap"><b>Case matters in one place:</b> the commands are case-insensitive, but the <b>data</b> may not be. Whether 'ravi' equals 'Ravi' depends on the DBMS and its collation. In SQLite, = on text is case-sensitive but LIKE ignores case for plain English letters. Assume the exam question says what it means.</div>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 9 "Structured Query Language (SQL)"; NIOS Computer Science 330, Lesson 23 "Database Management Systems".</p>
+
+<h2>Command groups: DDL, DML, DCL, TCL</h2>
+<p>SQL commands are sorted by what they do. This is the most asked idea on this topic.</p>
 <table>
-<tr><th>Group</th><th>Commands</th><th>What it changes</th></tr>
-<tr><td><b>DDL</b>: Data Definition</td><td>CREATE, ALTER, DROP, TRUNCATE, RENAME</td><td>The structure (schema) of tables</td></tr>
-<tr><td><b>DML</b>: Data Manipulation</td><td>SELECT, INSERT, UPDATE, DELETE</td><td>The rows (data) inside tables</td></tr>
-<tr><td><b>DCL</b>: Data Control</td><td>GRANT, REVOKE</td><td>Who may do what</td></tr>
-<tr><td><b>TCL</b>: Transaction Control</td><td>COMMIT, ROLLBACK, SAVEPOINT</td><td>Saving or undoing changes</td></tr>
+<tr><th>Group</th><th>Full name</th><th>Commands</th><th>It works on</th></tr>
+<tr><td><b>DDL</b></td><td>Data Definition Language (डेटा परिभाषा भाषा)</td><td>CREATE, ALTER, DROP, TRUNCATE</td><td>The <b>structure</b>: databases, tables, columns</td></tr>
+<tr><td><b>DML</b></td><td>Data Manipulation Language (डेटा परिचालन भाषा)</td><td>SELECT, INSERT, UPDATE, DELETE</td><td>The <b>rows</b> (data) in the tables</td></tr>
+<tr><td><b>DCL</b></td><td>Data Control Language (डेटा नियंत्रण भाषा)</td><td>GRANT, REVOKE</td><td><b>Permissions</b>: who may do what</td></tr>
+<tr><td><b>TCL</b></td><td>Transaction Control Language</td><td>COMMIT, ROLLBACK, SAVEPOINT</td><td>Saving or undoing a group of changes</td></tr>
 </table>
-<ul>
-<li>"Query and modification commands" (query, insert, delete) are <b>DML</b>. "Creating the structure of relations" is <b>DDL</b>.</li>
-<li><b>UPDATE is not DDL</b> (it is DML). TRUNCATE <i>is</i> DDL.</li>
-<li>The result of a SELECT is always a <b>table</b> (a relation).</li>
-</ul>
+<p>NCERT's chapter summary lists DDL as "Create table, Alter table and Drop table" and DML as "insert, select, update and delete". NIOS says DDL commands "create, modify, and remove objects (tables, indexes, views and so on)", DML commands "retrieve, manipulate and update the data present in tables", and DCL commands "determine whether a user is permitted to perform a particular action".</p>
+<div class="def"><b>Memory trick</b> DDL changes the <b>container</b> (the table itself); DML changes the <b>contents</b> (the rows). SELECT is DML because it reads rows. UPDATE and DELETE change rows, so they are DML. DROP, ALTER and TRUNCATE act on the table, so they are DDL.</div>
+<div class="trap"><b>Where books differ:</b> some books put SELECT in a separate group, DQL (Data Query Language). HTET's keys follow NCERT, where SELECT is part of DML (2020 Q91, 2021 Q113). TRUNCATE removes all rows, yet it is listed with DDL (2021 Q132 asks for the command that is <i>not</i> DDL and the key is UPDATE). Follow HTET: TRUNCATE is DDL.</div>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 9 summary; NIOS Lesson 23, "Structured Query Language".</p>
 
-<h2>Look-alike commands</h2>
+<h2>Data types and constraints</h2>
+<p>Each column has a <b>data type</b> that decides which values it can hold and which operations are allowed (NCERT Table 9.1).</p>
 <table>
-<tr><th>Task</th><th>Command</th></tr>
-<tr><td>Add, remove or change a <b>column</b></td><td><code>ALTER TABLE t ADD col INT;</code></td></tr>
-<tr><td>Change <b>values</b> in rows</td><td><code>UPDATE t SET marks = 90 WHERE id = 5;</code></td></tr>
-<tr><td>Remove rows but <b>keep the table</b></td><td><code>DELETE FROM t;</code> (can use WHERE, can be rolled back)</td></tr>
-<tr><td>Remove all rows fast, keep the structure</td><td><code>TRUNCATE TABLE t;</code> (no WHERE)</td></tr>
-<tr><td>Remove the <b>table and its data</b></td><td><code>DROP TABLE t;</code></td></tr>
+<tr><th>Type</th><th>Meaning</th><th>Remember</th></tr>
+<tr><td>CHAR(n)</td><td>Fixed-length text, n from 0 to 255</td><td>Always takes n places; shorter text is padded with spaces on the right</td></tr>
+<tr><td>VARCHAR(n)</td><td>Variable-length text, up to n</td><td>Space used depends on the text. 'city' in VARCHAR(30) needs only 4 characters</td></tr>
+<tr><td>INT</td><td>Whole numbers, 4 bytes</td><td>BIGINT (8 bytes) for larger values</td></tr>
+<tr><td>FLOAT</td><td>Numbers with a decimal point, 4 bytes</td><td>DECIMAL(m,d) holds fixed-point values (NIOS)</td></tr>
+<tr><td>DATE</td><td>A date</td><td>Written 'YYYY-MM-DD'</td></tr>
 </table>
-<p>2022 Q134 pattern: "keep R but empty it" → <code>DELETE FROM R</code>; "remove R completely" → <code>DROP TABLE R</code>.</p>
+<p><b>Constraints</b> (बाधाएँ) are rules a column must obey (NCERT Table 9.2):</p>
+<table>
+<tr><th>Constraint</th><th>What it forces</th></tr>
+<tr><td>NOT NULL</td><td>The column can never be empty (NULL means missing, unknown or not applicable)</td></tr>
+<tr><td>UNIQUE</td><td>All values in the column are different</td></tr>
+<tr><td>DEFAULT</td><td>A value to use when none is given</td></tr>
+<tr><td>PRIMARY KEY</td><td>Uniquely identifies each row; cannot be NULL</td></tr>
+<tr><td>FOREIGN KEY</td><td>Value must match a primary key value in another table</td></tr>
+</table>
+<div class="trap"><b>MySQL vs SQLite:</b> the outputs below were run in SQLite. SQLite uses "type affinity": the length in VARCHAR(20) is not enforced. MySQL enforces CHAR(n) and VARCHAR(n) lengths. In the exam, answer for MySQL, the DBMS NCERT uses.</div>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 9, Tables 9.1 and 9.2; NIOS Lesson 23, data types.</p>
 
-<h2>SELECT and its clauses</h2>
-<pre>SELECT dept, COUNT(*)      -- columns
-FROM   staff               -- table
-WHERE  salary &gt; 30000      -- filters rows, before grouping
-GROUP BY dept              -- makes groups
-HAVING COUNT(*) &gt; 5        -- filters groups, after grouping
-ORDER BY dept DESC;        -- sorts (ASC is the default)</pre>
+<h2>Sample tables used in this page</h2>
+<p>Every output below was produced by running the statement in SQLite 3 on these two tables. Two details are planted on purpose: some Bonus values are NULL, and Zoya has no department while department D04 has no employee. They show how NULL and joins behave.</p>
+<pre><code>CREATE TABLE DEPT (DeptID CHAR(3) PRIMARY KEY, DName VARCHAR(15) NOT NULL, City VARCHAR(15));
+CREATE TABLE EMP (EmpNo INT PRIMARY KEY, EName VARCHAR(15) NOT NULL, Salary INT, Bonus INT, DeptID CHAR(3), FOREIGN KEY (DeptID) REFERENCES DEPT(DeptID));
+INSERT INTO DEPT VALUES (&#x27;D01&#x27;,&#x27;Sales&#x27;,&#x27;Delhi&#x27;), (&#x27;D02&#x27;,&#x27;Accounts&#x27;,&#x27;Hisar&#x27;), (&#x27;D03&#x27;,&#x27;Research&#x27;,&#x27;Rohtak&#x27;), (&#x27;D04&#x27;,&#x27;Stores&#x27;,&#x27;Delhi&#x27;);
+INSERT INTO EMP VALUES (101,&#x27;Kritika&#x27;,25000,1500,&#x27;D01&#x27;), (102,&#x27;Shabbir&#x27;,32000,2000,&#x27;D01&#x27;), (103,&#x27;Anita&#x27;,45000,NULL,&#x27;D02&#x27;), (104,&#x27;Ravi&#x27;,28000,1000,&#x27;D02&#x27;), (105,&#x27;Meena&#x27;,32000,NULL,&#x27;D03&#x27;), (106,&#x27;Tarun&#x27;,52000,3000,&#x27;D03&#x27;), (107,&#x27;Zoya&#x27;,18000,NULL,NULL);
+SELECT * FROM EMP;
+SELECT * FROM DEPT;
+
+EmpNo | EName   | Salary | Bonus | DeptID
+------+---------+--------+-------+-------
+101   | Kritika | 25000  | 1500  | D01
+102   | Shabbir | 32000  | 2000  | D01
+103   | Anita   | 45000  | NULL  | D02
+104   | Ravi    | 28000  | 1000  | D02
+105   | Meena   | 32000  | NULL  | D03
+106   | Tarun   | 52000  | 3000  | D03
+107   | Zoya    | 18000  | NULL  | NULL
+(7 rows)
+
+DeptID | DName    | City
+-------+----------+-------
+D01    | Sales    | Delhi
+D02    | Accounts | Hisar
+D03    | Research | Rohtak
+D04    | Stores   | Delhi
+(4 rows)</code></pre>
+<p class="eq"><span>EMP</span> degree = <b>5</b>, cardinality = <b>7</b> &nbsp; <span>DEPT</span> degree = <b>3</b>, cardinality = <b>4</b></p>
+<p>Degree is the number of columns (attributes). Cardinality is the number of rows (tuples).</p>
+
+<h2>DDL: defining and changing structure</h2>
+<h3>CREATE</h3>
+<p>CREATE DATABASE makes a database; CREATE TABLE makes a table with its columns, types and constraints (the statements above). In MySQL, <code>USE dbname;</code> selects the database to work in. SQLite has no CREATE DATABASE, because one file is one database.</p>
+<h3>DESC: see a table's structure</h3>
+<p>In MySQL, <code>DESC EMP;</code> shows each column's name, type, whether it allows NULL, and its key. SQLite has no DESC; its nearest command is PRAGMA table_info:</p>
+<pre><code>PRAGMA table_info(EMP);
+
+cid | name   | type        | notnull | dflt_value | pk
+----+--------+-------------+---------+------------+---
+0   | EmpNo  | INT         | 0       | NULL       | 1
+1   | EName  | VARCHAR(15) | 1       | NULL       | 0
+2   | Salary | INT         | 0       | NULL       | 0
+3   | Bonus  | INT         | 0       | NULL       | 0
+4   | DeptID | CHAR(3)     | 0       | NULL       | 0
+(5 rows)</code></pre>
+<p><code>pk</code> = 1 marks the primary key and <code>notnull</code> = 1 marks NOT NULL.</p>
+<h3>ALTER TABLE</h3>
+<p>ALTER changes the structure of an existing table: add a column, drop a column, or change a column's definition. HTET 2022 Q99: the command to add a column is <b>ALTER</b>.</p>
+<pre><code>CREATE TABLE EMP2 AS SELECT * FROM EMP;
+ALTER TABLE EMP2 ADD City VARCHAR(15);
+SELECT * FROM EMP2 WHERE EmpNo &lt;= 103;
+
+EmpNo | EName   | Salary | Bonus | DeptID | City
+------+---------+--------+-------+--------+-----
+101   | Kritika | 25000  | 1500  | D01    | NULL
+102   | Shabbir | 32000  | 2000  | D01    | NULL
+103   | Anita   | 45000  | NULL  | D02    | NULL
+(3 rows)</code></pre>
+<p>The new column is NULL in every existing row. Now drop it again:</p>
+<pre><code>ALTER TABLE EMP2 DROP COLUMN City;
+SELECT * FROM EMP2 WHERE EmpNo &lt;= 102;
+
+EmpNo | EName   | Salary | Bonus | DeptID
+------+---------+--------+-------+-------
+101   | Kritika | 25000  | 1500  | D01
+102   | Shabbir | 32000  | 2000  | D01
+(2 rows)</code></pre>
+<table>
+<tr><th>Task</th><th>MySQL (exam)</th><th>SQLite</th></tr>
+<tr><td>Add column</td><td>ALTER TABLE t ADD col type;</td><td>Same</td></tr>
+<tr><td>Drop column</td><td>ALTER TABLE t DROP COLUMN col;</td><td>Same (version 3.35 or later)</td></tr>
+<tr><td>Change a column's type or size</td><td>ALTER TABLE t MODIFY col newtype;</td><td>Not supported (only RENAME, ADD COLUMN, DROP COLUMN)</td></tr>
+</table>
+<h3>DROP, DELETE and TRUNCATE: the trio HTET likes</h3>
+<div class="cards">
+<div><h3>DROP TABLE t;</h3><p><b>DDL.</b> Removes the whole table: rows <b>and</b> structure. The table no longer exists.</p></div>
+<div><h3>DELETE FROM t;</h3><p><b>DML.</b> Removes rows (all, or those picked by WHERE). The empty table <b>stays</b>.</p></div>
+<div><h3>TRUNCATE TABLE t;</h3><p><b>DDL.</b> Removes <b>all</b> rows quickly; no WHERE. The table stays. SQLite has no TRUNCATE; use DELETE FROM t.</p></div>
+</div>
+<pre><code>CREATE TABLE T1 AS SELECT * FROM EMP WHERE EmpNo&lt;=103;
+DELETE FROM T1;
+SELECT COUNT(*) AS rows_left FROM T1;
+DROP TABLE T1;
+SELECT name FROM sqlite_master WHERE name=&#x27;T1&#x27;;
+
+rows_left
+---------
+0
+(1 row)
+
+name
+----
+(0 rows)</code></pre>
+<p>After DELETE the table still existed (count 0). After DROP it is gone, so the last query finds no table. This is the answer to HTET 2022 Q134.</p>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 9, section "SQL for data definition" (CREATE, DESC, ALTER, DROP); NIOS Lesson 23, ALTER, DELETE and DROP.</p>
+
+<h2>DML: INSERT, UPDATE, DELETE</h2>
+<p>These three change the data. (SELECT only reads it.)</p>
+<ol class="steps">
+<li><b>INSERT</b> adds a row: <code>INSERT INTO t VALUES (v1, v2, ...);</code>. Give values in column order, or name the columns. A column left out gets NULL or its DEFAULT.</li>
+<li><b>UPDATE</b> changes values in existing rows: <code>UPDATE t SET col = value WHERE condition;</code>. <b>Without WHERE, every row changes.</b></li>
+<li><b>DELETE</b> removes whole rows: <code>DELETE FROM t WHERE condition;</code>. Without WHERE, every row goes.</li>
+</ol>
+<pre><code>UPDATE EMP2 SET Salary = Salary + 1000 WHERE DeptID = &#x27;D01&#x27;;
+SELECT EmpNo, EName, Salary FROM EMP2 WHERE DeptID = &#x27;D01&#x27;;
+UPDATE EMP2 SET Bonus = 500 WHERE Bonus IS NULL;
+DELETE FROM EMP2 WHERE Salary &lt; 20000;
+SELECT * FROM EMP2;
+
+EmpNo | EName   | Salary
+------+---------+-------
+101   | Kritika | 26000
+102   | Shabbir | 33000
+(2 rows)
+
+EmpNo | EName   | Salary | Bonus | DeptID
+------+---------+--------+-------+-------
+101   | Kritika | 26000  | 1500  | D01
+102   | Shabbir | 33000  | 2000  | D01
+103   | Anita   | 45000  | 500   | D02
+104   | Ravi    | 28000  | 1000  | D02
+105   | Meena   | 32000  | 500   | D03
+106   | Tarun   | 52000  | 3000  | D03
+(6 rows)</code></pre>
+<p>Zoya (salary 18000) was deleted. The three NULL bonuses became 500, because the WHERE used IS NULL.</p>
+<div class="trap"><b>Forgetting WHERE.</b> <code>UPDATE EMP2 SET Salary = 0;</code> sets <i>every</i> salary to 0. <code>DELETE FROM EMP2;</code> empties the table. Both are legal and neither asks "are you sure?".</div>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 9, sections "SQL for data manipulation" and "Data updation and deletion"; NIOS Lesson 23.</p>
+
+<h2>SELECT: the main query</h2>
+<div class="def"><b>Definition</b> <b>SELECT</b> reads data from one or more tables. The result of a SELECT is always <b>a table</b> (HTET 2020 Q108). The stored tables are not changed.</div>
+<p>General form, in the order the clauses must be written:</p>
+<pre><code>SELECT   columns or expressions
+FROM     table(s)
+WHERE    condition on single rows
+GROUP BY column(s)
+HAVING   condition on groups
+ORDER BY column(s) [ASC | DESC];</code></pre>
+<p>Only SELECT and FROM are compulsory. The clauses must appear in this fixed order.</p>
+<h3>Columns, expressions and aliases</h3>
+<pre><code>SELECT EName, Salary FROM EMP WHERE EmpNo &lt;= 102;
+SELECT EName, Salary * 12 AS yearly FROM EMP WHERE EmpNo &lt;= 102;
+SELECT * FROM DEPT WHERE DeptID = &#x27;D04&#x27;;
+
+EName   | Salary
+--------+-------
+Kritika | 25000
+Shabbir | 32000
+(2 rows)
+
+EName   | yearly
+--------+-------
+Kritika | 300000
+Shabbir | 384000
+(2 rows)
+
+DeptID | DName  | City
+-------+--------+------
+D04    | Stores | Delhi
+(1 row)</code></pre>
+<p><code>*</code> means all columns. <code>AS</code> gives a column a display name (alias).</p>
+<h3>DISTINCT: remove duplicates from the result</h3>
+<pre><code>SELECT DeptID FROM EMP;
+SELECT DISTINCT DeptID FROM EMP;
+
+DeptID
+------
+D01
+D01
+D02
+D02
+D03
+D03
+NULL
+(7 rows)
+
+DeptID
+------
+D01
+D02
+D03
+NULL
+(4 rows)</code></pre>
+<p>EMP has 7 rows but DISTINCT gives 4 values: D01, D02, D03 and NULL. DISTINCT treats all NULLs as one value.</p>
+<h3>WHERE: choose rows</h3>
+<p>Operators: <code>= &lt;&gt; &lt; &lt;= &gt; &gt;=</code>, then <code>AND OR NOT</code>, then <code>BETWEEN IN LIKE IS NULL</code>. NOT binds tighter than AND, and AND binds tighter than OR. Use brackets to be safe.</p>
+<pre><code>SELECT EName, Salary FROM EMP WHERE Salary &gt; 30000 AND DeptID = &#x27;D03&#x27;;
+SELECT EName, Salary FROM EMP WHERE Salary BETWEEN 25000 AND 32000;
+SELECT EName, DeptID FROM EMP WHERE DeptID IN (&#x27;D01&#x27;, &#x27;D03&#x27;);
+SELECT EName, DeptID FROM EMP WHERE DeptID NOT IN (&#x27;D01&#x27;, &#x27;D03&#x27;);
+
+EName | Salary
+------+-------
+Meena | 32000
+Tarun | 52000
+(2 rows)
+
+EName   | Salary
+--------+-------
+Kritika | 25000
+Shabbir | 32000
+Ravi    | 28000
+Meena   | 32000
+(4 rows)
+
+EName   | DeptID
+--------+-------
+Kritika | D01
+Shabbir | D01
+Meena   | D03
+Tarun   | D03
+(4 rows)
+
+EName | DeptID
+------+-------
+Anita | D02
+Ravi  | D02
+(2 rows)</code></pre>
 <ul>
-<li>Sorting uses <b>ORDER BY</b> (not SORT BY).</li>
-<li><b>HAVING</b> is like WHERE, but it works on groups and can use aggregate functions. WHERE cannot use aggregates.</li>
-<li>Aggregate functions: <b>COUNT, SUM, AVG, MAX, MIN</b>. COMPUTE is <i>not</i> one. COUNT(*) counts every row; COUNT(col) skips NULLs.</li>
-<li>Other clauses that get asked: DISTINCT, BETWEEN, IN, LIKE (<code>%</code> = any characters, <code>_</code> = one character), IS NULL.</li>
+<li><b>BETWEEN a AND b</b> includes both ends: 25000 and 32000 are inside. It equals <code>Salary &gt;= 25000 AND Salary &lt;= 32000</code>.</li>
+<li><b>IN (list)</b> matches any value in the list. It is a short form of several ORs.</li>
+<li>In the last query only Anita and Ravi appear. <b>Zoya is missing</b>, because her DeptID is NULL, and NULL NOT IN (...) is unknown, not true.</li>
 </ul>
+<h3>LIKE: pattern matching on text</h3>
+<p>Two wildcards: <b>%</b> stands for any number of characters (including none); <b>_</b> (underscore) stands for exactly one character.</p>
+<pre><code>SELECT EName FROM EMP WHERE EName LIKE &#x27;K%&#x27;;
+SELECT EName FROM EMP WHERE EName LIKE &#x27;%a&#x27;;
+SELECT EName FROM EMP WHERE EName LIKE &#x27;%ee%&#x27;;
+SELECT EName FROM EMP WHERE EName LIKE &#x27;_a%&#x27;;
+SELECT EName FROM EMP WHERE EName LIKE &#x27;____&#x27;;
 
-<h2>Views and nested queries</h2>
-<ul>
-<li>A <b>VIEW</b> is a <b>virtual table</b> made from other tables by a stored query: <code>CREATE VIEW v AS SELECT …;</code> It stores no data of its own.</li>
-<li>A <b>nested query (subquery)</b> is a complete SELECT-FROM-WHERE block inside another query: <code>… WHERE marks &gt; (SELECT AVG(marks) FROM t)</code>.</li>
-</ul>
+EName
+-------
+Kritika
+(1 row)
 
-<h2>Relational algebra links</h2>
-<ul>
-<li><b>Select (σ)</b> picks rows that satisfy a <b>selection condition</b>; <b>Project (π)</b> picks columns.</li>
-<li>Set operations: (R − S) and (S − R) never share a tuple, so <b>(R − S) ∩ (S − R) = φ</b>.</li>
-</ul>
+EName
+-------
+Kritika
+Anita
+Meena
+Zoya
+(4 rows)
 
-<h2>Constraints and keys in SQL</h2>
-<ul>
-<li>PRIMARY KEY (unique + not null), UNIQUE, NOT NULL, DEFAULT, CHECK, FOREIGN KEY (REFERENCES another table).</li>
-</ul>
+EName
+-----
+Meena
+(1 row)
 
-<p class="src">Sources: the 19 SQL questions in HTET 2020–2024 papers (in this app), and standard SQL as taught in the BSEH class XI–XII Informatics Practices / Computer Science books.</p>
+EName
+-----
+Ravi
+Tarun
+(2 rows)
+
+EName
+-----
+Ravi
+Zoya
+(2 rows)</code></pre>
+<table>
+<tr><th>Pattern</th><th>Matches</th></tr>
+<tr><td>'K%'</td><td>starts with K</td></tr>
+<tr><td>'%a'</td><td>ends with a</td></tr>
+<tr><td>'%ee%'</td><td>contains ee anywhere</td></tr>
+<tr><td>'_a%'</td><td>second letter is a</td></tr>
+<tr><td>'____'</td><td>exactly four characters</td></tr>
+</table>
+<h3>NULL: unknown, not zero</h3>
+<p>NULL means a missing or unknown value. It is <b>not 0 and not an empty string</b>. Any arithmetic with NULL gives NULL (5 + NULL = NULL). Comparing with NULL never gives true, so <code>= NULL</code> finds nothing. Use <b>IS NULL</b> and <b>IS NOT NULL</b>.</p>
+<pre><code>SELECT EName FROM EMP WHERE Bonus = NULL;
+SELECT EName FROM EMP WHERE Bonus IS NULL;
+SELECT EName, Salary + Bonus AS total FROM EMP;
+SELECT EName FROM EMP WHERE Bonus &gt; 1000 OR Bonus &lt;= 1000;
+
+EName
+-----
+(0 rows)
+
+EName
+-----
+Anita
+Meena
+Zoya
+(3 rows)
+
+EName   | total
+--------+------
+Kritika | 26500
+Shabbir | 34000
+Anita   | NULL
+Ravi    | 29000
+Meena   | NULL
+Tarun   | 55000
+Zoya    | NULL
+(7 rows)
+
+EName
+-------
+Kritika
+Shabbir
+Ravi
+Tarun
+(4 rows)</code></pre>
+<p>Read the outputs. <code>= NULL</code> returns no rows. <code>IS NULL</code> returns Anita, Meena and Zoya. Salary + Bonus is NULL for those three. And the last query still misses the three NULL rows, because the test is unknown, not true, when Bonus is NULL.</p>
+<h3>ORDER BY: sort the result</h3>
+<p>ASC (smallest first) is the default; DESC reverses. With two columns, the second breaks ties in the first. HTET 2020 Q124: the clause is <b>ORDER BY</b>.</p>
+<pre><code>SELECT EName, Salary FROM EMP ORDER BY Salary DESC;
+SELECT EName, Salary FROM EMP ORDER BY Salary, EName DESC;
+
+EName   | Salary
+--------+-------
+Tarun   | 52000
+Anita   | 45000
+Shabbir | 32000
+Meena   | 32000
+Ravi    | 28000
+Kritika | 25000
+Zoya    | 18000
+(7 rows)
+
+EName   | Salary
+--------+-------
+Zoya    | 18000
+Kritika | 25000
+Ravi    | 28000
+Shabbir | 32000
+Meena   | 32000
+Anita   | 45000
+Tarun   | 52000
+(7 rows)</code></pre>
+<p>In the second query, Meena and Shabbir both earn 32000, so the second key (EName DESC) puts Shabbir before Meena. ORDER BY sorts only the displayed result; it does not reorder the table.</p>
+<div class="trap"><b>NULL in ORDER BY:</b> SQLite and MySQL treat NULL as the smallest value, so it comes first in ASC. Other DBMS may differ, so exam questions avoid it.</div>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 9, sections "SQL for data query" and "Querying using database OFFICE" (WHERE, DISTINCT, BETWEEN, IN, ORDER BY, NULL, LIKE); NIOS Lesson 23, SELECT.</p>
+
+<h2>Functions in SQL</h2>
+<p>A function takes values and returns a value. There are two kinds.</p>
+<div class="cards">
+<div><h3>Single-row functions</h3><p>Work on <b>each row</b> and return one value <b>per row</b>. Examples: UPPER, LOWER, LENGTH, SUBSTR, ROUND, MOD, POWER, NOW.</p></div>
+<div><h3>Aggregate (multiple-row) functions</h3><p>Work on a <b>set of rows</b> and return <b>one value</b> for the whole set: COUNT, SUM, AVG, MIN, MAX.</p></div>
+</div>
+<h3>Single-row examples</h3>
+<pre><code>SELECT UPPER(EName) AS up, LOWER(EName) AS low, LENGTH(EName) AS len, SUBSTR(EName, 1, 3) AS first3 FROM EMP WHERE EmpNo &lt;= 102;
+SELECT ROUND(3.14159, 2) AS r2, MOD(17, 5) AS m, POWER(2, 10) AS p, ABS(-9) AS a;
+
+up      | low     | len | first3
+--------+---------+-----+-------
+KRITIKA | kritika | 7   | Kri
+SHABBIR | shabbir | 7   | Sha
+(2 rows)
+
+r2   | m   | p      | a
+-----+-----+--------+--
+3.14 | 2.0 | 1024.0 | 9
+(1 row)</code></pre>
+<p><code>SUBSTR(str, pos, len)</code> starts counting at position 1. <code>ROUND(x, d)</code> keeps d decimals. <code>MOD(17, 5)</code> is the remainder, 2. SQLite prints MOD and POWER as decimals (2.0 and 1024.0); MySQL shows 2 and 1024.</p>
+<h3>Aggregate functions</h3>
+<table>
+<tr><th>Function</th><th>Result</th><th>NULLs</th></tr>
+<tr><td>COUNT(*)</td><td>Number of rows</td><td>Counts every row</td></tr>
+<tr><td>COUNT(col)</td><td>Number of values in col</td><td><b>Skips NULL</b></td></tr>
+<tr><td>COUNT(DISTINCT col)</td><td>Number of different values</td><td>Skips NULL</td></tr>
+<tr><td>SUM(col), AVG(col)</td><td>Total, average</td><td>Skip NULL (AVG divides by the number of non-NULL values)</td></tr>
+<tr><td>MIN(col), MAX(col)</td><td>Smallest, largest</td><td>Skip NULL</td></tr>
+</table>
+<pre><code>SELECT COUNT(*) AS n_rows, COUNT(Bonus) AS n_bonus, COUNT(DISTINCT DeptID) AS n_dept, SUM(Bonus) AS sum_bonus, AVG(Bonus) AS avg_bonus, MIN(Salary) AS lo, MAX(Salary) AS hi, AVG(Salary) AS avg_sal FROM EMP;
+
+n_rows | n_bonus | n_dept | sum_bonus | avg_bonus | lo    | hi    | avg_sal
+-------+---------+--------+-----------+-----------+-------+-------+-------------------
+7      | 4       | 3      | 7500      | 1875.0    | 18000 | 52000 | 33142.857142857145
+(1 row)</code></pre>
+<p>Check by hand: Bonus has 4 values (1500, 2000, 1000, 3000), so COUNT(Bonus) = 4 and SUM = 7500, AVG = 7500 / 4 = <b>1875</b> (not 7500 / 7). Salaries add to 232000, and 232000 / 7 = 33142.857...</p>
+<div class="trap"><b>HTET 2021 Q99:</b> COMPUTE is <b>not</b> an aggregate function. The five are COUNT, SUM, AVG, MIN, MAX. An aggregate cannot be used in WHERE (<code>WHERE AVG(Salary) &gt; 30000</code> is an error); use HAVING.</div>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 9, section "Functions in SQL" (single-row and aggregate functions); SQLite documentation, aggregate functions.</p>
+
+<h2>GROUP BY and HAVING</h2>
+<p>GROUP BY puts rows with the same value in one group; an aggregate function then gives one result per group. HAVING keeps or rejects <b>groups</b>.</p>
+<pre><code>SELECT DeptID, COUNT(*) AS n, SUM(Salary) AS total, MAX(Salary) AS top FROM EMP GROUP BY DeptID;
+SELECT DeptID, COUNT(*) AS n FROM EMP GROUP BY DeptID HAVING COUNT(*) &gt; 1;
+SELECT DeptID, AVG(Salary) AS avg_sal FROM EMP WHERE Salary &gt;= 25000 GROUP BY DeptID HAVING AVG(Salary) &gt; 30000 ORDER BY avg_sal DESC;
+
+DeptID | n | total | top
+-------+---+-------+------
+NULL   | 1 | 18000 | 18000
+D01    | 2 | 57000 | 32000
+D02    | 2 | 73000 | 45000
+D03    | 2 | 84000 | 52000
+(4 rows)
+
+DeptID | n
+-------+--
+D01    | 2
+D02    | 2
+D03    | 2
+(3 rows)
+
+DeptID | avg_sal
+-------+--------
+D03    | 42000.0
+D02    | 36500.0
+(2 rows)</code></pre>
+<p>Zoya's NULL department forms its own group (first row of the first output). In the third query WHERE first removes Zoya (18000), then groups form, then HAVING keeps groups whose average is above 30000, and ORDER BY sorts them.</p>
+<div class="def"><b>WHERE vs HAVING</b> WHERE filters <b>rows</b>, <b>before</b> grouping, and cannot use aggregates. HAVING filters <b>groups</b>, <b>after</b> grouping, and normally uses aggregates. HTET 2021 Q117: HAVING is "similar to WHERE clause but is used for groups rather than rows".</div>
+<h3>Order in which a SELECT is worked out</h3>
+<ol class="steps">
+<li><b>FROM</b>: pick the table (or join the tables).</li>
+<li><b>WHERE</b>: keep only the rows that satisfy the condition.</li>
+<li><b>GROUP BY</b>: form groups.</li>
+<li><b>HAVING</b>: keep only the groups that satisfy the condition.</li>
+<li><b>SELECT</b>: compute the output columns (and apply DISTINCT).</li>
+<li><b>ORDER BY</b>: sort the result.</li>
+</ol>
+<div class="trap"><b>MySQL vs SQLite:</b> SQLite lets you select a column that is neither grouped nor aggregated. MySQL (5.7 and later, default settings) rejects it. In the exam, put in SELECT only the GROUP BY columns and aggregates.</div>
+<p class="src">Source: NCERT Computer Science Class XII, Chapter 9, section "GROUP BY clause in SQL" (Example 9.23: GROUP BY with HAVING).</p>
+
+<h2>Set operations: UNION, INTERSECT, MINUS</h2>
+<p>These combine the rows of two SELECT results. Both must have the <b>same number of columns</b> of matching types.</p>
+<pre><code>CREATE TABLE DANCE (SNo INT, Name VARCHAR(10));
+CREATE TABLE MUSIC (SNo INT, Name VARCHAR(10));
+INSERT INTO DANCE VALUES (1,&#x27;Aastha&#x27;),(2,&#x27;Mahira&#x27;),(3,&#x27;Mohit&#x27;),(4,&#x27;Sanjay&#x27;);
+INSERT INTO MUSIC VALUES (1,&#x27;Mehak&#x27;),(2,&#x27;Mahira&#x27;),(3,&#x27;Lavanya&#x27;),(4,&#x27;Sanjay&#x27;),(5,&#x27;Abhay&#x27;);
+SELECT Name FROM DANCE UNION SELECT Name FROM MUSIC;
+SELECT Name FROM DANCE INTERSECT SELECT Name FROM MUSIC;
+SELECT Name FROM DANCE EXCEPT SELECT Name FROM MUSIC;
+SELECT Name FROM MUSIC EXCEPT SELECT Name FROM DANCE;
+
+Name
+-------
+Aastha
+Abhay
+Lavanya
+Mahira
+Mehak
+Mohit
+Sanjay
+(7 rows)
+
+Name
+------
+Mahira
+Sanjay
+(2 rows)
+
+Name
+------
+Aastha
+Mohit
+(2 rows)
+
+Name
+-------
+Abhay
+Lavanya
+Mehak
+(3 rows)</code></pre>
+<table>
+<tr><th>Operation</th><th>Meaning</th><th>Result here</th></tr>
+<tr><td>UNION (R &cup; S)</td><td>All rows in R or S, duplicates shown once</td><td>7 names</td></tr>
+<tr><td>INTERSECT (R &cap; S)</td><td>Rows in both R and S</td><td>Mahira, Sanjay</td></tr>
+<tr><td>MINUS or EXCEPT (R &minus; S)</td><td>Rows in R but not in S</td><td>DANCE &minus; MUSIC = Aastha, Mohit</td></tr>
+</table>
+<p>NCERT calls the third operation MINUS (set difference). In SQLite and standard SQL the keyword is <b>EXCEPT</b>. Set difference is <b>not symmetric</b>: R &minus; S differs from S &minus; R (the last query).</p>
+<div class="ex"><b>Set identities (HTET 2022 Q119).</b> R &minus; S holds the elements only in R. S &minus; R holds the elements only in S. These two sets share nothing, so <b>(R &minus; S) &cap; (S &minus; R) = &phi;</b>. Their union (R &minus; S) &cup; (S &minus; R) is the <b>symmetric difference</b>: elements in exactly one of R, S. It equals (R &cup; S) &minus; (R &cap; S).</div>
+<p class="src">Source: NCERT Computer Science Class XII, Chapter 9, section "Operations on relations" (UNION, INTERSECT, MINUS); SQLite documentation, SELECT compound operators.</p>
+
+<h2>Cartesian product and joins</h2>
+<p>A <b>Cartesian product</b> (R &times; S) pairs every row of R with every row of S. Its <b>degree</b> is the sum of the degrees; its <b>cardinality</b> is the product of the cardinalities. NCERT's example: DANCE (degree 3, cardinality 4) &times; MUSIC (degree 3, cardinality 5) gives degree 6 and cardinality 20.</p>
+<p class="eq"><span>degree(R &times; S)</span> = d<sub>R</sub> + d<sub>S</sub> &nbsp; <span>cardinality(R &times; S)</span> = c<sub>R</sub> &times; c<sub>S</sub></p>
+<p>So <code>SELECT * FROM EMP, DEPT;</code> gives 5 + 3 = 8 columns and 7 &times; 4 = 28 rows. Real queries keep only matching pairs with a join condition.</p>
+<pre><code>SELECT COUNT(*) AS rows_in_product FROM EMP, DEPT;
+SELECT E.EName, D.DName, D.City FROM EMP E, DEPT D WHERE E.DeptID = D.DeptID;
+SELECT E.EName, D.DName FROM EMP E JOIN DEPT D ON E.DeptID = D.DeptID WHERE D.City = &#x27;Delhi&#x27;;
+SELECT EName, DName FROM EMP NATURAL JOIN DEPT WHERE Salary &gt; 40000;
+
+rows_in_product
+---------------
+28
+(1 row)
+
+EName   | DName    | City
+--------+----------+-------
+Kritika | Sales    | Delhi
+Shabbir | Sales    | Delhi
+Anita   | Accounts | Hisar
+Ravi    | Accounts | Hisar
+Meena   | Research | Rohtak
+Tarun   | Research | Rohtak
+(6 rows)
+
+EName   | DName
+--------+------
+Kritika | Sales
+Shabbir | Sales
+(2 rows)
+
+EName | DName
+------+---------
+Anita | Accounts
+Tarun | Research
+(2 rows)</code></pre>
+<p>Three ways to write the same equi-join: a WHERE condition on two tables, <b>JOIN ... ON</b>, and <b>NATURAL JOIN</b>, which joins on the same-named columns and shows that column once. To join N tables on equality you need <b>N &minus; 1</b> join conditions. Zoya (NULL department) and department D04 never appear, because NULL matches nothing. An <b>outer join</b> keeps unmatched rows:</p>
+<pre><code>SELECT E.EName, D.DName FROM EMP E LEFT JOIN DEPT D ON E.DeptID = D.DeptID WHERE E.EmpNo &gt;= 106;
+SELECT D.DName, COUNT(E.EmpNo) AS staff FROM DEPT D LEFT JOIN EMP E ON E.DeptID = D.DeptID GROUP BY D.DName ORDER BY D.DName;
+
+EName | DName
+------+---------
+Tarun | Research
+Zoya  | NULL
+(2 rows)
+
+DName    | staff
+---------+------
+Accounts | 2
+Research | 2
+Sales    | 2
+Stores   | 0
+(4 rows)</code></pre>
+<p>LEFT JOIN keeps every row of the left table; where there is no match, the right-side columns are NULL (Zoya has DName NULL). COUNT(E.EmpNo) gives 0 for Stores; COUNT(*) would have given 1, because the unmatched row still exists. Outer joins go beyond the NCERT syllabus.</p>
+<div class="trap"><b>MySQL vs SQLite:</b> LEFT JOIN works in both. MySQL has no FULL OUTER JOIN; SQLite supports RIGHT and FULL joins only from version 3.39. Do not use FULL JOIN in a MySQL answer.</div>
+<p class="src">Source: NCERT Computer Science Class XII, Chapter 9, sections "Cartesian product", "Using two relations in a query" and "JOIN on two tables" (Examples 9.24 and 9.25, with the NATURAL JOIN form).</p>
+
+<h2>Nested queries (subqueries)</h2>
+<div class="def"><b>Definition</b> A <b>nested query</b> (उप-क्वेरी) is a complete SELECT-FROM-WHERE block placed <b>inside another SQL query</b>, usually in WHERE or HAVING. The inner query runs first and its result feeds the outer one.</div>
+<pre><code>SELECT EName, Salary FROM EMP WHERE Salary &gt; (SELECT AVG(Salary) FROM EMP);
+SELECT EName FROM EMP WHERE DeptID IN (SELECT DeptID FROM DEPT WHERE City = &#x27;Delhi&#x27;);
+SELECT DName FROM DEPT WHERE DeptID NOT IN (SELECT DeptID FROM EMP WHERE DeptID IS NOT NULL);
+
+EName | Salary
+------+-------
+Anita | 45000
+Tarun | 52000
+(2 rows)
+
+EName
+-------
+Kritika
+Shabbir
+(2 rows)
+
+DName
+------
+Stores
+(1 row)</code></pre>
+<p>First: the inner query gives 33142.857..., and the outer shows people above it (Anita and Tarun). Second: the inner query gives D01 and D04, so the outer shows the D01 employees (D04 has none). Third: departments with no employees (Stores). The <code>IS NOT NULL</code> inside matters: NOT IN with a NULL in the list returns no rows at all.</p>
+<p class="src">Source: NCERT Computer Science Class XII, Chapter 9 (queries). Behaviour of NOT IN with NULL checked by running it in SQLite 3.</p>
+
+<h2>Views</h2>
+<div class="def"><b>Definition</b> A <b>view</b> (दृश्य) is a <b>virtual table</b> (आभासी तालिका) defined by a stored SELECT. It holds no data of its own; the query runs each time the view is used. The tables that really store data are <b>base tables</b>.</div>
+<pre><code>CREATE VIEW DelhiStaff AS SELECT E.EmpNo, E.EName, D.DName FROM EMP E JOIN DEPT D ON E.DeptID = D.DeptID WHERE D.City = &#x27;Delhi&#x27;;
+SELECT * FROM DelhiStaff;
+UPDATE EMP SET EName = &#x27;Kritika S&#x27; WHERE EmpNo = 101;
+SELECT * FROM DelhiStaff;
+UPDATE EMP SET EName = &#x27;Kritika&#x27; WHERE EmpNo = 101;
+DROP VIEW DelhiStaff;
+
+EmpNo | EName   | DName
+------+---------+------
+101   | Kritika | Sales
+102   | Shabbir | Sales
+(2 rows)
+
+EmpNo | EName     | DName
+------+-----------+------
+101   | Kritika S | Sales
+102   | Shabbir   | Sales
+(2 rows)</code></pre>
+<p>The view followed the change in the base table at once, because it stores no rows. Uses: <b>hide columns</b> (security), <b>simplify</b> a long join into one name, and show different users different parts of the data.</p>
+<div class="trap"><b>MySQL vs SQLite:</b> a SQLite view is read-only (INSERT, UPDATE, DELETE on it are errors). In MySQL a simple one-table view can be updated; a view with joins, GROUP BY, DISTINCT or aggregates cannot. NCERT Class XII does not cover views, but HTET asks them 3 times.</div>
+<p class="src">Sources: SQLite documentation, "CREATE VIEW" and "SQL Features That SQLite Does Not Implement" (views are read-only); NIOS Lesson 23 lists views among the objects DDL creates.</p>
+
+<h2>DCL and TCL in short</h2>
+<table>
+<tr><th>Command</th><th>Group</th><th>What it does</th></tr>
+<tr><td>GRANT</td><td>DCL</td><td>Gives a user a privilege: <code>GRANT SELECT ON EMP TO user1;</code></td></tr>
+<tr><td>REVOKE</td><td>DCL</td><td>Takes a privilege back</td></tr>
+<tr><td>COMMIT</td><td>TCL</td><td>Makes the current transaction's changes permanent</td></tr>
+<tr><td>ROLLBACK</td><td>TCL</td><td>Cancels (undoes) the uncommitted changes</td></tr>
+<tr><td>SAVEPOINT</td><td>TCL</td><td>Marks a point inside a transaction to roll back to</td></tr>
+</table>
+<pre><code>BEGIN;
+DELETE FROM EMP2;
+SELECT COUNT(*) AS inside_transaction FROM EMP2;
+ROLLBACK;
+SELECT COUNT(*) AS after_rollback FROM EMP2;
+
+inside_transaction
+------------------
+0
+(1 row)
+
+after_rollback
+--------------
+6
+(1 row)</code></pre>
+<p>The DELETE was undone by ROLLBACK. In MySQL you start with <code>START TRANSACTION;</code>; in SQLite, <code>BEGIN;</code>. SQLite has no GRANT or REVOKE, because it is a single-file database.</p>
+<p class="src">Sources: NIOS Lesson 23 (DCL); SQLite documentation, "Transaction". TCL is covered further on the database concepts page (ACID).</p>
+
+<h2>Numericals</h2>
+<p>Tables used: EMP and DEPT from the sample section. Work each answer on paper first, then compare with the printed result.</p>
+<div class="nqs">
+<div class="nq"><p class="q">How many rows and columns does EMP have? What are its degree and cardinality?</p>
+<dl><dt>Given</dt><dd>EMP(EmpNo, EName, Salary, Bonus, DeptID) with 7 rows.</dd><dt>Find</dt><dd>Degree and cardinality.</dd></dl>
+<ol class="steps"><li>Degree = number of attributes (columns) = 5.</li><li>Cardinality = number of tuples (rows) = 7.</li></ol>
+<p class="ans">Answer: degree 5, cardinality 7</p></div>
+
+<div class="nq"><p class="q">Relation R has degree 4 and cardinality 6. Relation S has degree 3 and cardinality 5. Find the degree and cardinality of R &times; S.</p>
+<dl><dt>Given</dt><dd>d(R)=4, c(R)=6, d(S)=3, c(S)=5</dd><dt>Find</dt><dd>d(R&times;S), c(R&times;S)</dd></dl>
+<ol class="steps"><li>Degree adds: 4 + 3 = 7.</li><li>Cardinality multiplies: 6 &times; 5 = 30.</li></ol>
+<p class="ans">Answer: degree 7, cardinality 30</p></div>
+
+<div class="nq"><p class="q">Write the output of <code>SELECT EName, Salary FROM EMP WHERE Salary BETWEEN 28000 AND 45000 AND DeptID &lt;&gt; 'D01';</code></p>
+<pre><code>SELECT EName, Salary FROM EMP WHERE Salary BETWEEN 28000 AND 45000 AND DeptID &lt;&gt; &#x27;D01&#x27;;
+
+EName | Salary
+------+-------
+Anita | 45000
+Ravi  | 28000
+Meena | 32000
+(3 rows)</code></pre>
+<ol class="steps"><li>BETWEEN is inclusive. Salaries from 28000 to 45000: Shabbir 32000, Anita 45000, Ravi 28000, Meena 32000.</li><li>Remove D01: Shabbir goes.</li></ol>
+<p class="ans">Answer: Anita 45000, Ravi 28000, Meena 32000 (3 rows)</p></div>
+
+<div class="nq"><p class="q">How many rows does <code>SELECT * FROM EMP WHERE Bonus &lt;&gt; 2000;</code> return? What about <code>WHERE Bonus &lt;&gt; 2000 OR Bonus IS NULL</code>?</p>
+<pre><code>SELECT COUNT(*) AS q1 FROM EMP WHERE Bonus &lt;&gt; 2000;
+SELECT COUNT(*) AS q2 FROM EMP WHERE Bonus &lt;&gt; 2000 OR Bonus IS NULL;
+
+q1
+--
+3
+(1 row)
+
+q2
+--
+6
+(1 row)</code></pre>
+<ol class="steps"><li>Bonus values: 1500, 2000, NULL, 1000, NULL, 3000, NULL.</li><li>Not equal to 2000 and not NULL: 1500, 1000, 3000 = 3 rows. The NULL rows give "unknown", so they are left out.</li><li>With OR IS NULL, add the 3 NULL rows: 6 rows.</li></ol>
+<p class="ans">Answer: 3, then 6</p></div>
+
+<div class="nq"><p class="q">What does <code>SELECT COUNT(*), COUNT(Bonus), COUNT(DISTINCT DeptID), SUM(Bonus) / COUNT(Bonus) FROM EMP;</code> return?</p>
+<pre><code>SELECT COUNT(*), COUNT(Bonus), COUNT(DISTINCT DeptID), SUM(Bonus) / COUNT(Bonus) FROM EMP;
+
+COUNT(*) | COUNT(Bonus) | COUNT(DISTINCT DeptID) | SUM(Bonus) / COUNT(Bonus)
+---------+--------------+------------------------+--------------------------
+7        | 4            | 3                      | 1875
+(1 row)</code></pre>
+<ol class="steps"><li>COUNT(*) counts rows: 7.</li><li>COUNT(Bonus) skips three NULLs: 4.</li><li>Distinct DeptID values, excluding NULL: D01, D02, D03 = 3.</li><li>SUM(Bonus) = 1500 + 2000 + 1000 + 3000 = 7500; 7500 / 4 = 1875.</li></ol>
+<p class="ans">Answer: 7, 4, 3, 1875</p></div>
+
+<div class="nq"><p class="q">Output of <code>SELECT DeptID, SUM(Salary) FROM EMP GROUP BY DeptID HAVING SUM(Salary) &gt; 60000;</code></p>
+<pre><code>SELECT DeptID, SUM(Salary) FROM EMP GROUP BY DeptID HAVING SUM(Salary) &gt; 60000;
+
+DeptID | SUM(Salary)
+-------+------------
+D02    | 73000
+D03    | 84000
+(2 rows)</code></pre>
+<ol class="steps"><li>Group sums: D01 = 25000 + 32000 = 57000; D02 = 45000 + 28000 = 73000; D03 = 32000 + 52000 = 84000; NULL group (Zoya) = 18000.</li><li>HAVING keeps sums above 60000: D02 and D03.</li></ol>
+<p class="ans">Answer: D02 73000; D03 84000</p></div>
+
+<div class="nq"><p class="q">Output of <code>SELECT EName FROM EMP WHERE EName LIKE '_____' ORDER BY EName DESC;</code> (five underscores)</p>
+<pre><code>SELECT EName FROM EMP WHERE EName LIKE &#x27;_____&#x27; ORDER BY EName DESC;
+
+EName
+-----
+Tarun
+Meena
+Anita
+(3 rows)</code></pre>
+<ol class="steps"><li>Name lengths: Kritika 7, Shabbir 7, Anita 5, Ravi 4, Meena 5, Tarun 5, Zoya 4.</li><li>Five-letter names: Anita, Meena, Tarun.</li><li>DESC order: Tarun, Meena, Anita.</li></ol>
+<p class="ans">Answer: Tarun, Meena, Anita</p></div>
+
+<div class="nq"><p class="q">Write the output of <code>SELECT DISTINCT City FROM DEPT;</code> and say how many rows it has.</p>
+<pre><code>SELECT DISTINCT City FROM DEPT;
+
+City
+------
+Delhi
+Hisar
+Rohtak
+(3 rows)</code></pre>
+<ol class="steps"><li>City values are Delhi, Hisar, Rohtak, Delhi.</li><li>DISTINCT removes the repeated Delhi.</li></ol>
+<p class="ans">Answer: 3 rows: Delhi, Hisar, Rohtak</p></div>
+
+<div class="nq"><p class="q">Show the result of <code>SELECT E.EName, D.DName FROM EMP E, DEPT D WHERE E.DeptID = D.DeptID AND D.City = 'Delhi';</code> How many rows does the plain Cartesian product have?</p>
+<pre><code>SELECT E.EName, D.DName FROM EMP E, DEPT D WHERE E.DeptID = D.DeptID AND D.City = &#x27;Delhi&#x27;;
+
+EName   | DName
+--------+------
+Kritika | Sales
+Shabbir | Sales
+(2 rows)</code></pre>
+<ol class="steps"><li>Cartesian product: 7 &times; 4 = 28 rows.</li><li>E.DeptID = D.DeptID keeps 6 rows. Zoya's NULL matches nothing and D04 matches no employee.</li><li>City = 'Delhi' keeps D01 (Sales) and D04 (Stores). Only D01 has employees: Kritika and Shabbir.</li></ol>
+<p class="ans">Answer: Kritika Sales; Shabbir Sales (28 rows before any condition)</p></div>
+
+<div class="nq"><p class="q">Output of the nested query <code>SELECT EName FROM EMP WHERE Salary = (SELECT MAX(Salary) FROM EMP WHERE DeptID = 'D02');</code></p>
+<pre><code>SELECT EName FROM EMP WHERE Salary = (SELECT MAX(Salary) FROM EMP WHERE DeptID = &#x27;D02&#x27;);
+
+EName
+-----
+Anita
+(1 row)</code></pre>
+<ol class="steps"><li>Inner query: D02 salaries are 45000 and 28000, so the maximum is 45000.</li><li>Outer query: who earns exactly 45000? Anita only.</li></ol>
+<p class="ans">Answer: Anita</p></div>
+
+<div class="nq"><p class="q">Output of <code>SELECT UPPER(SUBSTR(EName,1,2)) || '-' || LENGTH(EName) FROM EMP WHERE EmpNo IN (101, 104);</code> (|| joins text in SQLite and standard SQL; MySQL uses CONCAT.)</p>
+<pre><code>SELECT UPPER(SUBSTR(EName,1,2)) || &#x27;-&#x27; || LENGTH(EName) AS code FROM EMP WHERE EmpNo IN (101, 104);
+
+code
+----
+KR-7
+RA-4
+(2 rows)</code></pre>
+<ol class="steps"><li>101 is Kritika: first two letters Kr, uppercase KR; length 7. So KR-7.</li><li>104 is Ravi: RA, length 4. So RA-4.</li></ol>
+<p class="ans">Answer: KR-7 and RA-4</p></div>
+
+<div class="nq"><p class="q">After <code>UPDATE EMP3 SET Salary = Salary * 2 WHERE Bonus IS NULL;</code> (EMP3 is a copy of EMP), what is Zoya's new salary and the new total salary?</p>
+<pre><code>CREATE TABLE EMP3 AS SELECT * FROM EMP;
+UPDATE EMP3 SET Salary = Salary * 2 WHERE Bonus IS NULL;
+SELECT EName, Salary FROM EMP3 WHERE Bonus IS NULL;
+SELECT SUM(Salary) AS total FROM EMP3;
+
+EName | Salary
+------+-------
+Anita | 90000
+Meena | 64000
+Zoya  | 36000
+(3 rows)
+
+total
+------
+327000
+(1 row)</code></pre>
+<ol class="steps"><li>Bonus is NULL for Anita, Meena, Zoya, so their salaries double: 90000, 64000, 36000.</li><li>Old total 232000. The increase is 45000 + 32000 + 18000 = 95000.</li><li>New total = 232000 + 95000 = 327000.</li></ol>
+<p class="ans">Answer: Zoya 36000; total 327000</p></div>
+</div>
+<p class="src">All outputs in this section were produced by running the statements in SQLite 3 on the sample tables.</p>
+
+<h2>Diagrams</h2>
+<p>Two pictures to carry into the exam: the four command groups, and the order in which a SELECT is worked out.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 260" role="img" aria-label="Four SQL command groups: DDL, DML, DCL and TCL with their commands">
+<rect class="bx" x="8" y="8" width="176" height="240" rx="14"/><rect class="ab" x="8" y="8" width="176" height="46" rx="14"/><text x="96" y="38" text-anchor="middle" font-weight="600">DDL: structure</text>
+<text x="96" y="84" text-anchor="middle">CREATE</text><text x="96" y="112" text-anchor="middle">ALTER</text><text x="96" y="140" text-anchor="middle">DROP</text><text x="96" y="168" text-anchor="middle">TRUNCATE</text><text class="m" x="96" y="208" text-anchor="middle" font-size="12">table, column, database</text><text class="m" x="96" y="228" text-anchor="middle" font-size="12">the container</text>
+<rect class="bx" x="200" y="8" width="176" height="240" rx="14"/><rect class="ab" x="200" y="8" width="176" height="46" rx="14"/><text x="288" y="38" text-anchor="middle" font-weight="600">DML: rows</text>
+<text x="288" y="84" text-anchor="middle">SELECT</text><text x="288" y="112" text-anchor="middle">INSERT</text><text x="288" y="140" text-anchor="middle">UPDATE</text><text x="288" y="168" text-anchor="middle">DELETE</text><text class="m" x="288" y="208" text-anchor="middle" font-size="12">the data inside</text><text class="m" x="288" y="228" text-anchor="middle" font-size="12">the contents</text>
+<rect class="bx" x="392" y="8" width="176" height="240" rx="14"/><rect class="ab" x="392" y="8" width="176" height="46" rx="14"/><text x="480" y="38" text-anchor="middle" font-weight="600">DCL: permission</text>
+<text x="480" y="84" text-anchor="middle">GRANT</text><text x="480" y="112" text-anchor="middle">REVOKE</text><text class="m" x="480" y="208" text-anchor="middle" font-size="12">who may do what</text>
+<rect class="bx" x="584" y="8" width="168" height="240" rx="14"/><rect class="ab" x="584" y="8" width="168" height="46" rx="14"/><text x="668" y="38" text-anchor="middle" font-weight="600">TCL: transaction</text>
+<text x="668" y="84" text-anchor="middle">COMMIT</text><text x="668" y="112" text-anchor="middle">ROLLBACK</text><text x="668" y="140" text-anchor="middle">SAVEPOINT</text><text class="m" x="668" y="208" text-anchor="middle" font-size="12">save or undo</text><text class="m" x="668" y="228" text-anchor="middle" font-size="12">a group of changes</text>
+</svg><figcaption>Figure 1. The four groups of SQL commands. UPDATE and DELETE are DML; DROP, ALTER and TRUNCATE are DDL.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 150" role="img" aria-label="Order of working out a SELECT: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY">
+<rect class="bx" x="6" y="30" width="108" height="56" rx="12"/><text x="60" y="64" text-anchor="middle" font-weight="600">FROM</text>
+<rect class="bx" x="132" y="30" width="108" height="56" rx="12"/><text x="186" y="64" text-anchor="middle" font-weight="600">WHERE</text>
+<rect class="bx" x="258" y="30" width="108" height="56" rx="12"/><text x="312" y="64" text-anchor="middle" font-weight="600">GROUP BY</text>
+<rect class="bx" x="384" y="30" width="108" height="56" rx="12"/><text x="438" y="64" text-anchor="middle" font-weight="600">HAVING</text>
+<rect class="ab" x="510" y="30" width="108" height="56" rx="12"/><text x="564" y="64" text-anchor="middle" font-weight="600">SELECT</text>
+<rect class="bx" x="636" y="30" width="112" height="56" rx="12"/><text x="692" y="64" text-anchor="middle" font-weight="600">ORDER BY</text>
+<path class="al" d="M114 58 H132 M240 58 H258 M366 58 H384 M492 58 H510 M618 58 H636" fill="none"/>
+<text class="m" x="60" y="112" text-anchor="middle" font-size="12">pick tables</text><text class="m" x="186" y="112" text-anchor="middle" font-size="12">filter rows</text><text class="m" x="312" y="112" text-anchor="middle" font-size="12">make groups</text><text class="m" x="438" y="112" text-anchor="middle" font-size="12">filter groups</text><text class="m" x="564" y="112" text-anchor="middle" font-size="12">choose columns</text><text class="m" x="692" y="112" text-anchor="middle" font-size="12">sort output</text>
+<text class="a" x="380" y="16" text-anchor="middle" font-size="13">aggregates are allowed from HAVING onward, not in WHERE</text>
+</svg><figcaption>Figure 2. How a SELECT is worked out. This is why WHERE cannot use COUNT or AVG, but HAVING can.</figcaption></figure>
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Command-group questions.</b> Ask: does the command change the table or the rows? Table (CREATE, ALTER, DROP, TRUNCATE) is DDL. Rows (SELECT, INSERT, UPDATE, DELETE) is DML. GRANT and REVOKE are DCL. COMMIT and ROLLBACK are TCL.</li>
+<li><b>"Which is not a DDL / DML command"</b>: spot the one from the other group.</li>
+<li><b>Remove everything:</b> keep the table, remove rows = DELETE (or TRUNCATE). Remove the table too = DROP.</li>
+<li><b>"Add a column"</b> or "change the table design" = ALTER. "Change values" = UPDATE.</li>
+<li><b>Virtual table / derived from other tables</b> = View.</li>
+<li><b>Condition on groups</b> = HAVING. Condition on rows = WHERE. Sorting = ORDER BY.</li>
+<li><b>Output tracing:</b> run FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY on paper, and test NULL rows separately.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>DROP vs DELETE</td><td>DROP removes the table itself; DELETE removes rows and keeps the empty table</td></tr>
+<tr><td>DELETE vs TRUNCATE</td><td>DELETE (DML) can use WHERE; TRUNCATE (DDL) removes all rows with no WHERE</td></tr>
+<tr><td>ALTER vs UPDATE</td><td>ALTER changes table structure (DDL); UPDATE changes row values (DML)</td></tr>
+<tr><td>WHERE vs HAVING</td><td>rows before grouping vs groups after grouping</td></tr>
+<tr><td>COUNT(*) vs COUNT(col)</td><td>all rows vs only non-NULL values of col</td></tr>
+<tr><td>CHAR vs VARCHAR</td><td>fixed length (padded) vs variable length</td></tr>
+<tr><td>UNION vs UNION ALL</td><td>UNION drops duplicates; UNION ALL keeps them</td></tr>
+<tr><td>Table vs view</td><td>a stored base table vs a virtual table made from a SELECT</td></tr>
+<tr><td>= NULL vs IS NULL</td><td>= NULL never matches; IS NULL matches missing values</td></tr>
+<tr><td>Inner join vs LEFT JOIN</td><td>only matching rows vs all left rows plus matches</td></tr>
+</table>
+
+<h2>HTET questions, solved</h2>
+<div class="ex"><b>HTET 2020 Q91.</b> "SQL query and modification commands are represented in which of the following?" A DDL, B DML, C HTML, D XML. <b>Key: B.</b> Query (SELECT) and modification (INSERT, UPDATE, DELETE) all work on rows, so they are Data Manipulation Language. DDL defines structure; HTML and XML are not SQL command groups.</div>
+<div class="ex"><b>HTET 2020 Q108.</b> The outcome of a SELECT statement is a: A File, B Table, C Report, D Form. <b>Key: B.</b> A SELECT returns rows and columns, a result table. Reports and forms belong to front-end tools.</div>
+<div class="ex"><b>HTET 2020 Q124.</b> Used to sort rows in SQL: A SORTBY, B ALIGNBY, C ORDERBY, D GROUPBY. <b>Key: C.</b> The clause is ORDER BY (the option writes it joined). SORTBY and ALIGNBY do not exist. GROUP BY forms groups.</div>
+<div class="ex"><b>HTET 2020 Q126.</b> Query to remove a table and all its data: A Create Table, B Alter Table, C Drop Table, D None. <b>Key: C.</b> DROP TABLE deletes structure and rows. CREATE makes a table; ALTER edits its structure.</div>
+<div class="ex"><b>HTET 2021 Q99.</b> Not a valid aggregate function: A COUNT, B COMPUTE, C SUM, D MAX. <b>Key: B.</b> COMPUTE is not an SQL aggregate. COUNT, SUM, MAX (with MIN and AVG) are.</div>
+<div class="ex"><b>HTET 2021 Q102.</b> SQL views are also known as: A Simple Tables, B Virtual Tables, C Complex Tables, D Actual Tables. <b>Key: B.</b> A view stores a query, not rows, so it is a virtual table. "Actual tables" are base tables.</div>
+<div class="ex"><b>HTET 2021 Q113.</b> Ability to query information and insert, delete and modify tuples: A DML, B DDL, C Query, D Relational Schema. <b>Key: A.</b> Querying and changing tuples is DML. DDL defines structure; "Query" is only the reading part.</div>
+<div class="ex"><b>HTET 2021 Q117.</b> True about HAVING. <b>Key: C</b>, "Similar to WHERE clause but is used for groups rather than rows". A and B mix up rows, columns and groups. D is false: HAVING works after GROUP BY and can use aggregates, which WHERE cannot.</div>
+<div class="ex"><b>HTET 2021 Q118.</b> Generally used for creating the structure of relations and deleting a relation: A DML, B Query, C Relational Schema, D DDL. <b>Key: D.</b> Create and drop act on structure, so DDL.</div>
+<div class="ex"><b>HTET 2021 Q132.</b> Not a DDL command: A TRUNCATE, B ALTER, C CREATE, D UPDATE. <b>Key: D.</b> UPDATE changes row values (DML). TRUNCATE, ALTER and CREATE are DDL by the textbook grouping.</div>
+<div class="ex"><b>HTET 2022 Q99.</b> Command to add a new column: A ALTER, B UPDATE, C CHANGE, D ADD NEW. <b>Key: A.</b> <code>ALTER TABLE t ADD col type;</code>. UPDATE changes values. CHANGE and ADD NEW are not SQL commands for this.</div>
+<div class="ex"><b>HTET 2022 Q119.</b> True statement for sets R and S. <b>Key: C</b>, (R &minus; S) &cap; (S &minus; R) = &phi;. The two differences share no element. A is false (the symmetric difference is empty only if R = S). B is false (the symmetric difference is not the intersection). D is false (R &cup; S also contains the common elements).</div>
+<div class="ex"><b>HTET 2022 Q134.</b> I: keep R but delete all tuples. II: delete all information about R. <b>Key: B</b>, I is DELETE FROM R and II is DROP TABLE R. We ran it above: after DELETE the empty table stays; after DROP it is gone. A swaps the two. C uses syntax that does not exist. D uses ALTER, which only changes structure.</div>
+<div class="ex"><b>HTET 2023 Q92.</b> The select operation chooses a subset of tuples that satisfy a ______: A Check Condition, B Selection Condition, C Insertion Condition, D Update Condition. <b>Key: B.</b> In relational algebra the select operation picks the tuples that satisfy a selection condition; in SQL that is the WHERE clause.</div>
+<div class="ex"><b>HTET 2023 Q95.</b> Command to modify attribute values of selected tuples: A Drop, B Alter, C Update, D Modify. <b>Key: C.</b> UPDATE ... SET ... WHERE. ALTER changes structure. MODIFY appears only inside MySQL's ALTER TABLE ... MODIFY.</div>
+<div class="ex"><b>HTET 2023 Q139.</b> A single table derived from other tables, in SQL terminology: A Table, B View, C Base Table, D Form. <b>Key: B.</b> A view is derived from base tables.</div>
+<div class="ex"><b>HTET 2024 Q93.</b> In SQL, ______ is a virtual table derived from other tables. <b>Key: B</b> (View). Base tables hold real stored rows.</div>
+<div class="ex"><b>HTET 2024 Q97.</b> Operation used to change values of attributes in tuples of R: A Update, B Delete, C Select, D Where. <b>Key: A.</b> Delete removes tuples; Select reads; WHERE is only a clause.</div>
+<div class="ex"><b>HTET 2024 Q107.</b> ______ are complete select-from-where blocks within another SQL query: A Nested queries, B SQL queries, C Update queries, D Select queries. <b>Key: A.</b> See the nested queries section.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>SQL is non-procedural; commands are not case-sensitive; each statement ends with a semicolon.</li>
+<li>DDL (CREATE, ALTER, DROP, TRUNCATE) = structure. DML (SELECT, INSERT, UPDATE, DELETE) = rows. DCL (GRANT, REVOKE) = permissions. TCL (COMMIT, ROLLBACK, SAVEPOINT) = transactions.</li>
+<li>DROP removes the table; DELETE removes rows; ALTER adds, drops or changes a column; UPDATE changes values.</li>
+<li>Written order: SELECT, FROM, WHERE, GROUP BY, HAVING, ORDER BY. Work-out order: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY.</li>
+<li>BETWEEN includes both ends. LIKE: % = any number of characters, _ = exactly one. NULL needs IS NULL; = NULL finds nothing; COUNT(col), SUM and AVG skip NULL.</li>
+<li>Aggregates: COUNT, SUM, AVG, MIN, MAX (COMPUTE is not one). WHERE = rows, HAVING = groups.</li>
+<li>Cartesian product: degrees add, cardinalities multiply. A join of N tables needs N &minus; 1 conditions.</li>
+<li>View = virtual table derived from base tables. Nested query = SELECT block inside another query. A SELECT returns a table.</li>
+</ul></div>
+
+<h2>Practice</h2>
+<details class="quiz"><summary>Q1. Which is a DML command? (A) CREATE (B) ALTER (C) INSERT (D) DROP</summary><p><b>Answer: (C)</b> INSERT adds rows. The other three change structure (DDL).</p></details>
+<details class="quiz"><summary>Q2. To delete all rows but keep the table, use: (A) DROP TABLE (B) DELETE FROM (C) ALTER TABLE (D) REMOVE</summary><p><b>Answer: (B)</b> DELETE FROM removes rows only. DROP TABLE removes the table. REMOVE is not an SQL command.</p></details>
+<details class="quiz"><summary>Q3. Which pattern matches exactly three-letter names ending in 'a'? (A) 'a%' (B) '%a' (C) '__a' (D) '_a_'</summary><p><b>Answer: (C)</b> '__a' is two wildcards then a: three letters ending in a. '%a' matches any length.</p></details>
+<details class="quiz"><summary>Q4. Salary has values 10, 20, NULL, 30. What is AVG(Salary)? (A) 15 (B) 20 (C) 60 (D) NULL</summary><p><b>Answer: (B)</b> AVG skips NULL: (10 + 20 + 30) / 3 = 20, not 60 / 4.</p></details>
+<details class="quiz"><summary>Q5. Which clause filters groups? (A) WHERE (B) HAVING (C) ORDER BY (D) FROM</summary><p><b>Answer: (B)</b> HAVING works on groups after GROUP BY.</p></details>
+<details class="quiz"><summary>Q6. R has degree 3 and 4 tuples; S has degree 2 and 5 tuples. R x S has: (A) degree 5, 9 tuples (B) degree 5, 20 tuples (C) degree 6, 20 tuples (D) degree 6, 9 tuples</summary><p><b>Answer: (B)</b> Degrees add (3 + 2), cardinalities multiply (4 x 5).</p></details>
+<details class="quiz"><summary>Q7. Which statement returns no row when Bonus has NULLs and no other value? (A) WHERE Bonus IS NULL (B) WHERE Bonus = NULL (C) WHERE Bonus IS NOT NULL (D) none</summary><p><b>Answer: (B)</b> Comparing with = NULL is never true.</p></details>
+<details class="quiz"><summary>Q8. A view is: (A) a copy of a table (B) a virtual table based on a SELECT (C) an index (D) a constraint</summary><p><b>Answer: (B)</b></p></details>
+<details class="quiz"><summary>Q9. Which makes a transaction's changes permanent? (A) ROLLBACK (B) SAVEPOINT (C) COMMIT (D) REVOKE</summary><p><b>Answer: (C)</b></p></details>
+<details class="quiz"><summary>Q10. Which clause is written first among these? (A) HAVING (B) GROUP BY (C) WHERE (D) ORDER BY</summary><p><b>Answer: (C)</b> The written order is WHERE, GROUP BY, HAVING, ORDER BY.</p></details>

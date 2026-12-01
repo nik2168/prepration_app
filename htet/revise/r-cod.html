@@ -1,0 +1,166 @@
+<figure class="cover"><img src="revise/img/r-cod.webp" alt="Lampboard of an Enigma cipher machine, with the letters lit up in a keyboard grid" loading="lazy"><figcaption>The lampboard of an Enigma cipher machine. Each key press lights the coded letter, so the code is a fixed rule applied letter by letter. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AAn_Enigma_machine.jpg" target="_blank" rel="noopener">Robert-brook, CC0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 2020 to 2024, 7 questions: 5 coding-decoding (letter shifts, reversals, block rules, position rules, sentence codes) and 2 word-building questions. Each code in HTET is a rule that you can find from one or two worked samples. Find the rule, then check it against every sample before you use it.</p>
+
+<h2>Introduction</h2>
+<div class="def"><b>Definition</b> <b>Coding</b> changes a word or letter by a fixed rule. <b>Decoding</b> applies the rule in reverse. <b>Word building</b> forms meaningful words from a given set of letters. <b>Indexing</b> gives the position of an item in a word or list. <b>Address and date matching</b> checks whether a coded address or date fits its rule, field by field.</div>
+<p>This page covers the syllabus line: coding and decoding, word building, small and capital letter and number coding, indexing, and address and date matching.</p>
+<p class="src">Source: the method follows standard reasoning textbooks. No NCERT or NIOS chapter covers coding. The syllabus line is the BSEH item printed by the app data.</p>
+
+<h2>Core idea: the A to Z table first</h2>
+<p>Every letter code is built from the alphabet positions. Write the position of each letter (A = 1 to Z = 26). The reverse position is 27 minus the forward position. Anchors E, J, O, T, Y are 5, 10, 15, 20, 25 forward. Once you can say the number for a letter in one second, most codes become simple arithmetic.</p>
+<div class="ex"><b>Method.</b> Take the first sample. Write each letter with its number. Test the simplest rule (shift, mirror, reverse, swap). If none works, look for blocks (groups of 2, 3 or 4) or for a rule that depends on the position in the word. Then check the rule on the second sample.</div>
+
+<h2>Letter coding types</h2>
+<h3>1. Shift (move each letter by a fixed amount)</h3>
+<p>Each letter moves k places forward (+k) or back (−k). Wrap from Z to A if needed.</p>
+<div class="ex"><b>Worked example.</b> Code CAT with shift +2.<ol class="steps"><li>C (3) + 2 = 5, E.</li><li>A (1) + 2 = 3, C.</li><li>T (20) + 2 = 22, V.</li><li>Answer: ECV.</li></ol></div>
+
+<h3>2. Mirror (opposite letter)</h3>
+<p>The opposite of the letter at position n is the letter at position 27 − n. A is opposite Z, B is opposite Y, and so on. Figure 1 shows the pairs.</p>
+<div class="ex"><b>Worked example.</b> Decode GSV. G (7) gives 27 − 7 = 20, T. S (19) gives 8, H. V (22) gives 5, E. Answer: THE.</div>
+
+<h3>3. Reverse, then shift</h3>
+<p>Write the word backwards, then shift each letter. This was the rule in HTET 2021 Q61.</p>
+<div class="ex"><b>Worked example.</b> Code PEN. Reverse to NEP. Shift −1: N to M, E to D, P to O. Answer: MDO.</div>
+
+<h3>4. Block rules</h3>
+<p>Split the word into blocks, then change each block the same way. Two block rules appeared in HTET:</p>
+<div class="cards">
+ <div><h3>Blocks of three (2020 Q61)</h3><p>Swap the first two letters of each block. Move the third letter one place forward. A leftover pair only swaps.</p></div>
+ <div><h3>Blocks of four (2022 Q70)</h3><p>Reverse each block of four. Then move every letter one place forward.</p></div>
+</div>
+<div class="ex"><b>Worked example.</b> Code SCHOOL with blocks of four. SCHO reversed is OHCS, then +1 gives PIDT. OL reversed is LO, then +1 gives MP. Answer: PIDTMP.</div>
+
+<h3>5. Position rules (HTET 2023 Q65)</h3>
+<p>The rule can depend on where a letter sits in a group. In that question, the first letter of each group of three gives 23 minus its number, the second gives 24 minus its number, and the third gives 25 minus its number. The table below applies it to BDF.</p>
+<table><tr><th>Position in group</th><th>Input</th><th>Number</th><th>Rule</th><th>Output</th></tr>
+<tr><td>1st</td><td>B</td><td>2</td><td>23 − 2 = 21</td><td>U</td></tr>
+<tr><td>2nd</td><td>D</td><td>4</td><td>24 − 4 = 20</td><td>T</td></tr>
+<tr><td>3rd</td><td>F</td><td>6</td><td>25 − 6 = 19</td><td>S</td></tr></table>
+<p>Answer: UTS.</p>
+
+<h3>6. Sentence (word-by-word) codes (HTET 2024 Q62)</h3>
+<p>Each word has one code. To find the code of a word, find a sentence that contains it, and then find the only code common to both sentences. Two sentences that share a word share its code.</p>
+<ol class="steps"><li>Put the codes of each sentence in a list.</li><li>Find the word shared by two sentences.</li><li>The code common to both sentences is the code of the shared word.</li></ol>
+
+<h2>Number coding, sums and indexing</h2>
+<div class="cards">
+ <div><h3>Number coding</h3><p>Write A = 1 to Z = 26. Code BEAR as 2-5-1-18. To decode 20-8-5, read T, H, E.</p></div>
+ <div><h3>Letter sum</h3><p>Add the positions. CAT is 3 + 1 + 20 = 24. DOG is 4 + 15 + 7 = 26.</p></div>
+ <div><h3>Indexing from the start</h3><p>Count from 1. PATTERN: the 5th letter is E.</p></div>
+ <div><h3>Indexing from the end</h3><p>The last letter is index n. The second from the end is index n − 1. PATTERN: the second from the end is R.</p></div>
+</div>
+
+<h2>Small and capital letters and numbers</h2>
+<p>A code may change letter case or mix letters and digits. Apply the rule to the letter, then keep the case that the question asks for. Do not change the case when the question does not say so. When a code uses digits, check whether the digits stand for letter positions (1 = A) or for a separate table.</p>
+
+<h2>Address and date matching</h2>
+<p>An address code usually has fixed fields, for example block letter then flat number. Match field by field: the block must match, then the flat number. One wrong field makes the whole code wrong.</p>
+<p>A date code often uses the order day then month (DDMM). Read the first two digits as the day and the last two as the month. The code 1508 is 15 August, and 2703 is 27 March. Read the code in the order the question states; if it does not say, use the most common order in the question.</p>
+
+<h2>Word building</h2>
+<p>Use each letter only as many times as it appears in the given set. Form 2-, 3-, 4- and 5-letter words systematically. Start with the shortest words, then the longer ones. Check each word against common English spelling, not against a dictionary of obscure words.</p>
+<ol class="steps"><li>Write the letters in alphabetical order to see which letters you have.</li><li>Try each pair of letters for 2-letter words, then triples, then full length.</li><li>Eliminate any word that uses a letter you do not have, or uses one letter twice.</li><li>Count the words that remain.</li></ol>
+<p>Splitting is a different task. Figure 3 shows the splits of HEARTLESS (HE + ART + LESS gives the most meaningful words, 3).</p>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li>Write the position of each letter in the first sample, then test the mirror and shift rules first.</li>
+<li>If the word is long, test the block rules: blocks of 2, 3 and 4.</li>
+<li>Check the rule on the second sample. A rule that fails once is wrong.</li>
+<li>Apply the rule to the question word. Check the first and last letter of your answer against the options.</li>
+<li>For word building, count letters first, then build the words.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+ <div><h3>Shift or mirror</h3><p>A shift adds the same number to each position. A mirror changes position n to 27 − n. Test both on a single letter: CAT shifted +2 gives ECV, but mirrored gives XZG.</p></div>
+ <div><h3>Reverse or mirror</h3><p>Reverse is the order of letters. Mirror is the alphabet. "Reverse then shift" (HTET 2021 Q61) is different from "mirror".</p></div>
+ <div><h3>Index from the start or the end</h3><p>The 2nd letter from the end is not the 2nd letter. Check the question wording.</p></div>
+ <div><h3>Word or split</h3><p>"How many words" asks for words. "How many splits" asks for ways to divide the word. A split can use two or three words.</p></div>
+</div>
+
+<h2>HTET past questions, solved</h2>
+<p>Each key below is the key printed in the question bank. Each explanation checks the key against every sample.</p>
+<div class="ex"><b>HTET 2020 Q61 (R.cod).</b> In a code, DISTANCE is IDTATOEC and DOCUMENT is ODDMUFTN. How is THURSDAY written? Options: A) HTRUDSYA B) HTVSREYA C) UHVSTEYA D) VIRUDSZB<br><b>Key: B.</b> Split each word into blocks of three. In a block, the first two letters swap and the third letter moves one place forward. A leftover pair only swaps. DISTANCE: DIS becomes IDT, TAN becomes ATO, CE becomes EC, giving IDTATOEC. DOCUMENT: DOC becomes ODD, UME becomes MUF, NT becomes TN, giving ODDMUFTN. THURSDAY: THU becomes HTV, RSD becomes SRE, AY becomes YA, giving HTVSREYA. Option A has the wrong third letter, and C and D do not follow the swap.</div>
+<div class="ex"><b>HTET 2020 Q67 (R.wor).</b> How many independent meaningful words can HEARTLESS be divided into, keeping the letter order and using each letter once? Options: A) 1 B) 2 C) 3 D) 4<br><b>Key: C.</b> Possible splits: HE + ART + LESS (3 words). HEART + LESS (2 words). HEARTLESS itself (1 word). No split gives 4. The key 3 is the largest number of meaningful words.</div>
+<div class="trap"><b>Trap check.</b> The question says "independent meaningful words", which can be read as any valid split. Three splits exist (1, 2 or 3 words). The key takes the largest count, 3. If the paper meant the largest split, the key is right.</div>
+<div class="ex"><b>HTET 2021 Q61 (R.cod).</b> In a code, MONKEY is XDJMNL. How is TIGER written? Options: A) SDFHS B) SHFDQ C) QDFHS D) UJHFS<br><b>Key: C.</b> Reverse the word, then move each letter back one place. MONKEY reversed is YEKNOM. Back one place gives XDJMNL, which matches. TIGER reversed is REGIT. Back one place gives QDFHS.</div>
+<div class="ex"><b>HTET 2022 Q70 (R.cod).</b> PARTICLE is USBQFMDJ and GENERATE is FOFHFUBS. How is DOCUMENT written? Options: A) VDEPUOSF B) VDPENFUQ C) VDPEUOFN D) VDPEUOSF<br><b>Key: C.</b> Split each word into blocks of four. Reverse each block, then move each letter one place forward. PARTICLE: PART becomes TRAP, then USBQ; ICLE becomes ELCI, then FMDJ. DOCUMENT: DOCU reversed is UCOD, then VDPE. MENT reversed is TNEM, then UOFN. So DOCUMENT is VDPEUOFN (option C). Option D differs only in the last letters.</div>
+<div class="ex"><b>HTET 2023 Q65 (R.cod).</b> CEG is TSR and FHJ is QPO. How is IKM written? Options: A) NOP B) NOL C) NMK D) NML<br><b>Key: D.</b> Each letter in a group of three has its own rule: the first letter gives 23 minus its number, the second gives 24 minus its number, the third gives 25 minus its number. Check: C (3) gives 20, T. E (5) gives 19, S. G (7) gives 18, R. So CEG is TSR. For IKM: I (9) gives 14, N. K (11) gives 13, M. M (13) gives 12, L. So IKM is NML.</div>
+<div class="ex"><b>HTET 2023 Q66 (R.wor).</b> How many meaningful words can be formed with the letters EAML? Options: A) 1 B) 2 C) 3 D) 4<br><b>Key: C.</b> Use each letter once, in any order. LAME, MALE and MEAL are words. No other arrangement is a common English word. The answer is 3.</div>
+<div class="ex"><b>HTET 2024 Q62 (R.cod).</b> In a code, 'sun shines brightly' is 'ba lo sul', 'houses are brightly lit' is 'kado ula ari ba', and 'light comes from sun' is 'dopi kup lo nro'. Codes for 'sun' and 'brightly'? Options: A) sul, ba B) sul, lo C) ba, lo D) lo, ba<br><b>Key: D.</b> Find words common to two sentences. 'brightly' appears in sentences 1 and 2, and the only code common to both is 'ba'. 'sun' appears in sentences 1 and 3, and the only code common to both is 'lo'. So sun = lo and brightly = ba, which is option D.</div>
+
+<h2>More worked examples</h2>
+<div class="ex"><b>Word building, steps.</b> Make words from C, A, R, E (each letter once).<ol class="steps"><li>Two letters: no common English word can be made from this set, so start with three letters.</li><li>Three letters: ARC, CAR, ACE (all using letters from C, A, R, E).</li><li>Four letters: ACRE, RACE, CARE. ACER is not a common word, so it is left out.</li><li>Count the full-length words: 3. Answer: 3 (ACRE, RACE, CARE).</li></ol></div>
+<div class="ex"><b>Address matching, steps.</b> Code C-17 means block C, flat 17.<ol class="steps"><li>Read the first field: block C.</li><li>Read the second field: flat 17.</li><li>Check each option. "Flat 17, Block C" matches both. "Flat 7, Block C" fails the flat. "Flat 17, Block D" fails the block.</li></ol></div>
+<div class="ex"><b>Date matching, steps.</b> Code 0412 means day then month.<ol class="steps"><li>Day: 04, which is 4.</li><li>Month: 12, which is December.</li><li>Answer: 4 December. The code 1204 would be 12 April, so the order matters.</li></ol></div>
+<div class="ex"><b>Position rule, steps.</b> Code DEF with the HTET 2023 Q65 rule.<ol class="steps"><li>Letter 1 of the group, D (4): 23 − 4 = 19, S.</li><li>Letter 2, E (5): 24 − 5 = 19, S.</li><li>Letter 3, F (6): 25 − 6 = 19, S.</li><li>Answer: SSS. Three equal outputs are a clue that the rule has a constant output for this input.</li></ol></div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Write the alphabet positions, forward and reverse (27 − n). Anchors E, J, O, T, Y are 5, 10, 15, 20, 25.</li>
+<li>Test shift, mirror, reverse-then-shift, then block rules (blocks of 3 and 4), then position rules.</li>
+<li>Always check the rule on every sample before you apply it.</li>
+<li>Sentence codes: the common word between two sentences gives the common code.</li>
+<li>Word building: count letters, then build 2-letter, 3-letter and full-length words without repeating a letter.</li>
+<li>Dates: DDMM. Addresses: match field by field.</li>
+</ul>
+</div>
+
+<h2>Practice quiz</h2>
+<details class="quiz"><summary>Code BAT by shifting each letter one place forward. A) ZAS B) CBU C) ABS D) BAU</summary><p>Answer: B. B to C, A to B, T to U gives CBU.</p></details>
+<details class="quiz"><summary>Code ZEBRA with the mirror rule (A = Z, B = Y, and so on). A) AVYIZ B) ZVYRA C) AZYIB D) AVYIA</summary><p>Answer: A. Z to A, E to V, B to Y, R to I, A to Z: AVYIZ.</p></details>
+<details class="quiz"><summary>Decode XLWV with the mirror rule. A) CODE B) EDOC C) DODE D) CODA</summary><p>Answer: A. X (24) to C, L (12) to O, W (23) to D, V (22) to E: CODE.</p></details>
+<details class="quiz"><summary>PEN is 16-5-14. What is INK in the same code? A) 9-14-11 B) 11-14-9 C) 9-13-11 D) 8-14-11</summary><p>Answer: A. I = 9, N = 14, K = 11.</p></details>
+<details class="quiz"><summary>What is the sum of the letter values (A = 1) in DOG?</summary><p>Answer: 26. D 4 + O 15 + G 7 = 26.</p></details>
+<details class="quiz"><summary>In EDUCATION, which letter is 6th (counting from the start)?</summary><p>Answer: T. E1 D2 U3 C4 A5 T6.</p></details>
+<details class="quiz"><summary>Code CAT under the block-3 rule.</summary><p>Answer: ACU. Block CAT: swap C and A to give AC, then T moves to U: ACU.</p></details>
+<details class="quiz"><summary>How many meaningful words can be made from E, A, M, L (each letter once)?</summary><p>Answer: 3. LAME, MALE and MEAL.</p></details>
+<details class="quiz"><summary>Decode the date code 2509.</summary><p>Answer: 25 September. Day 25, month 09 (September).</p></details>
+<details class="quiz"><summary>Under the block-4 rule, code NEAT. A) UBFO B) OFBU C) TAEN D) VDGP</summary><p>Answer: A. Reverse NEAT to TAEN, then +1 gives UBFO.</p></details>
+
+<h2>Diagrams</h2>
+<p>The mirror pairs, the block rule applied to DISTANCE, and the splits of HEARTLESS. Use them to check each step.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 780 240" role="img" aria-label="Mirror pairs of the alphabet, A with Z through M with N"><rect class="bx" x="20" y="20" width="52" height="48" rx="6"/><text x="46" y="52" font-size="20" text-anchor="middle">A</text><rect class="ab" x="20" y="120" width="52" height="48" rx="6"/><text x="46" y="152" font-size="20" text-anchor="middle">Z</text><text x="46" y="88" font-size="13" text-anchor="middle" class="m">1</text><text x="46" y="188" font-size="13" text-anchor="middle" class="m">26</text><rect class="bx" x="78" y="20" width="52" height="48" rx="6"/><text x="104" y="52" font-size="20" text-anchor="middle">B</text><rect class="ab" x="78" y="120" width="52" height="48" rx="6"/><text x="104" y="152" font-size="20" text-anchor="middle">Y</text><text x="104" y="88" font-size="13" text-anchor="middle" class="m">2</text><text x="104" y="188" font-size="13" text-anchor="middle" class="m">25</text><rect class="bx" x="136" y="20" width="52" height="48" rx="6"/><text x="162" y="52" font-size="20" text-anchor="middle">C</text><rect class="ab" x="136" y="120" width="52" height="48" rx="6"/><text x="162" y="152" font-size="20" text-anchor="middle">X</text><text x="162" y="88" font-size="13" text-anchor="middle" class="m">3</text><text x="162" y="188" font-size="13" text-anchor="middle" class="m">24</text><rect class="bx" x="194" y="20" width="52" height="48" rx="6"/><text x="220" y="52" font-size="20" text-anchor="middle">D</text><rect class="ab" x="194" y="120" width="52" height="48" rx="6"/><text x="220" y="152" font-size="20" text-anchor="middle">W</text><text x="220" y="88" font-size="13" text-anchor="middle" class="m">4</text><text x="220" y="188" font-size="13" text-anchor="middle" class="m">23</text><rect class="bx" x="252" y="20" width="52" height="48" rx="6"/><text x="278" y="52" font-size="20" text-anchor="middle">E</text><rect class="ab" x="252" y="120" width="52" height="48" rx="6"/><text x="278" y="152" font-size="20" text-anchor="middle">V</text><text x="278" y="88" font-size="13" text-anchor="middle" class="m">5</text><text x="278" y="188" font-size="13" text-anchor="middle" class="m">22</text><rect class="bx" x="310" y="20" width="52" height="48" rx="6"/><text x="336" y="52" font-size="20" text-anchor="middle">F</text><rect class="ab" x="310" y="120" width="52" height="48" rx="6"/><text x="336" y="152" font-size="20" text-anchor="middle">U</text><text x="336" y="88" font-size="13" text-anchor="middle" class="m">6</text><text x="336" y="188" font-size="13" text-anchor="middle" class="m">21</text><rect class="bx" x="368" y="20" width="52" height="48" rx="6"/><text x="394" y="52" font-size="20" text-anchor="middle">G</text><rect class="ab" x="368" y="120" width="52" height="48" rx="6"/><text x="394" y="152" font-size="20" text-anchor="middle">T</text><text x="394" y="88" font-size="13" text-anchor="middle" class="m">7</text><text x="394" y="188" font-size="13" text-anchor="middle" class="m">20</text><rect class="bx" x="426" y="20" width="52" height="48" rx="6"/><text x="452" y="52" font-size="20" text-anchor="middle">H</text><rect class="ab" x="426" y="120" width="52" height="48" rx="6"/><text x="452" y="152" font-size="20" text-anchor="middle">S</text><text x="452" y="88" font-size="13" text-anchor="middle" class="m">8</text><text x="452" y="188" font-size="13" text-anchor="middle" class="m">19</text><rect class="bx" x="484" y="20" width="52" height="48" rx="6"/><text x="510" y="52" font-size="20" text-anchor="middle">I</text><rect class="ab" x="484" y="120" width="52" height="48" rx="6"/><text x="510" y="152" font-size="20" text-anchor="middle">R</text><text x="510" y="88" font-size="13" text-anchor="middle" class="m">9</text><text x="510" y="188" font-size="13" text-anchor="middle" class="m">18</text><rect class="bx" x="542" y="20" width="52" height="48" rx="6"/><text x="568" y="52" font-size="20" text-anchor="middle">J</text><rect class="ab" x="542" y="120" width="52" height="48" rx="6"/><text x="568" y="152" font-size="20" text-anchor="middle">Q</text><text x="568" y="88" font-size="13" text-anchor="middle" class="m">10</text><text x="568" y="188" font-size="13" text-anchor="middle" class="m">17</text><rect class="bx" x="600" y="20" width="52" height="48" rx="6"/><text x="626" y="52" font-size="20" text-anchor="middle">K</text><rect class="ab" x="600" y="120" width="52" height="48" rx="6"/><text x="626" y="152" font-size="20" text-anchor="middle">P</text><text x="626" y="88" font-size="13" text-anchor="middle" class="m">11</text><text x="626" y="188" font-size="13" text-anchor="middle" class="m">16</text><rect class="bx" x="658" y="20" width="52" height="48" rx="6"/><text x="684" y="52" font-size="20" text-anchor="middle">L</text><rect class="ab" x="658" y="120" width="52" height="48" rx="6"/><text x="684" y="152" font-size="20" text-anchor="middle">O</text><text x="684" y="88" font-size="13" text-anchor="middle" class="m">12</text><text x="684" y="188" font-size="13" text-anchor="middle" class="m">15</text><rect class="bx" x="716" y="20" width="52" height="48" rx="6"/><text x="742" y="52" font-size="20" text-anchor="middle">M</text><rect class="ab" x="716" y="120" width="52" height="48" rx="6"/><text x="742" y="152" font-size="20" text-anchor="middle">N</text><text x="742" y="88" font-size="13" text-anchor="middle" class="m">13</text><text x="742" y="188" font-size="13" text-anchor="middle" class="m">14</text></svg><figcaption>Figure 1. Mirror pairs of the alphabet. The reverse letter is 27 minus the forward position, so A pairs with Z, B with Y, up to M with N.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 780 250" role="img" aria-label="Block rule of HTET 2020 Q61 applied to DISTANCE"><rect class="bx" x="40" y="20" width="60" height="50" rx="6"/><text x="70" y="54" font-size="20" text-anchor="middle">D</text><rect class="bx" x="120" y="20" width="60" height="50" rx="6"/><text x="150" y="54" font-size="20" text-anchor="middle">I</text><rect class="bx" x="200" y="20" width="60" height="50" rx="6"/><text x="230" y="54" font-size="20" text-anchor="middle">S</text><rect class="bx" x="280" y="20" width="60" height="50" rx="6"/><text x="310" y="54" font-size="20" text-anchor="middle">T</text><rect class="bx" x="360" y="20" width="60" height="50" rx="6"/><text x="390" y="54" font-size="20" text-anchor="middle">A</text><rect class="bx" x="440" y="20" width="60" height="50" rx="6"/><text x="470" y="54" font-size="20" text-anchor="middle">N</text><rect class="bx" x="520" y="20" width="60" height="50" rx="6"/><text x="550" y="54" font-size="20" text-anchor="middle">C</text><rect class="bx" x="600" y="20" width="60" height="50" rx="6"/><text x="630" y="54" font-size="20" text-anchor="middle">E</text><rect class="ab" x="40" y="170" width="60" height="50" rx="6"/><text x="70" y="204" font-size="20" text-anchor="middle">I</text><rect class="ab" x="120" y="170" width="60" height="50" rx="6"/><text x="150" y="204" font-size="20" text-anchor="middle">D</text><rect class="ab" x="200" y="170" width="60" height="50" rx="6"/><text x="230" y="204" font-size="20" text-anchor="middle">T</text><rect class="ab" x="280" y="170" width="60" height="50" rx="6"/><text x="310" y="204" font-size="20" text-anchor="middle">A</text><rect class="ab" x="360" y="170" width="60" height="50" rx="6"/><text x="390" y="204" font-size="20" text-anchor="middle">T</text><rect class="ab" x="440" y="170" width="60" height="50" rx="6"/><text x="470" y="204" font-size="20" text-anchor="middle">O</text><rect class="ab" x="520" y="170" width="60" height="50" rx="6"/><text x="550" y="204" font-size="20" text-anchor="middle">E</text><rect class="ab" x="600" y="170" width="60" height="50" rx="6"/><text x="630" y="204" font-size="20" text-anchor="middle">C</text><line class="ln" x1="40" y1="16" x2="260" y2="16"/><text x="40" y="12" font-size="13" class="m">block 1</text><line class="ln" x1="280" y1="16" x2="500" y2="16"/><text x="280" y="12" font-size="13" class="m">block 2</text><line class="ln" x1="520" y1="16" x2="660" y2="16"/><text x="520" y="12" font-size="13" class="m">block 3</text><line class="al" x1="70" y1="78" x2="70" y2="162"/><line class="al" x1="150" y1="78" x2="150" y2="162"/><line class="al" x1="230" y1="78" x2="230" y2="162"/><line class="al" x1="310" y1="78" x2="310" y2="162"/><line class="al" x1="390" y1="78" x2="390" y2="162"/><line class="al" x1="470" y1="78" x2="470" y2="162"/><line class="al" x1="550" y1="78" x2="550" y2="162"/><line class="al" x1="630" y1="78" x2="630" y2="162"/><text x="40" y="240" font-size="13" class="m">Block 1: D I S becomes I D T (swap the first two, move the third letter forward by 1). Block 3: C E becomes E C (a pair only swaps).</text></svg><figcaption>Figure 2. The block-of-three rule from HTET 2020 Q61, applied to DISTANCE. Top row is the input, bottom row is the coded word IDTATOEC.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 780 240" role="img" aria-label="Splits of HEARTLESS into meaningful words"><rect class="bx" x="300" y="14" width="180" height="40" rx="8"/><text x="390" y="40" font-size="16" text-anchor="middle">HEARTLESS</text><line class="ln" x1="390" y1="54" x2="170" y2="110"/><line class="ln" x1="390" y1="54" x2="390" y2="110"/><line class="ln" x1="390" y1="54" x2="610" y2="110"/><rect class="ab" x="60" y="110" width="220" height="40" rx="8"/><text x="170" y="136" font-size="15" text-anchor="middle">HEART + LESS (2 words)</text><rect class="ab" x="300" y="110" width="180" height="40" rx="8"/><text x="390" y="136" font-size="15" text-anchor="middle">HE + ART + LESS (3)</text><rect class="bx" x="500" y="110" width="220" height="40" rx="8"/><text x="610" y="136" font-size="15" text-anchor="middle">Whole word (1)</text><text x="20" y="200" font-size="14" class="m">Splits keep the letter order and use each letter once.</text><text x="20" y="226" font-size="14" class="m">The most meaningful words in one split is 3 (HE, ART, LESS).</text></svg><figcaption>Figure 3. The ways to split HEARTLESS into meaningful words, keeping the letter order.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>Each item has a short working. Easy items come first, then exam-level codes.</p>
+<div class="nqs">
+<div class="nq"><p class="q">Shift +2: code CAT.</p><ol class="steps"><li>Each letter moves two places forward: C to E, A to C, T to V.</li></ol><p class="ans">Answer: ECV</p></div>
+<div class="nq"><p class="q">Shift −1: code HOUSE.</p><ol class="steps"><li>Each letter moves one place back: H to G, O to N, U to T, S to R, E to D.</li></ol><p class="ans">Answer: GNTRD</p></div>
+<div class="nq"><p class="q">Mirror (reverse alphabet): code HELLO.</p><ol class="steps"><li>Position 27 minus forward position: H (8) to S (19), E (5) to V (22), L (12) to O (15).</li></ol><p class="ans">Answer: SVOOL</p></div>
+<div class="nq"><p class="q">Decode with the mirror rule: GSV.</p><ol class="steps"><li>G (7) becomes 27 − 7 = 20, T. S (19) becomes 8, H. V (22) becomes 5, E.</li></ol><p class="ans">Answer: THE</p></div>
+<div class="nq"><p class="q">Reverse then shift −1: code PEN.</p><ol class="steps"><li>Reverse to NEP. Move each letter back one: N to M, E to D, P to O.</li></ol><p class="ans">Answer: MDO</p></div>
+<div class="nq"><p class="q">Reverse then shift −1: code TIGER (from HTET 2021 Q61).</p><ol class="steps"><li>Reverse to REGIT, then move back one place.</li></ol><p class="ans">Answer: QDFHS</p></div>
+<div class="nq"><p class="q">Block-3 rule: code CAT.</p><ol class="steps"><li>One block of three: swap the first two letters (A, C) and move T forward by 1 to U.</li></ol><p class="ans">Answer: ACU</p></div>
+<div class="nq"><p class="q">Block-3 rule: code MARCH.</p><ol class="steps"><li>Block MAR becomes AM and R moves to S: AMS. Leftover pair CH swaps to HC.</li></ol><p class="ans">Answer: AMSHC</p></div>
+<div class="nq"><p class="q">Block-4 rule: code SCHOOL.</p><ol class="steps"><li>Block SCHO reversed is OHCS, then +1 gives PIDT. Block OL reversed is LO, then +1 gives MP.</li></ol><p class="ans">Answer: PIDTMP</p></div>
+<div class="nq"><p class="q">Block-4 rule: code NEAT.</p><ol class="steps"><li>Reverse NEAT to TAEN, then move each letter forward by 1.</li></ol><p class="ans">Answer: UBFO</p></div>
+<div class="nq"><p class="q">Position rule (HTET 2023 Q65): code BDF.</p><ol class="steps"><li>In a group of three, the k-th letter gives (22 + k) minus its number. B (2): 23 − 2 = 21, U. D (4): 24 − 4 = 20, T. F (6): 25 − 6 = 19, S.</li></ol><p class="ans">Answer: UTS</p></div>
+<div class="nq"><p class="q">Number coding (A = 1): code BEAR as numbers.</p><ol class="steps"><li>B = 2, E = 5, A = 1, R = 18.</li></ol><p class="ans">Answer: 2-5-1-18</p></div>
+<div class="nq"><p class="q">Decode the numbers 20-8-5.</p><ol class="steps"><li>20 is T, 8 is H, 5 is E.</li></ol><p class="ans">Answer: THE</p></div>
+<div class="nq"><p class="q">Letter sum (A = 1): add the values of CAT.</p><ol class="steps"><li>C = 3, A = 1, T = 20. Sum: 3 + 1 + 20.</li></ol><p class="ans">Answer: 24</p></div>
+<div class="nq"><p class="q">Letter sum: add the values of DOG.</p><ol class="steps"><li>D = 4, O = 15, G = 7. Sum: 4 + 15 + 7.</li></ol><p class="ans">Answer: 26</p></div>
+<div class="nq"><p class="q">Sentence code: 'red car fast' = 'pe ta ro'; 'bus red slow' = 'lu pe ki'; 'slow car' = 'ki ta'. Code for 'slow'?</p><ol class="steps"><li>Red appears in the first two sentences, so pe is red. Car appears in the first and third, so ta is car. Slow appears in the second and third sentences, and the only code common to both is ki.</li></ol><p class="ans">Answer: ki</p></div>
+<div class="nq"><p class="q">Indexing (1-based): the 5th letter of PATTERN.</p><ol class="steps"><li>P1, A2, T3, T4, E5, R6, N7.</li></ol><p class="ans">Answer: E</p></div>
+<div class="nq"><p class="q">Indexing from the end: the 2nd letter from the end of PATTERN.</p><ol class="steps"><li>Last letter is N (7th). Second from the end is the 6th letter, R.</li></ol><p class="ans">Answer: R</p></div>
+<div class="nq"><p class="q">Index in a list: ANT, BEE, CAT, DOG. What is the index of DOG?</p><ol class="steps"><li>Count the place in the list: ANT 1, BEE 2, CAT 3, DOG 4.</li></ol><p class="ans">Answer: 4</p></div>
+<div class="nq"><p class="q">Date code (day then month, DDMM): decode 1508.</p><ol class="steps"><li>Day 15, month 08 (August).</li></ol><p class="ans">Answer: 15 August</p></div>
+<div class="nq"><p class="q">Date code: decode 2703.</p><ol class="steps"><li>Day 27, month 03 (March).</li></ol><p class="ans">Answer: 27 March</p></div>
+<div class="nq"><p class="q">Address matching: code B-12 means flat 12 in block B. Which code is for flat 7, block C?</p><ol class="steps"><li>Read the block letter first, then the flat number. Block C, flat 7 gives C-7.</li></ol><p class="ans">Answer: C-7</p></div>
+<div class="nq"><p class="q">Word building: how many words can be made from S, T, A, R (each letter once, four letters)?</p><ol class="steps"><li>STAR, RATS, ARTS, TARS and TSAR use each letter once.</li></ol><p class="ans">Answer: 5</p></div>
+<div class="nq"><p class="q">Word building: how many words can be made from C, A, R, E (each letter once)?</p><ol class="steps"><li>ACRE, RACE and CARE are words. ACER is not a common word.</li></ol><p class="ans">Answer: 3</p></div>
+<div class="nq"><p class="q">Anagram: rearrange LIPMSE into one word.</p><ol class="steps"><li>Letters L, I, P, M, S, E make SIMPLE.</li></ol><p class="ans">Answer: SIMPLE</p></div>
+<div class="nq"><p class="q">Shift +3: code XYZ.</p><ol class="steps"><li>X + 3 = A, Y + 3 = B, Z + 3 = C.</li></ol><p class="ans">Answer: ABC</p></div>
+<div class="nq"><p class="q">Mirror: code MONKEY.</p><ol class="steps"><li>M ↔ N, O ↔ L, N ↔ M, K ↔ P, E ↔ V, Y ↔ B.</li></ol><p class="ans">Answer: NLMPVB</p></div>
+<div class="nq"><p class="q">Position rule (HTET 2023 Q65 rule): code DEF.</p><ol class="steps"><li>First letter: 23 − 4 = 19, S. Second: 24 − 5 = 19, S. Third: 25 − 6 = 19, S. The answer is three equal letters, which is a check that the rule is right.</li></ol><p class="ans">Answer: SSS</p></div>
+<div class="nq"><p class="q">Word building: how many 3-letter words can be made from C, A, T, R (each letter once)?</p><ol class="steps"><li>CAT, ACT, ART, RAT, TAR, CAR and ARC.</li></ol><p class="ans">Answer: 7</p></div>
+<div class="nq"><p class="q">Address matching: which address matches code C-17? Options: Flat 17 Block C; Flat 7 Block C; Flat 17 Block D.</p><ol class="steps"><li>The block letter must be C and the flat must be 17. Only the first option matches both fields.</li></ol><p class="ans">Answer: Flat 17, Block C</p></div>
+<div class="nq"><p class="q">Date code: decode 0412.</p><ol class="steps"><li>Day 04, month 12 (December): 4 December.</li></ol><p class="ans">Answer: 4 December</p></div>
+</div>

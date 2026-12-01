@@ -1,0 +1,313 @@
+<figure class="cover"><img src="revise/img/cs-test.webp" alt="A programmer at a monitor showing code in an editor" loading="lazy"><figcaption>A programmer writing code. Testing checks this code against its requirements. Photo file: "Programmer writing code with Unit Tests". <a href="https://commons.wikimedia.org/wiki/File%3AProgrammer_writing_code_with_Unit_Tests.jpg" target="_blank" rel="noopener">Joonspoon, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 10 questions in 2020, 2021, 2022, 2024 and 2026. The main points: alternate names of white box testing (glass, clear, structural), the focus of black box testing (functionality against the requirements), the level that tests individual modules (unit), the approach that is not incremental (big bang), a matching exercise on test levels and types, and one formal-verification question. Learn the two methods, the four levels, and the names.</p>
+
+<h2>Introduction: why we test</h2>
+<div class="def"><b>Definition</b> <b>Software testing</b> is the process of running a program, or a part of it, to find faults and to check that it meets its requirements. Testing does not prove that a program is free of faults. It shows that the tested cases behave as expected.</div>
+<p>Testing is one stage of the SDLC. NCERT says the software industry tests complex applications in unit, integration, system and acceptance testing, and that defects found are debugged and tested again until none remain (NCERT CS Class 11, Ch 4, 4.2.4, p. 63). This page covers the two basic methods (black box and white box) and the four levels.</p>
+
+<h2>Core idea: two ways to choose test cases</h2>
+<p>A test case is an input, the expected output, and the steps to run it. There are two basic ways to design test cases. The difference is what the tester is allowed to look at.</p>
+<div class="cards">
+<div><h3>Black box testing</h3><p>The tester looks only at the inputs and outputs, and at the requirements. The code inside is hidden. Also called specification-based testing or behavioural testing.</p></div>
+<div><h3>White box testing</h3><p>The tester looks at the code and its internal logic (paths, branches, loops). Also called glass box, clear box, transparent box or structural testing.</p></div>
+</div>
+<p class="src">Sources: Wikipedia "Black-box testing" (local copy, SE_Wiki), Test procedures section: "the tester is aware of what the software is supposed to do but is not aware of how it does it." Wikipedia "White-box testing" (local copy), opening paragraph: "also known as clear box testing, glass box testing, transparent box testing, and structural testing."</p>
+
+<h2>Diagrams</h2>
+<p>Two figures: the V-model that links development and testing levels, and the contrast between black box and white box testing.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 335" role="img" aria-label="V-model: development stages on the left going down, matching test levels on the right going up">
+<rect class="bx" x="20" y="20" width="250" height="40" rx="6"/>
+<text x="145.0" y="44" text-anchor="middle" font-size="12">Requirements analysis</text>
+<rect class="ab" x="550" y="20" width="190" height="40" rx="6"/>
+<text x="645.0" y="44" text-anchor="middle" font-size="12">Acceptance testing</text>
+<line class="ln" x1="270" y1="40.0" x2="550" y2="40.0" stroke-dasharray="4 4"/>
+<line class="al" x1="145.0" y1="60" x2="145.0" y2="100" stroke-width="2"/>
+<line class="al" x1="645.0" y1="100" x2="645.0" y2="60" stroke-width="2"/>
+<rect class="bx" x="20" y="100" width="250" height="40" rx="6"/>
+<text x="145.0" y="124" text-anchor="middle" font-size="12">System design</text>
+<rect class="ab" x="550" y="100" width="190" height="40" rx="6"/>
+<text x="645.0" y="124" text-anchor="middle" font-size="12">System testing</text>
+<line class="ln" x1="270" y1="120.0" x2="550" y2="120.0" stroke-dasharray="4 4"/>
+<line class="al" x1="145.0" y1="140" x2="145.0" y2="180" stroke-width="2"/>
+<line class="al" x1="645.0" y1="180" x2="645.0" y2="140" stroke-width="2"/>
+<rect class="bx" x="20" y="180" width="250" height="40" rx="6"/>
+<text x="145.0" y="197" text-anchor="middle" font-size="12">Architecture</text>
+<text x="145.0" y="211" text-anchor="middle" font-size="12">(high-level) design</text>
+<rect class="ab" x="550" y="180" width="190" height="40" rx="6"/>
+<text x="645.0" y="204" text-anchor="middle" font-size="12">Integration testing</text>
+<line class="ln" x1="270" y1="200.0" x2="550" y2="200.0" stroke-dasharray="4 4"/>
+<line class="al" x1="145.0" y1="220" x2="145.0" y2="260" stroke-width="2"/>
+<line class="al" x1="645.0" y1="260" x2="645.0" y2="220" stroke-width="2"/>
+<rect class="bx" x="20" y="260" width="250" height="40" rx="6"/>
+<text x="145.0" y="277" text-anchor="middle" font-size="12">Module (detailed)</text>
+<text x="145.0" y="291" text-anchor="middle" font-size="12">design and coding</text>
+<rect class="ab" x="550" y="260" width="190" height="40" rx="6"/>
+<text x="645.0" y="284" text-anchor="middle" font-size="12">Unit testing</text>
+<line class="ln" x1="270" y1="280.0" x2="550" y2="280.0" stroke-dasharray="4 4"/>
+<text class="m" x="20" y="326" font-size="12">Development (goes down)</text>
+<text class="m" x="550" y="326" font-size="12">Testing (matched by level)</text>
+</svg><figcaption>Figure 1. The V-model. Each development stage on the left has a matching test level on the right. Coding is tested first by unit testing, and the requirements are tested last by acceptance testing. This is a standard textbook figure. The local V-model page was not available.</figcaption></figure>
+
+<figure class="wide"><svg viewBox="0 0 760 300" role="img" aria-label="Black box testing sees only inputs and outputs. White box testing sees the code inside the program.">
+<text x="190" y="22" text-anchor="middle" font-size="14">Black box testing</text>
+<rect class="bx" x="20" y="40" width="80" height="50" rx="6"/><text x="60" y="70" text-anchor="middle" font-size="12">Input</text>
+<line class="al" x1="100" y1="65" x2="130" y2="65" stroke-width="2"/>
+<rect class="on" x="130" y="40" width="120" height="50" rx="6"/><rect class="bx" x="130" y="40" width="120" height="50" rx="6" stroke-dasharray="5 4"/><text x="190" y="62" text-anchor="middle" font-size="12">Program</text><text x="190" y="78" text-anchor="middle" font-size="11" class="m">code hidden</text>
+<line class="al" x1="250" y1="65" x2="280" y2="65" stroke-width="2"/>
+<rect class="bx" x="280" y="40" width="80" height="50" rx="6"/><text x="320" y="70" text-anchor="middle" font-size="12">Output</text>
+<text x="190" y="120" text-anchor="middle" font-size="12" class="m">Test cases come from the requirements.</text>
+<text x="190" y="140" text-anchor="middle" font-size="12" class="m">Checks: functions, boundaries, classes.</text>
+
+<text x="570" y="22" text-anchor="middle" font-size="14">White box testing</text>
+<rect class="bx" x="400" y="40" width="80" height="50" rx="6"/><text x="440" y="70" text-anchor="middle" font-size="12">Input</text>
+<line class="al" x1="480" y1="65" x2="510" y2="65" stroke-width="2"/>
+<rect class="ab" x="510" y="40" width="120" height="50" rx="6"/><text x="570" y="62" text-anchor="middle" font-size="12">Program</text><text x="570" y="78" text-anchor="middle" font-size="11">code visible</text>
+<line class="al" x1="630" y1="65" x2="660" y2="65" stroke-width="2"/>
+<rect class="bx" x="660" y="40" width="80" height="50" rx="6"/><text x="700" y="70" text-anchor="middle" font-size="12">Output</text>
+<text x="570" y="120" text-anchor="middle" font-size="12" class="m">Test cases come from the code structure.</text>
+<text x="570" y="140" text-anchor="middle" font-size="12" class="m">Checks: statements, branches, paths, loops.</text>
+
+<line class="ln" x1="380" y1="10" x2="380" y2="170" stroke-width="1"/>
+<rect class="bx" x="40" y="190" width="680" height="80" rx="8"/>
+<text x="380" y="216" text-anchor="middle" font-size="13">Both can be used at unit, integration and system levels.</text>
+<text x="380" y="240" text-anchor="middle" font-size="12" class="m">Black box can also be used at acceptance level. White box is mostly used at unit level.</text>
+</svg><figcaption>Figure 2. Black box testing (left) uses only the requirements. White box testing (right) uses the code. The dashed border on the left shows that the code is hidden.</figcaption></figure>
+</div>
+<p class="src">Sources for the figure: Wikipedia "Black-box testing" (applied at unit, integration, system and acceptance levels); Wikipedia "White-box testing" (used at unit level most often, also at integration and system). Standard textbook knowledge for the test-technique names (equivalence classes, boundary values).</p>
+
+<h2>Black box testing: the method</h2>
+<p>Black box testing starts from the requirements and specifications. The tester writes the test cases before looking at the code, and then checks whether the output for each input matches the expected value. The requirement says what must happen. The tester only checks the result.</p>
+<ol class="steps">
+<li>Read the requirement, for example: "A student passes if the marks are 40 or more."</li>
+<li>Divide the inputs into equivalence classes: valid (40 to 100), invalid below 40, invalid above 100, and invalid non-numbers.</li>
+<li>Pick test values from each class. Add the boundary values (39, 40, 100, 101).</li>
+<li>Run each case. Compare the actual result with the expected result. Record the pass or fail.</li></ol>
+<div class="ex"><b>Example:</b> A withdrawal from an ATM is allowed up to the balance. The balance is 5000. The tester tries 4999, 5000 and 5001. The expected results are success, success and refusal. The tester does not need to know how the balance is stored.</div>
+<p><b>Strength:</b> the tester does not need code knowledge, so it works well for users and the acceptance stage. <b>Weakness:</b> code paths that the requirements do not describe may stay untested.</p>
+
+<h2>White box testing: the method</h2>
+<p>White box testing uses the code. The tester draws the program's control flow, chooses inputs that run each statement, branch and path, and compares the result with the expected output. It can find hidden logic errors that black box testing misses, but it can miss requirements that the code never implemented.</p>
+<table>
+<tr><th>Coverage type</th><th>What must run</th></tr>
+<tr><td>Statement coverage</td><td>Every line of code is run at least once</td></tr>
+<tr><td>Branch (decision) coverage</td><td>Every true and false outcome of each decision is run</td></tr>
+<tr><td>Path coverage</td><td>Every possible route through the code is run (limited in practice)</td></tr>
+<tr><td>Loop coverage</td><td>Loops run zero times, once, and more than once</td></tr>
+</table>
+<div class="ex"><b>Example:</b> A function has one if-statement: if x &gt; 0 then print "positive" else print "not positive".
+<ol class="steps">
+<li>Statement coverage: input x = 5 runs the if-branch, so all lines run only if the else line is also run. Use two inputs: x = 5 and x = −1.</li>
+<li>Branch coverage: x = 5 covers the true branch, x = −1 covers the false branch. Both branches are covered.</li></ol></div>
+<p><b>Basis path testing</b> is a white box method that uses the cyclomatic complexity (a number that counts the independent paths). See the Numericals section.</p>
+
+<h2>Numericals: white box and black box counting</h2>
+<p>Two numericals: cyclomatic complexity for white box testing, and the number of boundary tests for black box testing.</p>
+<div class="nqs">
+<div class="nq"><p class="q">A control flow graph has 6 nodes and 7 edges. Find the cyclomatic complexity V(G) = E − N + 2. How many independent paths must be tested in basis path testing?</p>
+<dl><dt>Given</dt><dd>N = 6, E = 7</dd><dt>Find</dt><dd>V(G)</dd></dl>
+<ol class="steps">
+<li>V(G) = E − N + 2 = 7 − 6 + 2</li>
+<li>V(G) = 3</li></ol>
+<p class="ans">Answer: V(G) = 3. Test 3 independent paths.</p>
+<p>Exam method: if the program has d decisions (binary conditions), V(G) = d + 1. Check: 2 decisions give V(G) = 3, the same answer.</p></div>
+
+<div class="nq"><p class="q">A program has three independent binary decisions (if-statements, no loops). What is the cyclomatic complexity, and how many independent paths must be tested?</p>
+<dl><dt>Given</dt><dd>d = 3 decisions</dd><dt>Find</dt><dd>V(G)</dd></dl>
+<ol class="steps">
+<li>V(G) = d + 1 = 3 + 1 = 4</li></ol>
+<p class="ans">Answer: 4 independent paths.</p></div>
+
+<div class="nq"><p class="q">The input for a field is an integer from 1 to 100. Using the two-value boundary method, how many test values are needed, and which are they?</p>
+<dl><dt>Given</dt><dd>valid range 1 to 100</dd><dt>Find</dt><dd>test values using boundaries</dd></dl>
+<ol class="steps">
+<li>Two-value boundary values: just outside and on each boundary: 0, 1, 100, 101.</li>
+<li>Count: 4 values.</li></ol>
+<p class="ans">Answer: 4 values: 0, 1, 100, 101.</p>
+<p>Exam method: list the lower boundary minus one, the lower boundary, the upper boundary, and the upper boundary plus one. Add a typical middle value if the question asks for three-value boundary testing (for example 50), which gives 6 values.</p></div>
+
+<div class="nq"><p class="q">The marks field accepts 0 to 100. Equivalence partitioning gives three classes (below 0, 0 to 100, above 100). How many test cases with one value per class and two boundary values per valid edge are needed?</p>
+<ol class="steps">
+<li>One value from each of the three classes: −5, 50, 105 (3 cases).</li>
+<li>Boundary values on the valid class: 0 and 100 (2 cases).</li>
+<li>Total: 5 test cases.</li></ol>
+<p class="ans">Answer: 5 test cases.</p></div>
+</div>
+
+<h2>The four levels of testing</h2>
+<p>Testing is done in levels, from the smallest part of the code to the complete product. The levels follow the order in which the parts are built.</p>
+
+<h3>1. Unit testing</h3>
+<div class="ex"><b>Definition:</b> unit testing tests the smallest part of a program in isolation: a function, a class, or a module. Also called component or module testing (Wikipedia "Unit testing", local copy). The developer usually does it while writing the code.
+<ol class="steps">
+<li>Pick one module, for example a function that computes tax.</li>
+<li>Give it inputs and check the outputs. Modules it calls are replaced by stubs. If the module is called by other code, that code is a driver.</li>
+<li>Fix faults in the module before it is combined with others.</li></ol>
+<p><b>Level:</b> the first level, done on individual modules (HTET 2026 Q122).</p></div>
+<p class="src">Source: Wikipedia "Unit testing", opening and History sections; Wikipedia "Software testing" (local copy), statement that unit testing is often done by the programmers. Stubs and drivers: Wikipedia "Software testing" (local copy), "Typical techniques for these are either using stubs/drivers".</p>
+
+<h3>2. Integration testing</h3>
+<div class="ex"><b>Definition:</b> integration testing checks that units work together. It tests the interfaces: the data passed from one module to another, and the control between them.
+<ol class="steps">
+<li>Combine two or more tested units.</li>
+<li>Check the data passed between them, and the results of the combination.</li>
+<li>Repeat as more modules are added.</li></ol>
+<p><b>Approaches (incremental):</b></p>
+<div class="cards">
+<div><h3>Top-down</h3><p>Start with the top module. Lower modules that are not yet built are replaced by stubs.</p></div>
+<div><h3>Bottom-up</h3><p>Start with the lowest modules. Higher modules that are not yet built are replaced by drivers.</p></div>
+<div><h3>Big bang</h3><p>Combine all modules at once and test the whole. This is <b>not</b> incremental, and faults are hard to trace.</p></div>
+</div>
+<p class="src">Top-down, bottom-up and big bang are standard textbook knowledge. The local Wikipedia integration page was empty. Stubs and drivers are from Wikipedia "Software testing" (local copy).</p></div>
+
+<h3>3. System testing</h3>
+<div class="ex"><b>Definition:</b> system testing tests the complete, integrated system against its requirements. The whole product is tested as one thing, including hardware, software and network parts where they apply. It checks the non-functional needs too: performance, security, and usability (HTET 2022 Q150 matches usability with system testing).
+<ol class="steps">
+<li>Set up an environment close to real use.</li>
+<li>Run the test plan based on the SRS, covering all functions and the non-functional requirements.</li>
+<li>Record defects and check them again after fixes (regression testing).</li></ol></div>
+<p class="src">Source: Wikipedia "Software testing" (local copy), "System testing" heading; Wikipedia "Systems development life cycle" (local copy), acceptance phase note. The Wikipedia SDLC article uses "system testing" as another name for the acceptance phase, while the testing article treats system testing as the developer's test of the whole system. Read the question for which meaning it means.</p>
+
+<h3>4. Acceptance testing</h3>
+<div class="ex"><b>Definition:</b> acceptance testing is system-level testing that checks whether the software meets the customer's expectations and is ready to be accepted. The customer or user does it, or it is done under the contract.
+<ol class="steps">
+<li><b>User acceptance testing (UAT):</b> real users test the system against their own tasks.</li>
+<li><b>Operational acceptance testing (OAT):</b> checks backup, recovery and operations.</li>
+<li><b>Contractual and regulatory acceptance testing:</b> checks the contract terms and legal rules.</li></ol>
+<p><b>Alpha testing:</b> simulated or actual use by potential users or an independent team <i>at the developer's site</i>. It is internal acceptance testing before release.<br><b>Beta testing:</b> comes after alpha. A release goes to a limited group of users <i>outside</i> the development team, who report faults.</p></div>
+<p class="src">Source: Wikipedia "Software testing" (local copy), "Acceptance testing" section: UAT, OAT, contractual and regulatory acceptance testing; alpha and beta definitions. Wikipedia "Alpha testing" and "Beta testing" pages are empty in the local copy, so the definitions come from the Software testing article.</p>
+
+<h3>The four levels in one table</h3>
+<table>
+<tr><th>Level</th><th>What is tested</th><th>Who usually tests</th><th>Basis</th></tr>
+<tr><td>Unit</td><td>One module or function</td><td>Developer</td><td>Module design (white or black box)</td></tr>
+<tr><td>Integration</td><td>Interfaces between modules</td><td>Developer or test team</td><td>Architecture design</td></tr>
+<tr><td>System</td><td>The whole integrated product</td><td>Independent test team</td><td>SRS (requirements)</td></tr>
+<tr><td>Acceptance</td><td>Whether the customer accepts the product</td><td>Customer or users</td><td>Contract and user needs</td></tr>
+</table>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Name questions:</b> learn the alternate names. White box = glass, clear, transparent, structural. Black box = specification-based, behavioural, functional.</li>
+<li><b>Level questions:</b> ask what is being tested. One module = unit. Interfaces = integration. Whole product = system. Customer = acceptance.</li>
+<li><b>Approach questions:</b> top-down, bottom-up and sandwich are incremental. Big bang is not.</li>
+<li><b>Match questions:</b> match the level or type to the most direct partner. Check each pair. If a pair is only loosely linked, keep it last.</li>
+<li><b>Count questions:</b> use the numericals method (V(G) = E − N + 2; boundary values).</li></ol>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>Black box vs White box</h3><p>Black box uses the requirements and hides the code. White box uses the code structure.</p></div>
+<div><h3>Unit vs Integration</h3><p>Unit tests one module alone. Integration tests the interfaces between modules.</p></div>
+<div><h3>Integration vs System</h3><p>Integration combines some units. System tests the complete product.</p></div>
+<div><h3>System vs Acceptance</h3><p>System is done against the SRS, usually by the test team. Acceptance is done by the customer or users, to decide whether to accept the product.</p></div>
+<div><h3>Alpha vs Beta</h3><p>Alpha is at the developer's site. Beta is with external users outside the development team.</p></div>
+<div><h3>Stub vs Driver</h3><p>A stub replaces a lower module that is not built yet (top-down). A driver calls a module that is not built yet (bottom-up).</p></div>
+<div><h3>Formal verification vs Testing</h3><p>Testing runs the program on some inputs. Formal verification proves a property for all inputs (for example, model checking).</p></div>
+</div>
+
+<h2>HTET past questions, solved</h2>
+<p>Each key is the one printed by <code>pq.py</code>. A <b>trap</b> note gives the reasoning where a key looks doubtful.</p>
+
+<h3>HTET 2020 Q119</h3>
+<p>Question: What is the alternate name for white box testing? (A) Graph Testing (B) Basic Path Testing (C) Glass Box Testing (D) Dataflow Testing</p>
+<div class="ex"><b>Answer: (C) Glass Box Testing</b>
+<ol class="steps">
+<li>White box testing is also called glass box, clear box, transparent box or structural testing.</li>
+<li>(A), (B) and (D) are white box techniques (graph-based, basis path and data flow), not alternate names. Basis path testing is one technique under white box testing.</li></ol></div>
+
+<h3>HTET 2021 Q115</h3>
+<p>Question: Which is not the right approach of incremental testing? (A) Big bang approach (B) Top-down approach (C) Functional incrimination (D) Bottom-up approach</p>
+<div class="ex"><b>Answer: (A) Big bang approach</b>
+<ol class="steps">
+<li>Incremental integration adds units one at a time: top-down, bottom-up, or sandwich.</li>
+<li>Big bang integrates everything at once, so it is not incremental.</li>
+<li>(C) is garbled in the question paper (it looks like "incrementation") and is not an approach name. The question asks for the one that is not incremental, which is (A).</li></ol></div>
+
+<h3>HTET 2021 Q119</h3>
+<p>Question: Which testing is also known as white-box testing? (A) Error guessing technique (B) Design based testing (C) Glass box testing (D) None of the above</p>
+<div class="ex"><b>Answer: (C) Glass box testing</b>
+<ol class="steps">
+<li>Glass box is one of the four alternate names of white box testing (Wikipedia, "White-box testing").</li>
+<li>(A) error guessing is a black box technique. (B) design based is a near-miss term, not the name.</li></ol></div>
+
+<h3>HTET 2021 Q149</h3>
+<p>Question: In which stage are individual components integrated and ensured to be error free to meet customer requirements? (A) Coding (B) Testing (C) Design (D) Implementation</p>
+<div class="ex"><b>Answer: (B) Testing</b>
+<ol class="steps">
+<li>The stage that integrates components and checks them against the requirements is testing (integration and system testing).</li>
+<li>Coding builds the components. Design plans them. Implementation puts the system in use.</li></ol>
+<p class="src">Source: NCERT CS Class 11, Ch 4, 4.2.4 "Testing and Debugging", p. 63.</p></div>
+
+<h3>HTET 2022 Q150</h3>
+<p>Question: Match Column I (i. Integration Testing, ii. Unit Testing, iii. Acceptance Testing, iv. System Testing) with Column II (a. Alpha Testing, b. Usability Testing, c. Data Flow Testing, d. Black Box Testing). (A) i-a, ii-b, iii-d, iv-c (B) i-d, ii-c, iii-b, iv-a (C) i-c, ii-d, iii-a, iv-b (D) i-b, ii-d, iii-a, iv-c</p>
+<div class="ex"><b>Key: (C) i-c, ii-d, iii-a, iv-b (per pq.py)</b>
+<ol class="steps">
+<li>iii Acceptance – a Alpha: alpha testing is a form of acceptance testing (Wikipedia, "Software testing", Acceptance testing section). Matched correctly.</li>
+<li>ii Unit – d Black box: black box testing can be applied at the unit level (Wikipedia, "Black-box testing"). A defensible match.</li>
+<li>iv System – b Usability: usability is checked at the system level (non-functional testing). A defensible match.</li>
+<li>i Integration – c Data flow: data flow testing is a white box technique that checks how data moves between parts. Weakly linked to integration.</li></ol>
+<div class="trap"><b>Trap (weakest pair):</b> The key is the only option that keeps Acceptance–Alpha and Unit–Black box. The Integration–Data flow pair is the weakest, because data flow testing is a technique and not a level. Option D has Integration–Usability, which is worse. So C is the best option, but the key is not a clean textbook match, and the official key should be checked. The key has not been changed.</div></div>
+
+<h3>HTET 2024 Q128</h3>
+<p>Question: In ............. the test plan is developed directly from the program specification and several test cases are developed from it. (A) White Box Testing (B) Black Box Testing (C) Grey Box Testing (D) Blue Box Testing</p>
+<div class="ex"><b>Answer: (B) Black Box Testing</b>
+<ol class="steps">
+<li>Black box test cases are derived from the specification, not the code.</li>
+<li>(A) white box uses the code. (C) grey box uses some internal knowledge. (D) "blue box" is not a standard testing method.</li></ol></div>
+
+<h3>HTET 2026 Q112</h3>
+<p>Question: Testing phase formal verification proving no division-by-zero or array-bounds errors? (A) Model checking with temporal logic (B) Fuzz testing (C) Integration testing (D) Manual review</p>
+<div class="ex"><b>Answer: (A) Model checking with temporal logic</b>
+<ol class="steps">
+<li>Model checking is a formal verification method. It checks a model against properties written in temporal logic, and it can prove that a property holds for all inputs.</li>
+<li>(B) fuzz testing tries random inputs and cannot prove absence of errors. (C) integration testing checks interfaces. (D) manual review is not formal verification.</li></ol>
+<p class="src">Standard textbook knowledge (formal verification is not in the local copies).</p></div>
+
+<h3>HTET 2026 Q120</h3>
+<p>Question: Black Box Testing primarily focuses on: (A) DB schema (B) Memory allocation (C) Program functionality per requirements (D) Internal code</p>
+<div class="ex"><b>Answer: (C) Program functionality per requirements</b>
+<ol class="steps">
+<li>Black box testing checks what the program does against the requirements (Wikipedia, "Black-box testing").</li>
+<li>(D) internal code is the white box focus. (A) and (B) are internal details that black box testing does not see.</li></ol></div>
+
+<h3>HTET 2026 Q121</h3>
+<p>Question: White Box Testing also known as? (A) Functional (B) Behavioural (C) Structural (D) Acceptance</p>
+<div class="ex"><b>Answer: (C) Structural</b>
+<ol class="steps">
+<li>White box testing is also called structural testing (Wikipedia, "White-box testing").</li>
+<li>(A) and (B) are names for black box testing. (D) is a level, not a method.</li></ol></div>
+
+<h3>HTET 2026 Q122</h3>
+<p>Question: Testing level verifying individual program modules or components? (A) System (B) Integration (C) Unit (D) Acceptance</p>
+<div class="ex"><b>Answer: (C) Unit</b>
+<ol class="steps">
+<li>Unit testing checks individual modules or components (Wikipedia, "Unit testing").</li>
+<li>(B) integration checks the interfaces between modules, (A) system checks the whole product, and (D) acceptance is done by the customer.</li></ol></div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Black box: requirements-based, code hidden. Also called specification-based or behavioural.</li>
+<li>White box: code-based, structure visible. Also called glass, clear, transparent or structural testing.</li>
+<li>Unit: one module (also component or module testing). Done by the developer.</li>
+<li>Integration: interfaces between modules. Top-down, bottom-up (incremental). Big bang is not incremental.</li>
+<li>System: the complete product, against the SRS.</li>
+<li>Acceptance: customer or users. UAT, OAT, contractual and regulatory. Alpha is at the developer's site; beta is with external users.</li>
+<li>Cyclomatic complexity: V(G) = E − N + 2, or d + 1 for d decisions.</li>
+<li>Boundary values: just below, on, and just above each boundary.</li>
+</ul>
+</div>
+
+<h2>Practice (10 MCQs)</h2>
+<details class="quiz"><summary>Q1. White box testing is also known as: (A) Functional (B) Glass box (C) Behavioural (D) Acceptance</summary><p><b>Answer: (B)</b> Glass box (also clear, transparent, structural).</p></details>
+<details class="quiz"><summary>Q2. Black box testing focuses on: (A) Memory (B) Internal code (C) Requirements and functionality (D) Database schema</summary><p><b>Answer: (C)</b> It checks behaviour against the requirements.</p></details>
+<details class="quiz"><summary>Q3. Testing of a single module in isolation is: (A) System (B) Integration (C) Unit (D) Beta</summary><p><b>Answer: (C)</b> Unit testing (HTET 2026 Q122).</p></details>
+<details class="quiz"><summary>Q4. Which is NOT an incremental integration approach? (A) Top-down (B) Bottom-up (C) Big bang (D) Sandwich</summary><p><b>Answer: (C)</b> Big bang integrates everything at once (HTET 2021 Q115).</p></details>
+<details class="quiz"><summary>Q5. Testing at the developer's site before release, by potential users, is: (A) Alpha testing (B) Beta testing (C) Unit testing (D) Regression testing</summary><p><b>Answer: (A)</b> Alpha is at the developer's site; beta is outside.</p></details>
+<details class="quiz"><summary>Q6. Which level checks the complete product against the SRS? (A) Unit (B) Integration (C) System (D) Acceptance by customer</summary><p><b>Answer: (C)</b> System testing.</p></details>
+<details class="quiz"><summary>Q7. Structural testing is another name for: (A) Black box (B) White box (C) Beta (D) Stress</summary><p><b>Answer: (B)</b> White box (HTET 2026 Q121).</p></details>
+<details class="quiz"><summary>Q8. A program with 4 decisions (no loops) has cyclomatic complexity: (A) 4 (B) 5 (C) 8 (D) 3</summary><p><b>Answer: (B)</b> V(G) = d + 1 = 4 + 1 = 5.</p></details>
+<details class="quiz"><summary>Q9. For a field valid from 1 to 100, the two-value boundary test values are: (A) 1, 100 (B) 0, 1, 100, 101 (C) 1, 50, 100 (D) 0, 100</summary><p><b>Answer: (B)</b> Just outside and on each boundary.</p></details>
+<details class="quiz"><summary>Q10. In the V-model, which test is matched with coding? (A) Unit testing (B) Acceptance testing (C) System testing (D) Beta testing</summary><p><b>Answer: (A)</b> Unit testing is the matching test for module design and coding (Figure 1).</p></details>
+
+<p class="src">Sources used: Wikipedia "Software testing", "Black-box testing", "White-box testing", "Unit testing", "Systems development life cycle" (local copies in the SE_Wiki folder; the integration, system and alpha/beta pages were empty and their points are taken from the Software testing article). NCERT CS Class 11, Ch 4, 4.2.4 (testing levels named in the industry, p. 63). Standard textbook knowledge is marked where it is used: the V-model, top-down and bottom-up integration, the test-technique names, formal verification, and the cyclomatic formula.</p>

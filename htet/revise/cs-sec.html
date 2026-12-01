@@ -1,0 +1,211 @@
+<figure class="cover"><img src="revise/img/cs-sec.webp" alt="A Samsung laptop on a desk, its screen covered in many open windows and taskbar items labelled MEMZ" loading="lazy"><figcaption>A laptop screen filled with windows labelled MEMZ, as the MEMZ Trojan leaves it. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AMEMZ_Trojan_running_on_Samsung_N130%2C_13_December_2019.jpg" target="_blank" rel="noopener">BrayLockBoy, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+
+<p class="key"><b>What HTET asked:</b> 4 questions from 2020, 2022 and 2024. They test the names of malware (virus, worm, Trojan, the odd one out among known malware), the definition of a virus, and the behaviour of a worm. The syllabus also covers adware, spyware, ransomware, hackers and crackers, safety measures, identity protection, passwords and confidentiality. Every question is solved below, including one key that conflicts with another year's key.</p>
+
+<h2>Introduction</h2>
+<div class="def"><b>Definition</b> Network security protects a device and its data from illegitimate access or misuse. A threat is any way to exploit a weakness in a network or communication system in order to cause harm or damage one's reputation (NCERT CS Class 12, Ch 12, p. 223).</div>
+<p>A computer with no link to any other device is safe from network threats, but the world is now fully connected, so security must be managed, not avoided. The chapter's rule: prevention is better than cure.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 223–224 (threats and prevention).</p>
+
+<h2>Malware: the big family</h2>
+<div class="def"><b>Definition</b> Malware is short for MALicious softWARE. It is any software made to damage hardware, steal data, or cause other trouble to the user. Viruses, worms, ransomware, Trojans and spyware are the main kinds (NCERT CS Class 12, Ch 12, p. 224).</div>
+<p>Malware causes financial damage worth billions of dollars every year. New kinds keep appearing even after old ones are identified and countered.</p>
+
+<h3>Virus</h3>
+<div class="def"><b>Definition</b> A virus is a piece of code that performs malicious activity and drains resources such as CPU time, memory, personal files or sensitive information. The term "computer virus" was coined by Fred Cohen in 1985, borrowing the idea from biology (NCERT CS Class 12, Ch 12, p. 224).</div>
+<ol class="steps">
+<li><b>Infection:</b> the virus copies or inserts its code into a program or executable file on a system it comes into contact with.</li>
+<li><b>Dormancy:</b> it stays dormant on the system.</li>
+<li><b>Activation:</b> it runs when a user opens or executes the infected file. A virus needs human triggering to replicate.</li>
+</ol>
+<p>Motives include stealing passwords or data, corrupting files, spamming the user's contacts and taking control of the machine. Named examples in NCERT: CryptoLocker, ILOVEYOU, MyDoom, Sasser, Netsky, Slammer and Stuxnet.</p>
+
+<h3>Worm</h3>
+<div class="def"><b>Definition</b> A worm is malware that does damage to an infected system and can spread on its own. It does not need a host program.</div>
+<p>The key difference from a virus: a worm is a standalone program. It replicates on its own and spreads to other computers through the network. A virus needs a user to open the infected file. Examples in NCERT: Storm Worm, Sobig, MSBlast, Code Red, Nimda and Morris Worm.</p>
+<div class="ex"><b>Worked example: virus or worm?</b><ol class="steps">
+<li>Does it need a host file or program to attach to? If yes, it is a <b>virus</b>. If no, go on.</li>
+<li>Does it spread across the network without a user opening anything? If yes, it is a <b>worm</b>.</li>
+<li>Example: a file that spreads when someone opens an email attachment is a virus. A program that scans the network and copies itself to other computers is a worm (Code Red is a worm).</li>
+</ol></div>
+
+<h3>Trojan</h3>
+<div class="def"><b>Definition</b> A Trojan is malware that looks like legitimate software. Once it tricks the user into installing it, it acts like a virus or a worm. It does not self-replicate or infect other files. It spreads through user action, such as opening an email attachment or running a downloaded file. Some Trojans create a backdoor that gives the attacker access to the system (NCERT CS Class 12, Ch 12, pp. 225–226).</div>
+<p>The name comes from the Trojan horse of the Greek story: a gift with soldiers hidden inside.</p>
+
+<h3>Spyware</h3>
+<div class="def"><b>Definition</b> Spyware spies on a person or organisation. It gathers information without the user's knowledge, and records and sends it to an outside party without consent. It usually tracks internet usage data and sells it to advertisers. It can also capture card, bank, login and password details (NCERT CS Class 12, Ch 12, p. 226).</div>
+
+<h3>Keylogger</h3>
+<div class="def"><b>Definition</b> A keylogger records the keys pressed on a keyboard. It can be malware or a hardware device. A thin transparent keyboard can be placed on top of a real keyboard to record keystrokes (NCERT CS Class 12, Ch 12, p. 226–227).</div>
+<p>Protection: type passwords on an <b>online virtual keyboard</b>, which randomises the key layout each time. A fixed <b>on-screen keyboard</b> uses the same QWERTY layout, which a keylogger can learn.</p>
+
+<h3>Adware</h3>
+<div class="def"><b>Definition</b> Adware is malware made to earn money for its developer. It shows advertisements through pop-ups, web pages or installation screens. It earns money by displaying ads or by pay-per-click, charged against the number of clicks on its ads (NCERT CS Class 12, Ch 12, p. 226).</div>
+<p>Adware is usually annoying but harmless, but it often opens the way for other malware by showing unsafe links as adverts.</p>
+
+<h3>Ransomware</h3>
+<div class="def"><b>Definition</b> Ransomware targets user data. It blocks access to the data or threatens to publish it, and demands a ransom. Some ransomware only blocks access; others encrypt the data so it is very hard to open (NCERT CS Class 12, Ch 12, p. 225).</div>
+<p>Example from NCERT: WannaCry infected almost 200,000 computers in 150 countries in May 2017. It encrypted data and demanded payment in the Bitcoin cryptocurrency. Ransomware is also a cyber crime, and it reaches a computer through malicious websites, doubtful downloads, spam email attachments and malicious advertisements (NCERT CS Class 11, Ch 11, p. 241).</p>
+
+<h3>Modes of distribution and signs of infection</h3>
+<ul>
+<li><b>Downloads from the internet</b>: free software and files are the usual route; malware can be disguised.</li>
+<li><b>Spam email</b>: links or attachments in unsolicited mail.</li>
+<li><b>Removable storage</b>: pen drives, memory cards, phones and music players can carry replicating malware.</li>
+<li><b>Network propagation</b>: worms spread from computer to computer over a network.</li>
+</ul>
+<p>Signs of infection: frequent pop-ups, a changed home page, mass emails sent from your account, an unusually slow computer with crashes, unknown programs starting at boot, and files that appear or disappear.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 224–229 (malware kinds, distribution, signs).</p>
+
+<h2>Antivirus and how it finds malware</h2>
+<div class="def"><b>Definition</b> Antivirus software, also called anti-malware, detects, prevents and removes malware. It started as software that removed only viruses, which is why it has that name (NCERT CS Class 12, Ch 12, p. 230).</div>
+<div class="cards">
+<div><h3>Signature-based detection</h3><p>The antivirus checks files against a <b>Virus Definition File (VDF)</b>, a database of virus signatures updated in real time. A <b>virus signature</b> is a fixed sequence of bytes found in a malware sample. An outdated VDF is as bad as having no antivirus. This method misses polymorphic malware (malware that changes its signature) and encrypted code.</p></div>
+<div><h3>Sandbox detection</h3><p>A new file runs in a virtual environment (the sandbox), and its behaviour is watched. It is slower, but very safe, because the unknown file never touches real resources.</p></div>
+<div><h3>Data mining and machine learning</h3><p>These methods classify a file's behaviour as benign or malicious.</p></div>
+<div><h3>Heuristics</h3><p>A suspected program's code is compared with a heuristic database of known viruses. If most of the code matches known malicious code, the program is flagged as a possible threat.</p></div>
+<div><h3>Real-time protection</h3><p>The anti-malware runs in the background and watches an application while it is in the main memory. This catches malware that stays dormant or wakes up later.</p></div>
+</div>
+<div class="trap"><b>Antivirus is not a firewall:</b> antivirus finds and removes malware on a machine. A firewall filters traffic between networks. The chapter lists both as defences, so do not swap their names in a question.</div>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 230–231 (antivirus and its detection methods).</p>
+
+<h2>Spam</h2>
+<div class="def"><b>Definition</b> Spam is unwanted bulk messages on platforms such as email, forums, chat and advertising. The widely known form is email spam, sent in bulk to mailing lists, often with links that can carry malware (NCERT CS Class 12, Ch 12, p. 231).</div>
+<p>Email services such as Gmail and Hotmail use automatic spam detection. A user can mark a message as spam so that similar mail is kept out of the inbox in future. The rule from NCERT: do not reply to or open attachments from spam (NCERT CS Class 11, Ch 11, p. 233).</p>
+
+<h2>Hackers and crackers</h2>
+<div class="def"><b>Definition</b> A hacker has deep knowledge of computer systems, operating systems, networks and programming, and uses it to find loopholes and gain access to information. The word is used for all skilled people in this group, and the intent decides whether they are good or bad (NCERT CS Class 12, Ch 12, p. 234).</div>
+<div class="cards">
+<div><h3>White hat (ethical hacker)</h3><p>Uses skill to find and help fix security flaws. Organisations hire them to check their systems. They work against black hats.</p></div>
+<div><h3>Black hat (cracker)</h3><p>Breaks the law by exploiting flaws for identity theft, money, to harm a rival, or to leak information.</p></div>
+<div><h3>Grey hat</h3><p>In between. Exploits flaws, but not for money or politics. They hack for the challenge of it.</p></div>
+</div>
+<p>A <b>hacktivist</b> is a hacker who acts to bring about political or social change (NCERT, p. 234). Keep the key terms apart: in the NCERT text, a cracker is the black hat, and an ethical hacker is the white hat.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, p. 234 (hackers and crackers); NCERT CS Class 11, Ch 11, p. 239 (ethical and non-ethical hacking).</p>
+
+<h2>Network security threats</h2>
+<h3>Denial of service (DoS) and DDoS</h3>
+<div class="def"><b>Definition</b> A DoS attack stops or limits an authorised user's access to a service, device or resource by overloading it with illegitimate requests. The web server becomes too busy to serve real users (NCERT CS Class 12, Ch 12, p. 235).</div>
+<p>In a <b>distributed denial of service (DDoS)</b> attack, the flood comes from many compromised machines, called <b>zombies</b>. The attacker installs a malicious program called a <b>bot</b> on them, and the network of zombies is a <b>botnet</b>. A simple DoS can be stopped by blocking one source. A DDoS cannot, because it comes from many places.</p>
+<h3>Intrusion problems</h3>
+<p><b>Network intrusion</b> is any unauthorised activity on a network. It can be unauthorised use of resources (DoS) or a threat to the network and its data. Trojans and worms are intrusion attacks too. NCERT also describes asymmetric routing (intrusion packets sent along several paths to avoid detection) and URL snooping (software that saves a web stream as a file).</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 235–236 (DoS, DDoS, intrusion).</p>
+
+<h2>Firewall</h2>
+<div class="def"><b>Definition</b> A firewall is a network security system that protects a trusted private network from unauthorised access or traffic from an untrusted outside network, such as the internet. It can be software, hardware or both (NCERT CS Class 12, Ch 12, p. 232).</div>
+<p>A firewall acts as a network filter. Using set security rules, it monitors and controls incoming and outgoing traffic. NCERT's example: a rule in a school LAN firewall stops a student from reaching the finance server, while the accountant can. Because a worm can move across networks, the firewall is the first barrier against malware.</p>
+<div class="cards">
+<div><h3>Network firewall</h3><p>Placed between two or more networks, it monitors the traffic between them.</p></div>
+<div><h3>Host-based firewall</h3><p>Placed on one computer, it monitors the traffic to and from that computer.</p></div>
+</div>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 232–233 (firewall and types).</p>
+
+<h2>Identity protection, passwords and confidentiality</h2>
+<div class="def"><b>Sensitive data</b> is data that can cause substantial harm, embarrassment or unfairness if breached. Examples: biometric, health and financial information, and personal documents, images, audio or video (NCERT CS Class 11, Ch 11, p. 235).</div>
+<ol class="steps">
+<li><b>Keep confidential data private:</b> use encryption and authentication, so only the authorised user can access it for a legitimate purpose.</li>
+<li><b>Protect your identity:</b> identity thieves use stolen details (email, banking credentials, PAN, Aadhaar, passport) to commit fraud. Never send these to an unknown site or person.</li>
+<li><b>Use passwords properly:</b> use strong passwords with letters, digits and special characters; ignore common words or names; change the password regularly; never use the same password on all sites; never share your password or PIN with anyone.</li>
+<li><b>On shared computers:</b> do not let the browser save passwords or auto-fill data, and use a private browser window.</li>
+<li><b>Protect your home network:</b> secure your wireless network with a strong password and change it regularly.</li>
+</ol>
+<p>NCERT's quote for this part of the chapter: "Treat your password like your toothbrush. Don't let anybody else use it, and get a new one every six months" (Clifford Stoll, NCERT CS Class 12, Ch 12, p. 223).</p>
+<p class="src">Source: NCERT CS Class 11, Ch 11, pp. 235, 236, 241–242 (sensitive data, passwords, identity theft and safety); NCERT CS Class 12, Ch 12, p. 223 (quote).</p>
+
+<h2>Safety measures: the NCERT checklist</h2>
+<p>These are the measures the chapter lists against malware. Learn them as a list, because the exam often asks "which is a safety measure".</p>
+<ul>
+<li>Use antivirus and anti-malware software, and update it regularly.</li>
+<li>Apply software updates and patches from the manufacturer, and back up important data regularly.</li>
+<li>Use only licensed software. Use free and open source software (FOSS) instead of pirated software.</li>
+<li>Check for the lock icon and https before any payment; enforce firewall protection on the network.</li>
+<li>Do not enter passwords or PINs on unknown or public computers or networks.</li>
+<li>Do not click links or download attachments from unsolicited email.</li>
+<li>Scan every removable storage device before transferring data.</li>
+<li>Close pop-ups with the X on the top-right, not a "close" button inside the ad; cancel any installation you did not start.</li>
+</ul>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 229–230 (preventive measures); NCERT CS Class 11, Ch 11, p. 241 (combating cyber crime).</p>
+
+<h2>HTTP and HTTPS</h2>
+<div class="def"><b>Definition</b> HTTP (Hyper Text Transfer Protocol) and HTTPS (its secure form) are the rules by which browsers and servers communicate on the web. HTTP sends data as it is. HTTPS <b>encrypts</b> the data before transmission and decrypts it at the receiver. HTTPS sites need an SSL digital certificate (NCERT CS Class 12, Ch 12, pp. 231–232).</div>
+<p>HTTP is enough for public information such as news or blogs. For banking, passwords and personal data, use HTTPS. Always look for "https://" in the address bar.</p>
+
+<h2>Cookies</h2>
+<div class="def"><b>Definition</b> A cookie is a small file or data packet that a website stores on the user's computer, to record browsing information. Only the website that created it can edit it. The name comes from the "magic cookie" of Unix programmers (NCERT CS Class 12, Ch 12, p. 233).</div>
+<p>Cookies store the items in an online cart, login details, language preference and search history. Types named in NCERT: <b>session cookies</b> (track the current session and end it on timeout, as on a banking site) and <b>authentication cookies</b> (check whether you are already logged in). Auto-fill of forms is also done with cookies.</p>
+<div class="trap"><b>Cookie threats:</b> cookies do not infect the computer, but some malware can disguise itself as a cookie (for example a "supercookie"). A "zombie cookie" is recreated after deletion. Third-party cookies can share your data for advertising. Be careful before you allow a site to store cookies.</div>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 233–234 (cookies and threats).</p>
+
+<h2>Diagrams</h2>
+<p>Two diagrams: the malware family tree groups malware by what it does, and the firewall sits between a LAN and the WAN. Learn the groups, and you can place any malware name in the exam.</p>
+<div class="figs"><figure class="wide"><svg viewBox="0 0 760 380" role="img" aria-label="Malware family tree: four groups with their members"><rect class="ab" x="255" y="10" width="230" height="50" rx="10"/><text x="370" y="32" text-anchor="middle" font-size="16" font-weight="600"><tspan x="370" dy="0">Malware</tspan></text><text class="m" x="370" y="50" text-anchor="middle" font-size="12"><tspan x="370" dy="0">malicious software</tspan></text><path class="ln" d="M370 60 L370 84 M100 84 L640 84"/><path class="ln" d="M100 84 L100 110"/><rect class="ab" x="20" y="110" width="160" height="56" rx="10"/><text x="100" y="132" text-anchor="middle" font-size="14" font-weight="600"><tspan x="100" dy="0">Self-replicating</tspan></text><text class="m" x="100" y="151" text-anchor="middle" font-size="11"><tspan x="100" dy="0">copies itself</tspan></text><rect class="bx" x="34" y="186" width="140" height="80" rx="8"/><text x="104" y="205" text-anchor="middle" font-size="13" font-weight="600"><tspan x="104" dy="0">Virus</tspan></text><text x="104" y="222" text-anchor="middle" font-size="11"><tspan x="104" dy="0">Needs a host file.</tspan><tspan x="104" dy="14">Runs when its host</tspan><tspan x="104" dy="14">file is opened.</tspan></text><rect class="bx" x="34" y="278" width="140" height="80" rx="8"/><text x="104" y="297" text-anchor="middle" font-size="13" font-weight="600"><tspan x="104" dy="0">Worm</tspan></text><text x="104" y="314" text-anchor="middle" font-size="11"><tspan x="104" dy="0">No host file needed.</tspan><tspan x="104" dy="14">Spreads across the</tspan><tspan x="104" dy="14">network by itself.</tspan></text><path class="ln" d="M27 166 L27 300"/><path class="ln" d="M27 208 L34 208"/><path class="ln" d="M27 300 L34 300"/><path class="ln" d="M280 84 L280 110"/><rect class="ab" x="200" y="110" width="160" height="56" rx="10"/><text x="280" y="132" text-anchor="middle" font-size="14" font-weight="600"><tspan x="280" dy="0">Disguised</tspan></text><text class="m" x="280" y="151" text-anchor="middle" font-size="11"><tspan x="280" dy="0">user must install it</tspan></text><rect class="bx" x="214" y="186" width="140" height="80" rx="8"/><text x="284" y="205" text-anchor="middle" font-size="13" font-weight="600"><tspan x="284" dy="0">Trojan</tspan></text><text x="284" y="222" text-anchor="middle" font-size="11"><tspan x="284" dy="0">Looks legitimate;</tspan><tspan x="284" dy="14">user installs it.</tspan><tspan x="284" dy="14">Does not self-copy.</tspan></text><path class="ln" d="M207 166 L207 208"/><path class="ln" d="M207 208 L214 208"/><path class="ln" d="M460 84 L460 110"/><rect class="ab" x="380" y="110" width="160" height="56" rx="10"/><text x="460" y="132" text-anchor="middle" font-size="14" font-weight="600"><tspan x="460" dy="0">Steals data</tspan></text><text class="m" x="460" y="151" text-anchor="middle" font-size="11"><tspan x="460" dy="0">spies on the user</tspan></text><rect class="bx" x="394" y="186" width="140" height="66" rx="8"/><text x="464" y="205" text-anchor="middle" font-size="13" font-weight="600"><tspan x="464" dy="0">Spyware</tspan></text><text x="464" y="222" text-anchor="middle" font-size="11"><tspan x="464" dy="0">Secretly records use</tspan><tspan x="464" dy="14">and sends it out.</tspan></text><rect class="bx" x="394" y="264" width="140" height="80" rx="8"/><text x="464" y="283" text-anchor="middle" font-size="13" font-weight="600"><tspan x="464" dy="0">Keylogger</tspan></text><text x="464" y="300" text-anchor="middle" font-size="11"><tspan x="464" dy="0">Records every key</tspan><tspan x="464" dy="14">pressed; software or</tspan><tspan x="464" dy="14">hardware.</tspan></text><path class="ln" d="M387 166 L387 286"/><path class="ln" d="M387 208 L394 208"/><path class="ln" d="M387 286 L394 286"/><path class="ln" d="M640 84 L640 110"/><rect class="ab" x="560" y="110" width="160" height="56" rx="10"/><text x="640" y="132" text-anchor="middle" font-size="14" font-weight="600"><tspan x="640" dy="0">Extortion or ads</tspan></text><text class="m" x="640" y="151" text-anchor="middle" font-size="11"><tspan x="640" dy="0">earns money</tspan></text><rect class="bx" x="574" y="186" width="140" height="66" rx="8"/><text x="644" y="205" text-anchor="middle" font-size="13" font-weight="600"><tspan x="644" dy="0">Ransomware</tspan></text><text x="644" y="222" text-anchor="middle" font-size="11"><tspan x="644" dy="0">Locks or encrypts</tspan><tspan x="644" dy="14">data; asks a ransom.</tspan></text><rect class="bx" x="574" y="264" width="140" height="80" rx="8"/><text x="644" y="283" text-anchor="middle" font-size="13" font-weight="600"><tspan x="644" dy="0">Adware</tspan></text><text x="644" y="300" text-anchor="middle" font-size="11"><tspan x="644" dy="0">Pop-up ads; earns</tspan><tspan x="644" dy="14">pay per click.</tspan><tspan x="644" dy="14">Usually harmless.</tspan></text><path class="ln" d="M567 166 L567 286"/><path class="ln" d="M567 208 L574 208"/><path class="ln" d="M567 286 L574 286"/></svg><figcaption>Figure 1. Malware grouped by behaviour (NCERT CS Class 12, Ch 12, sections 12.2.1 to 12.2.7). Virus and worm copy themselves; a Trojan does not. Spyware and keyloggers steal; ransomware and adware earn money.</figcaption></figure><figure class="wide"><svg viewBox="0 0 760 245" role="img" aria-label="Firewall between a LAN and the WAN"><rect class="bx" x="20" y="70" width="170" height="90" rx="10"/><text x="105" y="102" text-anchor="middle" font-size="15" font-weight="600"><tspan x="105" dy="0">LAN</tspan></text><text class="m" x="105" y="122" text-anchor="middle" font-size="11"><tspan x="105" dy="0">trusted private network</tspan></text><rect class="ab" x="285" y="40" width="190" height="150" rx="10"/><text x="380" y="72" text-anchor="middle" font-size="15" font-weight="600"><tspan x="380" dy="0">Firewall</tspan></text><text x="380" y="96" text-anchor="middle" font-size="12"><tspan x="380" dy="0">Checks every packet</tspan><tspan x="380" dy="16">in and out against</tspan><tspan x="380" dy="16">set rules.</tspan><tspan x="380" dy="16">Software or hardware.</tspan></text><rect class="bx" x="570" y="70" width="170" height="90" rx="10"/><text x="655" y="102" text-anchor="middle" font-size="15" font-weight="600"><tspan x="655" dy="0">WAN / Internet</tspan></text><text class="m" x="655" y="122" text-anchor="middle" font-size="11"><tspan x="655" dy="0">untrusted, outside</tspan></text><path class="al" d="M190 100 L278 100 M272 94 L280 100 L272 106"/><path class="al" d="M568 150 L480 150 M486 144 L478 150 L486 156"/><path class="al" d="M480 100 L568 100 M562 94 L570 100 L562 106"/><path class="al" d="M284 150 L192 150 M200 144 L192 150 L200 156"/><text class="m" x="380" y="214" text-anchor="middle" font-size="12"><tspan x="380" dy="0">Incoming and outgoing traffic both pass through the firewall.</tspan></text><text class="m" x="380" y="232" text-anchor="middle" font-size="12"><tspan x="380" dy="0">Example rule: a student cannot reach the finance server.</tspan></text></svg><figcaption>Figure 2. A firewall sits between a trusted network (LAN) and an untrusted one (WAN or Internet), and filters traffic both ways (NCERT CS Class 12, Ch 12, Figure 12.5).</figcaption></figure></div>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>How to tell them apart</th></tr>
+<tr><td>Virus and worm</td><td>A virus needs a host file and a user to run it. A worm is standalone and spreads over the network by itself.</td></tr>
+<tr><td>Virus and Trojan</td><td>A virus copies itself into other files. A Trojan does not copy itself; it disguises itself as useful software.</td></tr>
+<tr><td>Spyware and keylogger</td><td>Spyware collects many kinds of information about use. A keylogger records only what is typed (keystrokes).</td></tr>
+<tr><td>Ransomware and adware</td><td>Ransomware blocks or encrypts your data and asks for a ransom. Adware shows ads and earns per click, and is usually harmless.</td></tr>
+<tr><td>Hacker and cracker</td><td>A hacker is skilled, and can be good or bad. A cracker is the black hat who uses skill for illegal or harmful purposes (NCERT).</td></tr>
+<tr><td>Virus signature and virus definition file</td><td>A signature is a byte sequence in one malware. The VDF is the database of all signatures, updated regularly.</td></tr>
+<tr><td>DoS and DDoS</td><td>DoS comes from one source. DDoS comes from many compromised zombies, controlled through a botnet.</td></tr>
+<tr><td>HTTP and HTTPS</td><td>HTTP sends plain data. HTTPS encrypts it and needs an SSL certificate.</td></tr>
+<tr><td>Firewall and antivirus</td><td>A firewall filters traffic between networks. Antivirus finds and removes malware on a machine.</td></tr>
+<tr><td>Session cookie and zombie cookie</td><td>A session cookie ends when the session times out. A zombie cookie comes back after you delete it.</td></tr>
+</table>
+
+<h2>MCQ method for malware questions</h2>
+<ol class="steps">
+<li><b>Read the behaviour first, not the name.</b> Does it attach to a file, copy itself, disguise itself, record, lock, or show ads?</li>
+<li><b>Ask the two key questions:</b> does it need a host file? does it copy itself?</li>
+<li><b>Match to the table above.</b> Attach to a file means virus. Standalone and network-spreading means worm. Disguised, no copying means Trojan.</li>
+<li><b>For odd-one-out questions, sort the options first.</b> Malware names go in one group; a company or a tool goes in the other.</li>
+<li><b>Check the wording of the key.</b> Keys use the NCERT words: "does not perform any destructive action directly", "consumes system resources".</li>
+</ol>
+
+<h2>HTET past questions, solved</h2>
+<p>There are 4 questions. One key is in conflict with another year's key: see the trap note under 2020 Q116.</p>
+
+<h3>HTET 2020 Q116</h3>
+<p><b>Question:</b> In the context of computers and internet, choose the odd one out.<br>(A) Code Red (B) Melissa (C) I LOVE YOU (D) Comodo</p>
+<p><b>Key as printed: (C) I LOVE YOU.</b> The explanation below does not support this key.</p>
+<div class="trap"><b>Key looks wrong:</b> the same question in 2022 (Q97) has the key D (Comodo). Code Red is a worm (NCERT CS Class 12, Ch 12, p. 225). I LOVE YOU, also written ILOVEYOU, is a virus named in NCERT (p. 224). Melissa is a known virus of the same family (not named in NCERT; standard textbook fact). Comodo is a security company and certificate authority, and it is not a malware name. So Comodo is the odd one out, and key C looks wrong. Do not change questions.json; keep both keys in mind for the exam.</div>
+
+<h3>HTET 2022 Q97</h3>
+<p><b>Question:</b> The same question as 2020 Q116, with I Love You in option C.<br>(A) Code Red (B) Melissa (C) I Love You (D) Comodo</p>
+<p><b>Answer: (D) Comodo.</b> Code Red, Melissa and I Love You are all malware (a worm and two viruses). Comodo is not malware. The key is correct.</p>
+
+<h3>HTET 2024 Q110</h3>
+<p><b>Question:</b> A piece of program code that attaches itself to legitimate program code, runs when the legitimate program runs, and harms the system.<br>(A) Virus (B) Program (C) Process (D) Thread</p>
+<p><b>Answer: (A) Virus.</b> This is the NCERT definition of a virus: code that attaches to a legitimate program, is activated when the infected file runs, and copies itself into other programs (NCERT CS Class 12, Ch 12, p. 224). Program, process and thread are ordinary terms, not malware.</p>
+
+<h3>HTET 2024 Q116</h3>
+<p><b>Question:</b> A ........ does not perform any destructive action directly and instead, only consumes system resources to bring it down.<br>(A) Virus (B) Worm (C) Trojan (D) Spy-ware</p>
+<p><b>Answer: (B) Worm.</b> A worm is a standalone program that replicates and uses up network and system resources, bringing the system down. A virus needs a host and a user to run it. A Trojan works through deception, and spyware collects information. The key is correct.</p>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Malware: software to damage, steal data or trouble the user. Virus: needs a host and a run; worm: standalone and network-spreading; Trojan: disguised, does not copy itself.</li>
+<li>Spyware collects and sends data; keylogger records keystrokes; ransomware blocks or encrypts data for ransom; adware shows ads for pay-per-click income.</li>
+<li>Antivirus detects by signature (VDF), sandbox, data mining, heuristics and real-time watch.</li>
+<li>Hackers: white hat (ethical), black hat (cracker), grey hat (neither). Hacktivist: for political or social change.</li>
+<li>DoS overloads a resource; DDoS uses zombies and a botnet. Firewall filters traffic at a network or host.</li>
+<li>HTTPS encrypts data and needs an SSL certificate. Cookies store browsing data; zombie cookies come back after deletion.</li>
+<li>Passwords: strong, unique, changed often, never shared. Keep sensitive and personal data confidential with encryption and authentication.</li>
+</ul>
+</div>
+
+<h2>Practice: 10 MCQs</h2>
+<details class="quiz"><summary>1. Which malware needs no host file and spreads through the network by itself? (A) Virus (B) Worm (C) Trojan (D) Adware</summary><p><b>Answer: (B) Worm.</b> Worms are standalone and replicate over the network (NCERT CS Class 12, Ch 12, p. 225).</p></details>
+<details class="quiz"><summary>2. Malware that looks legitimate, does not copy itself and needs the user to install it is a: (A) Worm (B) Trojan (C) Virus (D) Keylogger</summary><p><b>Answer: (B) Trojan.</b> It spreads through user action (NCERT, p. 226).</p></details>
+<details class="quiz"><summary>3. Which malware records every key pressed on the keyboard? (A) Spyware (B) Keylogger (C) Adware (D) Ransomware</summary><p><b>Answer: (B) Keylogger.</b> It can be malware or hardware (NCERT, p. 226).</p></details>
+<details class="quiz"><summary>4. Which malware blocks access to user data and demands a ransom, often in Bitcoin? (A) Ransomware (B) Adware (C) Worm (D) Firewall</summary><p><b>Answer: (A) Ransomware.</b> WannaCry (2017) is the NCERT example (NCERT, p. 225).</p></details>
+<details class="quiz"><summary>5. The antivirus method that compares a file against a database of byte sequences is: (A) Sandbox detection (B) Signature-based detection (C) Real-time protection (D) Heuristics</summary><p><b>Answer: (B) Signature-based detection.</b> It uses the Virus Definition File (NCERT, p. 230).</p></details>
+<details class="quiz"><summary>6. A DoS attack that comes from many zombie machines controlled through a botnet is called: (A) DoS (B) DDoS (C) Spam (D) Phishing</summary><p><b>Answer: (B) DDoS.</b> The flood comes from many distributed sources (NCERT, p. 235).</p></details>
+<details class="quiz"><summary>7. A hacker who uses skill to find and help fix security flaws is a: (A) Black hat (B) White hat (C) Grey hat (D) Cracker</summary><p><b>Answer: (B) White hat.</b> The ethical hacker (NCERT, p. 234).</p></details>
+<details class="quiz"><summary>8. Which protocol encrypts data before it is sent over the web? (A) HTTP (B) HTTPS (C) FTP (D) Telnet</summary><p><b>Answer: (B) HTTPS.</b> It needs an SSL certificate (NCERT, p. 232). FTP and Telnet are not named in the chapter.</p></details>
+<details class="quiz"><summary>9. A cookie that gets recreated after you delete it is called: (A) Session cookie (B) Authentication cookie (C) Zombie cookie (D) Auto-fill cookie</summary><p><b>Answer: (C) Zombie cookie.</b> NCERT, p. 234.</p></details>
+<details class="quiz"><summary>10. Which is a safety measure against password theft? (A) Use one password for all sites (B) Enter passwords on public computers (C) Change passwords regularly and never share them (D) Let the browser save passwords on shared computers</summary><p><b>Answer: (C).</b> Strong, changed and unshared passwords (NCERT CS Class 11, Ch 11, p. 236; Class 12, Ch 12, p. 230).</p></details>

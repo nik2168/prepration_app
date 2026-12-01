@@ -1,0 +1,215 @@
+<figure class="cover"><img src="revise/img/cs-pyds.webp" alt="Source code open in an IDE on a laptop screen, with a file list on the left" loading="lazy"><figcaption>Source code open in an IDE on a laptop screen. Photo: <a href="https://commons.wikimedia.org/wiki/File%3ALaptop_coding_programs_%28Unsplash%29.jpg" target="_blank" rel="noopener">Tirza van Dijk, CC0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 8 questions in 2023, 2024 and 2026 on lists, tuples and dictionaries. They tested the bracket type of a list, the key separator of a dictionary, the meaning of "immutable" for tuples, the <code>in</code> operator, dictionary organisation, which tuple operation is not allowed (<code>append</code>), and which dictionary method returns a default without changing the dictionary. Learn the three containers side by side: the table in this page shows what can change and what cannot.</p>
+
+<h2>Lists</h2>
+<div class="def"><b>List</b> An ordered sequence of items, written in square brackets <code>[ ]</code> and separated by commas. Items may have different types, and a list is <b>mutable</b>: you can change it after it is made.</div>
+<p><b>Core idea.</b> Like a string, each item of a list has an index. The first item has index 0. A list can hold numbers, strings, tuples or other lists. Because it is mutable, you can replace, add or remove items in place.</p>
+<pre><code>L = [10, 20, 30]
+print(L, L[0], L[-1], L[1:], len(L))</code></pre>
+<p class="src">Output: <code>[10, 20, 30] 10 30 [20, 30] 3</code>.</p>
+
+<h3>List operations</h3>
+<table>
+<tr><th>Operation</th><th>Meaning</th><th>Example and output</th></tr>
+<tr><td><code>L[i]</code>, <code>L[-i]</code></td><td>item by index</td><td><code>L[0]</code> is 10; <code>L[-1]</code> is 30</td></tr>
+<tr><td><code>L[start:stop:step]</code></td><td>slice (stop excluded)</td><td><code>L[1:]</code> is [20, 30]</td></tr>
+<tr><td><code>+</code>, <code>*</code></td><td>join two lists; repeat</td><td><code>[1, 2] + [3]</code> gives [1, 2, 3]; <code>[0] * 3</code> gives [0, 0, 0]</td></tr>
+<tr><td><code>in</code>, <code>not in</code></td><td>is an item present</td><td><code>30 in L</code> gives True</td></tr>
+<tr><td><code>len()</code>, <code>min()</code>, <code>max()</code>, <code>sum()</code></td><td>size, smallest, largest, total</td><td>on [20, 30, 40, 50]: 4, 20, 50, 140</td></tr>
+</table>
+
+<h3>List methods (they change the list)</h3>
+<pre><code>L = [10, 20, 30]
+L.append(40); L.insert(1, 15); L.extend([50, 60])
+print(L, len(L))
+L.remove(15); popped = L.pop(); del L[0]
+print(L, popped, L.index(30), L.count(30), 30 in L)
+L.sort(reverse=True); print(L)
+print(sorted([3, 1, 2]), sorted(['b', 'a'], reverse=True), [1, 2] + [3], [0] * 3)</code></pre>
+<p class="src">Output: <code>[10, 15, 20, 30, 40, 50, 60] 7</code>, then <code>[20, 30, 40, 50] 60 1 1 True</code>, then <code>[50, 40, 30, 20]</code>, then <code>[1, 2, 3] ['b', 'a'] [1, 2, 3] [0, 0, 0]</code>.</p>
+<ul>
+<li><code>append(x)</code> adds x at the end. <code>insert(i, x)</code> adds x at index i. <code>extend(seq)</code> adds each item of seq at the end.</li>
+<li><code>remove(x)</code> deletes the first item equal to x. <code>pop()</code> removes and returns the last item, or the item at the given index.</li>
+<li><code>del L[i]</code> deletes the item at index i and returns nothing.</li>
+<li><code>index(x)</code> gives the first position of x. <code>count(x)</code> gives how many times x appears.</li>
+<li><code>sort()</code> and <code>reverse()</code> change the list. <code>sorted()</code> returns a new list and leaves the original unchanged.</li>
+</ul>
+
+<h3>Copy and alias</h3>
+<pre><code>a = [1, 2, 3]
+b = a
+c = a[:]
+a[0] = 99
+print('alias', b, 'copy', c, a is b, a is c)</code></pre>
+<p class="src">Output: <code>alias [99, 2, 3] copy [1, 2, 3] True False</code>. <code>b = a</code> makes a second name for the same list, so a change through <code>a</code> shows in <code>b</code>. <code>a[:]</code> makes a new list, so <code>c</code> is not changed.</p>
+
+<h2>Tuples</h2>
+<div class="def"><b>Tuple</b> An ordered sequence written in round brackets <code>( )</code>, with items separated by commas. A tuple is <b>immutable</b>: once created, you cannot change, add or remove its items.</div>
+<p><b>Creating.</b> <code>t = (5, 'x', 2.5)</code>. A tuple with one item needs a comma: <code>(5,)</code> is a tuple, but <code>(5)</code> is just the integer 5. An empty tuple is <code>()</code>, or <code>tuple()</code>.</p>
+<pre><code>single = (5,)
+print(type(single).__name__, type((5)).__name__, type(()).__name__)</code></pre>
+<p class="src">Output: <code>tuple int tuple</code>.</p>
+
+<p><b>Accessing and operations.</b> Indexing, slicing, <code>+</code>, <code>*</code>, <code>in</code>, <code>len()</code>, <code>count()</code> and <code>index()</code> all work on tuples. Unpacking assigns each item to a name.</p>
+<pre><code>t = (5, 'x', 2.5)
+print(t, t[0], t[-1], t[0:2], len(t), t + (7,), t * 2, t.count(5), t.index('x'))
+x1, y1, z1 = t
+print(x1, y1, z1)</code></pre>
+<p class="src">Output: <code>(5, 'x', 2.5) 5 2.5 (5, 'x') 3 (5, 'x', 2.5, 7) (5, 'x', 2.5, 5, 'x', 2.5) 1 1</code>, then <code>5 x 2.5</code>.</p>
+
+<h3>Immutability: what fails</h3>
+<pre><code>t = (5, 'x', 2.5)
+try:
+    t[0] = 9
+except TypeError as e:
+    print('TypeError:', e)
+try:
+    t.append(1)
+except AttributeError as e:
+    print('AttributeError:', e)
+mix = ([1, 2], 3)
+mix[0].append(9)
+print('tuple holding a list can change inside:', mix)</code></pre>
+<p class="src">Output: <code>TypeError: 'tuple' object does not support item assignment</code>, then <code>AttributeError: 'tuple' object has no attribute 'append'</code>, then <code>tuple holding a list can change inside: ([1, 2, 9], 3)</code>. The tuple itself is fixed, but a list inside it is still mutable.</p>
+<p>The only methods of a tuple are <code>count()</code> and <code>index()</code>. Functions such as <code>len()</code>, <code>min()</code>, <code>max()</code> and <code>sum()</code> also work on tuples.</p>
+
+<h2>Dictionaries</h2>
+<div class="def"><b>Dictionary</b> A collection of <b>key-value pairs</b>, written in curly brackets <code>{ }</code>. Each key is followed by a colon <code>:</code> and its value. Pairs are separated by commas. Keys must be unique and must be immutable (a string, a number or a tuple of such values). Values can be anything.</div>
+<p><b>Core idea.</b> A list finds an item by its position. A dictionary finds a value by its key, so the information is organised by association, not by position. Python 3.7 and later keep the pairs in the order they were added.</p>
+<pre><code>d = {'name': 'Asha', 'age': 25}
+print(d['name'], d.get('age'), d.get('city'), d.get('city', 'NA'), len(d))</code></pre>
+<p class="src">Output: <code>Asha 25 None NA 2</code>. <code>d['city']</code> on its own would raise KeyError, but <code>get()</code> returns None or the default you give.</p>
+
+<h3>Dictionary operations</h3>
+<pre><code>d = {'name': 'Asha', 'age': 25}
+d['city'] = 'Hisar'; d['age'] = 26
+print(d, list(d.keys()), list(d.values()), list(d.items()))
+print('name' in d, 'Asha' in d, 'Asha' in d.values())
+print(d.pop('city'), d)
+print(d.setdefault('grade', 'A'), d)
+d.update({'age': 27, 'class': 'XI'})
+print(d)
+del d['class']
+print(d, dict([('k', 1), ('j', 2)]))
+d['zip']</code></pre>
+<p class="src">Output: <code>{'name': 'Asha', 'age': 26, 'city': 'Hisar'} ['name', 'age', 'city'] ['Asha', 26, 'Hisar'] [('name', 'Asha'), ('age', 26), ('city', 'Hisar')]</code>; then <code>True False True</code>; then <code>Hisar {'name': 'Asha', 'age': 26}</code>; then <code>A {'name': 'Asha', 'age': 26, 'grade': 'A'}</code>; then <code>{'name': 'Asha', 'age': 27, 'grade': 'A', 'class': 'XI'}</code>; then <code>{'name': 'Asha', 'age': 27, 'grade': 'A'} {'k': 1, 'j': 2}</code>. The last line raises <code>KeyError: 'zip'</code>.</p>
+<ul>
+<li><code>d[key]</code> reads or sets a value. Reading a key that is missing gives KeyError.</li>
+<li><code>get(key)</code> returns None for a missing key; <code>get(key, default)</code> returns the default. Neither changes the dictionary.</li>
+<li><code>keys()</code>, <code>values()</code> and <code>items()</code> give views of the pairs. <code>in</code> checks keys, not values.</li>
+<li><code>pop(key)</code> removes the key and returns its value. <code>setdefault(key, v)</code> returns the value, and if the key is missing it adds the key with v.</li>
+<li><code>update()</code> adds or changes several pairs at once. <code>del d[key]</code> removes one pair.</li>
+</ul>
+
+<h2>Traversing lists and dictionaries</h2>
+<p>Traversing means visiting every item once, usually with a <code>for</code> loop. Use the item itself, or the index, or both.</p>
+<pre><code>L = [10, 20, 30]
+for item in L:
+    print(item, end=' ')
+print()
+for i in range(len(L)):
+    print(i, L[i])</code></pre>
+<p class="src">Output: <code>10 20 30 </code> on one line, then <code>0 10</code>, <code>1 20</code>, <code>2 30</code>. Use the index form when you need the position.</p>
+
+<pre><code>d = {'name': 'Asha', 'age': 25}
+for k in d:
+    print(k, d[k])
+for k, v in d.items():
+    print(k, '=', v)
+pairs = [(1, 'a'), (2, 'b')]
+for n, ch in pairs:
+    print(n, ch)</code></pre>
+<p class="src">Output: <code>name Asha</code>, <code>age 25</code>, then <code>name = Asha</code>, <code>age = 25</code>, then <code>1 a</code>, <code>2 b</code>. A <code>for</code> loop over a dictionary gives its keys; <code>items()</code> gives key and value. Unpacking in <code>for n, ch in pairs</code> works because each item is a two-item tuple.</p>
+
+<h2>Diagrams</h2>
+<p>Figure 1 shows how list indices work, with positive indices from the left and negative indices from the right. Figure 2 compares lists and tuples.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 225" role="img" aria-label="Index map of the list with four values and indices 0 to 3, negative -4 to -1"><text x="380" y="24" text-anchor="middle" font-size="15" class="a">L = [10, 20, 30, 40]: positive and negative indices</text><text x="170.0" y="70" text-anchor="middle" font-size="13" class="m">0</text><rect x="110" y="80" width="120" height="50" rx="6" class="bx"/><text x="170.0" y="112" text-anchor="middle" font-size="20">10</text><text x="170.0" y="160" text-anchor="middle" font-size="13" class="m">-4</text><text x="298.0" y="70" text-anchor="middle" font-size="13" class="m">1</text><rect x="238" y="80" width="120" height="50" rx="6" class="bx"/><text x="298.0" y="112" text-anchor="middle" font-size="20">20</text><text x="298.0" y="160" text-anchor="middle" font-size="13" class="m">-3</text><text x="426.0" y="70" text-anchor="middle" font-size="13" class="m">2</text><rect x="366" y="80" width="120" height="50" rx="6" class="ab"/><text x="426.0" y="112" text-anchor="middle" font-size="20">30</text><text x="426.0" y="160" text-anchor="middle" font-size="13" class="m">-2</text><text x="554.0" y="70" text-anchor="middle" font-size="13" class="m">3</text><rect x="494" y="80" width="120" height="50" rx="6" class="bx"/><text x="554.0" y="112" text-anchor="middle" font-size="20">40</text><text x="554.0" y="160" text-anchor="middle" font-size="13" class="m">-1</text><text x="102" y="70" text-anchor="end" font-size="12" class="m">index</text><text x="102" y="160" text-anchor="end" font-size="12" class="m">index</text><text x="380" y="190" text-anchor="middle" font-size="13" class="a">L[2] = 30 (positive index 2), L[-2] = 30 (negative index -2), the same element</text><text x="380" y="210" text-anchor="middle" font-size="13" class="m">Valid positive indices 0 to 3, negative indices -4 to -1; L[4] gives IndexError</text></svg><figcaption>Figure 1. List L = [10, 20, 30, 40]: positive indices 0 to 3 and negative indices -4 to -1. L[2] and L[-2] are the same item, 30.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 270" role="img" aria-label="Comparison of a list and a tuple: list can change in place, tuple cannot"><text x="190" y="26" text-anchor="middle" font-size="16" class="a">List (mutable)</text><text x="570" y="26" text-anchor="middle" font-size="16" class="a">Tuple (immutable)</text><rect x="20" y="40" width="340" height="150" rx="6" class="bx"/><rect x="400" y="40" width="340" height="150" rx="6" class="bx"/><text x="38" y="70" text-anchor="start" font-size="13">L[0] = 99: works, changed in place</text><text x="38" y="100" text-anchor="start" font-size="13">L.append(5): works, same object</text><text x="38" y="130" text-anchor="start" font-size="13">L.sort(): works, same object</text><text x="38" y="160" text-anchor="start" font-size="13">as a dict key: not allowed (TypeError)</text><text x="418" y="70" text-anchor="start" font-size="13">t[0] = 9: TypeError</text><text x="418" y="100" text-anchor="start" font-size="13">t.append(1): AttributeError</text><text x="418" y="130" text-anchor="start" font-size="13">t.sort(): AttributeError</text><text x="418" y="160" text-anchor="start" font-size="13">as a dict key: allowed (hashable)</text><rect x="20" y="210" width="340" height="46" rx="6" class="ab"/><rect x="400" y="210" width="340" height="46" rx="6" class="ab"/><text x="190" y="230" text-anchor="middle" font-size="14" class="a">Can change after creation</text><text x="190" y="248" text-anchor="middle" font-size="12" class="m">Elements can be replaced or added</text><text x="570" y="230" text-anchor="middle" font-size="14" class="a">Cannot change after creation</text><text x="570" y="248" text-anchor="middle" font-size="12" class="m">Make a new tuple instead</text></svg><figcaption>Figure 2. Mutable list against immutable tuple: a list can be changed in place, while a tuple cannot, and a list cannot be a dictionary key.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<div class="nqs">
+<div class="nq"><p class="q">For <code>L = [10, 20, 30, 40, 50]</code>, find <code>L[1:4]</code>, <code>L[-2]</code>, <code>L[::-1][0]</code> and <code>L.index(40)</code>.</p>
+<dl><dt>Given</dt><dd>indices 0 to 4 hold 10 to 50</dd><dt>Find</dt><dd>four results</dd></dl>
+<ol class="steps"><li><code>L[1:4]</code> takes indices 1, 2, 3: [20, 30, 40].</li><li><code>L[-2]</code> is index 3: 40.</li><li><code>L[::-1][0]</code> is the last item of the original: 50.</li><li><code>L.index(40)</code> is the position of 40: 3.</li></ol>
+<p class="ans">Answer: [20, 30, 40], 40, 50 and 3 (verified).</p></div>
+
+<div class="nq"><p class="q">Trace: <code>L = [10, 20, 30, 40, 50]</code>, then <code>L.append(60)</code>, <code>L.insert(0, 5)</code> and <code>popped = L.pop(2)</code>. What are L and popped?</p>
+<dl><dt>Given</dt><dd>the starting list and three operations</dd><dt>Find</dt><dd>final L and popped</dd></dl>
+<ol class="steps"><li>After append: [10, 20, 30, 40, 50, 60].</li><li>After insert(0, 5): [5, 10, 20, 30, 40, 50, 60].</li><li>pop(2) removes the item at index 2, which is 20, and returns it.</li></ol>
+<p class="ans">Answer: L = [5, 10, 30, 40, 50, 60] and popped = 20 (verified).</p></div>
+
+<div class="nq"><p class="q">What are <code>t = (1, 2, 3) * 2</code>, <code>len(t)</code>, <code>t[-1]</code> and <code>t.count(3)</code>?</p>
+<dl><dt>Given</dt><dd>a tuple repeated twice</dd><dt>Find</dt><dd>four results</dd></dl>
+<ol class="steps"><li>Repetition joins two copies: (1, 2, 3, 1, 2, 3).</li><li>len is 6; the last item is 3; 3 appears twice.</li></ol>
+<p class="ans">Answer: (1, 2, 3, 1, 2, 3), 6, 3 and 2 (verified).</p></div>
+
+<div class="nq"><p class="q">Count the words <code>['a', 'b', 'a', 'c', 'a']</code> in a dictionary, using <code>get()</code>.</p>
+<dl><dt>Given</dt><dd>five words</dd><dt>Find</dt><dd>count of each word</dd></dl>
+<ol class="steps"><li>For each word, <code>freq[w] = freq.get(w, 0) + 1</code>.</li><li>a is seen three times, b once, c once.</li></ol>
+<p class="ans">Answer: {'a': 3, 'b': 1, 'c': 1} (verified). <code>max(freq, key=freq.get)</code> gives 'a'.</p></div>
+</div>
+
+<h2>Method for MCQs on this topic</h2>
+<ol class="steps">
+<li>Identify the container first: <code>[ ]</code> is a list, <code>( )</code> is a tuple, <code>{ }</code> is a dictionary. Most questions turn on this.</li>
+<li>Ask "can it change?". Lists and dictionaries change; tuples and strings do not. Any method that changes the object (append, pop, update) is not allowed on a tuple.</li>
+<li>For a dictionary question, separate "find by key" (dictionary) from "find by position" (list).</li>
+<li>For a method with a default, check whether it changes the dictionary. <code>get</code> does not. <code>setdefault</code> adds the key. <code>pop</code> removes the key.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>List and tuple</td><td>List uses <code>[ ]</code> and can change; tuple uses <code>( )</code> and cannot.</td></tr>
+<tr><td><code>(5)</code> and <code>(5,)</code></td><td>The first is the integer 5; the second is a one-item tuple.</td></tr>
+<tr><td><code>sort()</code> and <code>sorted()</code></td><td><code>sort()</code> changes the list; <code>sorted()</code> returns a new list.</td></tr>
+<tr><td><code>remove</code> and <code>pop</code></td><td><code>remove(x)</code> deletes by value; <code>pop(i)</code> deletes by index and returns the item.</td></tr>
+<tr><td><code>get(k, d)</code> and <code>setdefault(k, d)</code></td><td><code>get</code> does not change the dictionary; <code>setdefault</code> adds the key if missing.</td></tr>
+<tr><td><code>d[k]</code> and <code>d.get(k)</code></td><td>A missing key gives KeyError for <code>d[k]</code> and None for <code>get</code>.</td></tr>
+<tr><td><code>in</code> with a dictionary</td><td><code>'a' in d</code> checks keys; <code>'a' in d.values()</code> checks values.</td></tr>
+</table>
+
+<h2>Past questions solved</h2>
+<p><b>HTET 2023 Q100 (key B).</b> Tuples are <b>immutable</b>: their items cannot be changed after creation. A is wrong because it is the opposite of the fact. C ("modifiable") and D ("convertible") are not the term used for this property.</p>
+
+<p><b>HTET 2023 Q114 (key A).</b> List elements are written inside <code>[ ]</code>. Curly brackets are for dictionaries and sets, round brackets for tuples, and <code>&lt;&gt;</code> is not Python syntax at all.</p>
+
+<p><b>HTET 2023 Q133 (key A).</b> In a dictionary, each key is separated from its value by a colon <code>:</code>, and pairs are separated by commas. "#" starts a comment, "!" and "$" are not separators.</p>
+
+<p><b>HTET 2024 Q124 (key B).</b> The <code>in</code> operator checks whether an element is present in a list. "find", "search" and "lookup" are not Python operators or keywords for this test.</p>
+
+<p><b>HTET 2024 Q138 (key D).</b> Dictionaries organise information by <b>association</b> (key to value), not by position. "Sequencing" and "ordering" describe lists and tuples, which are position-based, and "inheritance" is an object-oriented term.</p>
+
+<p><b>HTET 2024 Q142 (key D).</b> The sequence that resembles a list but is immutable is the <b>tuple</b>. A vector is a maths or C++ term, and an object is too general. A dictionary is not a sequence; it is a mapping.</p>
+
+<p><b>HTET 2026 Q130 (key C).</b> <code>append()</code> is not possible on a tuple, because a tuple has no <code>append</code> method and cannot change. Slicing, indexing and <code>len()</code> all work on tuples. Verified: <code>t.append(1)</code> gives AttributeError.</p>
+
+<p><b>HTET 2026 Q131 (key B).</b> <code>d.get('key', 0)</code> returns the value for the key, or 0 when the key is missing, and it does not change the dictionary. Option A, <code>pop('key', 0)</code>, removes the key when it is present, so it changes the dictionary. Option C, <code>d['key']</code>, gives KeyError when the key is missing. Option D, <code>setdefault('key', 0)</code>, adds the key, so it changes the dictionary.</p>
+<div class="trap"><b>Wording note.</b> The stem says "unlike get() with None default". Both <code>get(key)</code> (default None) and <code>get(key, 0)</code> are the same method, and neither changes the dictionary. The question is muddled, but the answer that fits "returns a default, without modifying the dictionary" is B. Verified output: <code>d = {'a': 1}</code>; <code>d.get('key', 0)</code> gives 0 and leaves d unchanged, while <code>d.setdefault('key', 0)</code> adds the key.</div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>List <code>[ ]</code>: ordered, mutable, index from 0. Methods such as append, insert, remove, pop and sort change it.</li>
+<li>Tuple <code>( )</code>: ordered, immutable. A one-item tuple needs a comma. Only count and index are its own methods.</li>
+<li>Dictionary <code>{ }</code>: key-value pairs separated by a colon; keys unique and immutable; found by key, not by position.</li>
+<li><code>in</code> checks list items and dictionary keys. <code>get</code> returns a default without changing a dictionary.</li>
+<li>Assignment copies a reference, not a list. Use <code>a[:]</code> or <code>list(a)</code> for a copy.</li>
+</ul>
+</div>
+
+<h2>Quiz</h2>
+<details class="quiz"><summary>Q1. Which brackets enclose a list?<br>A) [ ] &nbsp; B) ( ) &nbsp; C) { } &nbsp; D) &lt; &gt;</summary><p>Answer: A.</p></details>
+<details class="quiz"><summary>Q2. What is the type of <code>(5,)</code>?<br>A) int &nbsp; B) list &nbsp; C) tuple &nbsp; D) dict</summary><p>Answer: C (tuple). The comma makes it a one-item tuple.</p></details>
+<details class="quiz"><summary>Q3. After <code>d = {'a': 1}</code> and <code>d['b'] = 2</code>, what is <code>len(d)</code>?<br>A) 1 &nbsp; B) 2 &nbsp; C) 3 &nbsp; D) error</summary><p>Answer: B (2).</p></details>
+<details class="quiz"><summary>Q4. Which list method adds an item at the end?<br>A) add &nbsp; B) append &nbsp; C) insert &nbsp; D) push</summary><p>Answer: B. <code>insert(i, x)</code> adds at a chosen index, and <code>add</code> and <code>push</code> are not list methods.</p></details>
+<details class="quiz"><summary>Q5. What is <code>list(range(3))</code>?<br>A) [1, 2, 3] &nbsp; B) [0, 1, 2] &nbsp; C) [0, 1, 2, 3] &nbsp; D) error</summary><p>Answer: B. range(3) stops before 3.</p></details>
+<details class="quiz"><summary>Q6. What is <code>(1, 2) + (3,)</code>?<br>A) (1, 2, 3) &nbsp; B) (4,) &nbsp; C) (1, 2, (3,)) &nbsp; D) error</summary><p>Answer: A. Concatenation joins the items.</p></details>
+<details class="quiz"><summary>Q7. Which dictionary method removes a key and returns its value?<br>A) get &nbsp; B) pop &nbsp; C) setdefault &nbsp; D) keys</summary><p>Answer: B. <code>pop</code> changes the dictionary.</p></details>
+<details class="quiz"><summary>Q8. What is <code>d[[1]]</code> used as a key for a dictionary?<br>A) allowed &nbsp; B) TypeError, because a list is unhashable &nbsp; C) allowed if the list is sorted &nbsp; D) it returns None</summary><p>Answer: B. Verified: <code>unhashable type: 'list'</code>. Keys must be immutable.</p></details>
+<details class="quiz"><summary>Q9. What does <code>d = {'a': 1, 'a': 2}; print(d)</code> show?<br>A) {'a': 1} &nbsp; B) {'a': 2} &nbsp; C) error &nbsp; D) {'a': 1, 'a': 2}</summary><p>Answer: B. A repeated key is overwritten; keys are unique.</p></details>
+<details class="quiz"><summary>Q10. Which operation is NOT possible on a tuple <code>t = (1, 2)</code>?<br>A) <code>t[0]</code> &nbsp; B) <code>len(t)</code> &nbsp; C) <code>t[0] = 5</code> &nbsp; D) <code>t[0:1]</code></summary><p>Answer: C. Item assignment raises TypeError on a tuple.</p></details>
+
+<p class="src">Sources: NCERT Computer Science Class 11, Ch 9 Lists (Sections 9.1 Introduction to List and 9.2 List operations, and 9.3 Traversing a list); Ch 10 Tuples and Dictionaries (Section 10.1 Introduction to tuples, 10.2 Tuple operations, 10.3 Tuple methods and built-in functions, and the dictionary section of the same chapter). Examples were run in Python 3.9.6.</p>

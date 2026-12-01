@@ -1,0 +1,154 @@
+<figure class="cover"><img src="revise/img/cs-lang.webp" alt="Chip layout of the Intel 4004 microprocessor, with its fine circuit lines in green and white" loading="lazy"><figcaption>Chip layout of the Intel 4004 (1971), which the file title calls the first microprocessor. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AChip_layout_from_the_development_phase_of_the_Intel_4004_from_1971%2C_the_first_microprocessor_of_the_world_%28cropped_and_edited_image%29.jpg" target="_blank" rel="noopener">Intel 4004 Chip Layout, Wolfgang Stief, CC0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 7 questions in 2020 to 2026. They test the classes of programming language (machine, assembly, high-level), the instruction format (opcode and operand), the translators (assembler, compiler, interpreter), statements (imperative and declarative), the definition of a data type, and the milestones of language history (C by Dennis Ritchie, FORTRAN in 1957). The microprocessor's history and architecture (word size, the CU, ALU and registers, buses) are part of the syllabus and are covered in full below.</p>
+
+<h2>Introduction: what a programming language is</h2>
+<div class="def"><b>Programming language</b> A set of rules that tells a computer what operations to perform. It is a third language between people and the computer. People can read it, and it can be translated into the 0s and 1s the computer understands (NIOS 330, Lesson 3).</div>
+<div class="def"><b>Source code</b> A program written in a high-level language. It is translated into machine code before it can run.</div>
+<div class="def"><b>Object code (machine code)</b> The 0s and 1s that the hardware runs directly. NCERT calls it machine code.</div>
+<p>Languages are called <b>low-level</b> when they are close to the machine, and <b>high-level</b> when they are close to natural language. The rest of this page explains the levels, the translators, and the microprocessor that runs the code.</p>
+<p class="src">Source: NIOS 330, Lesson 3 (Software), introduction to programming languages; NCERT CS Class 11, Ch 1 (Computer System), Section (B) Language Translators, pp. 17 to 18.</p>
+
+<h2>Classification of programming languages</h2>
+<p>NCERT divides languages into two major categories: <b>low-level</b> (machine and assembly) and <b>high-level</b>. NIOS 330 lists three levels: machine language, assembly language and high-level language. Both schemes are in the syllabus; the three-level list is the one to memorise, because it gives the order.</p>
+<div class="cards">
+<div><h3>Machine language (1st level)</h3><p>Programs written only in binary digits, 0 and 1. The CPU executes them directly. It is hard for people to write or read. Letters and characters are stored as binary codes too (for example, A is 1000001). It is machine dependent: a program is tied to one CPU.</p></div>
+<div><h3>Assembly language (2nd level)</h3><p>Developed in the 1950s to make programming easier. It uses short English-like codes called mnemonics (for example ADD, MOV, SUB) and symbolic names for addresses. It is still machine dependent: code for one CPU does not run on another. An <b>assembler</b> translates it into machine language.</p></div>
+<div><h3>High-level language (3rd level)</h3><p>Written in English-like statements and machine independent. Examples: FORTRAN, COBOL, ALGOL, C, C++, Java and Python. A <b>compiler</b> or an <b>interpreter</b> translates it into machine language.</p></div>
+</div>
+<p>NCERT and NIOS both say that the reason for the ladder is the same: each higher level is easier for people to write, and each lower level is closer to what the hardware runs. Programs that run on one machine can be written in a high-level language and moved to another with little change (portability).</p>
+<div class="trap"><b>Trap: the 2-category and 3-category schemes.</b> NCERT groups machine and assembly together as "low-level languages". NIOS 330 lists three separate levels. In an exam, "low-level" includes both machine and assembly. "Machine level" alone is only the first level.</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, (A) Classification of Programming Languages, pp. 17 to 18; NIOS 330, Lesson 3, sections on machine, assembly and high-level languages.</p>
+
+<h2>Machine language: instruction format</h2>
+<p>A machine-language instruction has two main parts. The <b>opcode</b> says what operation to do (add, move, compare). The <b>operand</b> says what data or where to find the data (a register or a memory address).</p>
+<div class="def"><b>Opcode</b> The operation code, the part of the instruction that names the action.</div>
+<div class="def"><b>Operand</b> The data, or the address of the data, that the operation uses.</div>
+<div class="ex"><b>Illustration (not a real chip).</b> Suppose an instruction is 8 bits: the first 4 bits are the opcode and the last 4 bits the operand. The bit pattern 0001 0101 would then mean "operation 0001 on operand 0101". Real processors have longer formats, but the split into opcode and operand is the same.</div>
+<p class="src">Source: NIOS 330, Lesson 3, Section on machine language (instructions are binary digits). The opcode and operand split: standard computer-organisation textbook content.</p>
+
+<h2>Assembly language and the assembler</h2>
+<p>An assembly program is a list of mnemonics. Each mnemonic maps to one machine instruction, so the translation is almost one-to-one. The translator for assembly is the <b>assembler</b>. The output is machine code.</p>
+<div class="ex"><b>Example.</b> The assembly line <code>ADD A, B</code> is a mnemonic. The assembler turns it into the binary code for "add" with its operands. Writing <code>ADD</code> is far easier than remembering the binary pattern.</div>
+<div class="trap"><b>Trap</b> The assembler translates assembly into machine code. The compiler and the interpreter translate high-level languages. HTET 2023 Q145 asks for the program that turns assembly into machine code: the answer is the assembler (key D), not the compiler (B) or the interpreter (C).</div>
+
+<h2>High-level languages and translators</h2>
+<p>High-level languages are simpler to read, write and maintain. The CPU does not understand them directly, so a translator is needed. There are three kinds of translator, and each one has its own job.</p>
+<div class="cards">
+<div><h3>Assembler</h3><p>Translates assembly language into machine language.</p></div>
+<div><h3>Compiler</h3><p>Translates the whole high-level program into machine code in one go (object code), and then the program is run. Errors are reported after the whole program is checked.</p></div>
+<div><h3>Interpreter</h3><p>Translates and runs the program one statement at a time. Errors are reported as each line is reached. Python is commonly run this way.</p></div>
+</div>
+<div class="def"><b>Translator</b> The general name for any program that converts a program in one language to another, usually into machine code. The assembler, compiler and interpreter are all translators.</div>
+<p>The structure of an interpreter (HTET 2024 Q125) is covered in the past questions. It holds a symbol table of names and their values, a data store, and the parts that carry out the operations of each statement.</p>
+<div class="trap"><b>Trap: source of the interpreter parts.</b> HTET 2024 Q125 lists symbol table, data store and data manipulation as components of an interpreter, and the key is D ("all options are right"). These three parts are the usual textbook description of an interpreter. They are not in the local NCERT or NIOS copies, so this is not checked against a local source. The key is D and is kept as printed.</div>
+
+<h2>Statements: declarative and imperative</h2>
+<div class="cards">
+<div><h3>Declarative statement</h3><p>Declares something: a variable, a data type, a constant. It tells the translator what exists, and it does not, by itself, cause an action.</p></div>
+<div><h3>Imperative statement</h3><p>Says an action to be performed during execution: assign, compute, read, print, jump. For example, <code>x = x + 1</code>.</p></div>
+</div>
+<div class="def"><b>Data type</b> The specification of the legal values a variable of the type can hold, and the operations allowed on them (for example, an integer type holds whole numbers and allows addition). HTET 2024 Q137 asks for this definition.</div>
+<div class="ex"><b>Scope and control.</b> Scope rules decide where a variable can be used. Control structures (if, loop) decide the order of execution. Neither of them is the definition of a data type.</div>
+
+<h2>Language history: milestones</h2>
+<p>Learn the year and the person for each milestone. HTET asks these as "who is known as" or "which milestone" questions.</p>
+<table><tr><th>Year</th><th>Milestone</th><th>Why it matters</th></tr>
+<tr><td>1950s</td><td>Assembly languages</td><td>Mnemonics replaced raw binary (NIOS 330, Lesson 3).</td></tr>
+<tr><td>1957</td><td>FORTRAN (IBM)</td><td>An early high-level language with a compiler. It let programs move from assembly to portable high-level code. HTET 2026 Q94 key A.</td></tr>
+<tr><td>1959</td><td>COBOL</td><td>High-level language for business data processing.</td></tr>
+<tr><td>1972</td><td>C, by Dennis Ritchie</td><td>Dennis Ritchie is known as the father of C (HTET 2020 Q120).</td></tr>
+<tr><td>1980s</td><td>C++ (Bjarne Stroustrup)</td><td>C with classes and object-oriented features.</td></tr>
+<tr><td>1991</td><td>Python (Guido van Rossum)</td><td>Easy-to-read high-level language, often interpreted.</td></tr>
+<tr><td>1995</td><td>Java (James Gosling)</td><td>Machine-independent language for the web and applications.</td></tr></table>
+<p class="src">Source: NCERT CS Class 11, Ch 1, (A) Classification of Programming Languages; NIOS 330, Lesson 3. The years for C++, Java, COBOL and Python are standard textbook history; they are not in the local copies.</p>
+
+<h2>Microprocessor: history</h2>
+<div class="def"><b>Microprocessor</b> The CPU built on a single chip. It has an ALU, a control unit and registers inside the chip. It is the processor of a microcomputer (NIOS 330, Lesson 1, Section 1.4).</div>
+<p>Microprocessors improved over time in three ways: more <b>processing capability</b> (word size, clock speed, cores), smaller <b>physical size</b> and lower <b>cost</b>. NCERT Table 1.2 lists the generations.</p>
+<table><tr><th>Generation</th><th>Era</th><th>Chip type</th><th>Word size</th><th>Max memory</th><th>Cores</th><th>Example</th></tr>
+<tr><td>1st</td><td>1971 to 1973</td><td>LSI</td><td>4 or 8 bit</td><td>1 KB</td><td>Single</td><td>Intel 8080 (NCERT example)</td></tr>
+<tr><td>2nd</td><td>1974 to 1978</td><td>LSI</td><td>8 bit</td><td>1 MB</td><td>Single</td><td>Motorola 6800, Intel 8085</td></tr>
+<tr><td>3rd</td><td>1979 to 1980</td><td>VLSI</td><td>16 bit</td><td>16 MB</td><td>Single</td><td>Intel 8086</td></tr>
+<tr><td>4th</td><td>1981 to 1995</td><td>VLSI</td><td>32 bit</td><td>4 GB</td><td>Single</td><td>Intel 80386, Motorola 68030</td></tr>
+<tr><td>5th</td><td>1995 to date</td><td>SLSI</td><td>64 bit</td><td>64 GB</td><td>Multi-core</td><td>Pentium, Celeron, Xeon</td></tr></table>
+<div class="trap"><b>Trap: first microprocessor.</b> NCERT Table 1.2 gives the Intel 8080 as the example of the 1st generation. The first commercial microprocessor was the Intel 4004 (1971), a 4-bit chip, and the photo on this page shows its layout. The 8080 came in 1974. Use the Intel 4004 for "first microprocessor" questions, and the table for the generation classes.</div>
+<div class="trap"><b>Trap: NCERT and the computer generations.</b> The microprocessor generations in Table 1.2 are a separate scheme from the five computer generations on the CPU page (Ch 1). Do not mix them. In HTET 2026 Q93, the 8086 (3rd microprocessor generation in Table 1.2) gave 1 MB addressing through its 20-bit address bus.</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.2, Table 1.2 (p. 9); NIOS 330, Lesson 1, Section 1.4 (microprocessor and CPU). The 4004 date and the 8080 date: standard textbook content.</p>
+
+<h2>Microprocessor: architecture and characteristics</h2>
+<div class="cards">
+<div><h3>ALU</h3><p>Does the arithmetic and logic.</p></div>
+<div><h3>Control unit</h3><p>Fetches, decodes and sends control signals. Keeps the instruction sequence in order.</p></div>
+<div><h3>Registers</h3><p>Small, fast storage inside the chip. They hold data, instructions and results in use (NIOS 330, Lesson 1, Section 1.4.3).</p></div>
+<div><h3>Buses</h3><p>The sets of wires that link the chip to memory and devices: the <b>address bus</b> (which location), the <b>data bus</b> (the data itself) and the <b>control bus</b> (read or write and timing signals).</p></div>
+</div>
+<div class="def"><b>Word size</b> The number of bits the CPU handles in one operation: 4, 8, 16, 32 or 64 bits. A 16-bit word is 2 bytes.</div>
+<div class="def"><b>Clock speed</b> The rate of the internal clock signal that paces each operation, measured in hertz (MHz, GHz). A higher clock means more operations per second.</div>
+<div class="def"><b>Cache</b> A small, fast memory on or near the chip, used to speed up access to frequently used data (see the memory page).</div>
+<p>The processor works in cycles: the CU fetches an instruction, decodes it, and the ALU executes it. Each part of the architecture is shown in Diagram 2.</p>
+
+<h2>Diagrams</h2>
+<p>Two pictures: the ladder of programming languages with their translators, and the parts of a microprocessor linked by buses.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 350" role="img" aria-label="Ladder of programming languages from high-level at the top to machine language at the bottom, with translators between the levels"><rect class="bx" x="200" y="20" width="360" height="60" rx="10"/><text x="380" y="44" text-anchor="middle" font-weight="600">High-level language</text><text class="m" x="380" y="64" text-anchor="middle" font-size="12">C, C++, Java, Python: English-like</text><line class="al" x1="380" y1="82" x2="380" y2="108"/><polyline class="al" points="374,102 380,110 386,102"/><text class="a" x="396" y="100" font-size="13">compiler or interpreter</text><rect class="bx" x="200" y="110" width="360" height="60" rx="10"/><text x="380" y="134" text-anchor="middle" font-weight="600">Assembly language</text><text class="m" x="380" y="154" text-anchor="middle" font-size="12">ADD, MOV: mnemonics, machine dependent</text><line class="al" x1="380" y1="172" x2="380" y2="198"/><polyline class="al" points="374,192 380,200 386,192"/><text class="a" x="396" y="190" font-size="13">assembler</text><rect class="ab" x="200" y="200" width="360" height="60" rx="10"/><text x="380" y="224" text-anchor="middle" font-weight="600">Machine language</text><text class="m" x="380" y="244" text-anchor="middle" font-size="12">0s and 1s, run directly by the CPU</text><line class="al" x1="170" y1="260" x2="170" y2="40"/><polyline class="al" points="164,48 170,40 176,48"/><text class="m" x="20" y="36" font-size="12">closer to people</text><text class="m" x="20" y="276" font-size="12">closer to hardware</text><text class="m" x="380" y="320" text-anchor="middle" font-size="12">Each level is translated into the level below it. Only machine language runs on the hardware.</text></svg><figcaption>Figure 1. The ladder of programming languages (NCERT CS Class 11, Ch 1, Section A; NIOS 330, Lesson 3). The translator for each step is shown on the arrow.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 340" role="img" aria-label="Microprocessor block: ALU, control unit and registers on one chip, linked to memory and devices by address, data and control buses"><text class="m" x="190" y="18" text-anchor="middle" font-size="12">clock signal</text><line class="al" x1="190" y1="24" x2="190" y2="58"/><polyline class="al" points="184,52 190,60 196,52"/><rect class="ab" x="40" y="60" width="300" height="230" rx="12"/><text x="190" y="86" text-anchor="middle" font-weight="600">Microprocessor (one chip)</text><rect class="bx" x="60" y="104" width="130" height="50" rx="8"/><text x="125" y="126" text-anchor="middle" font-weight="600">ALU</text><text class="m" x="125" y="144" text-anchor="middle" font-size="12">arithmetic, logic</text><rect class="bx" x="210" y="104" width="110" height="50" rx="8"/><text x="265" y="126" text-anchor="middle" font-weight="600">CU</text><text class="m" x="265" y="144" text-anchor="middle" font-size="12">control</text><rect class="bx" x="60" y="180" width="260" height="92" rx="8"/><text x="190" y="202" text-anchor="middle" font-weight="600">Registers</text><text class="m" x="190" y="222" text-anchor="middle" font-size="12">small, fast storage inside the chip</text><text class="m" x="190" y="252" text-anchor="middle" font-size="12">data, instructions, intermediate results</text><line class="al" x1="340" y1="112" x2="520" y2="112"/><text class="m" x="350" y="104" font-size="12">address bus</text><line class="al" x1="340" y1="150" x2="520" y2="150"/><text class="m" x="350" y="142" font-size="12">data bus</text><line class="al" x1="340" y1="188" x2="520" y2="188"/><text class="m" x="350" y="180" font-size="12">control bus</text><rect class="bx" x="520" y="70" width="200" height="150" rx="10"/><text x="620" y="108" text-anchor="middle" font-weight="600">Memory</text><text x="620" y="128" text-anchor="middle" font-size="12">RAM and ROM</text><text x="620" y="164" text-anchor="middle" font-weight="600">Input and output</text><text x="620" y="184" text-anchor="middle" font-size="12">devices and ports</text><text class="m" x="380" y="318" text-anchor="middle" font-size="12">Buses are sets of wires: address (where), data (what), control (when and which operation)</text></svg><figcaption>Figure 2. The parts of a microprocessor and the three buses that link it to memory and devices. Word size usually matches the width of the registers and the data bus. Source: NCERT CS Class 11, Ch 1, Section 1.1.1 and Table 1.2; NIOS 330, Lesson 1, Section 1.4.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>This topic has no calculation that HTET asks for. The address-bus arithmetic (2<sup>n</sup> addresses, segment × 16 + offset) is on the CPU page, with worked examples. The word-size arithmetic is one line: 16 bits = 2 bytes.</p>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Translator first.</b> Which language is being translated? Assembly to machine: assembler. High-level: compiler or interpreter.</li>
+<li><b>Level clues.</b> "Mnemonics" or "ADD, MOV" means assembly. "0s and 1s" means machine. "English-like" means high-level.</li>
+<li><b>Statement type.</b> If it declares a name or a type, it is declarative. If it says what to do during execution, it is imperative.</li>
+<li><b>Milestones.</b> Match the name to the milestone: Ritchie to C, Stroustrup to C++, Gosling to Java, FORTRAN (1957) to the early high-level language with a compiler.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table><tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>Machine vs assembly</td><td>Machine: 0s and 1s, run directly. Assembly: mnemonics, which an assembler turns into machine code. Both are low-level.</td></tr>
+<tr><td>Assembler vs compiler vs interpreter</td><td>Assembler: assembly to machine code. Compiler: whole high-level program to machine code before running. Interpreter: runs the high-level program one statement at a time.</td></tr>
+<tr><td>Compiler vs interpreter</td><td>Compiler: one translation, then the object code runs; errors shown after the check. Interpreter: translation and execution line by line.</td></tr>
+<tr><td>Opcode vs operand</td><td>Opcode: the action. Operand: the data or the address the action uses.</td></tr>
+<tr><td>Declarative vs imperative</td><td>Declarative declares names and types. Imperative states an action to be carried out.</td></tr>
+<tr><td>Word size vs clock speed</td><td>Word size: bits handled per operation. Clock speed: how many operations per second.</td></tr>
+<tr><td>Microprocessor vs CPU</td><td>The CPU is the processing unit in general. The microprocessor is the CPU on a single chip.</td></tr>
+<tr><td>Data type vs data structure</td><td>Data type: the legal values and operations of one item. Data structure: the way many items are organised (array, list, tree).</td></tr>
+</table>
+
+<h2>Past questions solved</h2>
+<p>All 7 questions from 2020 to 2026 are solved below. Two keys carry a note.</p>
+<div class="ex"><p><b>HTET 2020 Q120</b> Who is known as the father of C language?</p><p>A) Bjarne Stroustrup B) Dennis Ritchie C) James A. Gosling D) Dr. E. F. Codd</p><p><b>Key: B.</b> Dennis Ritchie developed C. Stroustrup created C++, Gosling created Java, and Codd is known for the relational database model.</p></div>
+<div class="ex"><p><b>HTET 2023 Q129</b> The instruction format of machine-level language consists of OPCODE and ........... .</p><p>A) Operators B) Operand C) Variable D) Function</p><p><b>Key: B.</b> An instruction is an opcode (the action) and an operand (the data or address). "Operators" is close to the idea but is not the term used for the instruction format.</p></div>
+<div class="ex"><p><b>HTET 2023 Q145</b> A program which is responsible to translate assembly language code into equivalent machine code is called as:</p><p>A) Translator B) Compiler C) Interpreter D) Assembler</p><p><b>Key: D.</b> The assembler translates assembly into machine code. "Translator" (A) is the general name, and a compiler or interpreter translates high-level code.</p></div>
+<div class="ex"><p><b>HTET 2024 Q125</b> Component(s) of interpreter is/are:</p><p>A) Symbol table B) Data store C) Data manipulation D) All options are right</p><p><b>Key: D.</b> The key says all three options are components of an interpreter. Each is a standard part of an interpreter's design, so D is the answer.</p><p><b>Trap note.</b> The three parts are not described in the local NCERT or NIOS copies. The key is kept as printed; check the textbook named in your syllabus before you rely on it.</p></div>
+<div class="ex"><p><b>HTET 2024 Q131</b> Which statement indicates an action to be performed during execution of an assembled program?</p><p>A) Declarative Statement B) Imperative Statement C) Direction Statement D) Compiled Statement</p><p><b>Key: B.</b> An imperative statement says what action to carry out during execution. A declarative statement declares names and types. "Compiled" is not a statement type.</p></div>
+<div class="ex"><p><b>HTET 2024 Q137</b> A ........ is the specification of legal values for a variable of the type.</p><p>A) Data Types B) Data Structure C) Scope Rules D) Control Structures</p><p><b>Key: A.</b> A data type gives the legal values of a variable. A data structure organises many values. Scope rules decide where a name can be used, and control structures decide the order of execution.</p></div>
+<div class="ex"><p><b>HTET 2026 Q94</b> Which milestone enabled the transition from assembly to portable high-level code?</p><p>A) FORTRAN (1957) compiler to machine code B) Windows OS introduction C) 1947 transistor invention D) USB standard creation</p><p><b>Key: A.</b> FORTRAN (1957) was an early high-level language with a compiler that turned it into machine code. The other options are unrelated milestones: Windows, the transistor (1947) and USB.</p></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Three levels: machine (0s and 1s), assembly (mnemonics), high-level (English-like, machine independent). NCERT calls the first two low-level.</li>
+<li>Machine instruction = opcode (action) + operand (data or address).</li>
+<li>Translators: assembler (assembly to machine), compiler (whole program), interpreter (line by line).</li>
+<li>Imperative statements do actions at run time. Declarative statements declare names and types.</li>
+<li>Data type = legal values of a variable. Scope rules and control structures are different things.</li>
+<li>C: Dennis Ritchie. C++: Bjarne Stroustrup. Java: James Gosling. FORTRAN (1957): the first widely used compiled high-level language.</li>
+<li>Microprocessor = CPU on one chip: ALU, CU, registers, buses (address, data, control). Word size and clock speed are the two measures of its power.</li>
+<li>Intel 4004 (1971): first microprocessor, 4-bit. NCERT Table 1.2 gives the generation classes; the 8086 is the 3rd generation example.</li>
+</ul></div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. Which language uses only 0s and 1s and runs directly on the CPU?</summary><p>Answer: Machine language.</p></details>
+<details class="quiz"><summary>2. The program that translates assembly language into machine code is called:</summary><p>Answer: An assembler.</p></details>
+<details class="quiz"><summary>3. An instruction in machine language has two main parts: the opcode and the:</summary><p>Answer: Operand.</p></details>
+<details class="quiz"><summary>4. Which statement says what action to perform during execution?</summary><p>Answer: Imperative statement.</p></details>
+<details class="quiz"><summary>5. Who developed the C language?</summary><p>Answer: Dennis Ritchie.</p></details>
+<details class="quiz"><summary>6. Which translator runs a high-level program one statement at a time?</summary><p>Answer: Interpreter.</p></details>
+<details class="quiz"><summary>7. The specification of the legal values of a variable is called:</summary><p>Answer: Data type.</p></details>
+<details class="quiz"><summary>8. Which was the first commercial microprocessor (1971)?</summary><p>Answer: Intel 4004 (4-bit).</p></details>
+<details class="quiz"><summary>9. In microprocessors, which bus carries the location of the memory being accessed?</summary><p>Answer: Address bus.</p></details>
+<details class="quiz"><summary>10. Mnemonics such as ADD and MOV are a feature of which language level?</summary><p>Answer: Assembly language.</p></details>
+
+<p class="src">Sources, in full: NCERT Computer Science Class 11, Chapter 1 (Computer System), Section 1.2 and Table 1.2 (p. 9), and the section on classification of programming languages and language translators (pp. 17 to 18); NIOS 330 (Computer Science), Lesson 1 (Working of a Computer), Section 1.4 (CPU and microprocessor), and Lesson 3 (Software), the three levels of programming languages. Intel 4004, C++, Java, COBOL and Python dates and the instruction-format illustration: standard textbook content.</p>

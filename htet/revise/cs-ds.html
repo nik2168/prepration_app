@@ -1,0 +1,353 @@
+<figure class="cover"><img src="revise/img/cs-ds.webp" alt="A tall stack of plates, one on top of another" loading="lazy"><figcaption>A stack of plates, the everyday picture of a stack. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AStack_of_dinner_plates.jpg" target="_blank" rel="noopener">Santeri Viinamäki, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 12 questions from 2020 to 2024. Eight were on stacks and queues (push, pop, LIFO, FIFO, underflow, queue deletion order), one on sorting (the worst-case recurrence of quick sort), and three on trees and graphs (degrees, and the data structure used in Dijkstra's algorithm). The official syllabus line is: data, data item, data structure, stack (push and pop), linear queue (insertion and deletion), array sorting, and past papers also ask trees and graphs.</p>
+
+<h2>Introduction: data and data structures</h2>
+<div class="def"><b>Data</b> Raw facts and figures, such as marks, names or prices, that have no meaning by themselves.</div>
+<div class="def"><b>Data item</b> One single value of data, for example the roll number 1043, or the name "Asha".</div>
+<div class="def"><b>Data structure</b> A way of storing and organising data in memory, so that it can be read, changed and searched quickly. Each data structure has rules for how elements are added, removed and reached.</div>
+<p class="src">Source: NIOS Computer Science 330, Lesson 22 "Fundamentals of Data Structure", p. 1 (data and data processing). The definitions above are standard textbook wording.</p>
+
+<h2>The core idea: linear and non-linear</h2>
+<p>Every data structure is either linear or non-linear. The question is whether the elements form a single sequence or branch out.</p>
+<div class="cards">
+<div><h3>Linear</h3><p>Elements form one sequence. Each element (except the ends) has one element before it and one after it. Examples: array, list, <b>stack</b>, <b>queue</b>.</p></div>
+<div><h3>Non-linear</h3><p>One element can connect to several others. Examples: <b>tree</b> and <b>graph</b>.</p></div>
+</div>
+<p>A stack and a queue are linear, but they restrict where you may insert and delete. The restriction is what makes them different from an ordinary array.</p>
+
+<h2>Stack: push and pop</h2>
+<div class="def"><b>Stack</b> A linear data structure in which insertion and deletion both happen at one end, called the <b>top</b>. It follows the <b>LIFO</b> (Last In, First Out) principle: the element pushed last is popped first.</div>
+<p>The basic operations are:</p>
+<div class="cards">
+<div><h3>Push</h3><p>Insert an element at the top. This is <b>insertion</b> in a stack.</p></div>
+<div><h3>Pop</h3><p>Delete and return the element at the top. This is <b>deletion</b> in a stack.</p></div>
+<div><h3>Peek (Top)</h3><p>Read the top element without removing it.</p></div>
+</div>
+<p><b>Pop on an empty stack</b> is <b>underflow</b>. <b>Push on a full stack</b> (array of fixed size) is <b>overflow</b>.</p>
+
+<h3>Array implementation with a TOP pointer</h3>
+<p>With an array S of size N, keep an integer <b>top</b> that holds the index of the top element. The stack is empty when top = -1.</p>
+<ol class="steps">
+<li><b>Push x:</b> if top = N-1, report overflow. Otherwise top = top + 1, then S[top] = x.</li>
+<li><b>Pop:</b> if top = -1, report underflow. Otherwise x = S[top], then top = top - 1, and return x.</li>
+</ol>
+<p>Python code with a list does the same job, because <code>append</code> is push and <code>pop()</code> is pop:</p>
+<pre><code>stack = []
+stack.append(10)      # push 10
+stack.append(20)      # push 20
+top = stack.pop()     # pop: removes 20
+print(top, stack)     # 20 [10]</code></pre>
+<p class="src">Source: NCERT CS Class 12, Ch 3 (Stack), Section 3.3 "Operations on Stack" (3.3.1 PUSH and POP, pp. 5-6) and Section 3.4 "Implementation of Stack in Python". The list code above is a shorter form of the chapter's opPush and opPop.</p>
+<p>The same stack in code, with a fixed size of 3 and the overflow and underflow checks. Run it and the output is in the comments:</p>
+<pre><code>N = 3
+S = [None] * N
+top = -1
+def push(x):
+    global top
+    if top == N - 1:
+        print("Overflow")
+        return
+    top += 1
+    S[top] = x
+def pop():
+    global top
+    if top == -1:
+        print("Underflow")
+        return None
+    x = S[top]
+    top -= 1
+    return x
+push(10); push(20); push(30); push(40)   # 4th push: Overflow
+print(pop(), pop(), pop(), pop())          # 30 20 10 Underflow None</code></pre>
+<div class="ex"><b>Where stacks are used:</b> the undo button, the browser back button, the function call stack in a program, and checking brackets and evaluating expressions.</div>
+
+<h2>Queue: insertion and deletion</h2>
+<div class="def"><b>Queue</b> A linear data structure in which insertion happens at one end, called the <b>rear</b>, and deletion happens at the other end, called the <b>front</b>. It follows the <b>FIFO</b> (First In, First Out) principle: the first element added is the first one removed.</div>
+<div class="cards">
+<div><h3>Insertion (enqueue)</h3><p>Add an element at the <b>rear</b>. Overflow if the array is full.</p></div>
+<div><h3>Deletion (dequeue)</h3><p>Remove the element at the <b>front</b>. Underflow if the queue is empty.</p></div>
+</div>
+<h3>Linear queue in an array</h3>
+<p>Use two indices, <b>Front</b> and <b>Rear</b>. The convention used here, and in the trace below, is: start with Front = Rear = -1. On the first insertion set Front = 0. Insert: if Rear = N-1, overflow; else Rear = Rear + 1 and Q[Rear] = x. Delete: if the queue is empty, underflow; else x = Q[Front], Front = Front + 1.</p>
+<p>The weakness of a <b>linear</b> queue: cells freed at the front are never reused. Once Rear reaches N-1, insertion reports overflow even when the cells at the front are empty. A <b>circular queue</b> fixes this by wrapping Rear back to index 0.</p>
+<div class="ex"><b>Priority queue:</b> each element has a priority, and deletion removes the element with the highest (or, in Dijkstra's algorithm, the lowest) priority, not the one that came first. Used in shortest-path algorithms.</div>
+<pre><code>from collections import deque
+q = deque()
+q.append('A'); q.append('B')   # enqueue at rear
+print(q.popleft())             # dequeue from front: A</code></pre>
+<p class="src">Source: NCERT CS Class 12, Ch 4 (Queue), Section 4.1 "Introduction to Queue" (4.1.1 First In First Out, p. 4) and Section 4.2 "Operations on Queue" (pp. 5-7). The Front and Rear terms and the insertion and deletion operations are from the same chapter.</p>
+<div class="ex"><b>Where queues are used:</b> printer jobs, a toll plaza, a call-centre line, and a CPU waiting for processes. The toll plaza is the standard example in past papers (2023 Q111, 2024 Q112).</div>
+
+<h2>Sorting: bubble, selection and insertion</h2>
+<p>Sorting arranges elements in ascending or descending order. HTET asks the three simple methods, and how a sort looks after each pass. A <b>pass</b> is one run of the outer loop. Each method below is shown in the Numericals section as a table.</p>
+<div class="cards">
+<div><h3>Bubble sort</h3><p>Compare each pair of neighbours. Swap them if the left one is bigger. After pass k, the largest k elements are at the right end. Stop early if a pass makes no swap.</p></div>
+<div><h3>Selection sort</h3><p>In pass k, find the smallest element of the unsorted part and swap it with the element at position k. At most one swap per pass.</p></div>
+<div><h3>Insertion sort</h3><p>Take the next element and shift the larger elements of the sorted part one place right. Then insert the element in the gap.</p></div>
+</div>
+<div class="def"><b>Time complexity</b> All three take O(n<sup>2</sup>) time in the worst case. Bubble sort with an early stop and insertion sort are O(n) on already-sorted input. Selection sort is always O(n<sup>2</sup>).</div>
+<div class="def"><b>Quick sort recurrence</b> In the worst case, when every pivot is the smallest or largest element, quick sort makes T(n) = T(n-1) + Cn. Solving this gives O(n<sup>2</sup>). This is the answer to HTET 2022 Q139.</div>
+<p>Bubble sort in code. The <code>swapped</code> flag stops the sort early when a pass makes no swap, which is the pass-3 row of Numerical Q3:</p>
+<pre><code>def bubble_sort(a):
+    a = a[:]
+    n = len(a)
+    for p in range(n - 1):
+        swapped = False
+        for j in range(n - 1 - p):
+            if a[j] &gt; a[j + 1]:
+                a[j], a[j + 1] = a[j + 1], a[j]
+                swapped = True
+        print("pass", p + 1, a)
+        if not swapped:
+            break
+    return a
+print(bubble_sort([5, 1, 4, 2, 8]))
+# pass 1 [1, 4, 2, 5, 8]
+# pass 2 [1, 2, 4, 5, 8]
+# pass 3 [1, 2, 4, 5, 8]
+# [1, 2, 4, 5, 8]</code></pre>
+<p class="src">Source: NCERT CS Class 12, Ch 5 (Sorting), Section 5.1 Introduction, 5.2 Bubble Sort (Algorithm 5.1, pp. 4-5), 5.3 Selection Sort (Algorithm 5.2, p. 7), 5.4 Insertion Sort (Algorithm 5.3, p. 10), and 5.5 "Time Complexity of Algorithms" for the complexity statements.</p>
+
+<h2>Searching: linear and binary</h2>
+<div class="cards">
+<div><h3>Linear (sequential) search</h3><p>Compare the key with each element, from the first to the last, until found or the list ends. Works on <b>unsorted</b> data. Comparisons: 1 in the best case, n in the worst case, and n when the key is absent.</p></div>
+<div><h3>Binary search</h3><p>Works only on <b>sorted</b> data. Compare the key with the middle element. If the key is smaller, keep the left half; if bigger, keep the right half. The range halves each time. Worst case: about log<sub>2</sub>n + 1 comparisons.</p></div>
+</div>
+<div class="def"><b>Rule of thumb</b> If the question says the list is sorted and asks for the fewest comparisons, the answer is binary search. If the list is unsorted, the answer is linear search.</div>
+<p class="src">Source: NCERT CS Class 12, Ch 6 (Searching), Section 6.1 Introduction, 6.2 Linear Search (Algorithm 6.1, p. 2), 6.3 Binary Search (Algorithm 6.2, p. 7; Table 6.6 traces it, p. 7).</p>
+<p>Binary search in code. It returns the index, or -1 if the key is absent. It matches the traces in Numerical Q7:</p>
+<pre><code>def binary_search(a, key):
+    low, high = 0, len(a) - 1
+    while low &lt;= high:
+        mid = (low + high) // 2
+        if a[mid] == key:
+            return mid
+        if a[mid] &lt; key:
+            low = mid + 1
+        else:
+            high = mid - 1
+    return -1
+data = [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]
+print(binary_search(data, 23), binary_search(data, 40))   # 5 -1</code></pre>
+<p>The traced examples are in the Numericals section. Figure 4 in the Diagrams section shows the halving.</p>
+
+<h2>Infix, prefix and postfix notation</h2>
+<div class="def"><b>Infix</b> The operator is between the operands: A + B. <b>Prefix</b> the operator comes before: + A B. <b>Postfix</b> the operator comes after: A B +. Postfix and prefix need no brackets, because the order of evaluation is fixed by position.</div>
+<p>Operator precedence: <b>*</b> and <b>/</b> are higher than <b>+</b> and <b>-</b>. Among equal operators, evaluate left to right.</p>
+<h3>Infix to postfix: the method</h3>
+<ol class="steps">
+<li>Read the infix expression from left to right, one token at a time.</li>
+<li>If the token is an operand (A, B, 5), write it to the output.</li>
+<li>If the token is <b>(</b>, push it onto the stack.</li>
+<li>If the token is <b>)</b>, pop and write every operator until <b>(</b>, then pop <b>(</b> and discard it.</li>
+<li>If the token is an operator, pop and write each operator on the stack that has the same or higher precedence, then push this operator.</li>
+<li>At the end, pop and write the remaining operators.</li>
+</ol>
+<h3>Postfix evaluation: the method</h3>
+<ol class="steps">
+<li>Read the postfix expression from left to right.</li>
+<li>If the token is an operand, push its value onto the stack.</li>
+<li>If the token is an operator, pop two values. The first popped is the <b>right</b> operand, the second is the <b>left</b> operand. Compute left op right and push the result.</li>
+<li>At the end, the stack holds one value: the answer.</li>
+</ol>
+<p class="src">Source: NCERT CS Class 12, Ch 3 (Stack), Section 3.5 "Notations for Arithmetic Expressions", Table 3.1; Section 3.6 "Conversion From Infix To Postfix Notation", Algorithm 3.1 (pp. 9-10); Section 3.7 "Evaluation of Postfix Expression", Algorithm 3.2 (p. 11).</p>
+
+<h2>Trees and graphs (past papers ask these)</h2>
+<p>Trees and graphs are not in NCERT Class 12 Chapters 3 to 6. The Ch 3 introduction names binary trees, heaps and graphs as data structures (p. 2), and that is all the NCERT text says. The content below is standard textbook knowledge, and the Numericals section checks it by script.</p>
+<div class="def"><b>Tree</b> A non-linear structure of nodes joined by edges, with no cycles. The top node is the <b>root</b>. A node with no children is a <b>leaf</b>. A <b>binary tree</b> is a tree in which each node has at most two children.</div>
+<div class="def"><b>Graph</b> G(V, E): a set of vertices V and a set of edges E joining pairs of vertices. In a <b>directed</b> graph each edge has a direction (an arrow). In an <b>undirected</b> graph, edges have no direction.</div>
+<div class="cards">
+<div><h3>Degree (undirected)</h3><p>The number of edges touching the vertex. Sum of degrees of all vertices = 2 x |E|, because each edge is counted at both ends.</p></div>
+<div><h3>In-degree and out-degree (directed)</h3><p>In-degree = number of arrows coming in. Out-degree = number of arrows going out. Sum of in-degrees = sum of out-degrees = |E|.</p></div>
+</div>
+<div class="def"><b>Dijkstra's algorithm</b> Finds the shortest path from one source vertex to all others. At each step it picks the unvisited vertex with the smallest distance. The most commonly used data structure for this is a <b>min priority queue</b>.</div>
+<div class="trap"><b>Common mistake:</b> in a directed graph, the sum of degrees (in plus out) is 2 x |E|, but the sum of in-degrees alone is only |E|. Read the question to see which one it asks for.</div>
+
+<h2>Diagrams</h2>
+<p>The four figures show the stack with its TOP pointer, the linear queue with FRONT and REAR, linear versus non-linear structures, and binary search halving the range.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 110 760 215" role="img" aria-label="Two stack diagrams with a TOP pointer. Left: 10, 20, 30 with TOP at 30. Right, after a pop: 10, 20 with TOP at 20."><line x1="98" y1="262" x2="252" y2="262" class="ln"/><rect x="110" y="220" width="130" height="40" rx="4" class="bx"/><text x="175.0" y="246.0" font-size="16" text-anchor="middle">10</text><rect x="110" y="176" width="130" height="40" rx="4" class="bx"/><text x="175.0" y="202.0" font-size="16" text-anchor="middle">20</text><rect x="110" y="132" width="130" height="40" rx="4" class="ab"/><text x="175.0" y="158.0" font-size="16" text-anchor="middle">30</text><line x1="40" y1="152.0" x2="94" y2="152.0" class="al"/><line x1="102" y1="152.0" x2="94" y2="146.0" class="al"/><line x1="102" y1="152.0" x2="94" y2="158.0" class="al"/><text x="36" y="157.0" font-size="14" text-anchor="end" class="a">TOP</text><text x="175.0" y="298" font-size="14" text-anchor="middle" class="m">Stack after push 10, 20, 30</text><line x1="300" y1="160" x2="440" y2="160" class="al"/><line x1="440" y1="160" x2="432" y2="154" class="al"/><line x1="440" y1="160" x2="432" y2="166" class="al"/><text x="370" y="150" font-size="14" text-anchor="middle" class="a">pop 30</text><line x1="448" y1="262" x2="602" y2="262" class="ln"/><rect x="460" y="220" width="130" height="40" rx="4" class="bx"/><text x="525.0" y="246.0" font-size="16" text-anchor="middle">10</text><rect x="460" y="176" width="130" height="40" rx="4" class="ab"/><text x="525.0" y="202.0" font-size="16" text-anchor="middle">20</text><line x1="390" y1="196.0" x2="444" y2="196.0" class="al"/><line x1="452" y1="196.0" x2="444" y2="190.0" class="al"/><line x1="452" y1="196.0" x2="444" y2="202.0" class="al"/><text x="386" y="201.0" font-size="14" text-anchor="end" class="a">TOP</text><text x="525.0" y="298" font-size="14" text-anchor="middle" class="m">Stack after pop: top is now 20</text></svg><figcaption>Figure 1. A stack grows and shrinks at one end. TOP points to the last element pushed. Pop removes the element TOP points to.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 296" role="img" aria-label="Linear queue array of 4 cells. Top row after 4 enqueues: 5, 10, 15, 20 with FRONT at cell 0 and REAR at cell 3. Bottom row after 2 dequeues: cells 0 and 1 empty, 15 and 20 remain, FRONT at cell 2, REAR at cell 3."><text x="20" y="99.0" font-size="14" text-anchor="start">After 4 enqueues</text><rect x="192" y="72" width="106" height="44" rx="4" class="bx"/><text x="245.0" y="100.0" font-size="16" text-anchor="middle">5</text><text x="245.0" y="132" font-size="12" text-anchor="middle" class="m">[0]</text><rect x="302" y="72" width="106" height="44" rx="4" class="bx"/><text x="355.0" y="100.0" font-size="16" text-anchor="middle">10</text><text x="355.0" y="132" font-size="12" text-anchor="middle" class="m">[1]</text><rect x="412" y="72" width="106" height="44" rx="4" class="bx"/><text x="465.0" y="100.0" font-size="16" text-anchor="middle">15</text><text x="465.0" y="132" font-size="12" text-anchor="middle" class="m">[2]</text><rect x="522" y="72" width="106" height="44" rx="4" class="bx"/><text x="575.0" y="100.0" font-size="16" text-anchor="middle">20</text><text x="575.0" y="132" font-size="12" text-anchor="middle" class="m">[3]</text><line x1="245.0" y1="46" x2="245.0" y2="68" class="al"/><text x="245.0" y="42" font-size="14" text-anchor="middle" class="a">FRONT</text><line x1="575.0" y1="46" x2="575.0" y2="68" class="al"/><text x="575.0" y="42" font-size="14" text-anchor="middle" class="a">REAR</text><text x="20" y="217.0" font-size="14" text-anchor="start">After 2 dequeues</text><rect x="192" y="190" width="106" height="44" rx="4" class="on"/><text x="245.0" y="217.0" font-size="13" text-anchor="middle" class="m">empty</text><text x="245.0" y="250" font-size="12" text-anchor="middle" class="m">[0]</text><rect x="302" y="190" width="106" height="44" rx="4" class="on"/><text x="355.0" y="217.0" font-size="13" text-anchor="middle" class="m">empty</text><text x="355.0" y="250" font-size="12" text-anchor="middle" class="m">[1]</text><rect x="412" y="190" width="106" height="44" rx="4" class="bx"/><text x="465.0" y="218.0" font-size="16" text-anchor="middle">15</text><text x="465.0" y="250" font-size="12" text-anchor="middle" class="m">[2]</text><rect x="522" y="190" width="106" height="44" rx="4" class="bx"/><text x="575.0" y="218.0" font-size="16" text-anchor="middle">20</text><text x="575.0" y="250" font-size="12" text-anchor="middle" class="m">[3]</text><line x1="465.0" y1="164" x2="465.0" y2="186" class="al"/><text x="465.0" y="160" font-size="14" text-anchor="middle" class="a">FRONT</text><line x1="575.0" y1="164" x2="575.0" y2="186" class="al"/><text x="575.0" y="160" font-size="14" text-anchor="middle" class="a">REAR</text><text x="380" y="286" font-size="13" text-anchor="middle" class="m">Enqueue 25 now: REAR is at cell [3], the last cell, so overflow is reported.</text></svg><figcaption>Figure 2. Linear queue: insertion happens at REAR, deletion at FRONT. Both pointers move only forward.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 310" role="img" aria-label="Left: five values 10, 20, 30, 40, 50 in a row joined by arrows, a linear structure. Right: a binary tree with root A, children B and C, B has children D and E, C has child F, a non-linear structure."><text x="180" y="36" font-size="14" text-anchor="middle" class="a">Linear: one sequence, one next element</text><rect x="36" y="110" width="48" height="44" rx="4" class="bx"/><text x="60" y="137" font-size="15" text-anchor="middle">10</text><line x1="84" y1="132" x2="96" y2="132" class="al"/><rect x="96" y="110" width="48" height="44" rx="4" class="bx"/><text x="120" y="137" font-size="15" text-anchor="middle">20</text><line x1="144" y1="132" x2="156" y2="132" class="al"/><rect x="156" y="110" width="48" height="44" rx="4" class="bx"/><text x="180" y="137" font-size="15" text-anchor="middle">30</text><line x1="204" y1="132" x2="216" y2="132" class="al"/><rect x="216" y="110" width="48" height="44" rx="4" class="bx"/><text x="240" y="137" font-size="15" text-anchor="middle">40</text><line x1="264" y1="132" x2="276" y2="132" class="al"/><rect x="276" y="110" width="48" height="44" rx="4" class="bx"/><text x="300" y="137" font-size="15" text-anchor="middle">50</text><text x="180" y="200" font-size="14" text-anchor="middle" class="m">Array, list, stack, queue</text><text x="560" y="36" font-size="14" text-anchor="middle" class="a">Non-linear: one node can have several successors</text><line x1="560" y1="112" x2="470" y2="148" class="ln"/><line x1="560" y1="112" x2="650" y2="148" class="ln"/><line x1="470" y1="192" x2="420" y2="228" class="ln"/><line x1="470" y1="192" x2="510" y2="228" class="ln"/><line x1="650" y1="192" x2="650" y2="228" class="ln"/><circle cx="560" cy="90" r="22" class="bx"/><text x="560" y="95" font-size="15" text-anchor="middle">A</text><circle cx="470" cy="170" r="22" class="bx"/><text x="470" y="175" font-size="15" text-anchor="middle">B</text><circle cx="650" cy="170" r="22" class="bx"/><text x="650" y="175" font-size="15" text-anchor="middle">C</text><circle cx="420" cy="250" r="22" class="bx"/><text x="420" y="255" font-size="15" text-anchor="middle">D</text><circle cx="510" cy="250" r="22" class="bx"/><text x="510" y="255" font-size="15" text-anchor="middle">E</text><circle cx="650" cy="250" r="22" class="bx"/><text x="650" y="255" font-size="15" text-anchor="middle">F</text><text x="560" y="298" font-size="14" text-anchor="middle" class="m">Tree: a root A, with children B and C, and so on</text></svg><figcaption>Figure 3. Linear structures (left) have one sequence. Non-linear structures (right, a tree) branch.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 318" role="img" aria-label="Binary search for 23 in the sorted list 2, 5, 8, 12, 16, 23, 38, 56, 72, 91. Step 1 checks the middle, cell 4 with 16. Step 2 keeps cells 5 to 9 and checks cell 7 with 56. Step 3 keeps cells 5 and 6 and finds 23 at cell 5."><text x="139.0" y="46" font-size="12" text-anchor="middle" class="m">0</text><text x="201.0" y="46" font-size="12" text-anchor="middle" class="m">1</text><text x="263.0" y="46" font-size="12" text-anchor="middle" class="m">2</text><text x="325.0" y="46" font-size="12" text-anchor="middle" class="m">3</text><text x="387.0" y="46" font-size="12" text-anchor="middle" class="m">4</text><text x="449.0" y="46" font-size="12" text-anchor="middle" class="m">5</text><text x="511.0" y="46" font-size="12" text-anchor="middle" class="m">6</text><text x="573.0" y="46" font-size="12" text-anchor="middle" class="m">7</text><text x="635.0" y="46" font-size="12" text-anchor="middle" class="m">8</text><text x="697.0" y="46" font-size="12" text-anchor="middle" class="m">9</text><text x="20" y="87.0" font-size="14" text-anchor="start">Step 1</text><rect x="110" y="60" width="58" height="44" rx="4" class="bx"/><text x="139.0" y="88.0" font-size="15" text-anchor="middle">2</text><rect x="172" y="60" width="58" height="44" rx="4" class="bx"/><text x="201.0" y="88.0" font-size="15" text-anchor="middle">5</text><rect x="234" y="60" width="58" height="44" rx="4" class="bx"/><text x="263.0" y="88.0" font-size="15" text-anchor="middle">8</text><rect x="296" y="60" width="58" height="44" rx="4" class="bx"/><text x="325.0" y="88.0" font-size="15" text-anchor="middle">12</text><rect x="358" y="60" width="58" height="44" rx="4" class="ab"/><text x="387.0" y="88.0" font-size="15" text-anchor="middle">16</text><rect x="420" y="60" width="58" height="44" rx="4" class="bx"/><text x="449.0" y="88.0" font-size="15" text-anchor="middle">23</text><rect x="482" y="60" width="58" height="44" rx="4" class="bx"/><text x="511.0" y="88.0" font-size="15" text-anchor="middle">38</text><rect x="544" y="60" width="58" height="44" rx="4" class="bx"/><text x="573.0" y="88.0" font-size="15" text-anchor="middle">56</text><rect x="606" y="60" width="58" height="44" rx="4" class="bx"/><text x="635.0" y="88.0" font-size="15" text-anchor="middle">72</text><rect x="668" y="60" width="58" height="44" rx="4" class="bx"/><text x="697.0" y="88.0" font-size="15" text-anchor="middle">91</text><text x="110" y="126" font-size="14" text-anchor="start">low 0, high 9, mid 4: 16 is less than 23, so low = 5.</text><text x="20" y="177.0" font-size="14" text-anchor="start">Step 2</text><rect x="110" y="150" width="58" height="44" rx="4" class="on"/><text x="139.0" y="178.0" font-size="15" text-anchor="middle" class="m">2</text><rect x="172" y="150" width="58" height="44" rx="4" class="on"/><text x="201.0" y="178.0" font-size="15" text-anchor="middle" class="m">5</text><rect x="234" y="150" width="58" height="44" rx="4" class="on"/><text x="263.0" y="178.0" font-size="15" text-anchor="middle" class="m">8</text><rect x="296" y="150" width="58" height="44" rx="4" class="on"/><text x="325.0" y="178.0" font-size="15" text-anchor="middle" class="m">12</text><rect x="358" y="150" width="58" height="44" rx="4" class="on"/><text x="387.0" y="178.0" font-size="15" text-anchor="middle" class="m">16</text><rect x="420" y="150" width="58" height="44" rx="4" class="bx"/><text x="449.0" y="178.0" font-size="15" text-anchor="middle">23</text><rect x="482" y="150" width="58" height="44" rx="4" class="bx"/><text x="511.0" y="178.0" font-size="15" text-anchor="middle">38</text><rect x="544" y="150" width="58" height="44" rx="4" class="ab"/><text x="573.0" y="178.0" font-size="15" text-anchor="middle">56</text><rect x="606" y="150" width="58" height="44" rx="4" class="bx"/><text x="635.0" y="178.0" font-size="15" text-anchor="middle">72</text><rect x="668" y="150" width="58" height="44" rx="4" class="bx"/><text x="697.0" y="178.0" font-size="15" text-anchor="middle">91</text><text x="110" y="216" font-size="14" text-anchor="start">low 5, high 9, mid 7: 56 is more than 23, so high = 6.</text><text x="20" y="267.0" font-size="14" text-anchor="start">Step 3</text><rect x="110" y="240" width="58" height="44" rx="4" class="on"/><text x="139.0" y="268.0" font-size="15" text-anchor="middle" class="m">2</text><rect x="172" y="240" width="58" height="44" rx="4" class="on"/><text x="201.0" y="268.0" font-size="15" text-anchor="middle" class="m">5</text><rect x="234" y="240" width="58" height="44" rx="4" class="on"/><text x="263.0" y="268.0" font-size="15" text-anchor="middle" class="m">8</text><rect x="296" y="240" width="58" height="44" rx="4" class="on"/><text x="325.0" y="268.0" font-size="15" text-anchor="middle" class="m">12</text><rect x="358" y="240" width="58" height="44" rx="4" class="on"/><text x="387.0" y="268.0" font-size="15" text-anchor="middle" class="m">16</text><rect x="420" y="240" width="58" height="44" rx="4" class="ab"/><text x="449.0" y="268.0" font-size="15" text-anchor="middle">23</text><rect x="482" y="240" width="58" height="44" rx="4" class="bx"/><text x="511.0" y="268.0" font-size="15" text-anchor="middle">38</text><rect x="544" y="240" width="58" height="44" rx="4" class="on"/><text x="573.0" y="268.0" font-size="15" text-anchor="middle" class="m">56</text><rect x="606" y="240" width="58" height="44" rx="4" class="on"/><text x="635.0" y="268.0" font-size="15" text-anchor="middle" class="m">72</text><rect x="668" y="240" width="58" height="44" rx="4" class="on"/><text x="697.0" y="268.0" font-size="15" text-anchor="middle" class="m">91</text><text x="110" y="306" font-size="14" text-anchor="start">low 5, high 6, mid 5: 23 is found, after 3 comparisons.</text></svg><figcaption>Figure 4. Binary search halves the range at each step. The shaded cells are the live range, and the darker cell is the middle checked.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>Each trace below was checked by a Python script. The tables show the state after each step. Read them from top to bottom.</p>
+<div class="nqs">
+
+<div class="nq"><p class="q">Q1. A stack is empty. Perform push 10, push 20, push 30, pop, push 40, pop, pop. Give the element popped at each pop and the final stack.</p>
+<table><thead><tr><th>Operation</th><th>Stack (bottom to top)</th><th>TOP</th><th>Popped</th></tr></thead><tbody>
+<tr><td>push 10</td><td>10</td><td>10</td><td>-</td></tr>
+<tr><td>push 20</td><td>10, 20</td><td>20</td><td>-</td></tr>
+<tr><td>push 30</td><td>10, 20, 30</td><td>30</td><td>-</td></tr>
+<tr><td>pop</td><td>10, 20</td><td>20</td><td>30</td></tr>
+<tr><td>push 40</td><td>10, 20, 40</td><td>40</td><td>-</td></tr>
+<tr><td>pop</td><td>10, 20</td><td>20</td><td>40</td></tr>
+<tr><td>pop</td><td>10</td><td>10</td><td>20</td></tr>
+</tbody></table>
+<ol class="steps"><li>Each push adds to the top. Each pop removes the top and returns it.</li><li>The popped elements, in order, are 30, 40, 20.</li></ol>
+<p class="ans">Answer: popped 30, 40, 20. Final stack: 10 (TOP = 10).</p></div>
+
+<div class="nq"><p class="q">Q2. A linear queue is an array with N = 4 cells, Front = Rear = -1 at the start. Perform enqueue 5, enqueue 10, enqueue 15, enqueue 20, dequeue, dequeue, enqueue 25. What happens?</p>
+<table><thead><tr><th>Operation</th><th>Queue contents (front to rear)</th><th>Front</th><th>Rear</th><th>Removed</th></tr></thead><tbody>
+<tr><td>enqueue 5</td><td>5</td><td>0</td><td>0</td><td>-</td></tr>
+<tr><td>enqueue 10</td><td>5, 10</td><td>0</td><td>1</td><td>-</td></tr>
+<tr><td>enqueue 15</td><td>5, 10, 15</td><td>0</td><td>2</td><td>-</td></tr>
+<tr><td>enqueue 20</td><td>5, 10, 15, 20</td><td>0</td><td>3</td><td>-</td></tr>
+<tr><td>dequeue</td><td>10, 15, 20</td><td>1</td><td>3</td><td>5</td></tr>
+<tr><td>dequeue</td><td>15, 20</td><td>2</td><td>3</td><td>10</td></tr>
+<tr><td>enqueue 25</td><td>Rear = N-1 = 3</td><td>2</td><td>3</td><td>overflow</td></tr>
+</tbody></table>
+<ol class="steps"><li>Rear reaches 3 (the last cell) on the fourth insertion.</li><li>The two dequeues free cells 0 and 1, but a linear queue never reuses them.</li><li>So enqueue 25 reports overflow, even with two free cells.</li></ol>
+<p class="ans">Answer: elements removed are 5 then 10. The enqueue of 25 gives overflow.</p></div>
+
+<div class="nq"><p class="q">Q3. Bubble sort, ascending: [5, 1, 4, 2, 8]. Show the array after each pass and the number of swaps.</p>
+<table><thead><tr><th>Pass</th><th>Array after the pass</th><th>Swaps in the pass</th></tr></thead><tbody>
+<tr><td>1</td><td>1, 4, 2, 5, 8</td><td>3 (5-1, 5-4, 5-2)</td></tr>
+<tr><td>2</td><td>1, 2, 4, 5, 8</td><td>1 (4-2)</td></tr>
+<tr><td>3</td><td>1, 2, 4, 5, 8</td><td>0, so the sort stops</td></tr>
+</tbody></table>
+<ol class="steps"><li>Pass 1 carries 8 to the right end, where it is in its final place.</li><li>Pass 2 puts 5 in its final place (index 3). Only 4 and 2 needed a swap.</li><li>Pass 3 makes no swap, so the array is sorted.</li></ol>
+<p class="ans">Answer: 1, 2, 4, 5, 8 after 3 passes, with 4 swaps in total.</p></div>
+
+<div class="nq"><p class="q">Q4. Selection sort, ascending: [64, 25, 12, 22, 11]. Show the array after each pass.</p>
+<table><thead><tr><th>Pass</th><th>Smallest in the unsorted part</th><th>Array after the pass</th></tr></thead><tbody>
+<tr><td>1</td><td>11 (swap with 64)</td><td>11, 25, 12, 22, 64</td></tr>
+<tr><td>2</td><td>12 (swap with 25)</td><td>11, 12, 25, 22, 64</td></tr>
+<tr><td>3</td><td>22 (swap with 25)</td><td>11, 12, 22, 25, 64</td></tr>
+<tr><td>4</td><td>25 (already in place)</td><td>11, 12, 22, 25, 64</td></tr>
+</tbody></table>
+<ol class="steps"><li>Each pass finds the minimum of the unsorted part and swaps it into position.</li><li>A pass with no change is still a pass.</li></ol>
+<p class="ans">Answer: after pass 1, the array is 11, 25, 12, 22, 64.</p></div>
+
+<div class="nq"><p class="q">Q5. Insertion sort, ascending: [12, 11, 13, 5, 6]. Show the array after each insertion step.</p>
+<table><thead><tr><th>Step</th><th>Element inserted</th><th>Elements shifted right</th><th>Array after the step</th></tr></thead><tbody>
+<tr><td>1</td><td>11</td><td>12</td><td>11, 12, 13, 5, 6</td></tr>
+<tr><td>2</td><td>13</td><td>none</td><td>11, 12, 13, 5, 6</td></tr>
+<tr><td>3</td><td>5</td><td>13, 12, 11</td><td>5, 11, 12, 13, 6</td></tr>
+<tr><td>4</td><td>6</td><td>13, 12, 11</td><td>5, 6, 11, 12, 13</td></tr>
+</tbody></table>
+<ol class="steps"><li>Step 1 takes 11, shifts 12 right, and inserts 11 in front.</li><li>Step 3 takes 5, which is smaller than all of 11, 12 and 13, so all three shift right.</li></ol>
+<p class="ans">Answer: after step 1 the array is 11, 12, 13, 5, 6. The sorted result is 5, 6, 11, 12, 13.</p></div>
+
+<div class="nq"><p class="q">Q6. Linear search in the unsorted list [7, 3, 9, 1, 6, 4]. Count the comparisons for the key 1, and for the key 8.</p>
+<dl><dt>Given</dt><dd>list of 6 elements; keys 1 and 8</dd><dt>Find</dt><dd>comparisons and result</dd></dl>
+<ol class="steps"><li>Key 1: compare with 7, 3, 9, 1. The match is at the 4th comparison, at index 3 (position 4).</li><li>Key 8: compare with all 6 elements. No match, so 6 comparisons, and the search reports "not found".</li></ol>
+<p class="ans">Answer: key 1 takes 4 comparisons (found at position 4). Key 8 takes 6 comparisons (not found).</p></div>
+
+<div class="nq"><p class="q">Q7. Binary search on the sorted list [2, 5, 8, 12, 16, 23, 38, 56, 72, 91] (indices 0 to 9). Search for 23, then for 40.</p>
+<table><thead><tr><th>Key</th><th>Step</th><th>low</th><th>high</th><th>mid</th><th>a[mid]</th><th>Decision</th></tr></thead><tbody>
+<tr><td rowspan="3">23</td><td>1</td><td>0</td><td>9</td><td>4</td><td>16</td><td>16 &lt; 23, so low = 5</td></tr>
+<tr><td>2</td><td>5</td><td>9</td><td>7</td><td>56</td><td>56 &gt; 23, so high = 6</td></tr>
+<tr><td>3</td><td>5</td><td>6</td><td>5</td><td>23</td><td>found at index 5</td></tr>
+<tr><td rowspan="4">40</td><td>1</td><td>0</td><td>9</td><td>4</td><td>16</td><td>16 &lt; 40, so low = 5</td></tr>
+<tr><td>2</td><td>5</td><td>9</td><td>7</td><td>56</td><td>56 &gt; 40, so high = 6</td></tr>
+<tr><td>3</td><td>5</td><td>6</td><td>5</td><td>23</td><td>23 &lt; 40, so low = 6</td></tr>
+<tr><td>4</td><td>6</td><td>6</td><td>6</td><td>38</td><td>38 &lt; 40, so low = 7, and low &gt; high: stop</td></tr>
+</tbody></table>
+<ol class="steps"><li>Key 23 is found in 3 comparisons.</li><li>Key 40 is absent. The search stops when low passes high, after 4 comparisons.</li><li>For n = 10, the worst case is at most 4 comparisons (log<sub>2</sub>10 is about 3.3).</li></ol>
+<p class="ans">Answer: 23 is found at index 5 in 3 comparisons. 40 is not found, after 4 comparisons.</p></div>
+
+<div class="nq"><p class="q">Q8. Convert to postfix: (a) A + B * C - D, (b) (A + B) * (C - D).</p>
+<table><thead><tr><th>Token</th><th>Output so far</th><th>Stack (bottom to top)</th></tr></thead><tbody>
+<tr><td>A</td><td>A</td><td>(empty)</td></tr>
+<tr><td>+</td><td>A</td><td>+</td></tr>
+<tr><td>B</td><td>A B</td><td>+</td></tr>
+<tr><td>*</td><td>A B</td><td>+ *  (* is higher, so it is pushed)</td></tr>
+<tr><td>C</td><td>A B C</td><td>+ *</td></tr>
+<tr><td>-</td><td>A B C * +</td><td>-  (pop * and +, both are same or higher)</td></tr>
+<tr><td>D</td><td>A B C * + D</td><td>-</td></tr>
+<tr><td>end</td><td>A B C * + D -</td><td>(empty)</td></tr>
+</tbody></table>
+<ol class="steps"><li>(a) Result: A B C * + D -.</li><li>(b) Brackets go on the stack. Inside, + gives A B +. Then * is pushed. Inside the second bracket, - gives C D -. At the end, * is popped.</li></ol>
+<p class="ans">Answer: (a) A B C * + D -   (b) A B + C D - *</p></div>
+
+<div class="nq"><p class="q">Q9. Evaluate these postfix expressions: (a) 5 1 2 + 4 * + 3 -, (b) 2 3 1 * + 9 -, (c) 6 2 3 + - 3 8 2 / + *.</p>
+<table><thead><tr><th>Token</th><th>Stack after the token</th></tr></thead><tbody>
+<tr><td colspan="2"><b>(a)</b> 5 1 2 + 4 * + 3 -</td></tr>
+<tr><td>5, 1, 2</td><td>5, 1, 2</td></tr>
+<tr><td>+</td><td>5, 3   (1 + 2)</td></tr>
+<tr><td>4, *</td><td>5, 12   (3 * 4)</td></tr>
+<tr><td>+</td><td>17   (5 + 12)</td></tr>
+<tr><td>3, -</td><td>14   (17 - 3)</td></tr>
+<tr><td colspan="2"><b>(b)</b> 2 3 1 * + 9 -: 3 * 1 = 3, then 2 + 3 = 5, then 5 - 9 = -4</td></tr>
+<tr><td colspan="2"><b>(c)</b> 6 2 3 + - 3 8 2 / + *: 2 + 3 = 5, 6 - 5 = 1, 8 / 2 = 4, 3 + 4 = 7, 1 * 7 = 7</td></tr>
+</tbody></table>
+<p class="ans">Answer: (a) 14   (b) -4   (c) 7</p></div>
+
+<div class="nq"><p class="q">Q10 (HTET 2022 Q123 method). Directed graph V = {P, Q, R, S, T}, E = {PQ, RS, TP, PS, QR, PT, ST, QP, RQ, TS}. Find the in-degree and out-degree of every vertex.</p>
+<table><thead><tr><th>Vertex</th><th>Arrows out (out-degree)</th><th>Arrows in (in-degree)</th></tr></thead><tbody>
+<tr><td>P</td><td>PQ, PS, PT = 3</td><td>TP, QP = 2</td></tr>
+<tr><td>Q</td><td>QR, QP = 2</td><td>PQ, RQ = 2</td></tr>
+<tr><td>R</td><td>RS, RQ = 2</td><td>QR = 1</td></tr>
+<tr><td>S</td><td>ST = 1</td><td>RS, PS, TS = 3</td></tr>
+<tr><td>T</td><td>TP, TS = 2</td><td>PT, ST = 2</td></tr>
+</tbody></table>
+<ol class="steps"><li>Maximum in-degree: S (3). Maximum out-degree: P (3).</li><li>Check: sum of in-degrees = 10 = |E|, and sum of out-degrees = 10 = |E|.</li></ol>
+<p class="ans">Answer: maximum in-degree is S, maximum out-degree is P. This is option D (S, P).</p></div>
+
+</div>
+
+<h2>How to solve an MCQ fast</h2>
+<ol class="steps">
+<li><b>Name the structure from the key word.</b> LIFO means stack. FIFO means queue. "Front and rear" means queue.</li>
+<li><b>Trace on paper.</b> For stacks, write TOP after every step. For sorts, write the array after every pass. Do not guess the pass.</li>
+<li><b>Check the boundary.</b> Pop on an empty stack is underflow. Insert into a full array is overflow.</li>
+<li><b>Check the order.</b> For a search, a sorted list means binary search is allowed. For a graph, count arrows for in-degree and out-degree.</li>
+<li><b>Check the answer's sum.</b> For directed graphs, the sum of in-degrees equals the sum of out-degrees, and each equals |E|.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table><thead><tr><th>Pair</th><th>How to tell them apart</th></tr></thead><tbody>
+<tr><td>Stack and queue</td><td>Stack is LIFO, one end (top). Queue is FIFO, two ends (front and rear).</td></tr>
+<tr><td>Push and enqueue</td><td>Push adds to the top of a stack. Enqueue adds to the rear of a queue.</td></tr>
+<tr><td>Underflow and overflow</td><td>Underflow: removing from an empty structure. Overflow: adding to a full one.</td></tr>
+<tr><td>Linear and binary search</td><td>Linear works on any list. Binary works only on a sorted list, and halves the range.</td></tr>
+<tr><td>Bubble and selection sort</td><td>Bubble swaps neighbours, many swaps per pass. Selection finds the minimum and swaps once per pass.</td></tr>
+<tr><td>Infix and postfix</td><td>Infix has the operator between operands. Postfix has it after, and needs no brackets.</td></tr>
+<tr><td>Linear and non-linear</td><td>Linear: one sequence (array, stack, queue). Non-linear: branches (tree, graph).</td></tr>
+<tr><td>In-degree and out-degree</td><td>In-degree counts arrows coming in. Out-degree counts arrows going out.</td></tr>
+<tr><td>Linear queue and circular queue</td><td>Linear queue cannot reuse cells at the front. Circular queue wraps Rear to index 0.</td></tr>
+<tr><td>Tree and graph</td><td>A tree has no cycles and one root. A graph may have cycles and no root.</td></tr>
+</tbody></table>
+
+<h2>Past questions solved</h2>
+<p>All 12 HTET past questions in this topic are solved below. The keys match the official key in the question bank, and none is flagged.</p>
+<div class="ex"><p><b>HTET 2020 Q113 (key D).</b> The data structure most commonly used for Dijkstra's algorithm is a min priority queue, because the algorithm repeatedly takes the vertex with the smallest distance. A max priority queue gives the largest, which is the wrong choice. A stack and a circular queue are not priority structures. Correct: D.</p></div>
+<div class="ex"><p><b>HTET 2021 Q101 (key A).</b> A queue follows FIFO, the first in is the first out. LIFO is the stack. An ordered array and a linear tree are not principles. Correct: A.</p></div>
+<div class="ex"><p><b>HTET 2021 Q103 (key B).</b> Inserting an element into a stack is a push. Pop is deletion. Create and evaluation are not stack operations. Correct: B.</p></div>
+<div class="ex"><p><b>HTET 2021 Q104 (key A).</b> Elements are deleted from a queue in the order they were added, so A, B, C, D. Option B is the reverse (stack order). Correct: A.</p></div>
+<div class="ex"><p><b>HTET 2021 Q135 (key A).</b> Removing from an empty stack is underflow. Overflow is the opposite, inserting into a full stack. Empty collection and garbage collection are not the names. Correct: A.</p></div>
+<div class="ex"><p><b>HTET 2021 Q147 (key A).</b> A list where deletion is at the front and insertion only at the rear is a queue. A stack has one end for both. A tree and a linked list are different. Correct: A.</p></div>
+<div class="ex"><p><b>HTET 2022 Q108 (key B).</b> In an undirected graph, each edge adds 1 to the degree of each of its two ends. So the sum of degrees is 2 x |E|. The sum is not |E| (option A). Correct: B.</p></div>
+<div class="ex"><p><b>HTET 2022 Q123 (key D).</b> The in-degrees and out-degrees are in Numerical Q10. Maximum in-degree is S (3 arrows in). Maximum out-degree is P (3 arrows out). So the answer is S, P, which is option D. Correct: D.</p></div>
+<div class="ex"><p><b>HTET 2022 Q139 (key C).</b> In quick sort's worst case, each partition removes only one element, so T(n) = T(n-1) + Cn. Option A is the binary-search type recurrence. Option B is the merge sort type. Option D is the matrix-multiplication type (Strassen). Correct: C.</p></div>
+<div class="ex"><p><b>HTET 2023 Q111 (key B).</b> A toll plaza simulation models vehicles waiting in line and served in arrival order. That is a queue. A stack would serve the last car first. Correct: B.</p></div>
+<div class="ex"><p><b>HTET 2024 Q108 (key B).</b> A container with LIFO is a stack. A queue is FIFO. An object and an interface are not containers of this kind. Correct: B.</p></div>
+<div class="ex"><p><b>HTET 2024 Q112 (key A).</b> The toll plaza simulation is a queue, as in 2023 Q111. Correct: A.</p></div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li><b>Data, data item, data structure:</b> raw values, one value, and the way data is stored and organised.</li>
+<li><b>Stack (LIFO):</b> push adds to top, pop removes from top. Underflow on empty pop, overflow on full push. TOP = -1 when empty.</li>
+<li><b>Queue (FIFO):</b> enqueue at rear, dequeue at front. A linear queue cannot reuse freed cells at the front. A circular queue can.</li>
+<li><b>Bubble sort:</b> neighbour swaps, largest moves to the end each pass. <b>Selection sort:</b> one swap per pass. <b>Insertion sort:</b> shift and insert.</li>
+<li><b>Linear search:</b> any list, up to n comparisons. <b>Binary search:</b> sorted list only, halves the range, about log<sub>2</sub>n + 1 comparisons.</li>
+<li><b>Infix to postfix:</b> operands to output, operators on a stack by precedence, brackets. <b>Postfix evaluation:</b> operands pushed, operators pop two.</li>
+<li><b>Trees and graphs:</b> linear or non-linear. Sum of degrees = 2 x |E| (undirected). Sum of in-degrees = sum of out-degrees = |E| (directed). Dijkstra uses a min priority queue.</li>
+</ul>
+</div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. Which principle does a stack follow?</summary><p>A) FIFO &nbsp; B) LIFO &nbsp; C) Random &nbsp; D) Priority. Answer: B, LIFO (last in, first out).</p></details>
+<details class="quiz"><summary>2. Removing an element from an empty stack is called:</summary><p>A) Overflow &nbsp; B) Underflow &nbsp; C) Garbage collection &nbsp; D) Deadlock. Answer: B, underflow.</p></details>
+<details class="quiz"><summary>3. Deletion in a queue takes place at which end?</summary><p>A) Rear &nbsp; B) Front &nbsp; C) Both ends &nbsp; D) Middle. Answer: B, the front.</p></details>
+<details class="quiz"><summary>4. Enqueue A, B, C, then dequeue twice. Which element is now at the front?</summary><p>A) A &nbsp; B) B &nbsp; C) C &nbsp; D) None. Answer: C. The first two (A and B) were removed.</p></details>
+<details class="quiz"><summary>5. Array [3, 2, 1]. After pass 1 of bubble sort (ascending), the array is:</summary><p>A) [2, 1, 3] &nbsp; B) [1, 2, 3] &nbsp; C) [3, 1, 2] &nbsp; D) [2, 3, 1]. Answer: A. Pass 1: 3 and 2 swap to give [2, 3, 1], then 3 and 1 swap to give [2, 1, 3].</p></details>
+<details class="quiz"><summary>6. Array [4, 3, 2, 1]. After pass 1 of selection sort (ascending), the array is:</summary><p>A) [1, 3, 2, 4] &nbsp; B) [1, 4, 3, 2] &nbsp; C) [3, 4, 2, 1] &nbsp; D) [2, 3, 4, 1]. Answer: A. The minimum 1 is swapped with the first element 4.</p></details>
+<details class="quiz"><summary>7. Array [5, 2, 4]. After the first insertion step of insertion sort (inserting 2), the array is:</summary><p>A) [2, 5, 4] &nbsp; B) [5, 2, 4] &nbsp; C) [2, 4, 5] &nbsp; D) [4, 2, 5]. Answer: A. 2 shifts 5 one place right and takes the front.</p></details>
+<details class="quiz"><summary>8. Binary search on the sorted list [10, 20, 30, 40, 50, 60, 70] for key 60 needs how many comparisons?</summary><p>A) 1 &nbsp; B) 2 &nbsp; C) 3 &nbsp; D) 7. Answer: B. The middle is 40 (less than 60), then the middle of 50, 60, 70 is 60, found.</p></details>
+<details class="quiz"><summary>9. Postfix form of A + B * C is:</summary><p>A) A B + C * &nbsp; B) A B C * + &nbsp; C) + A * B C &nbsp; D) A + B C *. Answer: B. The multiplication B C * is done first, then A is added.</p></details>
+<details class="quiz"><summary>10. A directed graph has 7 edges. The sum of all in-degrees is:</summary><p>A) 14 &nbsp; B) 7 &nbsp; C) 3 &nbsp; D) 49. Answer: B. Each edge gives one in-degree at its head, so the sum is |E| = 7.</p></details>

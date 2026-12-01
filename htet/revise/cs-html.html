@@ -1,0 +1,337 @@
+<figure class="cover"><img src="revise/img/cs-html.webp" alt="Screenshot of a plain web page with a contents list and links, shown without styling" loading="lazy"><figcaption>A plain HTML page with no styling. Image: <a href="https://commons.wikimedia.org/wiki/File%3ABasic_unstyled_HTML.png" target="_blank" rel="noopener">CC BY-SA 3.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 18 questions from 2020 to 2026 (2020: 4, 2021: 2, 2022: 3, 2023: 6, 2024: 2, 2026: 1). They test who created HTML and what it derives from, the root tag, the angle-bracket rule and closing tags, the image tag, list and link tags, the table attributes (cellpadding, rowspan, colspan), empty elements, nav, bdo, figure and forms. Learn the tag names and the rule for each, not a list of answers.</p>
+
+<h2>Introduction: what HTML is</h2>
+<div class="def"><b>Definition</b> HTML (HyperText Markup Language) is the language used to describe the structure of a web page. It uses <b>tags</b> to mark up text, so that a browser knows which part is a heading, which is a paragraph, which is a list, a table or an image, and which words are links.</div>
+<p>HTML is a <b>markup</b> language, not a programming language. It does not calculate anything. It only says what each piece of content is. The look (colour, font, spacing) comes from CSS, and behaviour comes from JavaScript. For HTET, HTML means the tags and their attributes.</p>
+<p>The word "HyperText" means text that links to other text. The word "Markup" means extra marks placed in the text to describe it. A plain text file says "Tea and coffee"; an HTML file says <code>&lt;p&gt;Tea and coffee&lt;/p&gt;</code>, which tells the browser that this is a paragraph.</p>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25).</p>
+
+<h2>History of HTML</h2>
+<p>HTML was invented by <b>Tim Berners-Lee</b> at CERN, the European physics laboratory, around 1989 to 1991, to share research documents over the internet. He also wrote the first web browser and server. HTML was based on SGML (Standard Generalized Markup Language, ISO 8879), a much bigger markup standard. Each version added tags, and then the standards body moved to the new versions.</p>
+<table>
+<tr><th>Year</th><th>Version or event</th><th>What changed</th></tr>
+<tr><td>1991</td><td>First public description of HTML by Tim Berners-Lee</td><td>Small set of tags: headings, paragraphs, links</td></tr>
+<tr><td>1995</td><td>HTML 2.0 (RFC 1866, IETF)</td><td>First standard; forms were added</td></tr>
+<tr><td>1997</td><td>HTML 3.2 (W3C)</td><td>Tables, applets and the font tag became common</td></tr>
+<tr><td>1999</td><td>HTML 4.01 (W3C)</td><td>Presentation moved to CSS; font and center tags deprecated</td></tr>
+<tr><td>2000</td><td>XHTML 1.0</td><td>HTML written as strict XML (every tag closed)</td></tr>
+<tr><td>2014</td><td>HTML5 (W3C Recommendation)</td><td>Video, audio, canvas, and semantic tags such as nav, article, figure</td></tr>
+</table>
+<p>Today HTML is maintained as a "living standard" by WHATWG, and HTML5 is the version every browser follows. HTET uses HTML5 tags (for example <code>figure</code>, <code>nav</code>) as well as the classic tags of HTML 4.</p>
+<div class="trap"><b>Confusion to avoid:</b> Tim Berners-Lee invented HTML. Brendan Eich created JavaScript at Netscape in 1995; he did not create HTML. Google is a search company, not the author.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25). Version dates are the standard publication dates.</p>
+
+<h2>Tools: text editor, creating, saving and opening a page</h2>
+<p>An HTML page is a plain text file. You need only a <b>text editor</b> (Notepad on Windows, TextEdit in plain-text mode on a Mac, or an editor such as Notepad++ or VS Code). A word processor such as MS Word adds hidden formatting codes and is wrong for HTML.</p>
+<ol class="steps">
+<li><b>Write</b> the tags in the editor, for example a heading and a paragraph.</li>
+<li><b>Save</b> the file with the extension <code>.html</code> (or <code>.htm</code>). In Notepad, choose "All Files" in the "Save as type" box, or the name will end in <code>.txt</code>. Use a name with no spaces, such as <code>index.html</code>.</li>
+<li><b>Open</b> it in a browser: double-click the file, or drag it into a browser window, or use the browser's File, then Open menu.</li>
+<li><b>Edit and refresh:</b> change the file in the editor, save, and press F5 (or the refresh button) in the browser to see the change.</li>
+</ol>
+<div class="cards">
+<div><h3>Text editor</h3><p>Plain text only. Notepad, Notepad++, VS Code.</p></div>
+<div><h3>Browser</h3><p>Shows the page. Chrome, Firefox, Edge and Safari all follow the same HTML rules.</p></div>
+<div><h3>Extension</h3><p>.html or .htm. The browser decides what to show from the tags, not from the name.</p></div>
+</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25).</p>
+
+<h2>Basic structure of an HTML page</h2>
+<p class="key">Every page has the same skeleton. Learn it until you can write it from memory.</p>
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8"&gt;
+  &lt;title&gt;My first page&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;Welcome&lt;/h1&gt;
+  &lt;p&gt;This is my first paragraph.&lt;/p&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+<div class="def"><b>Parts</b> <code>&lt;!DOCTYPE html&gt;</code> tells the browser this is HTML5. <code>&lt;html&gt;</code> is the <b>root element</b>; it wraps the whole page. <code>&lt;head&gt;</code> holds information about the page that is not shown in the main window, such as the title and the character set. <code>&lt;title&gt;</code> is the text shown in the browser tab. <code>&lt;body&gt;</code> holds everything the visitor sees.</div>
+<p>The tree in Figure 1 shows the same skeleton. The root is <code>html</code>; it has two children, <code>head</code> and <code>body</code>. Children of the same parent are called siblings.</p>
+<div class="trap"><b>Common mistake:</b> the root tag is <code>html</code>, not <code>body</code>. The title goes in the head, not in the body. The browser tab shows the title, not the first heading.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25).</p>
+
+<h2>Tags, elements and attributes</h2>
+<div class="def"><b>Tag</b> the text inside angle brackets, such as <code>&lt;p&gt;</code>. Tags are always written inside <code>&lt;</code> and <code>&gt;</code>. A <b>start tag</b> opens an element; an <b>end tag</b> has a slash, such as <code>&lt;/p&gt;</code>.</div>
+<div class="cards">
+<div><h3>Container element</h3><p>Has a start tag, content, and an end tag. Example: <code>&lt;p&gt;text&lt;/p&gt;</code>, <code>&lt;h1&gt;</code>, <code>&lt;table&gt;</code>, <code>&lt;body&gt;</code>.</p></div>
+<div><h3>Empty element</h3><p>Has no content and no end tag. Example: <code>&lt;br&gt;</code> (line break), <code>&lt;hr&gt;</code> (horizontal line), <code>&lt;img&gt;</code>, <code>&lt;meta&gt;</code>.</p></div>
+</div>
+<p>An <b>element</b> is the whole unit: start tag, content and end tag, or just the tag for an empty element. An <b>attribute</b> adds extra information inside the start tag. The form is always <code>name="value"</code>.</p>
+<pre><code>&lt;p align="center"&gt;Centred text&lt;/p&gt;
+&lt;img src="dream1.jpeg" width="200" height="150" alt="A dream"&gt;</code></pre>
+<p>Most tags take attributes, but not all. Tags can be written in capitals or small letters; HTML5 recommends lower case. A closing tag must match its opening tag. Attributes are written in the start tag only.</p>
+<div class="trap"><b>Common mistake:</b> <code>&lt;b&gt;</code> must be closed by <code>&lt;/b&gt;</code>, with a forward slash. A backslash (<code>&lt;\b&gt;</code>) is not a closing tag. The browser does not know it.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25; tags, attributes and empty elements).</p>
+
+<h2>Text formatting and headings</h2>
+<p>The text inside the body is formatted with tags. Here are the tags you must know for HTET.</p>
+<table>
+<tr><th>Tag</th><th>Meaning</th><th>Example</th></tr>
+<tr><td><code>&lt;h1&gt;</code> to <code>&lt;h6&gt;</code></td><td>Heading, 1 is the biggest</td><td><code>&lt;h1&gt;Title&lt;/h1&gt;</code></td></tr>
+<tr><td><code>&lt;p&gt;</code></td><td>Paragraph (a new block of text)</td><td><code>&lt;p&gt;Text&lt;/p&gt;</code></td></tr>
+<tr><td><code>&lt;br&gt;</code></td><td>Line break (empty element)</td><td>Line 1<code>&lt;br&gt;</code>Line 2</td></tr>
+<tr><td><code>&lt;hr&gt;</code></td><td>Horizontal rule (empty element)</td><td><code>&lt;hr&gt;</code></td></tr>
+<tr><td><code>&lt;b&gt;</code></td><td>Bold text</td><td><code>&lt;b&gt;bold&lt;/b&gt;</code></td></tr>
+<tr><td><code>&lt;strong&gt;</code></td><td>Bold, marks important text</td><td><code>&lt;strong&gt;Warning&lt;/strong&gt;</code></td></tr>
+<tr><td><code>&lt;i&gt;</code> / <code>&lt;em&gt;</code></td><td>Italic / emphasis</td><td><code>&lt;em&gt;stress&lt;/em&gt;</code></td></tr>
+<tr><td><code>&lt;u&gt;</code></td><td>Underline</td><td><code>&lt;u&gt;under&lt;/u&gt;</code></td></tr>
+<tr><td><code>&lt;sub&gt;</code> / <code>&lt;sup&gt;</code></td><td>Subscript / superscript</td><td>H<code>&lt;sub&gt;</code>2<code>&lt;/sub&gt;</code>O</td></tr>
+<tr><td><code>&lt;pre&gt;</code></td><td>Preformatted text: spaces and line breaks kept</td><td><code>&lt;pre&gt;</code> ... <code>&lt;/pre&gt;</code></td></tr>
+<tr><td><code>&lt;bdo&gt;</code></td><td>Bi-directional override: changes the direction of text (for example, Hebrew or Arabic written left to right)</td><td><code>&lt;bdo dir="rtl"&gt;</code></td></tr>
+</table>
+<div class="def"><b>Logical versus visual tags</b> <code>&lt;b&gt;</code> and <code>&lt;strong&gt;</code> both make text bold. <code>&lt;strong&gt;</code> says the text is important; <code>&lt;b&gt;</code> only changes the look. HTML5 keeps both. Many exam questions accept either.</div>
+<p>Use <code>&lt;p&gt;</code> for paragraphs. Browsers ignore extra spaces and line breaks in the source, so a new line in the code does not make a new line on the page. Use <code>&lt;br&gt;</code> for a line break, or a new <code>&lt;p&gt;</code> for a new paragraph with a gap.</p>
+<div class="trap"><b>Common mistake:</b> <code>&lt;br&gt;</code> is empty, so it has no closing tag. <code>&lt;h1&gt;</code>, <code>&lt;head&gt;</code> and <code>&lt;html&gt;</code> are containers: they need an end tag.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25).</p>
+
+<h2>Lists</h2>
+<p>A list groups items. HTML has three list types. Each has a parent tag and item tags.</p>
+<div class="cards">
+<div><h3>Unordered list <code>&lt;ul&gt;</code></h3><p>Bulleted list. Each item is an <code>&lt;li&gt;</code>. Bullet shapes: disc (default, a filled circle), circle (open) and square.</p></div>
+<div><h3>Ordered list <code>&lt;ol&gt;</code></h3><p>Numbered list. Each item is an <code>&lt;li&gt;</code>. Attributes: <code>type</code> (1, A, a, I or i) and <code>start</code> (a whole number).</p></div>
+<div><h3>Definition list <code>&lt;dl&gt;</code></h3><p>Pairs of a term (<code>&lt;dt&gt;</code>) and its definition (<code>&lt;dd&gt;</code>). No bullets or numbers.</p></div>
+</div>
+<ol class="steps">
+<li>Pick the list tag: numbered steps need <code>&lt;ol&gt;</code>, unnumbered items need <code>&lt;ul&gt;</code>, term and meaning need <code>&lt;dl&gt;</code>.</li>
+<li>Put each item between <code>&lt;li&gt;</code> and <code>&lt;/li&gt;</code> for <code>ol</code> and <code>ul</code>; put terms in <code>&lt;dt&gt;</code> and meanings in <code>&lt;dd&gt;</code> for <code>dl</code>.</li>
+<li>Add the attribute if the question asks for it: <code>&lt;ol type="A" start="4"&gt;</code> starts at D.</li>
+</ol>
+<pre><code>&lt;ol type="A" start="4"&gt;
+  &lt;li&gt;Delhi&lt;/li&gt;   &lt;!-- shows D. --&gt;
+  &lt;li&gt;Rohtak&lt;/li&gt;  &lt;!-- shows E. --&gt;
+&lt;/ol&gt;</code></pre>
+<div class="trap"><b>Note on bullets:</b> the <code>type</code> attribute on <code>&lt;ul&gt;</code> (disc, circle, square) is the HTML 4 way that the NIOS text teaches. In HTML5 the same effect is set with the CSS property <code>list-style-type</code>. The exam still uses the attribute form, so learn it.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25).</p>
+
+<h2>Images</h2>
+<p>The <code>&lt;img&gt;</code> tag inserts a picture. It is an <b>empty element</b>: no closing tag.</p>
+<table>
+<tr><th>Attribute</th><th>Meaning</th></tr>
+<tr><td><code>src</code></td><td>Address of the image file. Mandatory. A file name alone means the file is in the same folder as the page.</td></tr>
+<tr><td><code>alt</code></td><td>Alternative text shown if the image cannot load, and read by screen readers. Required for accessibility.</td></tr>
+<tr><td><code>width</code>, <code>height</code></td><td>Size in pixels. If omitted, the image is shown at its natural size.</td></tr>
+<tr><td><code>align</code></td><td>Alignment with the text around it (old HTML 4 attribute; CSS is used now)</td></tr>
+<tr><td><code>border</code></td><td>Width of the border in pixels (old HTML 4 attribute)</td></tr>
+</table>
+<pre><code>&lt;img src="dream1.jpeg" width="200" height="150" alt="Sunrise over the hills"&gt;
+&lt;img src="M:\HTML\images\dream1.jpeg" width="200" height="150" alt="Sunrise"&gt;</code></pre>
+<p>Common web image formats are JPEG (photos, lossy), GIF (few colours and simple animation), PNG (lossless, with transparency) and SVG (vector drawings). One <code>&lt;img&gt;</code> tag inserts one image, so five pictures need five tags.</p>
+<div class="trap"><b>Common mistake:</b> the tag is <code>img</code> (short for image). <code>pic</code>, <code>picture</code> and <code>image</code> are not HTML tags for a picture (HTML5 has a separate <code>picture</code> element for responsive images, but it wraps <code>img</code>; it is not the answer to "the tag for images").</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25).</p>
+
+<h2>Tables</h2>
+<p>A table is built row by row. <code>&lt;table&gt;</code> is the container. <code>&lt;tr&gt;</code> makes a row. Inside a row, <code>&lt;th&gt;</code> is a header cell (bold, centred by default) and <code>&lt;td&gt;</code> is a data cell.</p>
+<pre><code>&lt;table border="1"&gt;
+  &lt;tr&gt;&lt;th rowspan="2"&gt;Name&lt;/th&gt;&lt;th colspan="2"&gt;Marks&lt;/th&gt;&lt;/tr&gt;
+  &lt;tr&gt;&lt;th&gt;Theory&lt;/th&gt;&lt;th&gt;Practical&lt;/th&gt;&lt;/tr&gt;
+  &lt;tr&gt;&lt;td&gt;Ravi&lt;/td&gt;&lt;td&gt;40&lt;/td&gt;&lt;td&gt;35&lt;/td&gt;&lt;/tr&gt;
+&lt;/table&gt;</code></pre>
+<table>
+<tr><th>Attribute</th><th>Where</th><th>Meaning</th></tr>
+<tr><td><code>border</code></td><td>table</td><td>Width of the border lines in pixels</td></tr>
+<tr><td><code>cellpadding</code></td><td>table</td><td>Space in pixels between the edge of a cell and its content</td></tr>
+<tr><td><code>cellspacing</code></td><td>table</td><td>Space in pixels between one cell and the next</td></tr>
+<tr><td><code>width</code></td><td>table, td</td><td>Width in pixels or percent</td></tr>
+<tr><td><code>rowspan</code></td><td>th, td</td><td>The cell covers this many rows (Figure 3: Name covers 2)</td></tr>
+<tr><td><code>colspan</code></td><td>th, td</td><td>The cell covers this many columns (Figure 3: Marks covers 2)</td></tr>
+</table>
+<div class="def"><b>Padding and spacing</b> <code>cellpadding</code> is inside a cell (between its border and the text). <code>cellspacing</code> is between cells. The HTET question on "the space between the edge of the cell and its contents" asks for <b>cell padding</b>.</div>
+<p>Other structure tags are <code>caption</code> (the title of the table), <code>thead</code>, <code>tbody</code> and <code>tfoot</code>. They group rows; they do not change the look by themselves.</p>
+<div class="trap"><b>Common mistake:</b> in Figure 3 row 2 has only two cells. The first column is already filled by the Name cell from row 1, so HTML does not write another cell there. Counting the cells in each row is how you find the true column count.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25). rowspan and colspan follow the HTML5 standard (WHATWG living standard, table section).</p>
+
+<h2>Links</h2>
+<p>A link is made with the anchor tag <code>&lt;a&gt;</code>. Its <code>href</code> attribute holds the address. The text between the tags is the part the reader clicks. A clickable link is called a <b>hyperlink</b>.</p>
+<pre><code>&lt;a href="https://www.ncert.nic.in"&gt;NCERT website&lt;/a&gt;
+&lt;a href="notes.html" target="_blank"&gt;Open notes in a new tab&lt;/a&gt;
+&lt;a href="mailto:teacher@example.com"&gt;Email the teacher&lt;/a&gt;
+&lt;a href="#section2"&gt;Jump to section 2&lt;/a&gt;</code></pre>
+<div class="cards">
+<div><h3>Absolute address</h3><p>Full URL with the protocol: <code>https://...</code>. Works from any page.</p></div>
+<div><h3>Relative address</h3><p>Path from the current page: <code>notes.html</code>, <code>images/a.png</code>, <code>../index.html</code>.</p></div>
+<div><h3>Internal link</h3><p><code>href="#id"</code> jumps to the element with that <code>id</code> on the same page.</p></div>
+</div>
+<p>The <code>target</code> attribute says where the page opens: <code>_blank</code> (new tab), <code>_self</code> (same tab, the default). <code>mailto:</code> opens the mail program. The HTML5 tag <code>nav</code> groups a set of links such as a menu; it is not the link tag.</p>
+<div class="trap"><b>Common mistake:</b> <code>&lt;a href&gt;</code> is a link, but <code>nav</code> is a container for the menu of links. HTET 2022 asked for the element that "encapsulates a group of links"; the answer is <code>nav</code>, not <code>a</code>.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML: Lessons 24 and 25); HTML5 standard (WHATWG) for <code>nav</code> and <code>target</code>.</p>
+
+<h2>Forms (input from the user)</h2>
+<p>A form collects data from the visitor. The whole form is inside <code>&lt;form&gt;</code>. The <code>action</code> attribute says where the data is sent; <code>method</code> says how: <code>get</code> puts the data in the address, <code>post</code> sends it in the body (used for passwords and large data).</p>
+<pre><code>&lt;form action="submit.php" method="post"&gt;
+  &lt;label for="nm"&gt;Name:&lt;/label&gt;
+  &lt;input type="text" id="nm" name="username"&gt;
+  &lt;input type="radio" name="g" value="m"&gt; Male
+  &lt;input type="checkbox" name="c" value="tea"&gt; Tea
+  &lt;select name="city"&gt;&lt;option&gt;Hisar&lt;/option&gt;&lt;/select&gt;
+  &lt;textarea name="msg" rows="3"&gt;&lt;/textarea&gt;
+  &lt;input type="submit" value="Send"&gt;
+&lt;/form&gt;</code></pre>
+<div class="cards">
+<div><h3>input</h3><p><code>type</code> decides the control: text, password, radio, checkbox, submit, reset, file.</p></div>
+<div><h3>select and option</h3><p>A drop-down list; each choice is an <code>option</code>.</p></div>
+<div><h3>textarea</h3><p>A multi-line box. A container, so it needs an end tag.</p></div>
+</div>
+<p>The <code>name</code> attribute is what the server receives. A control without a <code>name</code> is not sent. The <code>label</code> tag gives a caption that, when clicked, selects its input.</p>
+<div class="trap"><b>Common mistake:</b> <code>input</code> is an empty element. A <code>textarea</code> is not empty; it needs <code>&lt;/textarea&gt;</code>.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (HTML). Form attributes follow the HTML5 standard (WHATWG).</p>
+
+<h2>Diagrams</h2>
+<p>Three pictures: the page skeleton, the three list types side by side, and the table grid with its spans drawn cell by cell.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 320" role="img" aria-label="Tree of an HTML page: html has a head and a body; head holds meta and title; body holds h1, p and ul">
+<text class="m" x="20" y="24" text-anchor="start">Top of the file: &lt;!DOCTYPE html&gt; (version declaration, not an element)</text>
+<rect class="ab" x="320" y="40" width="120" height="32"/><text x="380.0" y="61.0" text-anchor="middle" font-weight="600">&lt;html&gt;</text>
+<rect class="ab" x="140" y="120" width="120" height="32"/><text x="200.0" y="141.0" text-anchor="middle" font-weight="600">&lt;head&gt;</text>
+<rect class="ab" x="500" y="120" width="120" height="32"/><text x="560.0" y="141.0" text-anchor="middle" font-weight="600">&lt;body&gt;</text>
+<line class="ln" x1="380" y1="72" x2="200" y2="120"/>
+<line class="ln" x1="380" y1="72" x2="560" y2="120"/>
+<rect class="bx" x="40" y="200" width="130" height="32"/><text x="105.0" y="221.0" text-anchor="middle">&lt;meta charset&gt;</text>
+<rect class="bx" x="200" y="200" width="120" height="32"/><text x="260.0" y="221.0" text-anchor="middle">&lt;title&gt;</text>
+<text class="m" x="265" y="262" text-anchor="middle">Browser tab text</text>
+<rect class="bx" x="370" y="200" width="110" height="32"/><text x="425.0" y="221.0" text-anchor="middle">&lt;h1&gt;</text>
+<rect class="bx" x="500" y="200" width="110" height="32"/><text x="555.0" y="221.0" text-anchor="middle">&lt;p&gt;</text>
+<rect class="bx" x="630" y="200" width="110" height="32"/><text x="685.0" y="221.0" text-anchor="middle">&lt;ul&gt;</text>
+<line class="ln" x1="200" y1="152" x2="105" y2="200"/>
+<line class="ln" x1="200" y1="152" x2="260" y2="200"/>
+<line class="ln" x1="560" y1="152" x2="425" y2="200"/>
+<line class="ln" x1="560" y1="152" x2="555" y2="200"/>
+<line class="ln" x1="560" y1="152" x2="685" y2="200"/>
+<text class="m" x="200" y="300" text-anchor="middle">Not shown on the page</text>
+<text class="m" x="560" y="300" text-anchor="middle">Shown on the page (inside body)</text>
+</svg><figcaption>Figure 1. Skeleton of every HTML page. html is the root; head is hidden information; body is what the visitor sees.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 290" role="img" aria-label="Three list types: ol numbers items, ul uses bullets, dl pairs a term with its definition">
+<rect class="bx" x="20" y="16" width="230" height="250" rx="6"/>
+<text x="135" y="44" text-anchor="middle" font-weight="600">Ordered list  &lt;ol&gt;</text>
+<text class="m" x="34" y="72" text-anchor="start">Code:</text>
+<text class="m" x="34" y="96" text-anchor="start">&lt;ol&gt;</text>
+<text class="m" x="34" y="120" text-anchor="start">  &lt;li&gt;Tea&lt;/li&gt;</text>
+<text class="m" x="34" y="144" text-anchor="start">  &lt;li&gt;Coffee&lt;/li&gt;</text>
+<text class="m" x="34" y="168" text-anchor="start">&lt;/ol&gt;</text>
+<line class="ln" x1="34" y1="186" x2="236" y2="186"/>
+<text class="m" x="34" y="210" text-anchor="start">Shows as:</text>
+<text x="34" y="236" text-anchor="start">1. Tea</text>
+<text x="34" y="260" text-anchor="start">2. Coffee</text>
+<rect class="bx" x="270" y="16" width="230" height="250" rx="6"/>
+<text x="385" y="44" text-anchor="middle" font-weight="600">Unordered list  &lt;ul&gt;</text>
+<text class="m" x="284" y="72" text-anchor="start">Code:</text>
+<text class="m" x="284" y="96" text-anchor="start">&lt;ul&gt;</text>
+<text class="m" x="284" y="120" text-anchor="start">  &lt;li&gt;Tea&lt;/li&gt;</text>
+<text class="m" x="284" y="144" text-anchor="start">  &lt;li&gt;Coffee&lt;/li&gt;</text>
+<text class="m" x="284" y="168" text-anchor="start">&lt;/ul&gt;</text>
+<line class="ln" x1="284" y1="186" x2="486" y2="186"/>
+<text class="m" x="284" y="210" text-anchor="start">Shows as:</text>
+<text x="284" y="236" text-anchor="start">• Tea</text>
+<text x="284" y="260" text-anchor="start">• Coffee</text>
+<rect class="bx" x="520" y="16" width="230" height="250" rx="6"/>
+<text x="635" y="44" text-anchor="middle" font-weight="600">Definition list  &lt;dl&gt;</text>
+<text class="m" x="534" y="72" text-anchor="start">Code:</text>
+<text class="m" x="534" y="96" text-anchor="start">&lt;dl&gt;</text>
+<text class="m" x="534" y="120" text-anchor="start">  &lt;dt&gt;HTML&lt;/dt&gt;</text>
+<text class="m" x="534" y="144" text-anchor="start">  &lt;dd&gt;Markup language&lt;/dd&gt;</text>
+<text class="m" x="534" y="168" text-anchor="start">&lt;/dl&gt;</text>
+<line class="ln" x1="534" y1="186" x2="736" y2="186"/>
+<text class="m" x="534" y="210" text-anchor="start">Shows as:</text>
+<text class="a" x="534" y="236" text-anchor="start" font-weight="600">HTML</text>
+<text x="534" y="260" text-anchor="start">      Markup language</text>
+</svg><figcaption>Figure 2. The three list types. ol numbers its items, ul puts bullets, dl gives a term (dt) and its definition (dd). The rendered lines are approximate.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 290" role="img" aria-label="Table grid: Name cell spans two rows; Marks cell spans two columns">
+<rect class="ab" x="180" y="40" width="160" height="120"/>
+<text x="260.0" y="96.0" text-anchor="middle" font-weight="600">Name</text>
+<text class="m" x="260.0" y="118.0" text-anchor="middle">rowspan="2"</text>
+<rect class="ab" x="340" y="40" width="320" height="60"/>
+<text x="500.0" y="66" text-anchor="middle" font-weight="600">Marks</text>
+<text class="m" x="500.0" y="88" text-anchor="middle">colspan="2"</text>
+<rect class="bx" x="340" y="100" width="160" height="60"/>
+<text x="420.0" y="135.0" text-anchor="middle" font-weight="600">Theory</text>
+<rect class="bx" x="500" y="100" width="160" height="60"/>
+<text x="580.0" y="135.0" text-anchor="middle" font-weight="600">Practical</text>
+<rect class="bx" x="180" y="160" width="160" height="60"/>
+<text x="260.0" y="195.0" text-anchor="middle">Ravi</text>
+<rect class="bx" x="340" y="160" width="160" height="60"/>
+<text x="420.0" y="195.0" text-anchor="middle">40</text>
+<rect class="bx" x="500" y="160" width="160" height="60"/>
+<text x="580.0" y="195.0" text-anchor="middle">35</text>
+<text class="m" x="20" y="250" text-anchor="start">Row 1: Name spans 2 rows (rowspan), Marks spans 2 columns (colspan).</text>
+<text class="m" x="20" y="272" text-anchor="start">Row 2 has only 2 cells in HTML, because column 1 is already filled by Name.</text>
+</svg><figcaption>Figure 3. The table from the HTML code above. Name covers two rows, so the second row begins with Theory in column 2.</figcaption></figure>
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Name the tag.</b> Read the question and write the tag the option describes (picture, list, link, group of links).</li>
+<li><b>Check the spelling and brackets.</b> HTML tags are inside <code>&lt; &gt;</code>, and a closing tag has a forward slash. Options like <code>&lt;\b&gt;</code>, <code>&lt;pic&gt;</code> or <code>&lt;fig&gt;</code> are usually wrong.</li>
+<li><b>Ask: empty or container?</b> An empty element (br, hr, img, input) has no end tag. A container needs one. If the option says a pair is needed, look for the one with an end tag.</li>
+<li><b>Eliminate invented names.</b> <code>pic</code>, <code>photo</code>, <code>link</code> (for a link), <code>web</code> and <code>fig</code> are not HTML5 tags.</li>
+<li><b>Check the rule with a known tag.</b> If two options look right, find the one that matches the exact name, for example <code>figure</code> (HTML5) and not <code>fig</code>.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>Difference</th></tr>
+<tr><td><code>ol</code> and <code>ul</code></td><td>ol is numbered; ul is bulleted</td></tr>
+<tr><td><code>dl</code> and <code>dt</code>/<code>dd</code></td><td>dl is the whole list; dt is the term, dd is the definition</td></tr>
+<tr><td><code>cellpadding</code> and <code>cellspacing</code></td><td>padding is inside the cell; spacing is between cells</td></tr>
+<tr><td><code>rowspan</code> and <code>colspan</code></td><td>rowspan covers rows down; colspan covers columns across</td></tr>
+<tr><td><code>th</code> and <code>td</code></td><td>th is a header cell (bold); td is a data cell</td></tr>
+<tr><td><code>img</code> and <code>image</code></td><td>img is the HTML tag for a picture; image is not one</td></tr>
+<tr><td><code>a href</code> and <code>nav</code></td><td>a makes one link; nav wraps a group of links</td></tr>
+<tr><td><code>b</code> and <code>strong</code></td><td>both bold; strong says the text is important</td></tr>
+<tr><td><code>br</code> and <code>p</code></td><td>br is a line break (empty); p is a paragraph (container)</td></tr>
+<tr><td><code>head</code> and <code>header</code></td><td>head is the hidden information of the page; header is a section of the body at the top</td></tr>
+<tr><td><code>method get</code> and <code>method post</code></td><td>get puts data in the URL; post sends it in the body</td></tr>
+</table>
+
+<h2>HTET questions, solved</h2>
+<div class="ex"><b>HTET 2020 Q92.</b> Primary author of HTML is: A Brendan Eich, B Tim Berners-Lee, C Google, D Peter Norton. <b>Key: B.</b> Tim Berners-Lee invented HTML at CERN. Brendan Eich created JavaScript. Google and Peter Norton are not HTML authors.</div>
+<div class="ex"><b>HTET 2020 Q93.</b> The tag for adding images to an HTML document: A picture, B pic, C img, D src. <b>Key: C.</b> <code>img</code> is the tag; <code>src</code> is an attribute of <code>img</code>, not a tag. "picture" and "pic" are not image tags in HTML 4 or the usual HTML5 use.</div>
+<div class="ex"><b>HTET 2020 Q95.</b> The root tag of an HTML document is: A HTML, B BODY, C TITLE, D HEAD. <b>Key: A.</b> <code>html</code> wraps everything. BODY and HEAD are its children; TITLE is inside HEAD.</div>
+<div class="ex"><b>HTET 2020 Q107.</b> HTML is derived from: A URL, B TCP/IP, C SGML, D XML. <b>Key: C.</b> HTML is an application of SGML. XML is a later, simpler sibling, not the parent of HTML. URL and TCP/IP are not markup languages.</div>
+<div class="ex"><b>HTET 2021 Q91.</b> The code of a webpage is written using: A Hyper text markup language, B 5th generation language, C Winzip, D Perl. <b>Key: A.</b> Web pages are written in HTML. Winzip is an archiver, Perl is a scripting language, and a 5th generation language is an AI-style language, not web code.</div>
+<div class="ex"><b>HTET 2021 Q126.</b> On clicking a ……., another document or webpage opens: A Anchor, B Hyperlink, C Reference, D E-mail. <b>Key: B.</b> The clickable link is a hyperlink. The <code>a</code> tag that makes it is called an anchor, which is why A is arguable. The question asks for the thing clicked, so B is the expected key. E-mail is not a link to a page.</div>
+<div class="ex"><b>HTET 2022 Q113.</b> In HTML5, the ……… element includes images, graphs and compound objects with text and images: A figure, B fig, C photo, D pic. <b>Key: A.</b> <code>figure</code> is the HTML5 container for such content (with an optional <code>figcaption</code>). fig, photo and pic are not HTML5 elements.</div>
+<div class="ex"><b>HTET 2022 Q117.</b> In HTML5, the purpose of this element is to encapsulate a group of links: A web, B link, C nav, D a href. <b>Key: C.</b> <code>nav</code> groups the navigation links. <code>a href</code> makes one link. "web" and "link" are not elements.</div>
+<div class="ex"><b>HTET 2022 Q132.</b> The element used to change the current directionality of text: A dd, B dfn, C pre, D bdo. <b>Key: D.</b> <code>bdo</code> (bi-directional override) sets the direction. dd is a definition, dfn marks a defining term, and pre keeps spaces and line breaks.</div>
+<div class="ex"><b>HTET 2023 Q101.</b> A set of style rules describing a document's display characteristics: A Web Page, B Style Sheet, C Table, D List. <b>Key: B.</b> A style sheet (CSS) holds the rules for how the page looks. The page itself, a table and a list are content, not rules.</div>
+<div class="ex"><b>HTET 2023 Q104.</b> HTML tags must be written within ……… : A ( ), B [ ], C { }, D &lt; &gt;. <b>Key: D.</b> Tags use angle brackets. Brackets, braces and parentheses are used in other languages (for example C uses braces for blocks).</div>
+<div class="ex"><b>HTET 2023 Q135.</b> Which HTML code displays the content in bold? A <code>&lt;b&gt; This text is big &lt;b&gt;</code>, B <code>&lt;b&gt; This text is big &lt;/b&gt;</code>, C <code>&lt;b&gt; This text is big &lt;\b&gt;</code>, D <code>&lt;b/&gt; This text is big &lt;\b&gt;</code>. <b>Key: B.</b> The closing tag must be <code>&lt;/b&gt;</code> with a forward slash. A has no slash on the closing tag; C and D use a backslash, which is not a tag.</div>
+<div class="ex"><b>HTET 2023 Q136.</b> ……… lists can be preceded by one of several bullet styles: a closed circle, an open circle or a square. A Ordered, B Unordered, C Vertical, D Horizontal. <b>Key: B.</b> Bullets belong to unordered (<code>ul</code>) lists. Ordered lists use numbers or letters. "Vertical" and "Horizontal" are not HTML list types.</div>
+<div class="ex"><b>HTET 2023 Q137.</b> Golive is a ……….: A Website, B Web Publishing Tool, C Web Database, D Web Browser. <b>Key given: all candidates get marks.</b> Adobe GoLive is a web page authoring (publishing) tool, so B is the answer that a teacher would expect. Because the paper gives marks to all, the answer does not change your score.
+<div class="trap"><b>Trap, key as printed:</b> "mark given to all". The correct answer is B, Web Publishing Tool. GoLive is not a website, a database or a browser. Do not rely on the bonus in the real exam; learn the term.</div></div>
+<div class="ex"><b>HTET 2023 Q147.</b> To insert images we use the ……… tag: A picture, B pic, C img, D image. <b>Key: C.</b> Same answer as 2020 Q93: <code>img</code>.</div>
+<div class="ex"><b>HTET 2024 Q104.</b> Which attribute of a table sets the width, in pixels, between the edge of a cell and its contents: A Cell padding, B Cell spacing, C Cols, D Rows. <b>Key: A.</b> Padding is inside the cell (edge to content). Spacing is between cells. Cols and Rows are not table attributes.</div>
+<div class="ex"><b>HTET 2024 Q111.</b> Which of the following is/are empty elements in HTML: A br, B h1, C head, D all correct. <b>Key: A.</b> <code>br</code> has no content and no end tag. <code>h1</code> and <code>head</code> are containers with end tags. So D is wrong.</div>
+<div class="ex"><b>HTET 2026 Q136.</b> Browser engine with CSS Grid Level 2 subgrid for nested alignment: A Blink (Chrome), B Gecko (Firefox), C WebKit (Safari), D EdgeHTML (legacy). <b>Key given: B.</b> Subgrid is supported by Gecko, by Blink and by WebKit, so the question has more than one right answer.
+<div class="trap"><b>Trap, key as printed:</b> the key is B (Gecko). From my own knowledge (not re-checked online), subgrid shipped in Firefox 71 (2019), in Safari 16 (2022) and in Chrome 117 (2023). EdgeHTML never had it. So A, B and C are all correct today. Note also that the paper's note says Chrome and Safari support subgrid too. Learn the fact: <b>subgrid is supported by all three modern engines</b>, and EdgeHTML (D) is the one that does not. Verify before relying on version numbers.</div></div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>HTML is a markup language written with tags in angle brackets. Tim Berners-Lee invented it; it derives from SGML.</li>
+<li>The skeleton is <code>html</code> (root), <code>head</code> (title, meta, hidden) and <code>body</code> (visible content).</li>
+<li>Container elements have an end tag; empty elements (br, hr, img, meta, input) do not.</li>
+<li>Attributes sit in the start tag as <code>name="value"</code>.</li>
+<li>Lists: <code>ul</code> bullets, <code>ol</code> numbers (type, start), <code>dl</code> term and definition (dt, dd).</li>
+<li>Images: <code>img</code> with <code>src</code> (mandatory) and <code>alt</code>. Formats: JPEG, GIF, PNG, SVG.</li>
+<li>Tables: <code>table</code>, <code>tr</code>, <code>th</code>, <code>td</code>; <code>rowspan</code> down, <code>colspan</code> across; <code>cellpadding</code> inside a cell, <code>cellspacing</code> between cells.</li>
+<li>Links: <code>a href</code>; <code>target="_blank"</code> opens a new tab; <code>nav</code> groups links.</li>
+<li>Forms: <code>form</code> with action and method; <code>input</code> (empty), <code>select</code>, <code>textarea</code> (container).</li>
+</ul>
+</div>
+
+<h2>Practice</h2>
+<details class="quiz"><summary>Q1. The element that holds information not shown on the page, such as the title, is: (A) body (B) head (C) html (D) p</summary><p><b>Answer: (B)</b> head holds the title and meta data. body is the visible part; html is the root that wraps both.</p></details>
+<details class="quiz"><summary>Q2. Which is an empty element? (A) p (B) br (C) h1 (D) td</summary><p><b>Answer: (B)</b> br has no content and no end tag. The others need end tags.</p></details>
+<details class="quiz"><summary>Q3. The attribute that gives the address of an image is: (A) href (B) src (C) alt (D) link</summary><p><b>Answer: (B)</b> src. href is for links; alt is the alternative text.</p></details>
+<details class="quiz"><summary>Q4. A list with bullet points is made with: (A) ol (B) ul (C) dl (D) li</summary><p><b>Answer: (B)</b> ul. ol is numbered; dl is term and definition; li is only one item.</p></details>
+<details class="quiz"><summary>Q5. In a table, cellspacing sets the space: (A) inside a cell (B) between cells (C) for the title (D) under the image</summary><p><b>Answer: (B)</b> Between cells. Padding is inside a cell.</p></details>
+<details class="quiz"><summary>Q6. The attribute that makes a cell cover two columns is: (A) rowspan (B) colspan (C) span (D) cols</summary><p><b>Answer: (B)</b> colspan. rowspan covers rows.</p></details>
+<details class="quiz"><summary>Q7. The HTML5 element used to group the links of a menu is: (A) a (B) link (C) nav (D) menu</summary><p><b>Answer: (C)</b> nav. a is one link.</p></details>
+<details class="quiz"><summary>Q8. Which closing tag is correct for bold text? (A) &lt;\b&gt; (B) &lt;/b&gt; (C) &lt;b/&gt; (D) &lt;b&gt;</summary><p><b>Answer: (B)</b> <code>&lt;/b&gt;</code>. The others are not closing tags.</p></details>
+<details class="quiz"><summary>Q9. Which attribute of a form sends the data in the body, not in the address? (A) action (B) method="post" (C) method="get" (D) name</summary><p><b>Answer: (B)</b> method="post". get puts the data in the URL.</p></details>
+<details class="quiz"><summary>Q10. The HTML5 element for an image with a caption is: (A) fig (B) figure (C) photo (D) img</summary><p><b>Answer: (B)</b> figure, with an optional figcaption. img is only the picture tag.</p></details>
+

@@ -1,0 +1,557 @@
+<figure class="cover"><img src="revise/img/cs-oop.webp" alt="Bjarne Stroustrup, the creator of C++, looking down at a table" loading="lazy"><figcaption>Photo titled "Bjarne Stroustrup" on Wikimedia Commons; NIOS Lesson 12 says C++ was developed by him at AT&amp;T Bell Laboratories in the early 1980s. Photo: <a href="https://commons.wikimedia.org/wiki/File%3ABjarne-stroustrup.jpg" target="_blank" rel="noopener">Julia Kryuchkova, CC BY-SA 2.5, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 4 questions, one each on a different idea. 2021 Q141: which feature builds a <b>generic function</b> (answer: template, not inheritance, data hiding or polymorphism). 2022 Q107: which STL container is not a "derived" container (answer: deque; stack, queue and priority_queue are the container adaptors). 2024 Q92: which programming style pays more attention to <b>data than to functions</b> (object oriented). 2024 Q106: the word-for-word NIOS definition of <b>abstraction</b>. The syllabus line also lists object, class, encapsulation, data hiding, inheritance, reusability, polymorphism and overloading, so all are taught below with programs that were compiled and run.</p>
+<h2>Introduction: procedural versus object oriented</h2>
+<p>In <b>procedural</b> (also called structured or conventional) programming the program is a list of functions, and the data is shared by all the functions (NIOS Lesson 13, intext question 13.1(a)). The focus is on the functions. In <b>object oriented programming</b> (OOP) the program is a set of <b>objects</b>. Each object combines its data with the functions that work on that data, and access to the data is allowed only through those functions. The focus is on the data. That is the answer to HTET 2024 Q92.</p>
+<div class="def"><b>Object oriented programming (OOP)</b> A way of programming in which a program is divided into objects that represent real-world entities, each object holding data and the code that manipulates it. It was created to raise programmer productivity and to manage the growing size and complexity of programs. C++ and Java are OOP languages (NIOS Lesson 13).</div>
+<p>The six features listed by NIOS Lesson 13: <b>objects, classes, data abstraction, data encapsulation, inheritance, polymorphism</b>. Figure 1 shows the four pillars: abstraction, encapsulation, inheritance and polymorphism. NIOS also describes <b>modularity</b>, which is dividing a program into separate units that can be compiled independently; it lowers complexity and creates well-defined, documented boundaries.</p>
+<p class="src">Source: NIOS 330 Lesson 13 (Basic concepts of OOP), sections 13.1 and 13.1.1, and Intext Questions 13.1.</p>
+<h2>Object and class</h2>
+<div class="def"><b>Class</b> A class is a user-defined data type. It is a blueprint of data (member variables) and functions (member functions). It is a design; it takes no object-memory by itself.</div>
+<div class="def"><b>Object</b> An object is a variable of the class type, an <b>instance</b> of the class. It has its own copy of the data. Once a class is defined, any number of objects can be created from it. Objects interact by sending messages (calling each other's functions) and need to know only what a function accepts and returns, not how it works.</div>
+<p>Example from NIOS: a class Employee, and employees Sue, Bill, Al, Hal, David. Each has a unique identity, so each is an object of the class Employee. Here is a class with two objects (Figure 2):</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Student {
+    int roll;                 // private by default
+    string name;
+public:
+    void set(int r, string n) { roll = r; name = n; }
+    void show() { cout &lt;&lt; roll &lt;&lt; " " &lt;&lt; name &lt;&lt; endl; }
+};
+int main() {
+    Student s1, s2;           // two objects of one class
+    s1.set(1, "Asha");
+    s2.set(2, "Ravi");
+    s1.show();
+    s2.show();
+    cout &lt;&lt; sizeof(Student) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+1 Asha
+2 Ravi
+32</code></pre>
+<p>The last line of output is the size of one object on this machine. It depends on the compiler, because <code>std::string</code> is implementation-dependent, so do not memorise it. What matters: each object stores its own <code>roll</code> and <code>name</code>.</p>
+<table><tr><th>Class</th><th>Object</th></tr>
+<tr><td>blueprint, a user-defined type</td><td>an instance, a variable of that type</td></tr>
+<tr><td>declared once</td><td>created many times (<code>Student s1, s2;</code>)</td></tr>
+<tr><td>no data values of its own</td><td>holds actual values (roll = 1, name = Asha)</td></tr>
+<tr><td>example: Employee</td><td>example: Sue, Bill</td></tr></table>
+<p class="src">Source: NIOS 330 Lesson 13, "Objects" and "Class" (Fig 13.2, Fig 13.3) and Lesson 18, section 18.1.</p>
+<h2>Abstraction</h2>
+<div class="def"><b>Data abstraction</b> Abstraction refers to the act of representing essential features without including the background details. (This is the exact NIOS wording, and it is the stem of HTET 2024 Q106.)</div>
+<p>NIOS example: a switch board. You press switches as you need, and you do not know how they work inside. You know only the essentials needed to operate it. In C++ a class gives abstraction through its public functions: the user calls <code>get_value()</code> and need not know where or how the value is kept. An <b>abstract class</b> (NIOS 19.6) is one that is not used to create objects; it only acts as a base for other classes. In strict C++ an abstract class has at least one <b>pure virtual function</b> (<code>virtual double area() = 0;</code>), and the compiler refuses to create an object of it:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Shape {
+public:
+    virtual double area() = 0;      // pure virtual: interface only
+};
+class Circle : public Shape {
+    double r;
+public:
+    Circle(double x) { r = x; }
+    double area() { return 3.14 * r * r; }
+};
+int main() {
+    Circle c(2);
+    Shape *p = &amp;c;
+    cout &lt;&lt; p-&gt;area() &lt;&lt; endl;
+    Shape s;
+}</code></pre><pre><code>Compile error: variable type 'Shape' is an abstract class</code></pre>
+<p>The derived class overrides the function, and a base-class pointer can use it:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Shape {
+public:
+    virtual double area() = 0;
+};
+class Circle : public Shape {
+    double r;
+public:
+    Circle(double x) { r = x; }
+    double area() { return 3.14 * r * r; }
+};
+int main() {
+    Circle c(2);
+    Shape *p = &amp;c;
+    cout &lt;&lt; p-&gt;area() &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+12.56</code></pre>
+<p class="src">Source: NIOS 330 Lesson 13 (Data abstraction) and Lesson 19, section 19.6 (Abstract class). The "pure virtual" rule is standard C++; the compile error shown is from this compiler.</p>
+<h2>Encapsulation and data hiding</h2>
+<div class="def"><b>Data encapsulation</b> Wrapping up of data and functions into a single unit is called data encapsulation. It is the most basic concept of OOP. The only way to the data is through the functions combined with it (the member functions). The data is hidden, so it is safe from accidental alteration.</div>
+<p>NIOS Figure 13.4: the class <code>item</code> has a member variable <code>keep_data</code> behind a protection "wall", with a small "peep hole" made by <code>set()</code> and <code>get_value()</code>. Data hiding is done in C++ with the <b>access specifiers</b>:</p>
+<table><tr><th>Specifier</th><th>Who can use the member</th></tr>
+<tr><td><code>private</code></td><td>only the member functions of the same class (and friends). This is the default in a <code>class</code>.</td></tr>
+<tr><td><code>protected</code></td><td>the class and its derived classes</td></tr>
+<tr><td><code>public</code></td><td>any code. This is the default in a <code>struct</code>.</td></tr></table>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Item {
+    int keep_data;
+public:
+    void set(int v) { if (v &gt;= 0) keep_data = v; else keep_data = 0; }
+    int get_value() { return keep_data; }
+};
+int main() {
+    Item i;
+    i.set(-5);
+    cout &lt;&lt; i.get_value() &lt;&lt; endl;
+    i.set(42);
+    cout &lt;&lt; i.get_value() &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+0
+42</code></pre>
+<p>The function <code>set</code> guards the data: the negative value is rejected. Outside code that tries to touch the private data directly fails to compile:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Account {
+    int balance;
+public:
+    void set(int b) { balance = b; }
+};
+int main() {
+    Account a;
+    a.set(100);
+    cout &lt;&lt; a.balance;
+}</code></pre><pre><code>Compile error: 'balance' is a private member of 'Account'</code></pre>
+<p>The only difference between <code>struct</code> and <code>class</code> in C++ is the default access. A struct member is public, a class member is private:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+struct S { int x; };
+class C { int x; };
+int main() {
+    S s; s.x = 1;
+    cout &lt;&lt; s.x &lt;&lt; endl;
+    C c; c.x = 1;
+}</code></pre><pre><code>Compile error: 'x' is a private member of 'C'</code></pre>
+<div class="trap"><b>Abstraction versus encapsulation</b> Abstraction is about <i>what</i> the user sees: essential features only. Encapsulation is about <i>how</i> the code is packaged: data and functions bound in one unit, with the data hidden. Data hiding is the result of encapsulation plus <code>private</code>. HTET asks the definition, so match the wording: "essential features without background details" is abstraction; "wrapping data and functions into a single unit" is encapsulation.</div>
+<p class="src">Source: NIOS 330 Lesson 13 (Data encapsulation, Fig 13.4) and Lesson 18, section 18.1. Access defaults tested on this machine.</p>
+<h2>Constructors and destructors</h2>
+<p>A <b>constructor</b> is a member function with the class name and no return type; it runs automatically when an object is created and initialises it. A <b>destructor</b> has a <code>~</code> before the class name and runs when the object is destroyed. Constructors can be overloaded (default, parameterised, copy), as NIOS Lesson 18 shows. Objects are destroyed in the reverse order of creation.</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Box {
+    int w;
+public:
+    Box() { w = 0; }
+    Box(int x) { w = x; }
+    int get() { return w; }
+};
+int main() {
+    Box a, b(7);
+    cout &lt;&lt; a.get() &lt;&lt; " " &lt;&lt; b.get() &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+0 7</code></pre>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Counter {
+public:
+    static int count;
+    int id;
+    Counter() { id = ++count; cout &lt;&lt; "ctor " &lt;&lt; id &lt;&lt; endl; }
+    ~Counter() { cout &lt;&lt; "dtor " &lt;&lt; id &lt;&lt; endl; }
+};
+int Counter::count = 0;
+int main() {
+    Counter a, b;
+    {
+        Counter c;
+    }
+    cout &lt;&lt; "count=" &lt;&lt; Counter::count &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+ctor 1
+ctor 2
+ctor 3
+dtor 3
+count=3
+dtor 2
+dtor 1</code></pre>
+<p>Here <code>static int count</code> is shared by all objects of the class (one copy). The object <code>c</code> was destroyed at the end of its block, which printed "dtor 3" before the count line. Then b and a were destroyed in reverse order.</p>
+<p class="src">Source: NIOS 330 Lesson 18 (Classes and constructors), sections 18.2 and 18.3.</p>
+<h2>Inheritance and reusability</h2>
+<div class="def"><b>Inheritance</b> Inheritance is a process by which an object of one class inherits the properties of objects of another class. The existing class is the <b>base class</b> and the new class is the <b>derived class</b>. A derived class is declared as <code>class Derived : visibility_mode Base</code>.</div>
+<p>Why it exists (NIOS Lesson 19): it expresses real-world "is a" relationships (a motorcycle is a two wheeler, a two wheeler is an automotive); it gives <b>reusability</b>, because a new class reuses the features of an old one and adapts it to a new need without changing the old class; and it is <b>transitive</b>, so features pass down several levels. Figure 3 shows the five types:</p>
+<table><tr><th>Type</th><th>Meaning</th></tr>
+<tr><td>Single</td><td>one base class, one derived class</td></tr>
+<tr><td>Multiple</td><td>a derived class with several base classes</td></tr>
+<tr><td>Multilevel</td><td>a class derived from a derived class (A, then B, then C)</td></tr>
+<tr><td>Hierarchical</td><td>one base class inherited by more than one class</td></tr>
+<tr><td>Hybrid</td><td>a combination of two or more of the above</td></tr></table>
+<p>Construction goes from the base to the most derived class. Destruction goes the other way:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Automotive {
+public:
+    Automotive() { cout &lt;&lt; "Automotive built" &lt;&lt; endl; }
+    ~Automotive() { cout &lt;&lt; "Automotive destroyed" &lt;&lt; endl; }
+    void run() { cout &lt;&lt; "runs on road" &lt;&lt; endl; }
+};
+class TwoWheeler : public Automotive {
+public:
+    TwoWheeler() { cout &lt;&lt; "TwoWheeler built" &lt;&lt; endl; }
+    ~TwoWheeler() { cout &lt;&lt; "TwoWheeler destroyed" &lt;&lt; endl; }
+};
+class MotorCycle : public TwoWheeler {
+public:
+    MotorCycle() { cout &lt;&lt; "MotorCycle built" &lt;&lt; endl; }
+    ~MotorCycle() { cout &lt;&lt; "MotorCycle destroyed" &lt;&lt; endl; }
+};
+int main() {
+    MotorCycle m;
+    m.run();
+}</code></pre><pre><code>// Real output
+Automotive built
+TwoWheeler built
+MotorCycle built
+runs on road
+MotorCycle destroyed
+TwoWheeler destroyed
+Automotive destroyed</code></pre>
+<h3>Visibility modes (NIOS Table 19.1)</h3>
+<p>If no mode is written, the default is <b>private</b> for a class. The private members of a base class are never inherited for direct use by the derived class.</p>
+<table><tr><th>Base class member</th><th>public derivation</th><th>protected derivation</th><th>private derivation</th></tr>
+<tr><td>public</td><td>public</td><td>protected</td><td>private</td></tr>
+<tr><td>protected</td><td>protected</td><td>protected</td><td>private</td></tr>
+<tr><td>private</td><td>not accessible</td><td>not accessible</td><td>not accessible</td></tr></table>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Base {
+    int a = 1;
+protected:
+    int b = 2;
+public:
+    int c = 3;
+};
+class Derived : public Base {
+public:
+    void show() { cout &lt;&lt; b &lt;&lt; c &lt;&lt; endl; }
+    void bad() { cout &lt;&lt; a; }
+};
+int main() { Derived d; d.show(); }</code></pre><pre><code>Compile error: 'a' is a private member of 'Base'</code></pre>
+<p>The <code>show()</code> function reading protected <code>b</code> and public <code>c</code> is fine. The error is only in <code>bad()</code>, which reads the base class private member <code>a</code>.</p>
+<p class="src">Source: NIOS 330 Lesson 19 (Inheritance), sections 19.1 to 19.6 and Table 19.1.</p>
+<h2>Polymorphism and overloading</h2>
+<div class="def"><b>Polymorphism</b> Polymorphism means multiple forms of the same thing: one operation behaving differently in different cases, depending on the types of data used. NIOS example: <code>+</code> on numbers gives a sum (1 + 2 = 3), while on strings it concatenates (a + b = ab).</div>
+<div class="cards"><div><h3>Compile-time (static, early binding)</h3><p>The call is fixed while compiling. Done by <b>function overloading</b> and <b>operator overloading</b>.</p></div>
+<div><h3>Run-time (dynamic, late binding)</h3><p>The call is chosen while running, from the real object type. Done by <b>virtual functions</b> and overriding through a base-class pointer.</p></div></div>
+<h3>Function overloading</h3><p>The same function name with different parameter lists (number or types). The return type alone cannot tell them apart. The compiler tries, in order: an exact match, then promotions (char to int, float to double), then standard conversions; a tie is an error (NIOS Lesson 15):</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+void mpy(int a, int b)       { cout &lt;&lt; "int,int" &lt;&lt; endl; }
+void mpy(int a, float b)     { cout &lt;&lt; "int,float" &lt;&lt; endl; }
+void mpy(float a, int b)     { cout &lt;&lt; "float,int" &lt;&lt; endl; }
+void mpy(float a, float b)   { cout &lt;&lt; "float,float" &lt;&lt; endl; }
+int main() {
+    mpy(2, 5);
+    mpy(7, 6.2f);
+    mpy(5.2f, 6);
+    mpy(3.5f, 1.2f);
+}</code></pre><pre><code>// Real output
+int,int
+int,float
+float,int
+float,float</code></pre>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+long abc(long n)     { return n; }
+double abc(double x) { return x; }
+int main() { cout &lt;&lt; abc(10); }</code></pre><pre><code>Compile error: call to 'abc' is ambiguous</code></pre>
+<p>An <code>int</code> converts equally well to <code>long</code> and to <code>double</code>, so <code>abc(10)</code> is ambiguous.</p>
+<h3>Operator overloading</h3><p>Gives an operator a new meaning for a class. The stream operators are the standard example, as <code>&lt;&lt;</code> is also the shift operator. A user-defined <code>+</code> for a class:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Point {
+public:
+    int x, y;
+    Point(int a, int b) { x = a; y = b; }
+    Point operator+(Point p) { return Point(x + p.x, y + p.y); }
+};
+int main() {
+    Point a(1, 2), b(3, 4);
+    Point c = a + b;
+    cout &lt;&lt; c.x &lt;&lt; "," &lt;&lt; c.y &lt;&lt; endl;
+    cout &lt;&lt; 1 + 2 &lt;&lt; " " &lt;&lt; string("a") + string("b") &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+4,6
+3 ab</code></pre>
+<h3>Overriding and virtual functions</h3><p>A derived class may redefine a base-class function. With <code>virtual</code>, a base-class pointer calls the derived version. Without it, the call is decided by the pointer type:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Animal {
+public:
+    void hello()         { cout &lt;&lt; "animal-hello "; }
+    virtual void speak() { cout &lt;&lt; "animal-speak" &lt;&lt; endl; }
+};
+class Dog : public Animal {
+public:
+    void hello()         { cout &lt;&lt; "dog-hello "; }
+    void speak()         { cout &lt;&lt; "dog-speak" &lt;&lt; endl; }
+};
+int main() {
+    Dog d;
+    Animal *p = &amp;d;
+    p-&gt;hello();
+    p-&gt;speak();
+    d.hello();
+    d.speak();
+}</code></pre><pre><code>// Real output
+animal-hello dog-speak
+dog-hello dog-speak</code></pre>
+<p><code>speak</code> is virtual, so <code>p-&gt;speak()</code> printed the Dog version. <code>hello</code> is not virtual, so <code>p-&gt;hello()</code> used the pointer type Animal and printed the base version.</p>
+<p class="src">Source: NIOS 330 Lesson 13 (Polymorphism, Fig 13.6) and Lesson 15 (Function overloading, 15.5). Overriding and virtual functions: standard C++, tested here.</p>
+<h2>Templates: generic functions</h2>
+<div class="def"><b>Template</b> A template is a C++ entity that defines a family of functions (function template) or a family of classes (class template), with the types left as parameters. A function made this way is a <b>generic function</b>: one definition works for many data types. <code>template</code> is a C++ keyword.</div>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+template &lt;class T&gt;
+T bigger(T a, T b) { return (a &gt; b) ? a : b; }
+int main() {
+    cout &lt;&lt; bigger(3, 7) &lt;&lt; " " &lt;&lt; bigger(2.5, 1.5) &lt;&lt; " " &lt;&lt; bigger('a', 'z') &lt;&lt; endl;
+    cout &lt;&lt; bigger&lt;double&gt;(3, 2.5) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+7 2.5 z
+3</code></pre>
+<p>The compiler makes a separate version for each type used. Both arguments must give the same type <code>T</code>, so <code>bigger(3, 2.5)</code> is rejected unless the type is stated:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+template &lt;class T&gt;
+T bigger(T a, T b) { return (a &gt; b) ? a : b; }
+int main() { cout &lt;&lt; bigger(3, 2.5); }</code></pre><pre><code>Compile error: no matching function for call to 'bigger'</code></pre>
+<div class="trap"><b>Template, overloading or inheritance?</b> Overloading needs you to write each version by hand. Inheritance reuses a class by extending it. A template writes the function once with a type parameter. That is why HTET 2021 Q141 is D, Template, even though polymorphism sounds right: "generic" means "works for any type" and that is the template mechanism (so generic programming in C++ is done with templates).</div>
+<p class="src">Source: NIOS 330 Lesson 12 (Table 12.3 lists <code>template</code> as a keyword); definition from cppreference.com, "Templates".</p>
+<h2>STL container adaptors: stack, queue, priority_queue</h2>
+<p>The Standard Template Library (STL) offers ready-made containers, written as templates. <b>Sequence containers</b> include <code>vector</code>, <code>deque</code> and <code>list</code>. <b>Container adaptors</b> are <code>stack</code>, <code>queue</code> and <code>priority_queue</code>. An adaptor does not store data in a new way: it wraps an underlying container and gives only a restricted set of operations.</p>
+<table><tr><th>Name</th><th>Kind</th><th>Behaviour</th></tr>
+<tr><td><code>stack</code></td><td>adaptor</td><td>LIFO (last in, first out). By default wraps a <code>deque</code>. Operations: push, pop, top.</td></tr>
+<tr><td><code>queue</code></td><td>adaptor</td><td>FIFO (first in, first out). By default wraps a <code>deque</code>. Operations: push, pop, front, back.</td></tr>
+<tr><td><code>priority_queue</code></td><td>adaptor</td><td>top() gives the largest element by default (a heap).</td></tr>
+<tr><td><code>deque</code></td><td>sequence container</td><td>double-ended queue: fast insertion and removal at both ends, and indexing with <code>[ ]</code>. A real container, not an adaptor.</td></tr></table>
+<pre><code>#include &lt;iostream&gt;
+#include &lt;stack&gt;
+#include &lt;queue&gt;
+#include &lt;deque&gt;
+using namespace std;
+int main() {
+    stack&lt;int&gt; s;
+    queue&lt;int&gt; q;
+    priority_queue&lt;int&gt; pq;
+    deque&lt;int&gt; d;
+    for (int x : {3, 9, 5}) { s.push(x); q.push(x); pq.push(x); d.push_back(x); }
+    d.push_front(1);
+    cout &lt;&lt; s.top() &lt;&lt; " " &lt;&lt; q.front() &lt;&lt; " " &lt;&lt; pq.top() &lt;&lt; " " &lt;&lt; d.front() &lt;&lt; " " &lt;&lt; d[2] &lt;&lt; endl;
+    s.pop(); q.pop(); pq.pop(); d.pop_back();
+    cout &lt;&lt; s.top() &lt;&lt; " " &lt;&lt; q.front() &lt;&lt; " " &lt;&lt; pq.top() &lt;&lt; " " &lt;&lt; d.back() &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+5 3 9 1 9
+9 9 5 9</code></pre>
+<p>The values pushed were 3, 9, 5 into each. stack top: 5 (last in). queue front: 3 (first in). priority_queue top: 9 (largest). deque after <code>push_front(1)</code> is 1, 3, 9, 5, so <code>front()</code> is 1 and <code>d[2]</code> is 9. After one pop each: stack top 9, queue front 9, priority_queue top 5, and the deque back is 9 (the 5 was popped). A stack has no <code>[ ]</code>:</p>
+<pre><code>#include &lt;stack&gt;
+int main() { std::stack&lt;int&gt; s; s.push(1); s[0]; }</code></pre><pre><code>Compile error: type 'std::stack&lt;int&gt;' does not provide a subscript operator</code></pre>
+<p class="src">Source: cppreference.com, pages "std::stack", "std::queue", "std::priority_queue" (container adaptors) and "std::deque" (indexed sequence container). Output from this compiler.</p>
+<h2>Benefits and applications of OOP</h2>
+<ul><li>Software complexity is easier to manage.</li><li>Object oriented systems are easy to upgrade.</li><li>Work in a project can be partitioned by objects.</li><li>Objects can be reused in other programs (reusability).</li>
+<li>Higher programmer productivity, better software quality and lower maintenance cost.</li></ul>
+<p>Application areas (NIOS): the same data structure used many times (for example a window in a windowing system), the same operations on data in many programs (for example record validation in accounting), parallel programming, simulation and modelling, AI and expert systems, neural networks, CAD systems and object oriented databases. Object oriented programs are <b>not</b> faster than conventional programs (NIOS true or false 13.1(d) is false).</p>
+<p class="src">Source: NIOS 330 Lesson 13, section 13.2.</p>
+<h2>Diagrams</h2><p>The four pillars, a class with its objects, and the five types of inheritance.</p><div class="figs"><figure class="wide"><svg viewBox="0 0 760 226" role="img" aria-label="The four pillars of OOP resting on class and object"><rect class="bx" x="8" y="10" width="172" height="130" rx="12"/><rect class="ab" x="8" y="10" width="172" height="36" rx="12"/><text x="94" y="33" text-anchor="middle" font-size="15" font-weight="600">Abstraction</text><text x="94" y="72" text-anchor="middle" font-size="13">show essential features,</text><text x="94" y="96" text-anchor="middle" font-size="13">hide background details</text><text x="94" y="120" text-anchor="middle" font-size="13">(switch board)</text><path class="al" d="M94 170L94 142"/><path class="al" d="M90.1 150.1L94 142L97.9 150.1"/><rect class="bx" x="196" y="10" width="172" height="130" rx="12"/><rect class="ab" x="196" y="10" width="172" height="36" rx="12"/><text x="282" y="33" text-anchor="middle" font-size="15" font-weight="600">Encapsulation</text><text x="282" y="72" text-anchor="middle" font-size="13">wrap data and functions</text><text x="282" y="96" text-anchor="middle" font-size="13">in one unit (class);</text><text x="282" y="120" text-anchor="middle" font-size="13">data kept private</text><path class="al" d="M282 170L282 142"/><path class="al" d="M278.1 150.1L282 142L285.9 150.1"/><rect class="bx" x="384" y="10" width="172" height="130" rx="12"/><rect class="ab" x="384" y="10" width="172" height="36" rx="12"/><text x="470" y="33" text-anchor="middle" font-size="15" font-weight="600">Inheritance</text><text x="470" y="72" text-anchor="middle" font-size="13">derived class takes</text><text x="470" y="96" text-anchor="middle" font-size="13">properties of a base class</text><text x="470" y="120" text-anchor="middle" font-size="13">(reusability)</text><path class="al" d="M470 170L470 142"/><path class="al" d="M466.1 150.1L470 142L473.9 150.1"/><rect class="bx" x="572" y="10" width="172" height="130" rx="12"/><rect class="ab" x="572" y="10" width="172" height="36" rx="12"/><text x="658" y="33" text-anchor="middle" font-size="15" font-weight="600">Polymorphism</text><text x="658" y="72" text-anchor="middle" font-size="13">one name, many forms</text><text x="658" y="96" text-anchor="middle" font-size="13">(overloading,</text><text x="658" y="120" text-anchor="middle" font-size="13">virtual functions)</text><path class="al" d="M658 170L658 142"/><path class="al" d="M654.1 150.1L658 142L661.9 150.1"/><rect class="ab" x="8" y="170" width="744" height="44" rx="10"/><text x="380.0" y="197.0" text-anchor="middle" font-size="15">Class and object: the building blocks that carry all four</text></svg><figcaption>Figure 1. The four pillars of OOP, each resting on the class and the object. Wording follows NIOS Lesson 13.</figcaption></figure><figure class="wide"><svg viewBox="0 0 760 230" role="img" aria-label="One class and two objects created from it"><rect class="bx" x="8" y="20" width="250" height="170" rx="12"/><rect class="ab" x="8" y="20" width="250" height="40" rx="12"/><text x="133" y="46" text-anchor="middle" font-size="15" font-weight="600">class Student  (blueprint)</text><text x="24" y="90" text-anchor="start" font-size="14">data: roll, name</text><text x="24" y="116" text-anchor="start" font-size="14">functions: set(), show()</text><text class="m" x="24" y="150" text-anchor="start" font-size="13">a user-defined type;</text><text class="m" x="24" y="170" text-anchor="start" font-size="13">no values stored here</text><rect class="bx" x="470" y="24" width="280" height="76" rx="12"/><rect class="ab" x="470" y="24" width="280" height="30" rx="12"/><text x="610" y="45" text-anchor="middle" font-size="14" font-weight="600">object s1</text><text x="486" y="76" text-anchor="start" font-size="14">roll = 1,  name = Asha</text><path class="al" d="M260 105L468 62"/><path class="al" d="M459.3 59.8L468 62L460.9 67.5"/><rect class="bx" x="470" y="116" width="280" height="76" rx="12"/><rect class="ab" x="470" y="116" width="280" height="30" rx="12"/><text x="610" y="137" text-anchor="middle" font-size="14" font-weight="600">object s2</text><text x="486" y="168" text-anchor="start" font-size="14">roll = 2,  name = Ravi</text><path class="al" d="M260 105L468 154"/><path class="al" d="M461.0 148.3L468 154L459.2 156.0"/><text class="m" x="364" y="44" text-anchor="middle" font-size="13">creates</text><text class="m" x="750" y="214" text-anchor="end" font-size="13">any number of objects, each with its own data</text></svg><figcaption>Figure 2. A class is the blueprint; s1 and s2 are objects with their own data (the values are those printed by the program in the Object and class section).</figcaption></figure><figure class="wide"><svg viewBox="0 0 760 226" role="img" aria-label="Five types of inheritance"><rect class="bx" x="60" y="15" width="34" height="26" rx="6"/><text x="77" y="33" text-anchor="middle" font-size="13">A</text><rect class="bx" x="60" y="101" width="34" height="26" rx="6"/><text x="77" y="119" text-anchor="middle" font-size="13">B</text><path class="al" d="M77 101L77 41"/><path class="al" d="M73.1 49.1L77 41L80.9 49.1"/><text x="77" y="190" text-anchor="middle" font-size="14" font-weight="600">Single</text><rect class="bx" x="177" y="15" width="34" height="26" rx="6"/><text x="194" y="33" text-anchor="middle" font-size="13">A</text><rect class="bx" x="247" y="15" width="34" height="26" rx="6"/><text x="264" y="33" text-anchor="middle" font-size="13">B</text><rect class="bx" x="212" y="101" width="34" height="26" rx="6"/><text x="229" y="119" text-anchor="middle" font-size="13">C</text><path class="al" d="M229 101L194 41"/><path class="al" d="M194.7 50.0L194 41L201.5 46.0"/><path class="al" d="M229 101L264 41"/><path class="al" d="M256.5 46.0L264 41L263.3 50.0"/><text x="229" y="190" text-anchor="middle" font-size="14" font-weight="600">Multiple</text><rect class="bx" x="364" y="11" width="34" height="26" rx="6"/><text x="381" y="29" text-anchor="middle" font-size="13">A</text><rect class="bx" x="364" y="63" width="34" height="26" rx="6"/><text x="381" y="81" text-anchor="middle" font-size="13">B</text><rect class="bx" x="364" y="115" width="34" height="26" rx="6"/><text x="381" y="133" text-anchor="middle" font-size="13">C</text><path class="al" d="M381 63L381 37"/><path class="al" d="M377.1 45.1L381 37L384.9 45.1"/><path class="al" d="M381 115L381 89"/><path class="al" d="M377.1 97.1L381 89L384.9 97.1"/><text x="381" y="190" text-anchor="middle" font-size="14" font-weight="600">Multilevel</text><rect class="bx" x="516" y="15" width="34" height="26" rx="6"/><text x="533" y="33" text-anchor="middle" font-size="13">A</text><rect class="bx" x="476" y="101" width="34" height="26" rx="6"/><text x="493" y="119" text-anchor="middle" font-size="13">B</text><rect class="bx" x="556" y="101" width="34" height="26" rx="6"/><text x="573" y="119" text-anchor="middle" font-size="13">C</text><path class="al" d="M493 101L533 41"/><path class="al" d="M525.2 45.6L533 41L531.8 49.9"/><path class="al" d="M573 101L533 41"/><path class="al" d="M534.2 49.9L533 41L540.8 45.6"/><text x="533" y="190" text-anchor="middle" font-size="14" font-weight="600">Hierarchical</text><rect class="bx" x="668" y="9" width="34" height="26" rx="6"/><text x="685" y="27" text-anchor="middle" font-size="13">A</text><rect class="bx" x="628" y="61" width="34" height="26" rx="6"/><text x="645" y="79" text-anchor="middle" font-size="13">B</text><rect class="bx" x="708" y="61" width="34" height="26" rx="6"/><text x="725" y="79" text-anchor="middle" font-size="13">C</text><rect class="bx" x="668" y="115" width="34" height="26" rx="6"/><text x="685" y="133" text-anchor="middle" font-size="13">D</text><path class="al" d="M645 61L685 35"/><path class="al" d="M676.1 36.1L685 35L680.3 42.7"/><path class="al" d="M725 61L685 35"/><path class="al" d="M689.7 42.7L685 35L693.9 36.1"/><path class="al" d="M685 115L645 87"/><path class="al" d="M649.4 94.9L645 87L653.9 88.4"/><path class="al" d="M685 115L725 87"/><path class="al" d="M716.1 88.4L725 87L720.6 94.9"/><text x="685" y="190" text-anchor="middle" font-size="14" font-weight="600">Hybrid</text><text class="m" x="380" y="216" text-anchor="middle" font-size="12">Arrows point from the derived class to its base class (A is a base class in every picture).</text></svg><figcaption>Figure 3. The five types of inheritance (NIOS Lesson 19, Figs 19.1 to 19.5). In the NIOS example, Automotive is the base class of TwoWheeler, which is the base class of MotorCycle (multilevel).</figcaption></figure></div>
+<h2>Numericals</h2><p>Output tracing for OOP programs. Every program was compiled and run.</p><div class="nqs">
+<div class="nq"><p class="q">In what order are the messages printed when a <code>MotorCycle</code> object (derived from TwoWheeler, derived from Automotive) is created, used and goes out of scope?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Automotive {
+public:
+    Automotive() { cout &lt;&lt; "Automotive built" &lt;&lt; endl; }
+    ~Automotive() { cout &lt;&lt; "Automotive destroyed" &lt;&lt; endl; }
+    void run() { cout &lt;&lt; "runs on road" &lt;&lt; endl; }
+};
+class TwoWheeler : public Automotive {
+public:
+    TwoWheeler() { cout &lt;&lt; "TwoWheeler built" &lt;&lt; endl; }
+    ~TwoWheeler() { cout &lt;&lt; "TwoWheeler destroyed" &lt;&lt; endl; }
+};
+class MotorCycle : public TwoWheeler {
+public:
+    MotorCycle() { cout &lt;&lt; "MotorCycle built" &lt;&lt; endl; }
+    ~MotorCycle() { cout &lt;&lt; "MotorCycle destroyed" &lt;&lt; endl; }
+};
+int main() {
+    MotorCycle m;
+    m.run();
+}</code></pre><pre><code>// Real output
+Automotive built
+TwoWheeler built
+MotorCycle built
+runs on road
+MotorCycle destroyed
+TwoWheeler destroyed
+Automotive destroyed</code></pre><ol class="steps"><li>A derived object is built base first: Automotive, then TwoWheeler, then MotorCycle.</li><li><code>m.run()</code> is inherited from Automotive, so it prints "runs on road".</li><li>At the end of <code>main</code> the destructors run in reverse: MotorCycle, TwoWheeler, Automotive.</li></ol><p class="ans">Answer: Automotive built, TwoWheeler built, MotorCycle built, runs on road, MotorCycle destroyed, TwoWheeler destroyed, Automotive destroyed</p></div>
+<div class="nq"><p class="q">Trace the program: what are the ids, and what is <code>count</code> at the end? Which object is destroyed first?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Counter {
+public:
+    static int count;
+    int id;
+    Counter() { id = ++count; cout &lt;&lt; "ctor " &lt;&lt; id &lt;&lt; endl; }
+    ~Counter() { cout &lt;&lt; "dtor " &lt;&lt; id &lt;&lt; endl; }
+};
+int Counter::count = 0;
+int main() {
+    Counter a, b;
+    {
+        Counter c;
+    }
+    cout &lt;&lt; "count=" &lt;&lt; Counter::count &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+ctor 1
+ctor 2
+ctor 3
+dtor 3
+count=3
+dtor 2
+dtor 1</code></pre><ol class="steps"><li><code>a</code> is created first and gets id 1, <code>b</code> id 2. <code>count</code> is static, so one counter is shared.</li><li>Inside the block, <code>c</code> gets id 3 and is destroyed at the closing brace: "dtor 3".</li><li>After the block, <code>count</code> is still 3 (destroying an object does not reduce it). At the end of main, b is destroyed before a.</li></ol><p class="ans">Answer: ctor 1, ctor 2, ctor 3, dtor 3, count=3, dtor 2, dtor 1</p></div>
+<div class="nq"><p class="q">Which version is called? <code>Animal *p = &amp;d;</code> where d is a Dog. <code>hello()</code> is not virtual and <code>speak()</code> is virtual.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Animal {
+public:
+    void hello()         { cout &lt;&lt; "animal-hello "; }
+    virtual void speak() { cout &lt;&lt; "animal-speak" &lt;&lt; endl; }
+};
+class Dog : public Animal {
+public:
+    void hello()         { cout &lt;&lt; "dog-hello "; }
+    void speak()         { cout &lt;&lt; "dog-speak" &lt;&lt; endl; }
+};
+int main() {
+    Dog d;
+    Animal *p = &amp;d;
+    p-&gt;hello();
+    p-&gt;speak();
+    d.hello();
+    d.speak();
+}</code></pre><pre><code>// Real output
+animal-hello dog-speak
+dog-hello dog-speak</code></pre><ol class="steps"><li><code>p-&gt;hello()</code>: not virtual, so the pointer type (Animal) decides: "animal-hello".</li><li><code>p-&gt;speak()</code>: virtual, so the real object type (Dog) decides: "dog-speak".</li><li>Calls through <code>d</code> itself always use the Dog versions.</li></ol><p class="ans">Answer: animal-hello dog-speak, then dog-hello dog-speak</p></div>
+<div class="nq"><p class="q">Which overloaded <code>mpy</code> is called by each call?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+void mpy(int a, int b)       { cout &lt;&lt; "int,int" &lt;&lt; endl; }
+void mpy(int a, float b)     { cout &lt;&lt; "int,float" &lt;&lt; endl; }
+void mpy(float a, int b)     { cout &lt;&lt; "float,int" &lt;&lt; endl; }
+void mpy(float a, float b)   { cout &lt;&lt; "float,float" &lt;&lt; endl; }
+int main() {
+    mpy(2, 5);
+    mpy(7, 6.2f);
+    mpy(5.2f, 6);
+    mpy(3.5f, 1.2f);
+}</code></pre><pre><code>// Real output
+int,int
+int,float
+float,int
+float,float</code></pre><ol class="steps"><li><code>mpy(2, 5)</code> matches (int, int) exactly.</li><li><code>mpy(7, 6.2f)</code> matches (int, float). <code>mpy(5.2f, 6)</code> matches (float, int). <code>mpy(3.5f, 1.2f)</code> matches (float, float).</li><li>Note: with a plain <code>6.2</code> (a double) there is no exact match, and the compiler must convert; NIOS writes <code>mpy(3.5, 1.2)</code>, which depends on the conversion rules.</li></ol><p class="ans">Answer: int,int; int,float; float,int; float,float</p></div>
+<div class="nq"><p class="q">A class overloads <code>operator+</code>. For <code>Point a(1,2), b(3,4); Point c = a + b;</code> what is c? What does <code>string("a") + string("b")</code> give?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Point {
+public:
+    int x, y;
+    Point(int a, int b) { x = a; y = b; }
+    Point operator+(Point p) { return Point(x + p.x, y + p.y); }
+};
+int main() {
+    Point a(1, 2), b(3, 4);
+    Point c = a + b;
+    cout &lt;&lt; c.x &lt;&lt; "," &lt;&lt; c.y &lt;&lt; endl;
+    cout &lt;&lt; 1 + 2 &lt;&lt; " " &lt;&lt; string("a") + string("b") &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+4,6
+3 ab</code></pre><ol class="steps"><li><code>a + b</code> calls <code>a.operator+(b)</code>, which adds the x values and the y values: (1+3, 2+4).</li><li>The same + on two strings concatenates, and on two ints adds. That is polymorphism by operator overloading, resolved at compile time.</li></ol><p class="ans">Answer: 4,6, then 3 ab</p></div>
+<div class="nq"><p class="q">Which statements print, and what is the value stored when <code>set(-5)</code> is called?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Item {
+    int keep_data;
+public:
+    void set(int v) { if (v &gt;= 0) keep_data = v; else keep_data = 0; }
+    int get_value() { return keep_data; }
+};
+int main() {
+    Item i;
+    i.set(-5);
+    cout &lt;&lt; i.get_value() &lt;&lt; endl;
+    i.set(42);
+    cout &lt;&lt; i.get_value() &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+0
+42</code></pre><ol class="steps"><li><code>set(-5)</code>: the condition <code>v &gt;= 0</code> is false, so the data becomes 0. The hidden data is protected.</li><li><code>set(42)</code> is accepted, so <code>get_value()</code> returns 42.</li></ol><p class="ans">Answer: 0, then 42</p></div>
+<div class="nq"><p class="q">Trace the STL operations. Values 3, 9, 5 are pushed into a stack, a queue, a priority_queue and a deque (push_back); then <code>d.push_front(1)</code>.</p><pre><code>#include &lt;iostream&gt;
+#include &lt;stack&gt;
+#include &lt;queue&gt;
+#include &lt;deque&gt;
+using namespace std;
+int main() {
+    stack&lt;int&gt; s;
+    queue&lt;int&gt; q;
+    priority_queue&lt;int&gt; pq;
+    deque&lt;int&gt; d;
+    for (int x : {3, 9, 5}) { s.push(x); q.push(x); pq.push(x); d.push_back(x); }
+    d.push_front(1);
+    cout &lt;&lt; s.top() &lt;&lt; " " &lt;&lt; q.front() &lt;&lt; " " &lt;&lt; pq.top() &lt;&lt; " " &lt;&lt; d.front() &lt;&lt; " " &lt;&lt; d[2] &lt;&lt; endl;
+    s.pop(); q.pop(); pq.pop(); d.pop_back();
+    cout &lt;&lt; s.top() &lt;&lt; " " &lt;&lt; q.front() &lt;&lt; " " &lt;&lt; pq.top() &lt;&lt; " " &lt;&lt; d.back() &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+5 3 9 1 9
+9 9 5 9</code></pre><ol class="steps"><li>Stack is LIFO: top = 5. Queue is FIFO: front = 3. Priority queue: top = largest = 9.</li><li>The deque is 1 3 9 5: front 1, and <code>d[2]</code> = 9.</li><li>After one pop each: stack top 9; queue front 9 (the 3 left); priority_queue top 5 (the 9 left); deque <code>pop_back</code> removes 5, so back is 9.</li></ol><p class="ans">Answer: 5 3 9 1 9, then 9 9 5 9</p></div>
+<div class="nq"><p class="q">Generic function. <code>bigger</code> is a function template. Find the outputs.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+template &lt;class T&gt;
+T bigger(T a, T b) { return (a &gt; b) ? a : b; }
+int main() {
+    cout &lt;&lt; bigger(3, 7) &lt;&lt; " " &lt;&lt; bigger(2.5, 1.5) &lt;&lt; " " &lt;&lt; bigger('a', 'z') &lt;&lt; endl;
+    cout &lt;&lt; bigger&lt;double&gt;(3, 2.5) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+7 2.5 z
+3</code></pre><ol class="steps"><li><code>bigger(3, 7)</code> makes an int version: 7. <code>bigger(2.5, 1.5)</code> makes a double version: 2.5. <code>bigger('a', 'z')</code> compares character codes: z.</li><li><code>bigger&lt;double&gt;(3, 2.5)</code> states T = double, so the 3 converts and the answer is 3.</li></ol><p class="ans">Answer: 7 2.5 z, then 3</p></div>
+</div>
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Match the wording to the NIOS definition.</b> "Essential features, no background details" is abstraction. "Wrapping data and functions into one unit" is encapsulation. "Object of one class inherits the properties of another" is inheritance. "Multiple forms" is polymorphism.</li>
+<li><b>Who focuses on what?</b> Functions first: procedural, structured, conventional. Data first: object oriented.</li>
+<li><b>Generic means template.</b> Words such as "generic function" or "generic class" point to <code>template</code>.</li>
+<li><b>STL grouping.</b> stack, queue, priority_queue are adaptors; vector, deque, list are containers. "Not a derived container" picks the real container.</li>
+<li><b>Binding time.</b> Overloading is compile time. Virtual functions are run time.</li>
+<li><b>Access questions.</b> private: class only. protected: class and derived classes. public: everyone. Private base members are never directly usable in a derived class.</li>
+<li><b>Order:</b> constructors base to derived, destructors derived to base.</li></ol>
+<h2>Look-alike pairs</h2>
+<table><tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>class and object</td><td>blueprint (type) versus instance (variable).</td></tr>
+<tr><td>abstraction and encapsulation</td><td>show essentials only versus bind data and functions together with hidden data.</td></tr>
+<tr><td>data hiding and encapsulation</td><td>hiding is the effect (private data); encapsulation is the packaging that makes it possible.</td></tr>
+<tr><td>overloading and overriding</td><td>same name, different parameters in one scope (compile time) versus a derived class redefining a base function (run time if virtual).</td></tr>
+<tr><td>base class and derived class</td><td>the existing class versus the new class that inherits.</td></tr>
+<tr><td>inheritance and template</td><td>reuse by extending a class versus one definition for many types.</td></tr>
+<tr><td>container and container adaptor</td><td>deque stores elements; stack, queue, priority_queue only wrap a container.</td></tr>
+<tr><td><code>struct</code> and <code>class</code></td><td>default public versus default private.</td></tr>
+<tr><td>abstract class and concrete class</td><td>cannot create objects (pure virtual function) versus can.</td></tr>
+<tr><td>constructor and destructor</td><td>runs at creation with the class name versus runs at destruction with ~ before the name.</td></tr></table>
+<h2>Past questions solved</h2>
+<div class="ex"><b>HTET 2021 Q141</b> A generic function can be created using the following:<br>A) Inheritance<br>B) Data hiding<br>C) Polymorphism<br>D) Template<br><b>Key: D.</b> A function template defines a family of functions with the type as a parameter, which is what "generic" means. Inheritance reuses a class. Data hiding restricts access. Polymorphism is the wider idea of many forms; overloading is one way, but each overload is written by hand and is not generic.</div>
+<div class="ex"><b>HTET 2022 Q107</b> In C++, which of the following is not a derived container under STL?<br>A) queue<br>B) deque<br>C) priority queue<br>D) stack<br><b>Key: B.</b> The "derived containers" in this question are the container adaptors: stack, queue and priority_queue. They wrap another container. <code>deque</code> is an indexed sequence container in its own right, so it is the one that is not an adaptor.</div>
+<div class="ex"><b>HTET 2024 Q92</b> Which programming pays more attention to data rather than functions?<br>A) Structured Programming<br>B) Conventional Programming<br>C) Object Oriented Programming<br>D) Procedural Programming<br><b>Key: C.</b> In OOP data and the functions that act on it form an object, and access to the data is only through those functions. In the other three the program is organised around functions, and data is shared by all functions.</div>
+<div class="ex"><b>HTET 2024 Q106</b> ............ refers to the procedure of representing essential features without including the background details.<br>A) Abstraction<br>B) Encapsulation<br>C) Inheritance<br>D) Polymorphism<br><b>Key: A.</b> This is the NIOS definition of data abstraction (switch board example). Encapsulation is wrapping data and functions into one unit. Inheritance is acquiring properties of another class. Polymorphism is one operation with many forms.</div>
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>OOP focuses on data (objects). Procedural, structured and conventional programming focus on functions.</li>
+<li>Six features: objects, classes, abstraction, encapsulation, inheritance, polymorphism.</li>
+<li>Class: a user-defined type, a blueprint. Object: an instance, a variable of the class.</li>
+<li>Abstraction: representing essential features without background details. Encapsulation: wrapping data and functions into a single unit; data hidden behind private.</li>
+<li>Access: private (class), protected (class and derived), public (all). Default is private in a class and public in a struct.</li>
+<li>Inheritance: derived class gets properties of a base class (reusability, transitive). Five types: single, multiple, multilevel, hierarchical, hybrid. Constructors run base first, destructors in reverse.</li>
+<li>Polymorphism: compile time by function and operator overloading; run time by virtual functions. An abstract class has a pure virtual function and cannot be instantiated.</li>
+<li>Generic function = template. STL adaptors: stack, queue, priority_queue. deque is a real container.</li></ul></div>
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. An object is: A) a function B) an instance of a class C) a header file D) a keyword</summary><p>B) An object is a variable of class type, an instance of the class.</p></details>
+<details class="quiz"><summary>2. Wrapping data and functions into one unit is: A) abstraction B) encapsulation C) inheritance D) polymorphism</summary><p>B) Encapsulation.</p></details>
+<details class="quiz"><summary>3. Which keyword makes a generic function? A) virtual B) static C) template D) friend</summary><p>C) template.</p></details>
+<details class="quiz"><summary>4. The default access in a C++ class is: A) public B) private C) protected D) none</summary><p>B) private. In a struct it is public.</p></details>
+<details class="quiz"><summary>5. In which order are constructors called for a derived class object? A) derived then base B) base then derived C) any order D) only the derived</summary><p>B) Base first, then derived. Destructors run in the reverse order.</p></details>
+<details class="quiz"><summary>6. Function overloading is resolved at: A) compile time B) run time C) link time D) load time</summary><p>A) Compile time. Virtual functions are resolved at run time.</p></details>
+<details class="quiz"><summary>7. Which is not a container adaptor? A) stack B) queue C) deque D) priority_queue</summary><p>C) deque is a sequence container.</p></details>
+<details class="quiz"><summary>8. A class that has a pure virtual function: A) can create objects B) is abstract and cannot create objects C) cannot have data D) is a template</summary><p>B) It is abstract. Objects cannot be created from it, but pointers to it can point to derived objects.</p></details>
+<details class="quiz"><summary>9. A derived class cannot directly access which base member? A) public B) protected C) private D) none</summary><p>C) private. Public and protected members are accessible (in public derivation, as public and protected).</p></details>
+<details class="quiz"><summary>10. "A motorcycle is a two wheeler, which is an automotive" shows which type of inheritance? A) single B) multiple C) multilevel D) hierarchical</summary><p>C) Multilevel: a class derived from a derived class (NIOS Fig 13.5).</p></details>

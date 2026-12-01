@@ -1,0 +1,193 @@
+<figure class="cover"><img src="revise/img/cs-mem.webp" alt="A DDR RAM memory module with black memory chips on a green circuit board" loading="lazy"><figcaption>A DDR RAM module. This is the kind of main memory that holds programs and data while the computer runs. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AKingston_DDR_Memory_Module.jpg" target="_blank" rel="noopener">Matt Kieffer, CC BY-SA 2.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 12 questions in 2020 to 2026. Four test the units of memory (bytes to PB, FAT, DRAM and EPROM full forms). Four test the types and place of memory (cache, swapping, registers, the disk used for swap space). Four test the operating-system side of memory: FAT and NTFS formatting, page replacement (LRU, Optimal, page faults) and recovery of data from a FAT disk. Learn the 2<sup>10</sup> ladder, the memory pyramid and the trace method for page faults.</p>
+
+<h2>Introduction: what memory is</h2>
+<div class="def"><b>Memory</b> The part of a computer that stores the data and the instructions it needs for processing. Without memory, the CPU cannot hold a program or the values it works on.</div>
+<div class="def"><b>Bit</b> A binary digit, 0 or 1. It is the basic unit of memory. Data is stored and processed as bits (NCERT CS Class 11, Ch 1).</div>
+<p>Memory is split into two main groups. <b>Primary memory</b> (main memory) is directly accessed by the CPU. <b>Secondary memory</b> (storage) keeps data for a long time, even with the power off. The rest of this page follows that split, then the units and the operating-system side.</p>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.3 (Computer Memory), p. 5; NIOS 330, Lesson 1, Section 1.6 (Memory).</p>
+
+<h2>Units of memory</h2>
+<p>Data is grouped into bigger and bigger units. The binary base means each step is <b>2<sup>10</sup> = 1024</b>, not 1000. This is the rule that decides most unit questions.</p>
+<table><tr><th>Unit</th><th>Size</th><th>In bits</th><th>In bytes (exact)</th><th>Note</th></tr>
+<tr><td>Bit</td><td>1 binary digit</td><td>1</td><td>1/8</td><td>0 or 1</td></tr>
+<tr><td>Nibble</td><td>4 bits</td><td>4</td><td>1/2</td><td>Half a byte, one hex digit</td></tr>
+<tr><td>Byte</td><td>8 bits</td><td>8</td><td>1</td><td>One character in ASCII</td></tr>
+<tr><td>Word</td><td>Depends on the CPU (for example 16 bits)</td><td>16 for a 16-bit word</td><td>2 for a 16-bit word</td><td>The unit the CPU handles in one go</td></tr>
+<tr><td>KB (kilobyte)</td><td>2<sup>10</sup> bytes</td><td>8,192</td><td>1,024</td><td>NCERT Table 1.1</td></tr>
+<tr><td>MB (megabyte)</td><td>2<sup>20</sup> bytes</td><td></td><td>1,048,576</td><td>1 MB = 1024 KB</td></tr>
+<tr><td>GB (gigabyte)</td><td>2<sup>30</sup> bytes</td><td></td><td>1,073,741,824</td><td>1 GB = 1024 MB</td></tr>
+<tr><td>TB (terabyte)</td><td>2<sup>40</sup> bytes</td><td></td><td>1,099,511,627,776</td><td>1 TB = 1024 GB</td></tr>
+<tr><td>PB (petabyte)</td><td>2<sup>50</sup> bytes</td><td></td><td>1,125,899,906,842,624</td><td>1 PB = 1024 TB</td></tr>
+<tr><td>EB (exabyte)</td><td>2<sup>60</sup> bytes</td><td></td><td></td><td>1 EB = 1024 PB</td></tr>
+<tr><td>ZB (zettabyte)</td><td>2<sup>70</sup> bytes</td><td></td><td></td><td>1 ZB = 1024 EB</td></tr>
+<tr><td>YB (yottabyte)</td><td>2<sup>80</sup> bytes</td><td></td><td></td><td>1 YB = 1024 ZB</td></tr></table>
+<p class="eq"><span>1 nibble</span> = <b>4 bits</b>, <span>1 byte</span> = <b>2 nibbles = 8 bits</b>, <span>1 KB</span> = <b>2<sup>10</sup> bytes</b>, <span>1 GB</span> = <b>2<sup>30</sup> bytes</b>, <span>1 PB</span> = <b>2<sup>50</sup> bytes</b></p>
+<p>The power of 2 for each unit is the number to learn: bytes 2<sup>0</sup>, KB 2<sup>10</sup>, MB 2<sup>20</sup>, GB 2<sup>30</sup>, TB 2<sup>40</sup>, PB 2<sup>50</sup>, EB 2<sup>60</sup>, ZB 2<sup>70</sup>, YB 2<sup>80</sup>. To convert a unit to a smaller one, multiply by 1024 for each step. To convert to a bigger one, divide.</p>
+<div class="trap"><b>Trap: NIOS 330 has an arithmetic error.</b> NIOS 330, Lesson 1, Section 1.6 says "64 Kilobyte (KB) memory is capable of storing 64 × 1024 = 32,768 bytes." The product is wrong. 64 × 1024 = <b>65,536 bytes</b>. Use 65,536 in the exam. The figure 32,768 is 32 KB.</div>
+<div class="trap"><b>Trap: decimal and binary prefixes.</b> Storage makers often use 1 GB = 10<sup>9</sup> bytes. HTET unit questions use the binary 2<sup>10</sup> steps (1 GB = 2<sup>30</sup> bytes). Use the binary value unless the question says "decimal" or "10 raised to".</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.3.1 and Table 1.1 (p. 5 to 6), where 1 KB = 1024 bytes and 1 PB = 1024 TB; NIOS 330, Lesson 1, Section 1.6 (the 2<sup>10</sup> table; the 64 KB example is corrected above).</p>
+
+<h2>Types of memory</h2>
+<p>Memory is classified by where it sits (primary or secondary), whether it keeps data without power (volatile or non-volatile), and what it is used for (main memory, cache, storage, swap).</p>
+<h3>Primary memory</h3>
+<div class="cards">
+<div><h3>RAM (Random Access Memory)</h3><p>Read and write memory. Any location can be used directly. It is <b>volatile</b>: data is lost when the power goes off. It holds the programs and data in use. Two kinds: <b>SRAM</b> (static, faster, costlier, used for cache) and <b>DRAM</b> (dynamic, needs refreshing, cheaper, used as main memory). DRAM = Dynamic Random Access Memory.</p></div>
+<div><h3>ROM (Read Only Memory)</h3><p>Data is read, not normally changed. It is <b>non-volatile</b>: data stays with the power off. It holds the start-up program (boot loader and BIOS) (NCERT p. 6; NIOS 330, Lesson 1).</p></div>
+<div><h3>PROM</h3><p>Programmable ROM. It can be written once by the user. The program then cannot be changed.</p></div>
+<div><h3>EPROM</h3><p>Erasable Programmable ROM. It can be erased with ultraviolet light and reprogrammed. Only reading is done while it is in use.</p></div>
+<div><h3>EEPROM</h3><p>Electrically Erasable Programmable ROM. Electrical signals erase it, and only part of it needs to be changed.</p></div>
+</div>
+<h3>Cache memory</h3>
+<div class="def"><b>Cache memory</b> A small, very fast memory between the CPU and main memory. It holds the data and instructions the CPU uses most often. Its access time is close to the CPU's speed. It is very costly per bit, so it is kept small (NIOS 330, Lesson 1, Section 1.6.2; NCERT p. 7).</div>
+<p>The cache is either inside the CPU chip (L1, L2) or on the motherboard (L3). When the CPU needs data, it looks in the cache first. If the data is there (a <b>hit</b>), it saves a trip to RAM. If not (a <b>miss</b>), it goes to RAM.</p>
+<h3>Secondary memory (storage)</h3>
+<p>Used to keep data and programs for a long time. It is slower than RAM and cheaper per bit. Examples: hard disk (HDD), solid-state drive (SSD), CD and DVD, pen drive, magnetic tape (used with mainframes) and floppy disk (old). Data is copied from secondary memory to RAM before the CPU can use it (NCERT p. 6).</p>
+<h3>Virtual memory and swap space</h3>
+<div class="def"><b>Swap space</b> An area on the hard disk that the operating system uses to hold inactive programs or pages of memory when RAM is full. It sits in secondary memory, so it is slower than RAM. "Swapping" moves a whole program between RAM and the disk.</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.3.2 (Types of Memory), pp. 6 to 7; NIOS 330, Lesson 1, Section 1.6.1 to 1.6.3 (Primary memory, RAM and ROM, Cache and Secondary memory); NIOS 330, Lesson 1, Section 1.6.1 (PROM, EPROM and EEPROM).</p>
+
+<h2>Memory hierarchy</h2>
+<p>Memory is arranged in levels. The levels nearest the CPU are the fastest and the smallest. Moving down, the memory is bigger and slower.</p>
+<div class="cards">
+<div><h3>Upper levels</h3><p>Registers and cache. Fastest, smallest, costliest per bit. Volatile.</p></div>
+<div><h3>Middle level</h3><p>Main memory (RAM). Medium speed and size. Volatile.</p></div>
+<div><h3>Lower levels</h3><p>Hard disk, SSD, optical disc and tape. Slowest, largest, cheapest per bit. Non-volatile.</p></div>
+</div>
+<p>HTET 2026 Q92 asks for the level "optimised for holding intermediate ALU results". That is the top of the pyramid: the registers, with the L1 cache next to them.</p>
+<p class="src">Source: NIOS 330, Lesson 1, Sections 1.6.2 and 1.6.3 (cache is faster than RAM; secondary storage is cheaper per bit and slower); NCERT CS Class 11, Ch 1, Section 1.3.2.</p>
+
+<h2>Operating-system memory functions</h2>
+<p>These topics appear under the OS memory tag in HTET. They are standard operating-system content.</p>
+<h3>FAT, NTFS and formatting</h3>
+<div class="def"><b>FAT</b> File Allocation Table. A table kept on the disk that records which clusters belong to which file. FAT32 is a 32-bit version. <b>NTFS</b> (New Technology File System) is the file system used by modern Windows.</div>
+<div class="def"><b>Formatting</b> Preparing a disk or drive with a file system (such as FAT32 or NTFS) so that files can be stored on it. A format writes the table that the file system uses.</div>
+<div class="trap"><b>Trap</b> Defragmentation rearranges the clusters of files for speed. It does not create a file system. Scanning and antivirus check for faults and viruses. Booting starts the operating system.</div>
+<h3>Swapping and paging</h3>
+<p>When RAM is full, the operating system moves inactive pages or programs to the swap space on disk. This is <b>swapping</b>. A <b>page</b> is a fixed-size block of memory. When a program asks for a page that is not in RAM, a <b>page fault</b> happens. The operating system then brings the page in and may replace another page. A <b>page hit</b> is when the page is already in RAM.</p>
+<h3>Page replacement algorithms</h3>
+<div class="cards">
+<div><h3>FIFO</h3><p>First In, First Out. The page that came into memory first is replaced first. It ignores how often a page is used.</p></div>
+<div><h3>LRU</h3><p>Least Recently Used. The page that has not been used for the longest <b>past</b> time is replaced.</p></div>
+<div><h3>Optimal</h3><p>The page that will not be used for the longest <b>future</b> time is replaced. It gives the fewest page faults, but cannot be built in practice because the future is not known. It is the benchmark.</p></div>
+<div><h3>LFU</h3><p>Least Frequently Used. The page with the fewest uses so far is replaced.</p></div>
+</div>
+<p class="src">Source: standard operating-system textbook content for FAT, NTFS, swapping, FIFO, LRU, Optimal and LFU. These topics are not in the local NCERT or NIOS copies. The page-replacement traces below were run with a program.</p>
+
+<h2>Diagrams</h2>
+<p>Two pictures: the memory hierarchy as a pyramid, and the unit ladder from bit to YB.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 350" role="img" aria-label="Memory hierarchy pyramid: registers, cache, main memory, secondary storage, and offline storage from top to bottom"><rect class="ab" x="270" y="20" width="120" height="52" rx="6"/><text x="330" y="42" text-anchor="middle" font-weight="600">Registers</text><text class="m" x="330" y="60" text-anchor="middle" font-size="12">inside the CPU</text><rect class="ab" x="220" y="80" width="220" height="52" rx="6"/><text x="330" y="102" text-anchor="middle" font-weight="600">Cache (L1, L2, L3)</text><text class="m" x="330" y="120" text-anchor="middle" font-size="12">KB to MB, near the CPU</text><rect class="bx" x="170" y="140" width="320" height="52" rx="6"/><text x="330" y="162" text-anchor="middle" font-weight="600">Main memory (RAM)</text><text class="m" x="330" y="180" text-anchor="middle" font-size="12">GB, volatile</text><rect class="bx" x="120" y="200" width="420" height="52" rx="6"/><text x="330" y="222" text-anchor="middle" font-weight="600">Secondary storage</text><text class="m" x="330" y="240" text-anchor="middle" font-size="12">HDD, SSD, pen drive, TB, non-volatile</text><rect class="bx" x="70" y="260" width="520" height="52" rx="6"/><text x="330" y="282" text-anchor="middle" font-weight="600">Offline and archive storage</text><text class="m" x="330" y="300" text-anchor="middle" font-size="12">magnetic tape, optical disc</text><line class="al" x1="640" y1="290" x2="640" y2="46"/><polyline class="al" points="634,54 640,46 646,54"/><text class="a" x="654" y="170" font-size="13">Up: faster,</text><text class="a" x="654" y="186" font-size="13">smaller, costlier</text><text class="a" x="654" y="202" font-size="13">per bit</text><text class="m" x="330" y="338" text-anchor="middle" font-size="12">Going down: slower, larger, cheaper per bit</text></svg><figcaption>Figure 1. The memory hierarchy (NIOS 330, Lesson 1, Sections 1.6.2 and 1.6.3; NCERT CS Class 11, Ch 1, Section 1.3.2). Speed and cost per bit fall, and capacity rises, as you go down.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 150" role="img" aria-label="Unit ladder from bit to YB, each step multiplied by 1024"><rect class="bx" x="4" y="30" width="62" height="54" rx="6"/><text x="35" y="54" text-anchor="middle" font-weight="600">bit</text><text class="m" x="35" y="72" text-anchor="middle" font-size="11">1 bit</text><rect class="bx" x="72" y="30" width="62" height="54" rx="6"/><text x="103" y="54" text-anchor="middle" font-weight="600">nibble</text><text class="m" x="103" y="72" text-anchor="middle" font-size="11">4 bits</text><rect class="bx" x="140" y="30" width="62" height="54" rx="6"/><text x="171" y="54" text-anchor="middle" font-weight="600">byte</text><text class="m" x="171" y="72" text-anchor="middle" font-size="11">8 bits</text><rect class="ab" x="208" y="30" width="62" height="54" rx="6"/><text x="239" y="54" text-anchor="middle" font-weight="600">KB</text><text class="m" x="239" y="72" text-anchor="middle" font-size="11">2^10</text><rect class="ab" x="276" y="30" width="62" height="54" rx="6"/><text x="307" y="54" text-anchor="middle" font-weight="600">MB</text><text class="m" x="307" y="72" text-anchor="middle" font-size="11">2^20</text><rect class="ab" x="344" y="30" width="62" height="54" rx="6"/><text x="375" y="54" text-anchor="middle" font-weight="600">GB</text><text class="m" x="375" y="72" text-anchor="middle" font-size="11">2^30</text><rect class="ab" x="412" y="30" width="62" height="54" rx="6"/><text x="443" y="54" text-anchor="middle" font-weight="600">TB</text><text class="m" x="443" y="72" text-anchor="middle" font-size="11">2^40</text><rect class="ab" x="480" y="30" width="62" height="54" rx="6"/><text x="511" y="54" text-anchor="middle" font-weight="600">PB</text><text class="m" x="511" y="72" text-anchor="middle" font-size="11">2^50</text><rect class="ab" x="548" y="30" width="62" height="54" rx="6"/><text x="579" y="54" text-anchor="middle" font-weight="600">EB</text><text class="m" x="579" y="72" text-anchor="middle" font-size="11">2^60</text><rect class="ab" x="616" y="30" width="62" height="54" rx="6"/><text x="647" y="54" text-anchor="middle" font-weight="600">ZB</text><text class="m" x="647" y="72" text-anchor="middle" font-size="11">2^70</text><rect class="ab" x="684" y="30" width="62" height="54" rx="6"/><text x="715" y="54" text-anchor="middle" font-weight="600">YB</text><text class="m" x="715" y="72" text-anchor="middle" font-size="11">2^80</text><line class="al" x1="208" y1="110" x2="746" y2="110"/><polyline class="al" points="740,104 746,110 740,116"/><text x="477" y="132" text-anchor="middle" font-size="12">each step up is × 1024 (2^10 times)</text></svg><figcaption>Figure 2. The memory unit ladder. Each step multiplies by 1024. The shaded units (KB to YB) are the 2<sup>10</sup> steps. Bit, nibble and byte are the small units before them.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>Every numerical below was checked by a computer program. Work from the easy ones to the exam-level page-replacement trace.</p>
+<div class="nqs">
+<div class="nq"><p class="q">How many bits are in 1 byte, and how many nibbles are in 1 byte?</p>
+<dl><dt>Given</dt><dd>1 nibble = 4 bits</dd><dt>Find</dt><dd>bits in a byte, nibbles in a byte</dd></dl>
+<ol class="steps"><li>A byte is two nibbles, so 2 × 4 = 8 bits.</li><li>Nibbles in a byte = 8 ÷ 4 = 2.</li></ol>
+<p class="ans">Answer: 8 bits; 2 nibbles.</p></div>
+<div class="nq"><p class="q">Convert 2 KB to bytes and to bits.</p>
+<dl><dt>Given</dt><dd>1 KB = 1024 bytes</dd><dt>Find</dt><dd>bytes, bits</dd></dl>
+<ol class="steps"><li>2 × 1024 = 2048 bytes.</li><li>2048 × 8 = 16,384 bits.</li></ol>
+<p class="ans">Answer: 2048 bytes; 16,384 bits.</p></div>
+<div class="nq"><p class="q">How many bytes can 64 KB store?</p>
+<dl><dt>Given</dt><dd>64 KB, 1 KB = 1024 bytes</dd><dt>Find</dt><dd>bytes</dd></dl>
+<ol class="steps"><li>64 × 1024 = 65,536 bytes.</li><li>The NIOS 330 text states 32,768; that is wrong (see the trap above).</li></ol>
+<p class="ans">Answer: 65,536 bytes.</p></div>
+<div class="nq"><p class="q">How many MB are in 1 TB?</p>
+<dl><dt>Given</dt><dd>1 TB = 2<sup>40</sup> bytes, 1 MB = 2<sup>20</sup> bytes</dd><dt>Find</dt><dd>MB</dd></dl>
+<ol class="steps"><li>2<sup>40</sup> ÷ 2<sup>20</sup> = 2<sup>20</sup> = 1,048,576 MB.</li><li>Check: 1 TB = 1024 GB, and 1 GB = 1024 MB, so 1024 × 1024 = 1,048,576 MB.</li></ol>
+<p class="ans">Answer: 1,048,576 MB.</p></div>
+<div class="nq"><p class="q">HTET 2022 Q102: 230 bytes and 250 bytes are respectively equal to how many units?</p>
+<dl><dt>Given</dt><dd>2<sup>30</sup> bytes and 2<sup>50</sup> bytes</dd><dt>Find</dt><dd>the unit for each</dd></dl>
+<ol class="steps"><li>2<sup>30</sup> bytes = 1 GB (gigabyte).</li><li>2<sup>50</sup> bytes = 1 PB (petabyte).</li></ol>
+<p class="ans">Answer: 1 Gigabyte and 1 Petabyte (option B).</p></div>
+<div class="nq"><p class="q">A disk is sold as 500 GB, where 1 GB = 10<sup>9</sup> bytes. How many binary GB does the operating system show?</p>
+<dl><dt>Given</dt><dd>500 × 10<sup>9</sup> bytes; 1 binary GB = 2<sup>30</sup> bytes</dd><dt>Find</dt><dd>binary GB</dd></dl>
+<ol class="steps"><li>500 × 10<sup>9</sup> ÷ 2<sup>30</sup> = 500,000,000,000 ÷ 1,073,741,824.</li><li>The result is about 465.66.</li></ol>
+<p class="ans">Answer: about 465.7 GB (binary).</p></div>
+<div class="nq"><p class="q">How many address lines does a CPU need to address 4 GB of memory, one byte per address?</p>
+<dl><dt>Given</dt><dd>4 GB = 4 × 2<sup>30</sup> = 2<sup>32</sup> bytes</dd><dt>Find</dt><dd>number of address lines n with 2<sup>n</sup> = 2<sup>32</sup></dd></dl>
+<ol class="steps"><li>4 GB = 2<sup>2</sup> × 2<sup>30</sup> = 2<sup>32</sup> bytes.</li><li>n = 32 address lines.</li></ol>
+<p class="ans">Answer: 32 address lines.</p></div>
+<div class="nq"><p class="q">HTET 2022 Q125. Reference string 3, 2, 4, 1, 3, 5, 2, 1, 7, 3, 0. Four frames, LRU replacement. Find the page faults.</p>
+<dl><dt>Given</dt><dd>frames = 4; string 3 2 4 1 3 5 2 1 7 3 0</dd><dt>Find</dt><dd>number of page faults</dd></dl>
+<ol class="steps"><li>Load 3, 2, 4, 1 into the four empty frames. Four faults. Frames (least recent first): 3, 2, 4, 1.</li><li>3: already in memory (hit). Order becomes 2, 4, 1, 3.</li><li>5: fault (fifth). Least recent is 2; replace it. Frames 4, 1, 3, 5.</li><li>2: fault (sixth). Replace 4. Frames 1, 3, 5, 2.</li><li>1: hit. Order 3, 5, 2, 1.</li><li>7: fault (seventh). Replace 3. Frames 5, 2, 1, 7.</li><li>3: fault (eighth). Replace 5. Frames 2, 1, 7, 3.</li><li>0: fault (ninth). Replace 2. Frames 1, 7, 3, 0.</li></ol>
+<p class="ans">Answer: 9 page faults in total. Only 5 of them replace a page (the 5th to 9th faults). Key C = 5 counts only these replacements. See the trap below.</p></div>
+<div class="nq"><p class="q">The same reference string with four frames and the Optimal algorithm. Find the page faults.</p>
+<dl><dt>Given</dt><dd>frames = 4; string 3 2 4 1 3 5 2 1 7 3 0</dd><dt>Find</dt><dd>faults</dd></dl>
+<ol class="steps"><li>Faults on 3, 2, 4, 1 (four). 3 is a hit.</li><li>5 (fault, fifth): replace the page not needed for longest. Future: 2, 1, 7, 3, 0. 4 is never used again; replace 4.</li><li>2 and 1 are hits.</li><li>7 (fault, sixth): future 3, 0. 2, 1 and 5 never come again; replace one of them.</li><li>3 is a hit. 0 (fault, seventh).</li></ol>
+<p class="ans">Answer: 7 page faults.</p></div>
+<div class="nq"><p class="q">The same string with four frames and FIFO. Find the page faults.</p>
+<dl><dt>Given</dt><dd>frames = 4</dd><dt>Find</dt><dd>faults</dd></dl>
+<ol class="steps"><li>Faults on 3, 2, 4, 1; 3 is a hit at step 5.</li><li>5: replace the oldest page, 3. Queue 2, 4, 1, 5 (fault 5).</li><li>2 is a hit. 1 is a hit.</li><li>7: replace 2 (fault 6). 3: replace 4 (fault 7). 0: replace 1 (fault 8).</li></ol>
+<p class="ans">Answer: 8 page faults.</p></div>
+</div>
+<div class="ex"><b>Fast exam method for page faults.</b> Keep a list of the frames. For each page: if it is in the list, write "hit" and go on. If not, write "fault". When the frames are full, remove the page the algorithm names (oldest for FIFO, least recent for LRU, least needed in the future for Optimal). Count the faults at the end. For LRU, a hit moves the page to the most-recent end.</div>
+<div class="trap"><b>Trap: the key for HTET 2022 Q125.</b> The standard count of LRU page faults for this string with four frames is <b>9</b>. The printed key is C, which is 5. The key matches only the number of replacement faults, that is, faults after the four frames are full. Answer C in the exam, since the paper prints C, but know that the textbook count is 9. The key is flagged here, not changed.</div>
+
+<h2>Look-alike pairs</h2>
+<table><tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>RAM vs ROM</td><td>RAM: read and write, volatile. ROM: read only (normally), non-volatile, holds the boot program.</td></tr>
+<tr><td>SRAM vs DRAM</td><td>SRAM: faster, no refresh, costlier, used for cache. DRAM: needs refresh, cheaper, main memory.</td></tr>
+<tr><td>PROM vs EPROM vs EEPROM</td><td>PROM: written once. EPROM: erased by ultraviolet light. EEPROM: erased electrically, part of it can change.</td></tr>
+<tr><td>Cache vs RAM</td><td>Cache is smaller, much faster and costlier per bit. RAM is the main memory the CPU uses for programs.</td></tr>
+<tr><td>Primary vs secondary</td><td>Primary: directly used by the CPU, faster, costlier. Secondary: storage, slower, cheaper, non-volatile.</td></tr>
+<tr><td>Byte vs bit vs nibble</td><td>Bit = 1. Nibble = 4 bits. Byte = 8 bits.</td></tr>
+<tr><td>FIFO vs LRU vs Optimal</td><td>FIFO: oldest arrival. LRU: least recently used in the past. Optimal: least needed in the future (not practical).</td></tr>
+<tr><td>Swapping vs page fault</td><td>Swapping moves a whole process to and from disk. A page fault is one missing page brought in.</td></tr>
+<tr><td>FAT vs NTFS</td><td>FAT is the older table-based file system (FAT32 is a 32-bit version). NTFS is the modern Windows file system.</td></tr>
+</table>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Units first.</b> Write the power of 2 for each unit (KB 10, MB 20, GB 30, TB 40, PB 50). Then compare exponents. 230 bytes is 2<sup>30</sup>, so it is 1 GB.</li>
+<li><b>Full forms.</b> DRAM (Dynamic RAM), EPROM (Erasable Programmable ROM), FAT (File Allocation Table), NTFS (New Technology File System).</li>
+<li><b>Type of memory.</b> "Holds the boot program" is ROM. "Temporarily removes inactive programs" is swapping. "Fast, small, between CPU and main memory" is cache.</li>
+<li><b>Page faults.</b> Write the frames after each step. Use the algorithm's rule for replacement. Count the faults at the end.</li>
+</ol>
+
+<h2>Past questions solved</h2>
+<p>All 12 questions from 2020 to 2026. Each key was checked. One key needs a trap note (2022 Q125).</p>
+<div class="ex"><p><b>HTET 2020 Q144</b> In process swapping in an operating system, what is the residing location of swap space?</p><p>A) RAM B) Disk C) ROM D) On-chip cache</p><p><b>Key: B.</b> Swap space is on the hard disk (secondary memory). RAM is the memory being relieved, ROM holds fixed start-up code, and the on-chip cache is far too small.</p></div>
+<div class="ex"><p><b>HTET 2020 Q150</b> In the context of operating system file management, what is the full form of FAT?</p><p>A) File Attribute Table B) File Allocation Table C) Format All Tabs D) File Attribute Type</p><p><b>Key: B.</b> FAT is the File Allocation Table, which tracks clusters for each file.</p></div>
+<div class="ex"><p><b>HTET 2022 Q95</b> Terms NTFS and FAT32 are closely related to which action on a computer?</p><p>A) Defragmentation B) Scanning C) Booting D) Formatting</p><p><b>Key: D.</b> NTFS and FAT32 are file systems. A disk is set up with one by formatting. Defragmentation rearranges files, scanning checks for errors, and booting starts the system.</p></div>
+<div class="ex"><p><b>HTET 2022 Q102</b> 230 bytes and 250 bytes are respectively equal to ........ and ........ .</p><p>A) 1 Megabyte, 1 Terabyte B) 1 Gigabyte, 1 Petabyte C) 1 Exabyte, 1 Zettabyte D) 1 Terabyte, 1 Yottabyte</p><p><b>Key: B.</b> 2<sup>30</sup> bytes = 1 GB. 2<sup>50</sup> bytes = 1 PB. Option A gives 2<sup>20</sup> and 2<sup>40</sup>, which are not 230 and 250 bytes. C gives 2<sup>60</sup> and 2<sup>70</sup>, and D gives 2<sup>40</sup> and 2<sup>80</sup>.</p></div>
+<div class="ex"><p><b>HTET 2022 Q125</b> Calculate the number of page faults for the reference string 3, 2, 4, 1, 3, 5, 2, 1, 7, 3, 0, with four frames and eight pages of equal size, using LRU page replacement.</p><p>A) 3 B) 4 C) 5 D) 6</p><p><b>Key: C.</b> The LRU trace above gives 9 faults in total. The key C = 5 counts only the faults that replace a page (the 5th to 9th). No option matches the total of 9. Answer C, as printed, and see the trap note.</p></div>
+<div class="ex"><p><b>HTET 2022 Q148</b> In the ........ page replacement algorithm, the page that will not be used for the longest period of time is replaced whenever a page fault occurs.</p><p>A) LRU B) Optimal C) FIFO D) LFU</p><p><b>Key: B.</b> Optimal replaces the page with the longest future time to next use. LRU looks at the past, FIFO at the arrival order, and LFU at the number of uses.</p></div>
+<div class="ex"><p><b>HTET 2023 Q98</b> Fast and small memory between the CPU and main memory whose access time is closer to the processing speed of the CPU is:</p><p>A) Erasable Read Only Memory B) Random Access Memory C) Read Only Memory D) Cache Memory</p><p><b>Key: D.</b> Cache memory is placed between CPU and main memory and is close in speed to the CPU (NIOS 330, Lesson 1, Section 1.6.2). The others are main memory types.</p></div>
+<div class="ex"><p><b>HTET 2023 Q146</b> Full form of DRAM is:</p><p>A) Dynamic Random Access Memory B) Download Random Access Memory C) Dynamic Ransom Access Memory D) Different Random Access Memory</p><p><b>Key: A.</b> DRAM is Dynamic Random Access Memory.</p></div>
+<div class="ex"><p><b>HTET 2024 Q140</b> The technique of operating system to temporarily remove inactive programs from memory of computer system:</p><p>A) Scheduling B) Slicing C) Swapping D) Kernel</p><p><b>Key: C.</b> Swapping moves inactive programs out of RAM to disk. Scheduling picks which process runs next, and the kernel is the core of the OS.</p></div>
+<div class="ex"><p><b>HTET 2024 Q149</b> EPROM stands for:</p><p>A) Erased Programmable Read Only Memory B) Erasable Program Read Only Memory C) Erasable Programmable Read Only Memory D) Extensive Program Read Only Memory</p><p><b>Key: C.</b> EPROM is Erasable Programmable Read Only Memory. Option B drops the word "Programmable".</p></div>
+<div class="ex"><p><b>HTET 2026 Q92</b> Which memory hierarchy level is optimised for holding intermediate ALU results?</p><p>A) L1 cache / on-chip registers B) Secondary storage (HDD/SSD) C) Virtual memory D) ROM</p><p><b>Key: A.</b> The registers, with the L1 cache next to them, are the fastest level, and they hold intermediate results of the ALU. Secondary storage is slow, virtual memory is a disk area, and ROM holds fixed programs.</p></div>
+<div class="ex"><p><b>HTET 2026 Q97</b> Utility function for sector-by-sector data recovery from a corrupted FAT without overwriting clusters:</p><p>A) Non-destructive data recovery / scanning B) Disk defragmentation C) Antivirus scanning D) File compression</p><p><b>Key: A.</b> A non-destructive scan reads the disk without writing to it, so the clusters are not overwritten. Defragmentation moves data, antivirus looks for malware, and compression changes the files.</p></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>1 nibble = 4 bits; 1 byte = 8 bits = 2 nibbles.</li>
+<li>KB = 2<sup>10</sup>, MB = 2<sup>20</sup>, GB = 2<sup>30</sup>, TB = 2<sup>40</sup>, PB = 2<sup>50</sup>, EB = 2<sup>60</sup>, ZB = 2<sup>70</sup>, YB = 2<sup>80</sup> bytes. Each step is × 1024.</li>
+<li>RAM: volatile, read and write; DRAM = Dynamic RAM, SRAM = static RAM.</li>
+<li>ROM: non-volatile, holds boot code. PROM (written once), EPROM (erased by UV light), EEPROM (electrically erased).</li>
+<li>Cache: small, very fast, between CPU and RAM; hit or miss.</li>
+<li>Secondary storage: HDD, SSD, pen drive, tape, optical. Slower, cheaper per bit.</li>
+<li>Pyramid: registers, cache, RAM, secondary, offline. Going down: slower, larger, cheaper per bit.</li>
+<li>Swap space is on disk. Swapping moves inactive programs out of RAM.</li>
+<li>FAT = File Allocation Table; NTFS = Windows file system; formatting sets up a file system.</li>
+<li>Page replacement: FIFO (arrival), LRU (past use), Optimal (future use, best), LFU (use count). The standard LRU count for the HTET 2022 string is 9 faults.</li>
+</ul></div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. How many bytes are in 1 MB?</summary><p>Answer: 2<sup>20</sup> = 1,048,576 bytes.</p></details>
+<details class="quiz"><summary>2. How many bits are in one nibble?</summary><p>Answer: 4 bits.</p></details>
+<details class="quiz"><summary>3. 2<sup>50</sup> bytes is equal to:</summary><p>Answer: 1 PB (petabyte).</p></details>
+<details class="quiz"><summary>4. The memory that is volatile and used as main memory is:</summary><p>Answer: RAM (DRAM as the usual type).</p></details>
+<details class="quiz"><summary>5. The ROM that can be erased with ultraviolet light is:</summary><p>Answer: EPROM.</p></details>
+<details class="quiz"><summary>6. The memory between the CPU and RAM that holds frequently used data is:</summary><p>Answer: Cache memory.</p></details>
+<details class="quiz"><summary>7. In page replacement, which algorithm replaces the page that will not be used for the longest future time?</summary><p>Answer: Optimal.</p></details>
+<details class="quiz"><summary>8. Which of these is the best description of FAT?</summary><p>Answer: File Allocation Table, a table of clusters on disk.</p></details>
+<details class="quiz"><summary>9. The operating system moves inactive programs out of RAM to the disk. This is called:</summary><p>Answer: Swapping.</p></details>
+<details class="quiz"><summary>10. How many address lines are needed to address 4 GB with one byte per address?</summary><p>Answer: 32 (2<sup>32</sup> = 4 GB).</p></details>
+
+<p class="src">Sources, in full: NCERT Computer Science Class 11, Chapter 1 (Computer System), Section 1.3 and Table 1.1 (pp. 5 to 7); NIOS 330 (Computer Science), Lesson 1 (Working of a Computer), Section 1.6 (Memory). Operating-system topics (FAT, NTFS, swapping, page replacement): standard textbook content, not in the local copies; the page-replacement traces were checked by a computer program.</p>

@@ -1,0 +1,548 @@
+<figure class="cover"><img src="revise/img/cs-db.webp" alt="Network switches with blue and green cables mounted in an equipment rack" loading="lazy"><figcaption>Network switches mounted in an equipment rack, from the "Wikimedia Servers" photo set. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AWikimedia_Servers-0001_42.jpg" target="_blank" rel="noopener">Helpameout, CC BY-SA 3.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 17 questions from 2020 to 2024, in three groups. <b>Normal forms and dependencies</b> (2020 Q106, 2021 Q98, Q105, Q146, 2022 Q137): which form has no partial dependency, what makes a relation fail 3NF, and one closure calculation. <b>Basic concepts and keys</b> (2020 Q102, Q109, 2022 Q144, 2023 Q97, Q125, Q126, Q138, 2024 Q94): data integrity, primary key, entity integrity, data independence, weak entity, degree. <b>Transactions</b> (2020 Q105, Q128, 2022 Q106, Q122): commit, ACID, two-phase locking, wait-die and wound-wait. All 17 are solved below, and the page also covers the full syllabus line: need and advantages of a database, files, fields and records, need of normalisation, normal forms.</p>
+
+<h2>Introduction: data, files and the database</h2>
+<div class="def"><b>Definition</b> A <b>database</b> (डेटाबेस) is an organised collection of related data. A <b>database management system, DBMS</b> (डेटाबेस प्रबंधन प्रणाली), is the software used to create and manage databases: store, update, retrieve and protect the data. MySQL, Oracle, PostgreSQL, SQL Server and Microsoft Access are examples. A DBMS "serves as an interface between the database and end users or application programs" (NCERT).</div>
+<p>NIOS Lesson 23 lists a database as an index of a book, a telephone directory or school registers. A <b>relational DBMS (RDBMS)</b> stores data in two-dimensional tables, based on the relational model introduced by E. F. Codd.</p>
+<h3>Fields, records, files</h3>
+<table>
+<tr><th>Term</th><th>Meaning</th><th>In a table</th></tr>
+<tr><td><b>Field</b> (क्षेत्र)</td><td>One piece of data about an entity, such as RollNo</td><td>A column (attribute)</td></tr>
+<tr><td><b>Record</b> (अभिलेख)</td><td>The set of related fields for one entity</td><td>A row (tuple)</td></tr>
+<tr><td><b>File</b> (फ़ाइल)</td><td>A collection of records of the same kind, stored together</td><td>A table (relation)</td></tr>
+</table>
+<h3>Why the file system is not enough</h3>
+<p>Before databases, each application kept its own files. NCERT lists six limitations of the file system, using a school's STUDENT and ATTENDANCE files:</p>
+<table>
+<tr><th>Limitation</th><th>Meaning</th></tr>
+<tr><td><b>Difficulty in access</b></td><td>A new kind of question needs a new program</td></tr>
+<tr><td><b>Data redundancy</b> (दोहराव)</td><td>The same data is stored in several places (a student's name in both files; the same guardian twice)</td></tr>
+<tr><td><b>Data inconsistency</b> (असंगति)</td><td>Copies of the same data stop matching, because one copy was changed and another was not</td></tr>
+<tr><td><b>Data isolation</b></td><td>Files are separate, in different formats, with no link between them</td></tr>
+<tr><td><b>Data dependence</b></td><td>If a file's format changes, every program using it must change</td></tr>
+<tr><td><b>Controlled data sharing</b></td><td>Hard to give one user read-only access and another full access</td></tr>
+</table>
+<div class="cards">
+<div><h3>Advantages of a database</h3><p>Controls redundancy, avoids inconsistency, keeps data <b>integrity</b>, lets many users share data, applies security, gives an abstract view of data, and allows standard query languages (NCERT, NIOS: "Redundancy is controlled. Inconsistence can be avoided. Integrity of data is maintained. Data can be shared. Security restrictions can be applied.")</p></div>
+<div><h3>Limitations of a DBMS</h3><p>High cost (hardware, software, training, backup). More complexity in security, consistency, sharing and integrity. Data is stored centrally, so one hardware or software failure can stop all users (NCERT margin notes).</p></div>
+</div>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 8 "Database Concepts"; NIOS Computer Science 330, Lesson 23 "Database Management Systems", section 23.1.</p>
+
+<h2>Key terms of a DBMS</h2>
+<div class="cards">
+<div><h3>Database schema (स्कीमा)</h3><p>The design or skeleton of the database: table names, columns, data types, constraints and relationships. It is also called the logical architecture. It changes rarely.</p></div>
+<div><h3>Database instance</h3><p>The data in the database at a given moment, a snapshot. One schema can have many instances over time.</p></div>
+<div><h3>Meta-data (data dictionary)</h3><p>Data about data: the schema and constraints, kept by the DBMS in the catalog.</p></div>
+<div><h3>Data constraint</h3><p>A rule on the values a column may take (NOT NULL, UNIQUE, and so on). It keeps data accurate and reliable.</p></div>
+<div><h3>Query</h3><p>A request to the database for information, written in a query language such as SQL.</p></div>
+<div><h3>Database engine</h3><p>The set of programs a DBMS uses to create the database and handle queries and updates.</p></div>
+</div>
+<div class="def"><b>Data model</b> (डेटा मॉडल) A <b>data model</b> is a collection of concepts used to describe the structure of a database, and it gives the means to hide storage details (HTET 2023 Q125). NCERT: a data model "describes the structure of the database, including how data are defined and represented, relationships among data, and the constraints". The relational model is the most common; others are hierarchical, entity-relationship, object-oriented and document models.</div>
+<p>NIOS describes three levels of designing a database, in this order: the <b>conceptual</b> model (entities and relationships only, no attributes or keys), the <b>logical</b> model (all attributes, primary and foreign keys, and normalisation happens here), and the <b>physical</b> model (actual table structures: column types, constraints, keys).</p>
+
+<h3>Data independence and the three-schema view</h3>
+<p>A DBMS shows data at three levels: <b>external</b> (what each user sees, the views), <b>conceptual</b> (the whole logical design) and <b>internal</b> (how data are stored on disk). Independence between levels is called data independence.</p>
+<div class="cards">
+<div><h3>Logical data independence</h3><p>The ability to change the <b>conceptual schema</b> (add a column or table) without changing the <b>external schemas</b> or application programs. This is HTET 2023 Q138.</p></div>
+<div><h3>Physical data independence</h3><p>The ability to change the <b>internal (physical) schema</b> (file organisation, storage device, indexes) without changing the conceptual schema.</p></div>
+</div>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 8, sections on key concepts in DBMS and the relational data model; NIOS Lesson 23, section 23.2 (conceptual, logical, physical models). The three-level architecture and data independence are standard textbook definitions.</p>
+
+<h2>The relational model: relation, tuple, attribute</h2>
+<p>In the relational model, data lives in <b>relations</b> (tables). NCERT's example is the GUARDIAN relation. Here is a smaller one we will use:</p>
+<pre><code>CREATE TABLE STUDENT (RollNo INT PRIMARY KEY, SName VARCHAR(15) NOT NULL, Class VARCHAR(4), City VARCHAR(10));
+INSERT INTO STUDENT VALUES (1,&#x27;Asha&#x27;,&#x27;XII&#x27;,&#x27;Hisar&#x27;), (2,&#x27;Bimal&#x27;,&#x27;XI&#x27;,&#x27;Rohtak&#x27;), (3,&#x27;Charu&#x27;,&#x27;XII&#x27;,&#x27;Hisar&#x27;), (4,&#x27;Deep&#x27;,&#x27;XI&#x27;,&#x27;Sirsa&#x27;);
+SELECT * FROM STUDENT;
+
+RollNo | SName | Class | City
+-------+-------+-------+-------
+1      | Asha  | XII   | Hisar
+2      | Bimal | XI    | Rohtak
+3      | Charu | XII   | Hisar
+4      | Deep  | XI    | Sirsa
+(4 rows)</code></pre>
+<table>
+<tr><th>Term</th><th>Meaning</th><th>In STUDENT</th></tr>
+<tr><td><b>Relation</b> (संबंध)</td><td>A table</td><td>STUDENT</td></tr>
+<tr><td><b>Attribute</b> (गुण)</td><td>A column; its name must be unique within the relation</td><td>RollNo, SName, Class, City</td></tr>
+<tr><td><b>Tuple</b> (टपल)</td><td>A row; one real-world entity's data</td><td>(1, Asha, XII, Hisar)</td></tr>
+<tr><td><b>Domain</b> (प्रांत)</td><td>The set of values an attribute may take, usually given by its data type</td><td>Class: {XI, XII}; RollNo: whole numbers</td></tr>
+<tr><td><b>Degree</b> (कोटि)</td><td>Number of attributes</td><td>4</td></tr>
+<tr><td><b>Cardinality</b> (गणनांक)</td><td>Number of tuples</td><td>4</td></tr>
+</table>
+<div class="trap"><b>Do not mix up the two "degree" ideas.</b> The degree of a <b>relation</b> is its number of attributes (NCERT, NIOS). The degree of a <b>relationship type</b> in an ER diagram is the number of <b>entity types</b> taking part (binary = 2, ternary = 3). HTET 2023 Q97 asks the second one: the answer is "Entity types".</div>
+<h3>Three properties of a relation (NCERT)</h3>
+<ol class="steps">
+<li><b>Attributes:</b> every attribute has a unique name; the order of attributes does not matter.</li>
+<li><b>Tuples:</b> every tuple is distinct (no two rows identical in every attribute); the order of tuples does not matter.</li>
+<li><b>Values:</b> all values in a column come from the same domain; each value is <b>atomic</b> (cannot be divided into meaningful parts) and a cell holds a single value, not many; unknown or not-applicable values are stored as <b>NULL</b>.</li>
+</ol>
+<p class="src">Source: NCERT Computer Science Class XII, Chapter 8, section "Relational data model" including "Three important properties of a relation"; NIOS Lesson 23, section 23.1 (terminology).</p>
+
+<h2>Keys</h2>
+<p>No two tuples of a relation may be identical, so some attribute (or group) must tell rows apart. Such sets are called keys.</p>
+<table>
+<tr><th>Key</th><th>Meaning</th><th>In STUDENT(RollNo, SName, Class, City) with unique RollNo</th></tr>
+<tr><td><b>Super key</b> (अति कुंजी)</td><td>Any set of attributes that identifies each tuple uniquely (it may carry extra attributes)</td><td>{RollNo}, {RollNo, SName}, {RollNo, City}, ...</td></tr>
+<tr><td><b>Candidate key</b> (उम्मीदवार कुंजी)</td><td>A <b>minimal</b> super key: remove any attribute and it no longer identifies uniquely. Each one is a candidate for the primary key</td><td>{RollNo}</td></tr>
+<tr><td><b>Primary key</b> (प्राथमिक कुंजी)</td><td>The one candidate key chosen by the designer. It must be unique and <b>NOT NULL</b>, and a table has only one</td><td>RollNo</td></tr>
+<tr><td><b>Alternate key</b> (वैकल्पिक कुंजी)</td><td>The candidate keys not chosen as the primary key</td><td>If Aadhaar were unique, it would be an alternate key</td></tr>
+<tr><td><b>Composite key</b> (संयुक्त कुंजी)</td><td>A key made of two or more attributes</td><td>ATTENDANCE: {RollNumber, AttendanceDate}</td></tr>
+<tr><td><b>Foreign key</b> (विदेशी कुंजी)</td><td>An attribute whose values refer to the primary key of another relation, linking the two. It can be NULL if it is not part of a primary key</td><td>ATTENDANCE.RollNumber refers to STUDENT.RollNumber</td></tr>
+</table>
+<p>NCERT's example: GUARDIAN(GUID, GName, GPhone, GAddress) has two candidate keys, GUID and GPhone. If GUID is chosen as the primary key, GPhone is the alternate key. HTET 2023 Q126: "a field that gives each record a unique identity" is the <b>primary key</b>.</p>
+<p>The family is nested: <b>every primary key is a candidate key; every candidate key is a super key</b>, but not the other way round. A relation with n attributes where only one single attribute is a candidate key has 2<sup>(n&minus;1)</sup> super keys (every subset that contains that attribute).</p>
+<pre><code>PRAGMA foreign_keys = ON;
+CREATE TABLE ATTEND (RollNo INT NOT NULL, ADate TEXT NOT NULL, Status CHAR(1), PRIMARY KEY (RollNo, ADate), FOREIGN KEY (RollNo) REFERENCES STUDENT(RollNo));
+INSERT INTO ATTEND VALUES (1,&#x27;2026-12-01&#x27;,&#x27;P&#x27;);
+INSERT INTO ATTEND VALUES (1,&#x27;2026-12-01&#x27;,&#x27;A&#x27;);
+INSERT INTO ATTEND VALUES (9,&#x27;2026-12-01&#x27;,&#x27;P&#x27;);
+INSERT INTO ATTEND VALUES (NULL,&#x27;2026-12-02&#x27;,&#x27;P&#x27;);
+SELECT * FROM ATTEND;
+
+Error: UNIQUE constraint failed: ATTEND.RollNo, ATTEND.ADate
+
+Error: FOREIGN KEY constraint failed
+
+Error: NOT NULL constraint failed: ATTEND.RollNo
+
+RollNo | ADate      | Status
+-------+------------+-------
+1      | 2026-12-01 | P
+(1 row)</code></pre>
+<p>Read the three errors (the first insert worked). The same (RollNo, ADate) twice breaks the composite <b>primary key</b>. RollNo 9 breaks the <b>foreign key</b>, because no student 9 exists. A NULL RollNo breaks the NOT NULL rule that every primary key part must obey (entity integrity). In SQLite, foreign keys must be switched on with the PRAGMA, and a primary-key column needs NOT NULL declared explicitly to reject NULL; in MySQL (InnoDB) both are enforced by default.</p>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 8, section "Keys in a relational database" (candidate, primary, alternate, composite, foreign key); NIOS Lesson 23, terminology. Super key is the standard textbook definition.</p>
+
+<h2>Integrity constraints</h2>
+<p><b>Data integrity</b> means the correctness and completeness of the data in the database (HTET 2020 Q102; NIOS: "Integrity means having consistent valid data all the time"). The DBMS protects it with constraints:</p>
+<div class="cards">
+<div><h3>Domain integrity</h3><p>Each value must belong to the attribute's domain (right type, allowed range).</p></div>
+<div><h3>Entity integrity</h3><p>No primary key value can be <b>NULL</b>, so every row can be identified. HTET 2024 Q94.</p></div>
+<div><h3>Referential integrity</h3><p>A foreign key value must either match an existing primary key value in the referenced table, or be NULL (if allowed). No dangling references.</p></div>
+<div><h3>Key (uniqueness) constraint</h3><p>The values of a key attribute must be unique.</p></div>
+</div>
+<div class="trap"><b>Look-alike options in HTET 2024 Q94:</b> "Primary Key Constraint" and "Entity Integrity Constraint" sound alike. The rule "no primary key value can be NULL" is named <b>Entity Integrity</b>. "Referential Integrity" is the foreign-key rule.</div>
+
+<h2>Entity-relationship (ER) model</h2>
+<p>Database design usually starts with an <b>ER diagram</b>, the conceptual model. Its parts:</p>
+<table>
+<tr><th>Concept</th><th>Meaning</th><th>Symbol</th></tr>
+<tr><td><b>Entity</b> (निकाय)</td><td>A person or object about which data is stored (a student, a book)</td><td>Rectangle</td></tr>
+<tr><td><b>Entity set</b></td><td>A collection of similar entities</td><td>Rectangle labelled with the set name</td></tr>
+<tr><td><b>Attribute</b></td><td>A property of an entity</td><td>Ellipse; key attribute underlined</td></tr>
+<tr><td><b>Relationship</b></td><td>An association between entities</td><td>Diamond</td></tr>
+<tr><td><b>Weak entity set</b></td><td>An entity set with <b>no key of its own</b>; it depends on an owner (strong) entity</td><td>Double rectangle</td></tr>
+<tr><td><b>Identifying relationship</b></td><td>The relationship that joins a weak entity set to its owner</td><td>Double diamond</td></tr>
+<tr><td><b>Discriminator</b> (partial key)</td><td>The attribute(s) that tell apart the weak entities depending on <b>one</b> strong entity</td><td>Dashed underline</td></tr>
+</table>
+<div class="ex"><b>Weak entity example.</b> A DEPENDENT of an employee (name, age). Two employees may each have a dependent called "Ravi", so Ravi cannot be identified by name alone. Dependent's name is the <b>discriminator</b>; the full key is (employee ID, dependent name). HTET 2022 Q144.</div>
+<h3>Degree and cardinality of a relationship</h3>
+<ul>
+<li><b>Degree</b> of a relationship type = number of participating entity types. Binary = 2, ternary = 3.</li>
+<li><b>Mapping cardinality</b> (how many entities of one set link to the other): one-to-one (1:1), one-to-many (1:N), many-to-one (N:1), many-to-many (M:N).</li>
+<li><b>Participation</b> is total (every entity takes part) or partial.</li>
+</ul>
+<p>When an ER design becomes tables, an entity becomes a table, a 1:N relationship is stored as a foreign key on the many side, and an M:N relationship becomes a table of its own holding the two foreign keys.</p>
+<p class="src">Source: standard textbook definitions of the entity-relationship model (Chen, 1976). NCERT Class XII lists the entity-relationship data model as a type of data model (Chapter 8) but does not teach ER diagrams; HTET asks this part from standard textbooks.</p>
+
+<h2>Functional dependency and closure</h2>
+<div class="def"><b>Definition</b> A <b>functional dependency</b> (प्रकार्यात्मक निर्भरता) X &rarr; Y says that if two rows have the same X value, they must have the same Y value. X is the <b>determinant</b>; Y is <b>determined</b>. So a functional dependency is a relationship between <b>attributes</b> (HTET 2021 Q146).</div>
+<p>Examples: RollNo &rarr; SName (a roll number gives one name). SName &rarr; RollNo does not hold, because two students may share a name. A dependency X &rarr; Y is <b>trivial</b> if Y is a part of X.</p>
+<h3>Armstrong's rules (used to find more dependencies)</h3>
+<table>
+<tr><th>Rule</th><th>Statement</th></tr>
+<tr><td>Reflexivity</td><td>If Y is a subset of X, then X &rarr; Y</td></tr>
+<tr><td>Augmentation</td><td>If X &rarr; Y, then XZ &rarr; YZ</td></tr>
+<tr><td>Transitivity</td><td>If X &rarr; Y and Y &rarr; Z, then X &rarr; Z</td></tr>
+<tr><td>Union (derived)</td><td>If X &rarr; Y and X &rarr; Z, then X &rarr; YZ</td></tr>
+<tr><td>Decomposition (derived)</td><td>If X &rarr; YZ, then X &rarr; Y and X &rarr; Z</td></tr>
+</table>
+<h3>Attribute closure: the quick method</h3>
+<p>The <b>closure</b> X<sup>+</sup> is the set of all attributes determined by X. Method: start with X; repeat: if the left side of any dependency is inside the set, add its right side; stop when nothing new is added. X is a <b>super key</b> if X<sup>+</sup> contains all attributes; a <b>candidate key</b> if it is a super key and no smaller part is.</p>
+<div class="ex"><b>Worked: HTET 2022 Q137.</b> R with A &rarr; B, A &rarr; C, BC &rarr; D, C &rarr; F, B &rarr; E. Find A<sup>+</sup>. Start {A}. A &rarr; B, C: {A,B,C}. BC &rarr; D: add D. C &rarr; F: add F. B &rarr; E: add E. So A<sup>+</sup> = {A,B,C,D,E,F}: A determines everything (A is a key). Now check each option: A &rarr; DE holds (D and E are in A<sup>+</sup>). BC &rarr; DEF holds: BC gives D, B gives E, C gives F. A &rarr; EF holds. BD &rarr; EF: B<sup>+</sup> = {B,E} and D adds nothing, so BD<sup>+</sup> = {B,D,E}; F is missing, so <b>BD &rarr; EF does not hold</b>. Key D.</div>
+
+<h2>Anomalies and the need for normalisation</h2>
+<div class="def"><b>Normalisation</b> (सामान्यीकरण) is the process of analysing the data and breaking a relation into smaller relations, following rules called normal forms, so that redundancy and anomalies are removed (NIOS: "the process of analyzing the data to be represented and breaking it down into separate tables in accordance with the principles of relational structure").</div>
+<p>NIOS gives four reasons: to structure the data; to allow simple retrieval for queries and reports; to simplify maintenance (update, delete, insert); and to reduce the need to restructure the database when new requirements arise.</p>
+<p>A badly designed table repeats facts, and this causes three <b>anomalies</b> (विसंगतियाँ). Here is a table where each row is one item on an order. It has a composite key (OrderNo, ProdID), and it repeats customer and product facts:</p>
+<pre><code>CREATE TABLE ORD (OrderNo INT NOT NULL, CustID CHAR(2), CustName VARCHAR(10), CustCity VARCHAR(10), ProdID CHAR(2) NOT NULL, ProdName VARCHAR(10), Price INT, Qty INT, PRIMARY KEY (OrderNo, ProdID));
+INSERT INTO ORD VALUES (1001,&#x27;C1&#x27;,&#x27;Asha&#x27;,&#x27;Hisar&#x27;,&#x27;P1&#x27;,&#x27;Pen&#x27;,10,5), (1001,&#x27;C1&#x27;,&#x27;Asha&#x27;,&#x27;Hisar&#x27;,&#x27;P2&#x27;,&#x27;Book&#x27;,50,2), (1002,&#x27;C2&#x27;,&#x27;Bimal&#x27;,&#x27;Rohtak&#x27;,&#x27;P1&#x27;,&#x27;Pen&#x27;,10,3), (1003,&#x27;C1&#x27;,&#x27;Asha&#x27;,&#x27;Hisar&#x27;,&#x27;P3&#x27;,&#x27;Bag&#x27;,400,1);
+SELECT * FROM ORD;
+
+OrderNo | CustID | CustName | CustCity | ProdID | ProdName | Price | Qty
+--------+--------+----------+----------+--------+----------+-------+----
+1001    | C1     | Asha     | Hisar    | P1     | Pen      | 10    | 5
+1001    | C1     | Asha     | Hisar    | P2     | Book     | 50    | 2
+1002    | C2     | Bimal    | Rohtak   | P1     | Pen      | 10    | 3
+1003    | C1     | Asha     | Hisar    | P3     | Bag      | 400   | 1
+(4 rows)</code></pre>
+<div class="cards">
+<div><h3>Update anomaly</h3><p>Change a fact in one row only and the table now disagrees with itself. Pen's price is stored twice; change one copy and Pen has two prices.</p></div>
+<div><h3>Insertion anomaly</h3><p>A fact cannot be recorded without an unrelated fact. A new product P4 cannot be added until someone orders it, because OrderNo is part of the key.</p></div>
+<div><h3>Deletion anomaly</h3><p>Deleting one fact destroys another. Deleting order 1002 also deletes everything we knew about customer Bimal.</p></div>
+</div>
+<pre><code>UPDATE ORD SET Price = 12 WHERE OrderNo = 1001 AND ProdID = &#x27;P1&#x27;;
+SELECT DISTINCT ProdID, ProdName, Price FROM ORD WHERE ProdID = &#x27;P1&#x27;;
+INSERT INTO ORD (ProdID, ProdName, Price) VALUES (&#x27;P4&#x27;,&#x27;Ruler&#x27;,5);
+DELETE FROM ORD WHERE OrderNo = 1002;
+SELECT DISTINCT CustID, CustName FROM ORD;
+
+ProdID | ProdName | Price
+-------+----------+------
+P1     | Pen      | 12
+P1     | Pen      | 10
+(2 rows)
+
+Error: NOT NULL constraint failed: ORD.OrderNo
+
+CustID | CustName
+-------+---------
+C1     | Asha
+(1 row)</code></pre>
+<p>All three anomalies appear. Pen now has prices 12 and 10. P4 was refused (OrderNo cannot be NULL). And after deleting order 1002, customer C2 (Bimal) has vanished, though we never meant to delete him.</p>
+<p class="src">Sources: NIOS Computer Science 330, Lesson 23, "Need for Normalization"; NCERT Computer Science Class XII, Chapter 8, section 8.2.1 (redundancy and inconsistency). The three anomalies are standard textbook terms. The statements above were run in SQLite 3.</p>
+
+<h2>Normal forms</h2>
+<p>Each normal form adds a rule. A table in a higher form is also in all lower forms: 1NF &sub; 2NF &sub; 3NF &sub; BCNF. First define the words:</p>
+<ul>
+<li><b>Prime attribute:</b> an attribute that is part of <b>some candidate key</b>. Any other attribute is <b>non-prime</b>.</li>
+<li><b>Partial dependency:</b> a non-prime attribute depends on only <b>part</b> of a composite candidate key.</li>
+<li><b>Transitive dependency:</b> X &rarr; Y and Y &rarr; Z, where Y is not a key and Y does not determine X; so Z depends on X only through Y.</li>
+</ul>
+<div class="cards">
+<div><h3>1NF (first)</h3><p>Every attribute holds a <b>single atomic value</b>. No repeating groups, no lists or nested tables in a cell. (Codd, 1970; this is also NCERT's property 3.)</p></div>
+<div><h3>2NF (second)</h3><p>In 1NF <b>and</b> no <b>partial dependency</b>: every non-prime attribute depends on the <b>whole</b> key. Matters only when the key is composite. A 1NF table with a single-attribute key is automatically in 2NF.</p></div>
+<div><h3>3NF (third)</h3><p>In 2NF <b>and</b> no <b>transitive dependency</b>: no non-prime attribute depends on another non-prime attribute. "Every non-key attribute depends on the key, the whole key, and nothing but the key."</p></div>
+<div><h3>BCNF (Boyce-Codd)</h3><p>For every non-trivial dependency X &rarr; Y, X must be a <b>super key</b>. It is stricter than 3NF: 3NF also allows Y to be prime, BCNF does not.</p></div>
+</div>
+<p>The tests for 3NF and BCNF, side by side: for every non-trivial X &rarr; Y, <b>3NF</b> needs "X is a super key <b>or</b> Y is prime"; <b>BCNF</b> needs "X is a super key". Codd defined 1NF in 1970, 2NF and 3NF in 1971, and Codd with Boyce defined BCNF in 1974.</p>
+<div class="trap"><b>"Which form is satisfactory?"</b> (HTET 2020 Q106: 3NF.) BCNF is stricter, but it can lose some dependencies when decomposing, and 3NF can always be reached without losing any dependency. So 3NF is the practical target. Most 3NF relations are free of update, insert and delete anomalies.</div>
+
+<h2>Normalising a table, step by step</h2>
+<p>Start with the ORDER data as it is on a paper form. Each order has a customer and a <b>group of items</b>:</p>
+<table>
+<tr><th>OrderNo</th><th>CustID</th><th>CustName</th><th>CustCity</th><th>Items (ProdID, ProdName, Price, Qty)</th></tr>
+<tr><td>1001</td><td>C1</td><td>Asha</td><td>Hisar</td><td>(P1, Pen, 10, 5), (P2, Book, 50, 2)</td></tr>
+<tr><td>1002</td><td>C2</td><td>Bimal</td><td>Rohtak</td><td>(P1, Pen, 10, 3)</td></tr>
+<tr><td>1003</td><td>C1</td><td>Asha</td><td>Hisar</td><td>(P3, Bag, 400, 1)</td></tr>
+</table>
+<p><b>Unnormalised.</b> The Items cell holds several values. Step 1 repairs that.</p>
+<ol class="steps">
+<li><b>To 1NF:</b> give each item its own row, repeating the order data, so every cell is atomic. That is the ORD table above, key (OrderNo, ProdID).</li>
+<li><b>List the dependencies.</b> OrderNo &rarr; CustID, CustName, CustCity (the order fixes the customer). CustID &rarr; CustName, CustCity. ProdID &rarr; ProdName, Price. (OrderNo, ProdID) &rarr; Qty. Key = (OrderNo, ProdID), the only candidate key.</li>
+<li><b>To 2NF:</b> remove partial dependencies. OrderNo alone determines the customer columns, and ProdID alone determines the product columns; both are <b>part</b> of the key. Move them out. Result: ORDERS(OrderNo, CustID, CustName, CustCity), PRODUCT(ProdID, ProdName, Price), ORDER_ITEM(OrderNo, ProdID, Qty).</li>
+<li><b>To 3NF:</b> remove transitive dependencies. In ORDERS, OrderNo &rarr; CustID &rarr; CustName, CustCity: the customer's name and city depend on the order only through CustID. Move them out. Result: CUSTOMER(CustID, CustName, CustCity), ORDERS(OrderNo, CustID), PRODUCT(ProdID, ProdName, Price), ORDER_ITEM(OrderNo, ProdID, Qty). CustID in ORDERS and OrderNo, ProdID in ORDER_ITEM become <b>foreign keys</b>.</li>
+</ol>
+<pre><code>CREATE TABLE CUSTOMER (CustID CHAR(2) PRIMARY KEY, CustName VARCHAR(10), CustCity VARCHAR(10));
+CREATE TABLE ORDERS (OrderNo INT PRIMARY KEY, CustID CHAR(2) REFERENCES CUSTOMER(CustID));
+CREATE TABLE PRODUCT (ProdID CHAR(2) PRIMARY KEY, ProdName VARCHAR(10), Price INT);
+CREATE TABLE ORDER_ITEM (OrderNo INT REFERENCES ORDERS(OrderNo), ProdID CHAR(2) REFERENCES PRODUCT(ProdID), Qty INT, PRIMARY KEY (OrderNo, ProdID));
+INSERT INTO CUSTOMER VALUES (&#x27;C1&#x27;,&#x27;Asha&#x27;,&#x27;Hisar&#x27;), (&#x27;C2&#x27;,&#x27;Bimal&#x27;,&#x27;Rohtak&#x27;);
+INSERT INTO ORDERS VALUES (1001,&#x27;C1&#x27;), (1002,&#x27;C2&#x27;), (1003,&#x27;C1&#x27;);
+INSERT INTO PRODUCT VALUES (&#x27;P1&#x27;,&#x27;Pen&#x27;,10), (&#x27;P2&#x27;,&#x27;Book&#x27;,50), (&#x27;P3&#x27;,&#x27;Bag&#x27;,400);
+INSERT INTO ORDER_ITEM VALUES (1001,&#x27;P1&#x27;,5), (1001,&#x27;P2&#x27;,2), (1002,&#x27;P1&#x27;,3), (1003,&#x27;P3&#x27;,1);
+SELECT * FROM CUSTOMER;
+SELECT * FROM PRODUCT;
+SELECT * FROM ORDERS;
+SELECT * FROM ORDER_ITEM;
+
+CustID | CustName | CustCity
+-------+----------+---------
+C1     | Asha     | Hisar
+C2     | Bimal    | Rohtak
+(2 rows)
+
+ProdID | ProdName | Price
+-------+----------+------
+P1     | Pen      | 10
+P2     | Book     | 50
+P3     | Bag      | 400
+(3 rows)
+
+OrderNo | CustID
+--------+-------
+1001    | C1
+1002    | C2
+1003    | C1
+(3 rows)
+
+OrderNo | ProdID | Qty
+--------+--------+----
+1001    | P1     | 5
+1001    | P2     | 2
+1002    | P1     | 3
+1003    | P3     | 1
+(4 rows)</code></pre>
+<p>Every fact is now stored once. A new product P4 can be added with no order. Deleting order 1002 does not remove Bimal. Changing Pen's price is one update. The original table can be rebuilt with joins (<b>lossless</b> decomposition):</p>
+<pre><code>SELECT O.OrderNo, C.CustID, C.CustName, C.CustCity, P.ProdID, P.ProdName, P.Price, I.Qty FROM ORDER_ITEM I JOIN ORDERS O ON O.OrderNo = I.OrderNo JOIN CUSTOMER C ON C.CustID = O.CustID JOIN PRODUCT P ON P.ProdID = I.ProdID ORDER BY O.OrderNo, P.ProdID;
+
+OrderNo | CustID | CustName | CustCity | ProdID | ProdName | Price | Qty
+--------+--------+----------+----------+--------+----------+-------+----
+1001    | C1     | Asha     | Hisar    | P1     | Pen      | 10    | 5
+1001    | C1     | Asha     | Hisar    | P2     | Book     | 50    | 2
+1002    | C2     | Bimal    | Rohtak   | P1     | Pen      | 10    | 3
+1003    | C1     | Asha     | Hisar    | P3     | Bag      | 400   | 1
+(4 rows)</code></pre>
+<p>The result has the same 4 rows we started with. (The ORD table was damaged by the anomaly experiments above, so compare with the first listing.) A good decomposition must be <b>lossless</b>: joining the pieces back gives exactly the original data, with no missing and no extra rows.</p>
+
+<h3>BCNF: a table that is in 3NF but not BCNF</h3>
+<p>Relation TEACH(Student, Course, Teacher). Rules: each teacher teaches only one course (Teacher &rarr; Course), and a student has one teacher for a course ((Student, Course) &rarr; Teacher). Candidate keys: (Student, Course) and (Student, Teacher). Every attribute is prime, so the table is in 3NF (a prime right side is allowed). But Teacher &rarr; Course has a left side Teacher that is <b>not</b> a super key, so it violates BCNF. The course of a teacher is repeated for every student:</p>
+<pre><code>CREATE TABLE TEACH (Student VARCHAR(8), Course VARCHAR(8), Teacher VARCHAR(8));
+INSERT INTO TEACH VALUES (&#x27;Asha&#x27;,&#x27;DBMS&#x27;,&#x27;Mr Rao&#x27;), (&#x27;Bimal&#x27;,&#x27;DBMS&#x27;,&#x27;Mr Rao&#x27;), (&#x27;Asha&#x27;,&#x27;C++&#x27;,&#x27;Ms Sen&#x27;), (&#x27;Charu&#x27;,&#x27;DBMS&#x27;,&#x27;Mr Rao&#x27;);
+SELECT * FROM TEACH;
+CREATE TABLE TEACHER_COURSE AS SELECT DISTINCT Teacher, Course FROM TEACH;
+CREATE TABLE STUDENT_TEACHER AS SELECT DISTINCT Student, Teacher FROM TEACH;
+SELECT * FROM TEACHER_COURSE;
+SELECT S.Student, T.Course, S.Teacher FROM STUDENT_TEACHER S JOIN TEACHER_COURSE T ON S.Teacher = T.Teacher ORDER BY S.Student, T.Course;
+
+Student | Course | Teacher
+--------+--------+--------
+Asha    | DBMS   | Mr Rao
+Bimal   | DBMS   | Mr Rao
+Asha    | C++    | Ms Sen
+Charu   | DBMS   | Mr Rao
+(4 rows)
+
+Teacher | Course
+--------+-------
+Mr Rao  | DBMS
+Ms Sen  | C++
+(2 rows)
+
+Student | Course | Teacher
+--------+--------+--------
+Asha    | C++    | Ms Sen
+Asha    | DBMS   | Mr Rao
+Bimal   | DBMS   | Mr Rao
+Charu   | DBMS   | Mr Rao
+(4 rows)</code></pre>
+<p>Decomposing into TEACHER_COURSE(Teacher, Course) and STUDENT_TEACHER(Student, Teacher) removes the repeated "Mr Rao teaches DBMS" fact, and the join gives back the same 4 rows. (Both pieces are in BCNF.)</p>
+<p class="src">Sources: NIOS Computer Science 330, Lesson 23, "Normalization" (definition and the four reasons); NCERT Computer Science Class XII, Chapter 8 (atomic values, third property of a relation). 1NF to BCNF definitions are the standard ones from Codd (1970, 1971) and Boyce and Codd (1974). The example was run in SQLite 3.</p>
+
+<h2>Transactions and ACID</h2>
+<div class="def"><b>Definition</b> A <b>transaction</b> (लेनदेन) is a group of database operations that is treated as a single unit of work, such as a bank transfer: debit one account, credit another. When it completes its execution successfully it is <b>committed</b> (HTET 2020 Q105); if it fails, it is <b>rolled back</b> and all its changes are undone.</div>
+<p>The <b>ACID</b> properties (HTET 2020 Q128) guarantee that transactions are safe:</p>
+<table>
+<tr><th>Letter</th><th>Property</th><th>Meaning</th><th>Bank-transfer example</th></tr>
+<tr><td><b>A</b></td><td>Atomicity (परमाणुकता)</td><td>All of the transaction happens, or none of it ("all or nothing")</td><td>Debit and credit both happen, or neither</td></tr>
+<tr><td><b>C</b></td><td>Consistency</td><td>A transaction takes the database from one valid state to another, respecting all constraints</td><td>Total money in the two accounts is unchanged</td></tr>
+<tr><td><b>I</b></td><td>Isolation</td><td>Concurrent transactions behave as if they ran one after another</td><td>Another transfer cannot see a half-done one</td></tr>
+<tr><td><b>D</b></td><td>Durability</td><td>Once committed, the result survives crashes and power cuts</td><td>After "success" the new balances are permanent</td></tr>
+</table>
+<div class="trap"><b>HTET 2020 Q128</b> options differ in the last word: "Database", "Durability", "Inconsistent". The correct set is Atomicity, Consistency, Isolation, <b>Durability</b>.</div>
+<pre><code>CREATE TABLE ACCOUNT (AccNo INT PRIMARY KEY, Balance INT CHECK (Balance &gt;= 0));
+INSERT INTO ACCOUNT VALUES (1, 500), (2, 100);
+BEGIN;
+UPDATE ACCOUNT SET Balance = Balance - 300 WHERE AccNo = 1;
+UPDATE ACCOUNT SET Balance = Balance + 300 WHERE AccNo = 2;
+COMMIT;
+SELECT * FROM ACCOUNT;
+BEGIN;
+UPDATE ACCOUNT SET Balance = Balance - 900 WHERE AccNo = 2;
+ROLLBACK;
+SELECT * FROM ACCOUNT;
+
+AccNo | Balance
+------+--------
+1     | 200
+2     | 400
+(2 rows)
+
+Error: CHECK constraint failed: Balance &gt;= 0
+
+AccNo | Balance
+------+--------
+1     | 200
+2     | 400
+(2 rows)</code></pre>
+<p>The first transaction moved 300 and was committed. The second tried to take 900 from account 2 (balance 400): the CHECK constraint rejected it, so we issued ROLLBACK and the table is unchanged. Consistency and atomicity at work.</p>
+<h3>Concurrency control: locks and two-phase locking</h3>
+<p>To get isolation, a DBMS uses <b>locks</b>. A <b>shared (S) lock</b> allows reading by many transactions; an <b>exclusive (X) lock</b> allows one writer and no one else.</p>
+<div class="def"><b>Two-phase locking (2PL)</b> A transaction obeying 2PL works in two phases. <b>Growing phase:</b> it may obtain (request) locks but may not release any. <b>Shrinking phase:</b> it may release locks but may not obtain new ones. So a transaction issues lock requests in the <b>growing</b> phase and unlock requests in the <b>shrinking</b> phase (HTET 2022 Q122). 2PL guarantees serialisable schedules.</div>
+<h3>Deadlock</h3>
+<p>A <b>deadlock</b> (गतिरोध) happens when two or more transactions each hold a lock the other needs, so none can go on. Example: T1 locks A and asks for B; T2 locks B and asks for A. Both wait forever. Two timestamp-based <b>prevention</b> schemes decide who waits and who is aborted. Let TS be the timestamp (start time); a smaller TS means an <b>older</b> transaction.</p>
+<table>
+<tr><th>Scheme</th><th>Requester is older than the holder</th><th>Requester is younger than the holder</th><th>Type</th></tr>
+<tr><td><b>Wait-die</b></td><td>Older <b>waits</b></td><td>Younger <b>dies</b> (is rolled back and restarted)</td><td><b>Non-preemptive</b>: a transaction that already holds a lock is never forced to give it up</td></tr>
+<tr><td><b>Wound-wait</b></td><td>Older <b>wounds</b> the holder: the younger holder is rolled back (the resource is taken away)</td><td>Younger <b>waits</b></td><td><b>Preemptive</b>: the holder is forced to give up the resource</td></tr>
+</table>
+<p>Memory: in wait-die the <b>old wait</b>; in wound-wait the <b>old wound</b> the young. HTET 2022 Q106: wait-die is non-preemptive and wound-wait is preemptive, in that order.</p>
+<p class="src">Sources: NCERT Computer Science Class XII, Chapter 9 and NIOS Lesson 23 cover COMMIT and ROLLBACK only briefly; ACID, 2PL and the deadlock-prevention schemes are standard textbook definitions (Gray and Reuter; Reuter and Haerder 1983 coined ACID; Rosenkrantz, Stearns and Lewis 1978 defined wait-die and wound-wait). The transfer example was run in SQLite 3.</p>
+
+<h2>Numericals</h2>
+<div class="nqs">
+<div class="nq"><p class="q">The relation STUDENT shown in the relational-model section has 4 attributes and 4 rows. A second relation CLASSROOM has 3 attributes and 2 rows. Find degree and cardinality of STUDENT, and of their Cartesian product.</p>
+<dl><dt>Given</dt><dd>STUDENT: 4 attributes, 4 tuples. CLASSROOM: 3 attributes, 2 tuples.</dd><dt>Find</dt><dd>Degree and cardinality.</dd></dl>
+<ol class="steps"><li>STUDENT: degree 4, cardinality 4.</li><li>Product: degree 4 + 3 = 7, cardinality 4 &times; 2 = 8.</li></ol>
+<p class="ans">Answer: STUDENT (4, 4); product (7, 8)</p></div>
+
+<div class="nq"><p class="q">A relation has attributes A, B, C, D, E and its only candidate key is A. How many super keys does it have?</p>
+<dl><dt>Given</dt><dd>5 attributes; only candidate key {A}</dd><dt>Find</dt><dd>Number of super keys</dd></dl>
+<ol class="steps"><li>A super key is any set that contains the key A.</li><li>Choose any subset of the other 4 attributes: 2<sup>4</sup> = 16.</li></ol>
+<p class="ans">Answer: 16</p></div>
+
+<div class="nq"><p class="q">R(A, B, C, D) has the dependencies AB &rarr; C and C &rarr; D. Find the candidate key and the highest normal form.</p>
+<dl><dt>Given</dt><dd>AB &rarr; C, C &rarr; D</dd><dt>Find</dt><dd>Candidate key, normal form</dd></dl>
+<ol class="steps"><li>A and B never appear on a right side, so both must be in every key.</li><li>(AB)<sup>+</sup>: start {A,B}; AB &rarr; C gives {A,B,C}; C &rarr; D gives {A,B,C,D}. All attributes, so AB is a key (and the only one).</li><li>Partial dependency? C and D depend on the whole key AB, and no part of AB determines a non-prime attribute. So it is in 2NF.</li><li>Transitive: AB &rarr; C &rarr; D, and C is a non-prime attribute that determines D. So it is not in 3NF.</li></ol>
+<p class="ans">Answer: key AB; highest normal form 2NF</p></div>
+
+<div class="nq"><p class="q">R(A, B, C, D, E) with A &rarr; B, BC &rarr; E, ED &rarr; A. List all candidate keys.</p>
+<dl><dt>Given</dt><dd>A &rarr; B, BC &rarr; E, ED &rarr; A</dd><dt>Find</dt><dd>All candidate keys</dd></dl>
+<ol class="steps"><li>C and D never appear on a right side, so every key contains C and D.</li><li>(CD)<sup>+</sup> = {C,D} only. Add A: ACD &rarr; B (A &rarr; B), then BC &rarr; E: all of A,B,C,D,E. So ACD is a key.</li><li>Add B: BCD &rarr; E (BC &rarr; E), ED &rarr; A, A &rarr; B: all five. So BCD is a key.</li><li>Add E: CDE: ED &rarr; A, A &rarr; B: all five. So CDE is a key.</li><li>All three have size 3, so none contains another.</li></ol>
+<p class="ans">Answer: ACD, BCD and CDE</p></div>
+
+<div class="nq"><p class="q">R(A, B, C, D, E, F) with AB &rarr; C, C &rarr; D, D &rarr; E, A &rarr; F. Find the key and the highest normal form.</p>
+<dl><dt>Given</dt><dd>AB &rarr; C, C &rarr; D, D &rarr; E, A &rarr; F</dd><dt>Find</dt><dd>Key and normal form</dd></dl>
+<ol class="steps"><li>A and B appear on no right side, so they are in the key. (AB)<sup>+</sup> = {A,B,C,D,E,F} (AB gives C, C gives D, D gives E, A gives F). So AB is the only key.</li><li>A &rarr; F: F is non-prime and depends on <b>part</b> of the key (A). That is a partial dependency, so the relation is <b>not in 2NF</b>.</li><li>It is in 1NF (all values atomic).</li></ol>
+<p class="ans">Answer: key AB; highest normal form 1NF</p></div>
+
+<div class="nq"><p class="q">For R(A,B,C,D) with A &rarr; B, B &rarr; C, C &rarr; D, find the closure of B and the candidate key.</p>
+<ol class="steps"><li>B<sup>+</sup>: {B}; B &rarr; C gives {B,C}; C &rarr; D gives {B,C,D}. A is not reached.</li><li>A<sup>+</sup> = {A,B,C,D}, so A is a key. Nothing determines A, so A is in every key and A is the only key.</li><li>Normal form: B &rarr; C and C &rarr; D are non-prime to non-prime, so transitive: it is in 2NF (key is single, so no partial dependency) but not 3NF.</li></ol>
+<p class="ans">Answer: B<sup>+</sup> = {B, C, D}; key A; highest form 2NF</p></div>
+
+<div class="nq"><p class="q">Which of these is a BCNF violation? R(S, C, T) with SC &rarr; T and T &rarr; C. Is R in 3NF?</p>
+<ol class="steps"><li>Keys: (SC)<sup>+</sup> = {S,C,T}: key. (ST)<sup>+</sup>: T &rarr; C gives {S,T,C}: key. So the keys are SC and ST, and all attributes are prime.</li><li>3NF test for T &rarr; C: T is not a super key, but C is prime, so it is allowed. R is in 3NF.</li><li>BCNF test: T is not a super key, so T &rarr; C violates BCNF.</li></ol>
+<p class="ans">Answer: T &rarr; C violates BCNF; R is in 3NF but not BCNF</p></div>
+
+<div class="nq"><p class="q">Normalise TEXTBOOK(ISBN, Title, AuthorID, AuthorName, Subject) where each book has one author, ISBN is the key, and AuthorID &rarr; AuthorName. Subjects: a book may cover many subjects, stored as a list in one cell.</p>
+<ol class="steps"><li><b>1NF:</b> a list in the Subject cell is not atomic. Make a separate table BOOK_SUBJECT(ISBN, Subject) with one row per subject.</li><li>Main table BOOK(ISBN, Title, AuthorID, AuthorName), key ISBN (single attribute), so no partial dependency: it is in 2NF.</li><li><b>3NF:</b> ISBN &rarr; AuthorID &rarr; AuthorName is transitive. Split into BOOK(ISBN, Title, AuthorID) and AUTHOR(AuthorID, AuthorName).</li></ol>
+<p class="ans">Answer: BOOK(ISBN, Title, AuthorID), AUTHOR(AuthorID, AuthorName), BOOK_SUBJECT(ISBN, Subject)</p></div>
+
+<div class="nq"><p class="q">T1 (timestamp 5) and T2 (timestamp 10). T2 holds a lock on X, and T1 requests X. What happens under (a) wait-die and (b) wound-wait?</p>
+<ol class="steps"><li>T1 is older (5 &lt; 10) and it is the requester; T2 is the younger holder.</li><li>(a) Wait-die: an older requester waits. T1 waits for T2.</li><li>(b) Wound-wait: an older requester wounds the younger holder. T2 is rolled back, T1 gets X.</li><li>Now suppose T2 (younger) requests a lock held by T1 (older). (a) Wait-die: the younger requester dies (rolls back). (b) Wound-wait: the younger requester waits.</li></ol>
+<p class="ans">Answer: (a) T1 waits; (b) T2 is aborted. For the reverse request: (a) T2 dies; (b) T2 waits</p></div>
+
+<div class="nq"><p class="q">A relation has 6 attributes and 3 candidate keys, one of which is chosen as the primary key. How many alternate keys are there?</p>
+<ol class="steps"><li>Alternate keys = candidate keys not chosen as primary.</li><li>3 &minus; 1 = 2.</li></ol>
+<p class="ans">Answer: 2</p></div>
+</div>
+<p class="src">Closure and key searches were checked with a small program; table outputs were run in SQLite 3.</p>
+
+<h2>Diagrams</h2>
+<p>Four pictures: the anatomy of a relation, the family of keys, the normal-form ladder, and the three levels of data independence.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 300" role="img" aria-label="A relation labelled with attribute, tuple, domain, degree and cardinality">
+<rect class="ab" x="200" y="60" width="110" height="36"/><text x="255" y="83" text-anchor="middle" font-weight="600">RollNo</text>
+<rect class="ab" x="310" y="60" width="110" height="36"/><text x="365" y="83" text-anchor="middle" font-weight="600">SName</text>
+<rect class="ab" x="420" y="60" width="110" height="36"/><text x="475" y="83" text-anchor="middle" font-weight="600">Class</text>
+<rect class="ab" x="530" y="60" width="110" height="36"/><text x="585" y="83" text-anchor="middle" font-weight="600">City</text>
+<rect class="bx" x="200" y="96" width="110" height="36"/><text x="255" y="119" text-anchor="middle">1</text>
+<rect class="bx" x="310" y="96" width="110" height="36"/><text x="365" y="119" text-anchor="middle">Asha</text>
+<rect class="bx" x="420" y="96" width="110" height="36"/><text x="475" y="119" text-anchor="middle">XII</text>
+<rect class="bx" x="530" y="96" width="110" height="36"/><text x="585" y="119" text-anchor="middle">Hisar</text>
+<rect class="bx" x="200" y="132" width="110" height="36"/><text x="255" y="155" text-anchor="middle">2</text>
+<rect class="bx" x="310" y="132" width="110" height="36"/><text x="365" y="155" text-anchor="middle">Bimal</text>
+<rect class="bx" x="420" y="132" width="110" height="36"/><text x="475" y="155" text-anchor="middle">XI</text>
+<rect class="bx" x="530" y="132" width="110" height="36"/><text x="585" y="155" text-anchor="middle">Rohtak</text>
+<rect class="bx" x="200" y="168" width="110" height="36"/><text x="255" y="191" text-anchor="middle">3</text>
+<rect class="bx" x="310" y="168" width="110" height="36"/><text x="365" y="191" text-anchor="middle">Charu</text>
+<rect class="bx" x="420" y="168" width="110" height="36"/><text x="475" y="191" text-anchor="middle">XII</text>
+<rect class="bx" x="530" y="168" width="110" height="36"/><text x="585" y="191" text-anchor="middle">Hisar</text>
+<text class="a" x="425" y="22" text-anchor="middle" font-weight="600">Relation STUDENT</text>
+<text class="a" x="425" y="46" text-anchor="middle" font-size="13">attributes (columns, fields), degree = 4</text>
+<path class="al" d="M180 114 H196" fill="none"/><text class="a" x="174" y="112" text-anchor="end" font-size="13">tuple</text><text class="m" x="174" y="128" text-anchor="end" font-size="12">(row, record)</text>
+<path class="ln" d="M200 212 V224 H640 V212" fill="none"/><text class="a" x="420" y="246" text-anchor="middle" font-size="13">cardinality = 3 tuples (rows)</text>
+<text class="m" x="420" y="270" text-anchor="middle" font-size="12">domain of City = the set of valid city names</text><text class="m" x="420" y="288" text-anchor="middle" font-size="12">degree = number of attributes, cardinality = number of tuples</text>
+</svg><figcaption>Figure 1. Anatomy of a relation. Degree counts columns (4 here) and cardinality counts rows (3 here).</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 330" role="img" aria-label="Key family: super keys contain candidate keys, which contain the primary key and alternate keys; a foreign key points to another table's primary key">
+<rect class="bx" x="8" y="8" width="520" height="314" rx="18"/><text x="268" y="34" text-anchor="middle" font-weight="600">Super keys</text><text class="m" x="268" y="52" text-anchor="middle" font-size="12">any set of attributes that identifies a row uniquely</text>
+<rect class="ab" x="40" y="72" width="456" height="230" rx="16"/><text x="268" y="98" text-anchor="middle" font-weight="600">Candidate keys</text><text class="m" x="268" y="116" text-anchor="middle" font-size="12">minimal super keys: remove any attribute and uniqueness is lost</text>
+<rect class="bx" x="64" y="136" width="196" height="100" rx="12"/><text x="162" y="168" text-anchor="middle" font-weight="600">Primary key</text><text class="m" x="162" y="190" text-anchor="middle" font-size="12">the one chosen candidate</text><text class="m" x="162" y="208" text-anchor="middle" font-size="12">unique and NOT NULL</text>
+<rect class="bx" x="276" y="136" width="196" height="100" rx="12"/><text x="374" y="168" text-anchor="middle" font-weight="600">Alternate keys</text><text class="m" x="374" y="190" text-anchor="middle" font-size="12">candidates not chosen</text>
+<text class="m" x="268" y="266" text-anchor="middle" font-size="12">composite key = a key of 2 or more attributes</text>
+<text class="m" x="268" y="286" text-anchor="middle" font-size="12">extra attributes added to a candidate key still give a super key</text>
+<rect class="ab" x="580" y="72" width="172" height="76" rx="12"/><text x="666" y="102" text-anchor="middle" font-weight="600">Foreign key</text><text class="m" x="666" y="124" text-anchor="middle" font-size="12">in this table</text>
+<rect class="bx" x="580" y="236" width="172" height="76" rx="12"/><text x="666" y="266" text-anchor="middle" font-weight="600">Primary key</text><text class="m" x="666" y="288" text-anchor="middle" font-size="12">of another table</text>
+<path class="al" d="M666 148 V234" fill="none"/><path class="al" d="M660 224 L666 234 L672 224" fill="none"/><text class="a" x="676" y="196" font-size="12">refers to</text>
+</svg><figcaption>Figure 2. The key family. Every primary key is a candidate key, and every candidate key is a super key. A foreign key points to a primary key of another table.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 270" role="img" aria-label="Normal-form ladder from unnormalised through 1NF, 2NF, 3NF to BCNF with what each step removes">
+<rect class="bx" x="8" y="190" width="140" height="64" rx="10"/><text x="78" y="226" text-anchor="middle" font-weight="600">Unnormalised</text>
+<rect class="bx" x="158" y="150" width="140" height="104" rx="10"/><text x="228" y="196" text-anchor="middle" font-weight="600">1NF</text>
+<rect class="bx" x="308" y="110" width="140" height="144" rx="10"/><text x="378" y="170" text-anchor="middle" font-weight="600">2NF</text>
+<rect class="bx" x="458" y="70" width="140" height="184" rx="10"/><text x="528" y="150" text-anchor="middle" font-weight="600">3NF</text>
+<rect class="ab" x="608" y="30" width="144" height="224" rx="10"/><text x="680" y="140" text-anchor="middle" font-weight="600">BCNF</text>
+<text class="m" x="78" y="172" text-anchor="middle" font-size="12">lists in cells</text>
+<text class="a" x="228" y="226" text-anchor="middle" font-size="12">atomic values</text><text class="a" x="228" y="242" text-anchor="middle" font-size="12">only</text>
+<text class="a" x="378" y="226" text-anchor="middle" font-size="12">no partial</text><text class="a" x="378" y="242" text-anchor="middle" font-size="12">dependency</text>
+<text class="a" x="528" y="226" text-anchor="middle" font-size="12">no transitive</text><text class="a" x="528" y="242" text-anchor="middle" font-size="12">dependency</text>
+<text class="a" x="680" y="226" text-anchor="middle" font-size="12">every determinant</text><text class="a" x="680" y="242" text-anchor="middle" font-size="12">is a super key</text>
+<text class="m" x="380" y="20" text-anchor="middle" font-size="12">each form includes all the rules below it. 3NF is the usual practical target</text>
+</svg><figcaption>Figure 3. The normal-form ladder. Each step adds one rule: 1NF atomic values, 2NF no partial dependency, 3NF no transitive dependency, BCNF every determinant is a super key.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 270" role="img" aria-label="Three levels of a database: external, conceptual and internal with logical and physical data independence between them">
+<rect class="bx" x="10" y="10" width="340" height="60" rx="12"/><text x="180" y="36" text-anchor="middle" font-weight="600">External level (views)</text><text class="m" x="180" y="56" text-anchor="middle" font-size="12">what each user or program sees</text>
+<rect class="ab" x="10" y="105" width="340" height="60" rx="12"/><text x="180" y="131" text-anchor="middle" font-weight="600">Conceptual level (logical schema)</text><text class="m" x="180" y="151" text-anchor="middle" font-size="12">tables, columns, keys, constraints</text>
+<rect class="bx" x="10" y="200" width="340" height="60" rx="12"/><text x="180" y="226" text-anchor="middle" font-weight="600">Internal level (physical schema)</text><text class="m" x="180" y="246" text-anchor="middle" font-size="12">files, indexes, storage on disk</text>
+<path class="al" d="M180 70 V105 M180 165 V200" fill="none"/>
+<text class="a" x="380" y="84" font-size="14">logical data independence</text><text class="m" x="380" y="104" font-size="13">change the conceptual schema,</text><text class="m" x="380" y="122" font-size="13">external schemas stay the same</text>
+<text class="a" x="380" y="180" font-size="14">physical data independence</text><text class="m" x="380" y="200" font-size="13">change the storage,</text><text class="m" x="380" y="218" font-size="13">conceptual schema stays the same</text>
+</svg><figcaption>Figure 4. The three levels. Independence is the ability to change one level without changing the level above it.</figcaption></figure>
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>"Which normal form has no partial dependency"</b> = 2NF. "No transitive dependency" = 3NF. "Atomic values" = 1NF. "Every determinant is a super key" = BCNF.</li>
+<li><b>Chain questions:</b> A determines B and B determines C (B not a key): transitive dependency, so the relation is not in 3NF.</li>
+<li><b>Dependency options:</b> compute the closure of the left side. An option holds only if the right side is inside the closure.</li>
+<li><b>Keys:</b> unique and not NULL for a row's identity = primary key; NULL not allowed in it = entity integrity; refers to another table = foreign key / referential integrity.</li>
+<li><b>Change the logical design, programs unaffected</b> = logical independence; change the storage, logical design unaffected = physical independence.</li>
+<li><b>Transactions:</b> completes = committed; undone = rolled back; A C I D = Atomicity, Consistency, Isolation, Durability; growing (lock) then shrinking (unlock) = 2PL; wait-die non-preemptive, wound-wait preemptive.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>Candidate key vs primary key</td><td>Primary key is the one candidate key the designer picks</td></tr>
+<tr><td>Alternate key vs foreign key</td><td>Alternate = unused candidate key in the same table; foreign = points to another table</td></tr>
+<tr><td>Super key vs candidate key</td><td>Candidate key is a minimal super key</td></tr>
+<tr><td>Entity integrity vs referential integrity</td><td>No NULL in the primary key vs foreign key must match a primary key</td></tr>
+<tr><td>Partial vs transitive dependency</td><td>Part of a key determines a non-key (breaks 2NF) vs a non-key determines a non-key (breaks 3NF)</td></tr>
+<tr><td>3NF vs BCNF</td><td>3NF allows X &rarr; Y when Y is prime; BCNF requires X to be a super key</td></tr>
+<tr><td>Degree of relation vs degree of relationship</td><td>Number of attributes vs number of participating entity types</td></tr>
+<tr><td>Degree vs cardinality</td><td>Columns vs rows</td></tr>
+<tr><td>Schema vs instance</td><td>The design vs the data at a moment in time</td></tr>
+<tr><td>Wait-die vs wound-wait</td><td>Older waits, younger dies (non-preemptive) vs older wounds younger, younger waits (preemptive)</td></tr>
+<tr><td>Discriminator vs primary key</td><td>Discriminator (partial key) only separates weak entities of one owner; the weak entity's key is owner key plus discriminator</td></tr>
+</table>
+
+<h2>HTET questions, solved</h2>
+<div class="ex"><b>HTET 2020 Q102.</b> Correctness and completeness of the data in a database: A Data security, B Data integrity, C Data constraint, D Data independence. <b>Key: B.</b> Integrity means correct, consistent, valid data. Security is protection from unauthorised access. A constraint is a rule that helps keep integrity. Independence is about schema levels.</div>
+<div class="ex"><b>HTET 2020 Q105.</b> A transaction that completes its execution is said to be: A Saved, B Loaded, C Rolled, D Committed. <b>Key: D.</b> A completed transaction is committed. Rolled back means undone. "Saved" and "loaded" are not transaction terms.</div>
+<div class="ex"><b>HTET 2020 Q106.</b> Normal form considered satisfactory for relational design: A 1NF, B 2NF, C 3NF, D 4NF. <b>Key: C.</b> 3NF removes partial and transitive dependencies and is the usual practical target. 1NF and 2NF still leave anomalies. 4NF handles multi-valued dependencies and is rarely needed. (BCNF is stricter but is not an option.)</div>
+<div class="ex"><b>HTET 2020 Q109.</b> A DBMS is: A collection of interrelated data, B collection of programs to access data, C collection of data describing one particular enterprise, D all of the three. <b>Key: D.</b> The standard textbook definition combines them: a DBMS is a collection of interrelated data (the database) together with a set of programs to access it, describing one enterprise.</div>
+<div class="ex"><b>HTET 2020 Q128.</b> ACID stands for: <b>Key: B</b>, Atomicity, Consistency, Isolation, Durability. A has "Database", C has "Inconsistent", D has "Automatically, Concurrency": none are the ACID terms.</div>
+<div class="ex"><b>HTET 2021 Q98.</b> A function (relation) that has no partial functional dependencies is in ____ form: A 4NF, B 2NF, C 3NF, D None. <b>Key: B.</b> Absence of partial dependency is the definition of 2NF (over 1NF). 3NF additionally needs no transitive dependency, and 4NF is higher still. (Every 3NF relation also has no partial dependency, but 2NF is the form defined by that rule.)</div>
+<div class="ex"><b>HTET 2021 Q105.</b> If one attribute determines a second, which in turn determines a third, the relation cannot be: A Well-structured, B 1NF, C 2NF, D 3NF. <b>Key: D.</b> A &rarr; B &rarr; C is a transitive dependency (assuming B is not a key and does not determine A). A relation with such a dependency can still be in 1NF and 2NF, but it cannot be in 3NF. Options B and C are possible. (A "well-structured" relation is a vague term; the exam expects the normal form.)</div>
+<div class="ex"><b>HTET 2021 Q146.</b> A functional dependency is a relationship between or among: A Tables, B Rows, C Relations, D Attributes. <b>Key: D.</b> X &rarr; Y links attribute sets within a relation.</div>
+<div class="ex"><b>HTET 2022 Q106.</b> Wait-die and wound-wait are ____ techniques. <b>Key: D</b>, non-preemptive and preemptive respectively. In wait-die the holder is never forced to give up its lock (non-preemptive); in wound-wait an older requester takes the resource from the younger holder (preemptive).</div>
+<div class="ex"><b>HTET 2022 Q122.</b> In 2PL a transaction issues lock requests in ____ phase and unlock requests in ____ phase. <b>Key: A</b>, Growing, Shrinking. B, C and D name lock modes or wait-die words, not phases.</div>
+<div class="ex"><b>HTET 2022 Q137.</b> Which dependency does not hold for A &rarr; B, A &rarr; C, BC &rarr; D, C &rarr; F, B &rarr; E? <b>Key: D</b>, BD &rarr; EF. See the worked closure above: BD<sup>+</sup> = {B,D,E}, with no F. A &rarr; DE, BC &rarr; DEF and A &rarr; EF all follow from A<sup>+</sup> and BC<sup>+</sup>.</div>
+<div class="ex"><b>HTET 2022 Q144.</b> The ____ of a weak entity set distinguishes the weak entities that depend on one strong entity: A Primary key, B Discriminator, C Identifying Relationship, D Candidate key. <b>Key: B.</b> A weak entity set has no primary key of its own; its discriminator (partial key) plus the owner's key identifies it. The identifying relationship is the link, not the distinguishing attribute.</div>
+<div class="ex"><b>HTET 2023 Q97.</b> Degree of a relationship type is the number of participating ____: A Key types, B Entity types, C Condition types, D Attribute types. <b>Key: B.</b> Entity types. (This is the ER meaning of degree; the relation-table meaning is the number of attributes, see the warning above.)</div>
+<div class="ex"><b>HTET 2023 Q125.</b> A collection of concepts to describe the structure of a database and give the means of abstraction: A Data Model, B Relationship Model, C Query Model, D Form Model. <b>Key: A.</b> That is the definition of a data model.</div>
+<div class="ex"><b>HTET 2023 Q126.</b> A field that gives each record a unique identity: A Unique key, B First key, C Primary key, D Candidate key. <b>Key: C.</b> The primary key identifies each record uniquely. "Candidate key" is a field that could be the primary key, but the question asks for the one used for identity. "First key" and "Unique key" are not standard terms in this sense.</div>
+<div class="ex"><b>HTET 2023 Q138.</b> Changing the conceptual schema without changing external schemas or programs: A Physical Data Independence, B Lateral, C Posterior, D Logical Data Independence. <b>Key: D.</b> Logical data independence. Physical independence concerns the internal level.</div>
+<div class="ex"><b>HTET 2024 Q94.</b> The ____ states that no primary key value can be NULL: A Entity Integrity Constraint, B Referential Integrity, C Primary Key Constraint, D Foreign Key Constraint. <b>Key: A.</b> Entity integrity. Referential integrity concerns foreign keys.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Database = organised related data; DBMS = software that manages it. A file system has redundancy, inconsistency, isolation, dependence and weak sharing control; a DBMS fixes these.</li>
+<li>Relation anatomy: attribute = column, tuple = row, domain = allowed values, degree = number of attributes, cardinality = number of tuples. Product: degrees add, cardinalities multiply.</li>
+<li>Keys: super key &sup; candidate key (minimal) &sup; primary key (one chosen, NOT NULL). The unchosen candidates are alternate keys. Foreign key refers to another table's primary key.</li>
+<li>Entity integrity: no NULL in a primary key. Referential integrity: foreign keys must match. Data integrity = correct and complete data.</li>
+<li>Logical independence: change the conceptual schema, external views stay. Physical independence: change storage, conceptual schema stays.</li>
+<li>ER model: entity, attribute, relationship; weak entity has a discriminator; degree of a relationship = number of entity types.</li>
+<li>FD X &rarr; Y is between attributes. Use the closure method. 1NF atomic; 2NF no partial dependency; 3NF no transitive dependency; BCNF every determinant is a super key. 3NF is the practical target.</li>
+<li>ACID = Atomicity, Consistency, Isolation, Durability. Completed transaction = committed. 2PL: growing then shrinking. Wait-die non-preemptive; wound-wait preemptive.</li>
+</ul></div>
+
+<h2>Practice</h2>
+<details class="quiz"><summary>Q1. Number of attributes in a relation is its: (A) cardinality (B) degree (C) domain (D) tuple</summary><p><b>Answer: (B)</b> Degree = columns; cardinality = rows.</p></details>
+<details class="quiz"><summary>Q2. A table has the key {A} and attributes A, B, C, D. How many super keys does it have? (A) 4 (B) 8 (C) 15 (D) 16</summary><p><b>Answer: (B)</b> Every set containing A: 2<sup>3</sup> = 8.</p></details>
+<details class="quiz"><summary>Q3. A foreign key must match: (A) a primary key of another table (or be NULL) (B) any attribute (C) only a NULL (D) a domain</summary><p><b>Answer: (A)</b> That is referential integrity.</p></details>
+<details class="quiz"><summary>Q4. A relation R(A, B, C) with key A and B &rarr; C is in: (A) 1NF only (B) 2NF but not 3NF (C) 3NF (D) BCNF</summary><p><b>Answer: (B)</b> The key A is a single attribute, so no partial dependency. A &rarr; B &rarr; C is transitive, so not 3NF.</p></details>
+<details class="quiz"><summary>Q5. A table with a list of phone numbers in one cell violates: (A) 1NF (B) 2NF (C) 3NF (D) BCNF</summary><p><b>Answer: (A)</b> Values must be atomic.</p></details>
+<details class="quiz"><summary>Q6. For F = {A &rarr; B, B &rarr; C}, A<sup>+</sup> is: (A) {A} (B) {A,B} (C) {A,B,C} (D) {B,C}</summary><p><b>Answer: (C)</b> A gives B, B gives C, and A itself is included.</p></details>
+<details class="quiz"><summary>Q7. "All or nothing" describes: (A) Atomicity (B) Consistency (C) Isolation (D) Durability</summary><p><b>Answer: (A)</b></p></details>
+<details class="quiz"><summary>Q8. In two-phase locking, releasing a lock then asking for a new one is: (A) allowed (B) not allowed (C) allowed only for shared locks (D) required</summary><p><b>Answer: (B)</b> After the first unlock the transaction is in the shrinking phase and may not lock again.</p></details>
+<details class="quiz"><summary>Q9. Under wait-die, a younger transaction asks for a lock held by an older one. It: (A) waits (B) dies (is rolled back) (C) wounds the older (D) commits</summary><p><b>Answer: (B)</b> In wait-die the older waits and the younger dies.</p></details>
+<details class="quiz"><summary>Q10. Which is NOT a type of key? (A) Candidate (B) Alternate (C) Foreign (D) Vertical</summary><p><b>Answer: (D)</b></p></details>

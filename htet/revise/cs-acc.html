@@ -1,0 +1,233 @@
+<p class="key"><b>What HTET asked:</b> 8 questions, 2021 to 2024. They test the command centre of an Access file (the Database window), which object gets information from users (forms), the crosstab query, the OLE Object data type, what an index cannot use, the Memo data type for long text, the DateDiff function, and the ? wildcard. Learn each object, data type and function name with its job, because the options use look-alike names (DateDiff, DateAdd, Date Sub).</p>
+
+<h2>Introduction: what MS Access is</h2>
+<div class="def"><b>Definition</b> Microsoft Access is a <b>database management system (DBMS)</b> that comes with Microsoft Office. It stores data in tables, lets you ask questions of the data with queries, and lets you enter, print and show the data with forms and reports. Access is a relational DBMS: data is split into related tables (see NIOS 330, Lesson 23, on relational databases).</div>
+<p>An Access database is one file. Access 2007 and later save it as <code>.accdb</code>; Access 2003 and earlier used <code>.mdb</code>. Everything in the database (tables, queries, forms, reports, macros and modules) is kept inside that one file.</p>
+<p>Access has these <b>features</b>: it creates and stores tables; it sorts, filters and searches data; it joins tables through relationships; it gives forms for data entry and reports for printing; and it runs queries and macros without programming. Access can also link to data in other sources.</p>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (databases and the DBMS concepts of Lesson 23; Access features and objects from standard Access usage).</p>
+
+<h2>Components: the six objects of an Access database</h2>
+<p>Every Access database is made of six kinds of <b>objects</b>. Tables store data; the other five work on it. Figure 1 lists them.</p>
+<div class="def"><b>Database window (command centre)</b> When you create or open an Access file, the window that lists all its objects is the command centre. In Access 2003 and earlier it was called the <b>Database window</b>. From Access 2007 onwards the same list is in the <b>Navigation Pane</b> on the left.</div>
+<p>Learn the object names in this order, because the MCQ lists often name two of them together: Table (stores), Query (asks), Form (enters and shows), Report (prints), Macro (saved actions), Module (VBA code).</p>
+<div class="trap"><b>Trap on the wording:</b> HTET 2021 uses the older name "Database Window". In Access 2007 and later the same thing is the Navigation Pane. Both mean the command centre, so the key is A. Do not mark the Design View Window (C): it is a view of a single object, not the command centre.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (database concepts); Access objects per Microsoft Access documentation.</p>
+
+<h2>Creating and opening a database</h2>
+<ol class="steps">
+<li><b>Create:</b> open Access, choose <b>Blank database</b>, type a file name, and click <b>Create</b>. Access makes an empty table named Table1 and opens it.</li>
+<li><b>Open:</b> choose <b>File</b>, then <b>Open</b>, and browse to the file. Recent files are listed under Recent.</li>
+<li><b>Save:</b> Access saves records as you type. The file is saved when you close it or choose Save As (Access 2007 onwards saves automatically).</li>
+</ol>
+<p>Once a database is open, the Navigation Pane shows the tables, queries, forms and reports. Double-click an object to open it.</p>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (creating and opening a database).</p>
+
+<h2>Tables: the basic store</h2>
+<div class="def"><b>Table</b> The object that stores data. It has <b>fields</b> (columns, each with a name and a data type) and <b>records</b> (rows, one per item). A table about students has one field for each detail and one record per student.</div>
+<p>Tables are created in two views. In <b>Datasheet view</b> you type values into a grid of rows and columns. In <b>Design view</b> you name each field, choose its data type, and set its properties and the primary key. Design view is the right place for structure; Datasheet view is the right place for data.</p>
+<p class="key">Remember: the key question about tables is "where do I set the data type and the primary key?" The answer is Design view.</p>
+
+<h2>Data types</h2>
+<p>Each field has one data type. Choose the type that matches the data, because it decides what can be typed and how it is stored and sorted.</p>
+<table>
+<tr><th>Data type</th><th>Stores</th><th>Notes</th></tr>
+<tr><td><b>Short Text</b> (Text)</td><td>Letters, numbers and symbols that are not used in sums: names, codes, phone numbers</td><td>Up to 255 characters (the default field size)</td></tr>
+<tr><td><b>Long Text</b> (Memo)</td><td>Sentences and paragraphs</td><td>Up to about 1 GB of storage in Access 2007 and later; the old name was Memo</td></tr>
+<tr><td><b>Number</b></td><td>Numbers for arithmetic</td><td>Field size: Byte, Integer, Long Integer (default), Single, Double, Decimal</td></tr>
+<tr><td><b>Currency</b></td><td>Money values</td><td>Fixed decimal places (4), for calculations without rounding</td></tr>
+<tr><td><b>Date/Time</b></td><td>Dates and times</td><td>Used by functions such as DateDiff</td></tr>
+<tr><td><b>AutoNumber</b></td><td>A number Access adds itself, one more for each new record</td><td>Often used as the primary key</td></tr>
+<tr><td><b>Yes/No</b></td><td>Two values only</td><td>Yes or No, True or False</td></tr>
+<tr><td><b>OLE Object</b></td><td>Objects made in other Windows programs: a picture, a sound, a Word or Excel file</td><td>Embeds the object into the field</td></tr>
+<tr><td><b>Hyperlink</b></td><td>A web or file address</td><td>Clicking it opens the address</td></tr>
+<tr><td><b>Attachment</b></td><td>Files attached to a record (Access 2007 and later)</td><td>Can hold several files in one field</td></tr>
+<tr><td><b>Calculated</b></td><td>The result of an expression on other fields</td><td>Defined by an expression</td></tr>
+</table>
+<div class="def"><b>Memo and OLE, in one line</b> Memo (Long Text) is for paragraphs of typed text. OLE Object is for objects created in other programs, such as a picture or a Word document.</div>
+<div class="trap"><b>Common mistake:</b> Short Text is not for paragraphs. A sentence or paragraph needs Long Text (Memo). A field of 255 characters is still Short Text.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (data types of a relational table, Lesson 23). Type names and sizes from standard Access documentation.</p>
+
+<h2>Primary key</h2>
+<div class="def"><b>Primary key</b> One field, or a combination of fields, that uniquely identifies each record. Its value must be unique and must not be empty (Null). A table has only one primary key, but that key can use more than one field (a composite key).</div>
+<p>In a student table, <code>AdmissionNumber</code> is a natural primary key because no two students share it. When there is no such field, use an <b>AutoNumber</b> field: Access fills it in and never repeats it.</p>
+<ol class="steps">
+<li>Open the table in <b>Design view</b>.</li>
+<li>Click the field that should be the key, for example <code>ID</code>.</li>
+<li>Click the <b>Primary Key</b> button (the key icon on the Table Design tab).</li>
+<li>Save the table. Access puts a key symbol beside the field name.</li>
+</ol>
+<div class="trap"><b>Note:</b> an OLE Object or an Attachment field cannot be indexed, so it cannot be a primary key (see HTET 2024 Q99 below).</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (primary key definition, Lesson 23).</p>
+
+<h2>Views: Datasheet, Design and the rest</h2>
+<p>An object can be shown in several views. Switch with the View button on the Home tab, or with the buttons at the bottom right of the window.</p>
+<table>
+<tr><th>View</th><th>Use it for</th></tr>
+<tr><td><b>Datasheet view</b></td><td>Typing, viewing, editing and sorting the records of a table or query</td></tr>
+<tr><td><b>Design view</b></td><td>Creating or changing the structure: field names, data types, the primary key, properties</td></tr>
+<tr><td>Form view</td><td>Using a form to enter and read one record at a time</td></tr>
+<tr><td>Layout view</td><td>Changing the look of a form or report while seeing the data</td></tr>
+<tr><td>Print Preview</td><td>Seeing a table, form or report as it will be printed</td></tr>
+<tr><td>SQL view</td><td>Viewing or writing the SQL statement behind a query</td></tr>
+</table>
+<p>To <b>edit</b> a table, open it in Datasheet view, click a cell and type. To <b>print</b> it, open <b>Print Preview</b> to check the layout, then choose <b>File</b>, then <b>Print</b>. Changing the structure (a field name or a type) is done in Design view, not in Datasheet view.</p>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (tables and views); Access views per standard Access usage.</p>
+
+<h2>Queries: asking questions of the data</h2>
+<div class="def"><b>Query</b> An object that asks a question of one or more tables and shows the answer. It can select fields and records, sort, calculate, or change the data.</div>
+<div class="cards">
+<div><h3>Select query</h3><p>Picks records that match a condition, for example students from Hisar. This is the most common query.</p></div>
+<div><h3>Crosstab query</h3><p>Summarises data in a grid: one field as row headings, another as column headings, and a total or count in the cells. Like a pivot table.</p></div>
+<div><h3>Action query</h3><p>Changes the data: Make-Table, Append, Update and Delete.</p></div>
+</div>
+<p>The <b>crosstab query</b> is the answer to "the query used to summarise the data from various tables". The <b>select query</b> is the one that only chooses records. A <b>join</b> is not a query type: it is the link between two tables that a query uses.</p>
+<p><b>Wildcard characters</b> are used with the <code>Like</code> operator in a criterion:</p>
+<table>
+<tr><th>Wildcard</th><th>Meaning</th><th>Example</th></tr>
+<tr><td><code>*</code></td><td>Any number of characters (a group)</td><td><code>Like "Ra*"</code> matches Ravi, Raman</td></tr>
+<tr><td><code>?</code></td><td><b>One</b> character</td><td><code>Like "R?vi"</code> matches Ravi</td></tr>
+<tr><td><code>#</code></td><td>One digit</td><td><code>Like "1#"</code> matches 10 to 19</td></tr>
+<tr><td><code>[ ]</code></td><td>One character from the list in the brackets</td><td><code>Like "[RM]*"</code></td></tr>
+</table>
+<p><b>Date functions</b> take a date and return a number or a date. <code>DateDiff(interval, date1, date2)</code> returns the difference between two dates in the chosen unit, for example <code>"d"</code> for days, <code>"m"</code> for months and <code>"yyyy"</code> for years. <code>DateAdd(interval, number, date)</code> adds a period to a date. <code>Date()</code> returns today's date.</p>
+<ol class="steps">
+<li>The number of days from 1 January to 1 March 2026 (a non-leap year): <code>DateDiff("d", #01/01/2026#, #03/01/2026#)</code> gives 59 (Access reads the date inside # as month/day/year). The difference is counted from the first date to the second.</li>
+<li>The name is always DateDiff, never DateSub or "Date Sub". DateAdd is the other date function.</li>
+</ol>
+<div class="trap"><b>Common mistake:</b> DateDiff is one word. "Date Sub", "Add Date" and "Date Add" are not Access functions. DateAdd adds; DateDiff subtracts. Only DateDiff gives a difference.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (queries, SQL, Lesson 23); query types and functions per standard Access documentation.</p>
+
+<h2>Forms: entering and viewing data</h2>
+<div class="def"><b>Form</b> An object that shows one record at a time on screen, with boxes, labels and buttons, for entering or reading data. A form is the object you use to <b>get information from users</b>.</div>
+<p>A form is built with the Form Wizard or in Design view. Each box on a form is a <b>control</b>. A <b>bound</b> control is linked to a field, so typing in it changes the table. An <b>unbound</b> control (such as a title label) holds no data. A form has sections: Form Header, Detail (repeated for each record) and Form Footer.</p>
+<ol class="steps">
+<li><b>Create:</b> choose Create, then Form Wizard, pick the table and fields.</li>
+<li><b>Use:</b> open the form in Form view and type into the boxes. Each entry is saved to the table.</li>
+<li><b>Change:</b> open it in Design view or Layout view to move or resize the boxes.</li>
+</ol>
+<div class="trap"><b>Common mistake:</b> a form is for entering and viewing data. A <b>report</b> is for printing. A <b>query</b> asks; it does not give a screen for typing. HTET 2023 asked for the object that gets information from users: Forms.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (forms and data entry, Lesson 23); Form Wizard and control types per standard Access documentation.</p>
+
+<h2>Reports: printing and summarising</h2>
+<div class="def"><b>Report</b> An object designed for printing or for a neat display of data, with groups, totals, page numbers and headers.</div>
+<p>A report is built with the Report Wizard or in Design view. Sections include Report Header and Footer (once per report), Page Header and Footer (every page), Group Header and Footer (per group), and Detail (each record). Grouping and sorting put the records in sections, and totals are placed in the footer.</p>
+<ol class="steps">
+<li><b>Create:</b> choose Create, then Report Wizard, pick the table or query, choose fields, grouping and sorting.</li>
+<li><b>Check:</b> open <b>Print Preview</b> to see the page layout.</li>
+<li><b>Print:</b> File, then Print.</li>
+</ol>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (output of a database); report sections per standard Access documentation.</p>
+
+<h2>Data types, properties and the indexing rule</h2>
+<p>An <b>index</b> speeds up searching and sorting on a field. Access cannot index an <b>OLE Object</b> or an <b>Attachment</b> field, because the content is a file or object, not a value to compare. So an index cannot be defined on either of them; this is why the HTET 2024 Q99 key is "Both options are correct".</p>
+<div class="def"><b>Index</b> A list, kept by Access, that lets it find the records of a field quickly. The primary key is always indexed.</div>
+<p class="src">Sources: NIOS 330, Lessons 23–25 (keys and indexing, Lesson 23).</p>
+
+<h2>Diagrams</h2>
+<p>Two pictures: the six object types with their job, and one table seen in Datasheet view and in Design view.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 310" role="img" aria-label="The six Access object types with one line on each">
+<rect class="ab" x="20" y="30" width="130" height="34"/><text x="85.0" y="52.0" text-anchor="middle" font-weight="600">Table</text>
+<text x="170" y="52" text-anchor="start">Stores the data, in rows (records) and columns (fields)</text>
+<rect class="bx" x="20" y="76" width="130" height="34"/><text x="85.0" y="98.0" text-anchor="middle" font-weight="600">Query</text>
+<text x="170" y="98" text-anchor="start">Asks a question of the tables: select, crosstab or action</text>
+<rect class="bx" x="20" y="122" width="130" height="34"/><text x="85.0" y="144.0" text-anchor="middle" font-weight="600">Form</text>
+<text x="170" y="144" text-anchor="start">Screen for entering, viewing and editing one record at a time</text>
+<rect class="bx" x="20" y="168" width="130" height="34"/><text x="85.0" y="190.0" text-anchor="middle" font-weight="600">Report</text>
+<text x="170" y="190" text-anchor="start">Formatted layout for printing, with grouping and totals</text>
+<rect class="bx" x="20" y="214" width="130" height="34"/><text x="85.0" y="236.0" text-anchor="middle" font-weight="600">Macro</text>
+<text x="170" y="236" text-anchor="start">A saved list of actions, built without writing code</text>
+<rect class="bx" x="20" y="260" width="130" height="34"/><text x="85.0" y="282.0" text-anchor="middle" font-weight="600">Module</text>
+<text x="170" y="282" text-anchor="start">Program code written in VBA (Visual Basic for Applications)</text>
+</svg><figcaption>Figure 1. The six object types in an Access database. Table is highlighted because every other object works on tables.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 300" role="img" aria-label="Datasheet view shows rows of data; Design view shows field names, data types and descriptions of the same table">
+<text x="20" y="36" text-anchor="start" font-weight="600">Datasheet view: the data</text>
+<text class="a" x="400" y="36" text-anchor="start" font-weight="600">Design view: the structure</text>
+<rect class="ab" x="20" y="60" width="115" height="34"/><text x="77.5" y="82.0" text-anchor="middle" font-weight="600">ID</text>
+<rect class="ab" x="135" y="60" width="115" height="34"/><text x="192.5" y="82.0" text-anchor="middle" font-weight="600">Name</text>
+<rect class="ab" x="250" y="60" width="115" height="34"/><text x="307.5" y="82.0" text-anchor="middle" font-weight="600">City</text>
+<rect class="bx" x="20" y="94" width="115" height="34"/><text x="77.5" y="116.0" text-anchor="middle">1</text>
+<rect class="bx" x="135" y="94" width="115" height="34"/><text x="192.5" y="116.0" text-anchor="middle">Asha</text>
+<rect class="bx" x="250" y="94" width="115" height="34"/><text x="307.5" y="116.0" text-anchor="middle">Hisar</text>
+<rect class="bx" x="20" y="128" width="115" height="34"/><text x="77.5" y="150.0" text-anchor="middle">2</text>
+<rect class="bx" x="135" y="128" width="115" height="34"/><text x="192.5" y="150.0" text-anchor="middle">Ravi</text>
+<rect class="bx" x="250" y="128" width="115" height="34"/><text x="307.5" y="150.0" text-anchor="middle">Rohtak</text>
+<rect class="bx" x="20" y="162" width="115" height="34"/><text x="77.5" y="184.0" text-anchor="middle">3</text>
+<rect class="bx" x="135" y="162" width="115" height="34"/><text x="192.5" y="184.0" text-anchor="middle">Meena</text>
+<rect class="bx" x="250" y="162" width="115" height="34"/><text x="307.5" y="184.0" text-anchor="middle">Sirsa</text>
+<rect class="ab" x="400" y="60" width="115" height="34"/><text x="457.5" y="82.0" text-anchor="middle" font-weight="600">Field Name</text>
+<rect class="ab" x="515" y="60" width="115" height="34"/><text x="572.5" y="82.0" text-anchor="middle" font-weight="600">Data Type</text>
+<rect class="ab" x="630" y="60" width="115" height="34"/><text x="687.5" y="82.0" text-anchor="middle" font-weight="600">Description</text>
+<rect class="bx" x="400" y="94" width="115" height="34"/><text x="457.5" y="116.0" text-anchor="middle">ID</text>
+<rect class="bx" x="515" y="94" width="115" height="34"/><text x="572.5" y="116.0" text-anchor="middle">AutoNumber</text>
+<rect class="bx" x="630" y="94" width="115" height="34"/><text x="687.5" y="116.0" text-anchor="middle">Primary key</text>
+<rect class="bx" x="400" y="128" width="115" height="34"/><text x="457.5" y="150.0" text-anchor="middle">Name</text>
+<rect class="bx" x="515" y="128" width="115" height="34"/><text x="572.5" y="150.0" text-anchor="middle">Short Text</text>
+<rect class="bx" x="630" y="128" width="115" height="34"/><text x="687.5" y="150.0" text-anchor="middle">Student name</text>
+<rect class="bx" x="400" y="162" width="115" height="34"/><text x="457.5" y="184.0" text-anchor="middle">City</text>
+<rect class="bx" x="515" y="162" width="115" height="34"/><text x="572.5" y="184.0" text-anchor="middle">Short Text</text>
+<rect class="bx" x="630" y="162" width="115" height="34"/><text x="687.5" y="184.0" text-anchor="middle">Home town</text>
+<text class="m" x="20" y="250" text-anchor="start">Shows the records. You type and edit values here.</text>
+<text class="m" x="400" y="250" text-anchor="start">Sets the fields, their types and properties.</text>
+<text class="m" x="380" y="285" text-anchor="middle">Same table, two views. Switch with the View button.</text>
+</svg><figcaption>Figure 2. One table in Datasheet view (left) and Design view (right). The Primary key is the ID field, an AutoNumber.</figcaption></figure>
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Name the object or type.</b> Read the question and say which object or data type it describes: object (table, query, form, report), data type (text, memo, OLE), function (DateDiff), or wildcard.</li>
+<li><b>Match the job.</b> Forms enter and show, reports print, queries ask, tables store, macros run actions, modules hold code.</li>
+<li><b>Check the exact name.</b> Access names are fixed: DateDiff, OLE Object, Memo, Crosstab Query, Primary Key. Options like "Date Sub" or "Join Object" are invented.</li>
+<li><b>Use the rule.</b> Long text is Memo; objects from other programs are OLE; an index cannot be on OLE or Attachment; <code>?</code> is one character.</li>
+<li><b>Eliminate, then pick.</b> If two options are both true (2024 Q99), choose the option that says so.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>Datasheet view and Design view</td><td>Datasheet shows and edits data; Design sets fields, types and the primary key</td></tr>
+<tr><td>Form and Report</td><td>Form is for entering and viewing on screen; report is for printing</td></tr>
+<tr><td>Table and Query</td><td>Table stores data; query asks questions and shows a result</td></tr>
+<tr><td>Select query and Crosstab query</td><td>Select picks records; crosstab summarises in a row-and-column grid</td></tr>
+<tr><td>Short Text and Long Text (Memo)</td><td>Short Text is up to 255 characters; Long Text is for paragraphs</td></tr>
+<tr><td>OLE Object and Hyperlink</td><td>OLE holds an object from another program; Hyperlink holds an address</td></tr>
+<tr><td>DateDiff and DateAdd</td><td>DateDiff gives the difference; DateAdd adds a period to a date</td></tr>
+<tr><td>Database window and Navigation Pane</td><td>Same command centre, older name (2003) and newer name (2007 onwards)</td></tr>
+<tr><td>Primary key and index</td><td>Primary key is unique and non-empty; an index speeds up searching and can allow repeats</td></tr>
+</table>
+
+<h2>HTET questions, solved</h2>
+<div class="ex"><b>HTET 2021 Q134.</b> The command centre of an MS-Access file, shown when you create or open the file, is: A Database Window, B Query Window, C Design View Window, D Switchboard. <b>Key: A.</b> The Database window (Navigation Pane in later versions) lists the objects. A query window is a single query; Design View is a view; a Switchboard is a menu form built by hand.</div>
+<div class="ex"><b>HTET 2023 Q93.</b> To get information from users you use: A Tables, B Queries, C Forms, D Data. <b>Key: C.</b> A form is the screen for getting input from users. Tables store, queries ask, and "Data" is not an object.</div>
+<div class="ex"><b>HTET 2023 Q108.</b> The query that summarises the data from various tables is called: A SQL query, B Join query, C Selection query, D Crosstab query. <b>Key: D.</b> A crosstab query summarises in rows and columns, like a pivot table. A selection query chooses records. A join is a link between tables, not a query type. "SQL query" is a general term.</div>
+<div class="ex"><b>HTET 2023 Q109.</b> In a database, the type of field used to insert objects made in other Windows applications into a table: A SQL query, B Join object, C OLE object, D Hyperlink. <b>Key: C.</b> OLE Object embeds objects from other Windows programs. Hyperlink holds an address, not an object.</div>
+<div class="ex"><b>HTET 2024 Q99.</b> In MS Access an index cannot be defined using a ……. field: A OLE object, B Attachment, C Both options are correct, D All options are wrong. <b>Key: C.</b> Both OLE Object and Attachment fields cannot be indexed. So "both options are correct" is the right choice, and D is wrong.</div>
+<div class="ex"><b>HTET 2024 Q109.</b> In Access, the ……. data type stores alphanumeric data, sentences or a paragraph: A Text, B Hyperlink, C Memo, D OLE object. <b>Key: C.</b> Memo (Long Text) is for sentences and paragraphs. Text (Short Text) holds up to 255 characters, but the question says paragraph, so C is the best answer. Hyperlink and OLE are for other kinds of data.</div>
+<div class="ex"><b>HTET 2024 Q119.</b> Which function calculates the difference between two dates: A Date Add, B Date Diff, C Date Sub, D Add Date. <b>Key: B.</b> DateDiff gives the difference. Date Add adds a period; Date Sub and Add Date are not Access functions. The exact name is DateDiff.</div>
+<div class="ex"><b>HTET 2024 Q120.</b> The ? wildcard character represents: A a group of characters, B any single character, C a date, D a multiple digit. <b>Key: B.</b> <code>?</code> is one character. <code>*</code> stands for a group of characters, and <code>#</code> is one digit.</div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Access is a DBMS in Microsoft Office. A database is one file (.accdb from 2007; .mdb before).</li>
+<li>Six objects: Table (stores), Query (asks), Form (enters and shows; used to get information from users), Report (prints), Macro (actions), Module (VBA code).</li>
+<li>The command centre is the Database window (2003) or the Navigation Pane (2007 onwards).</li>
+<li>Tables: Datasheet view for data; Design view for fields, data types and the primary key.</li>
+<li>Data types: Short Text (255), Long Text or Memo (paragraphs), Number, Currency, Date/Time, AutoNumber, Yes/No, OLE Object (other programs' objects), Hyperlink, Attachment.</li>
+<li>Primary key: unique, not empty, one per table (may use several fields). OLE and Attachment fields cannot be indexed.</li>
+<li>Queries: select, crosstab (summary grid), action. Wildcards: <code>*</code> group, <code>?</code> one character, <code>#</code> one digit.</li>
+<li>Functions: DateDiff gives the difference; DateAdd adds to a date; Date() gives today.</li>
+</ul>
+</div>
+
+<h2>Practice</h2>
+<details class="quiz"><summary>Q1. The object used to store data in an Access database is: (A) Form (B) Report (C) Table (D) Macro</summary><p><b>Answer: (C)</b> Table. Forms enter and show; reports print; macros run actions.</p></details>
+<details class="quiz"><summary>Q2. Access 2007 and later save a database as: (A) .mdb (B) .accdb (C) .doc (D) .xls</summary><p><b>Answer: (B)</b> .accdb. .mdb is the 2003 format.</p></details>
+<details class="quiz"><summary>Q3. The view used to set the data type of a field is: (A) Datasheet view (B) Print Preview (C) Design view (D) Form view</summary><p><b>Answer: (C)</b> Design view. Datasheet view shows the data.</p></details>
+<details class="quiz"><summary>Q4. A field for a long paragraph of text should have the data type: (A) Short Text (B) Memo (Long Text) (C) Number (D) Hyperlink</summary><p><b>Answer: (B)</b> Memo (Long Text). Short Text is only up to 255 characters.</p></details>
+<details class="quiz"><summary>Q5. A field that uniquely identifies each record is the: (A) index (B) primary key (C) report (D) attachment</summary><p><b>Answer: (B)</b> primary key. It is unique and never empty.</p></details>
+<details class="quiz"><summary>Q6. The query that summarises data in rows and columns is: (A) select (B) crosstab (C) delete (D) parameter</summary><p><b>Answer: (B)</b> crosstab. Delete is an action query.</p></details>
+<details class="quiz"><summary>Q7. The wildcard that stands for exactly one character is: (A) * (B) ? (C) # (D) %</summary><p><b>Answer: (B)</b> ?. * is any group; # is one digit.</p></details>
+<details class="quiz"><summary>Q8. The function that gives the number of days between two dates is: (A) DateAdd (B) DateDiff (C) Date() (D) Now()</summary><p><b>Answer: (B)</b> DateDiff. DateAdd adds to a date; Date() and Now() give the current date or time.</p></details>
+<details class="quiz"><summary>Q9. The object used to print a neat layout with totals and page numbers is: (A) Form (B) Query (C) Report (D) Table</summary><p><b>Answer: (C)</b> Report.</p></details>
+<details class="quiz"><summary>Q10. An OLE Object field cannot be used as: (A) a text field (B) an index (C) a date (D) a number</summary><p><b>Answer: (B)</b> an index. Access does not index OLE Object or Attachment fields.</p></details>

@@ -1,0 +1,30 @@
+/* THEME: every colour in the app is defined here and nowhere else. To restyle, change these values; components (styles.css, revise SVG diagrams, home chart) use only these tokens.
+   Two blocks: light (default) and dark. "Same as this device" is resolved to one of them by setTheme() in data.js, so dark is written once. */
+:root{color-scheme:light;
+ /* base */
+ --bg:#F5F5F7;--surface:#fff;--ice:#F1F1F3;--line:#ECECEF;--ink:#0B0B0C;--mut:#6B6B70;
+ /* primary action (buttons, active tab) and text on it */
+ --pri:#0B0B0C;--on:#fff;--navy:var(--pri);--sky:#F1F1F3;--sky2:#B9A5F3;
+ /* accent: Revise numbers, links, highlights, diagram emphasis */
+ --acc:#5B4BDB;--acc-bg:#EFECFD;
+ /* states */
+ --bad:#B42318;--badb:#F7D9D9;--bad-ink:#7A1A12;--bad-pastel:#B42318;
+ /* hero card */
+ --hero:#0B0B0C;--heroink:#fff;--heromut:#A1A1A6;
+ /* pastel tiles look the same in both themes and always carry dark text */
+ --p-sky:#D9EEF6;--p-mint:#D7F2DC;--p-butter:#F8E9B8;--p-peri:#DCDDF6;--p-blush:#F7D9D9;--p-lavender:#E8DDFB;
+ --lavender:var(--p-lavender);--mint:var(--p-mint);--butter:var(--p-butter);--blush:var(--p-blush);--peri:var(--p-peri);
+ --pastel-ink:#0B0B0C;--pastel-mut:rgba(11,11,12,.68);--pastel-mut2:#3A3A3C;--pastel-line:rgba(11,11,12,.12);--pastel-glass:rgba(255,255,255,.62);--pastel-dim:rgba(11,11,12,.28);--paper:#fff;
+ /* charts */
+ --chart-dot:#8E78E0;
+ /* depth */
+ --sh:0 1px 2px rgba(11,11,12,.04),0 10px 28px -18px rgba(11,11,12,.28);--sh-float:0 16px 36px -14px rgba(11,11,12,.45);--sh-pop:0 26px 54px -20px rgba(11,11,12,.5);--scrim:rgba(0,0,0,.45);
+ /* shape and type */
+ --r:28px;--f:Lexend,"Noto Sans Devanagari","Kohinoor Devanagari",system-ui,sans-serif}
+:root[data-theme=dark]{color-scheme:dark;
+ --bg:#000;--surface:#1C1C1E;--ice:#2A2A2C;--line:#2C2C2E;--ink:#fff;--mut:#A1A1A6;
+ --pri:#fff;--on:#0B0B0C;--sky:#2A2A2C;--sky2:#5A5A5E;
+ --acc:#A99BFF;--acc-bg:#25213D;
+ --bad:#FF8A80;--badb:#3A1F1F;
+ --hero:#1C1C1E;
+ --sh:none}

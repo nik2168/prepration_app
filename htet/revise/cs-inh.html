@@ -1,0 +1,627 @@
+<p class="key"><b>What HTET asked:</b> 9 questions from 2021 to 2026. They asked what inheritance gives you (reuse, hierarchy, extension), what multiple inheritance means, how many arguments a unary operator needs when it is a member, which statements about virtual functions are true, which class is abstract (one with a pure virtual function), which keyword gives runtime polymorphism (virtual), what a virtual function does when called through a base pointer, and what an abstract class is for. The page covers the five types of inheritance, the three visibility modes with a table, the virtual base class, and abstract classes. Each rule is checked by compiling a program.</p>
+
+<h2>Introduction: what inheritance is</h2>
+<div class="def"><b>Inheritance</b> Inheritance is the process of deriving a new class from an existing class. The existing class is the <b>base class</b>. The new class is the <b>derived class</b>. The derived class gets the non-private members of the base class and can add its own. (NIOS Computer Science 330, Lesson 19, section 19.1.)</div>
+
+<p>Inheritance has three main uses, as NIOS section 19.1 explains. It matches the real world, because a "student" is a kind of "person". It gives <b>reuse</b>: a base class that is written and tested once can be used again without rewriting it. And it is <b>transitive</b>: a class derived from a derived class inherits from the whole chain. You can add new members to the derived class, and you can redefine an inherited member function in it. The base class is not changed.</p>
+
+<h2>The five types of inheritance</h2>
+<p>NIOS section 19.2 names five types. Each one is a shape of class graph. Figure 2 in the Diagrams section draws all five, and the programs below show each one with its real output.</p>
+<div class="cards">
+<div><h3>Single</h3><p>One derived class, one base class.</p></div>
+<div><h3>Multiple</h3><p>One derived class with two or more base classes.</p></div>
+<div><h3>Multilevel</h3><p>A class derived from a derived class, a chain of three or more.</p></div>
+<div><h3>Hierarchical</h3><p>One base class with two or more derived classes.</p></div>
+<div><h3>Hybrid</h3><p>A mix of two or more of the others in one program.</p></div>
+</div>
+
+<h2>Single inheritance</h2>
+<p>The syntax is <code>class Derived : visibility_mode Base { ... };</code>. Here Student is derived from Person in public mode, so Student objects can call eat() from Person.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Person {
+public:
+    void eat() const { cout &lt;&lt; "Person eats\n"; }
+};
+class Student : public Person {        // single inheritance: one base class
+public:
+    void study() const { cout &lt;&lt; "Student studies\n"; }
+};
+int main() {
+    Student s;
+    s.eat();                           // inherited from Person
+    s.study();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>Person eats
+Student studies</code></pre>
+
+<h2>Multiple inheritance</h2>
+<p>A derived class can have several base classes. The bases are listed after the colon, separated by commas, and each one has its own visibility mode: <code>class Marksheet : public A, private B</code>. NIOS section 19.4 gives the same syntax.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Theory { public: int th = 70; };
+class Practical { public: int pr = 25; };
+class Result : public Theory, public Practical {     // multiple inheritance: two bases
+public:
+    int total() const { return th + pr; }
+};
+int main() {
+    Result r;
+    cout &lt;&lt; r.th &lt;&lt; " + " &lt;&lt; r.pr &lt;&lt; " = " &lt;&lt; r.total() &lt;&lt; "\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>70 + 25 = 95</code></pre>
+
+<h2>Multilevel inheritance</h2>
+<p>A class is derived from a class that is itself derived. The program below has Child from Parent, and Parent from Grand. Child can use members of all three levels. The constructor order for this chain is shown in the constructor section.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Grand  { public: void a() const { cout &lt;&lt; "Grand\n"; } };
+class Parent : public Grand  { public: void b() const { cout &lt;&lt; "Parent\n"; } };
+class Child  : public Parent { public: void c() const { cout &lt;&lt; "Child\n"; } };  // derived from a derived class
+int main() {
+    Child k;
+    k.a(); k.b(); k.c();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>Grand
+Parent
+Child</code></pre>
+
+<h2>Hierarchical inheritance</h2>
+<p>One base class is inherited by several derived classes. Car and Bike both use the wheels member and info() from Vehicle, and each one changes wheels in its own constructor.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Vehicle { public: int wheels = 0; void info() const { cout &lt;&lt; "wheels " &lt;&lt; wheels &lt;&lt; "\n"; } };
+class Car  : public Vehicle { public: Car()  { wheels = 4; } };    // two classes from one base
+class Bike : public Vehicle { public: Bike() { wheels = 2; } };
+int main() {
+    Car c; Bike b;
+    c.info();
+    b.info();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>wheels 4
+wheels 2</code></pre>
+
+<h2>Hybrid inheritance</h2>
+<p>A hybrid is a combination of two or more types in one program. The program below has a hybrid shape: TA is derived from Student and Employee, and both of those are derived from Person. It is the diamond of the virtual base class, so the id member is not duplicated. The next section explains why the <code>virtual</code> keyword is there.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Person { public: int id = 1; };
+class Student  : virtual public Person { };      // virtual: one Person sub-object
+class Employee : virtual public Person { };
+class TA : public Student, public Employee { };  // hybrid: multiple + hierarchical paths
+int main() {
+    TA t;
+    t.id = 9;                                    // unambiguous, one copy of Person
+    cout &lt;&lt; "id = " &lt;&lt; t.id &lt;&lt; "\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>id = 9</code></pre>
+
+<h2>Derived class syntax and the three visibility modes</h2>
+<p>The general form is <code>class derived_class : visibility_mode base_class { ... };</code>. The visibility mode can be public, protected or private. If it is left out, the mode is <b>private</b> for a <code>class</code>. (For a <code>struct</code>, the default is public.) NIOS section 19.3 states the default as private.</p>
+<p>The rules, in words:</p>
+<ol class="steps">
+<li><b>Public mode</b>: public members stay public and protected members stay protected in the derived class. Private members of the base are never inherited.</li>
+<li><b>Protected mode</b>: public and protected members of the base both become protected in the derived class.</li>
+<li><b>Private mode</b>: public and protected members of the base both become private in the derived class.</li>
+<li><b>Private base members</b> are not inherited in any mode. They are kept inside the base class.</li>
+</ol>
+<p>Figure 1 in the Diagrams section is the full table. The program below checks the grid. A public derivation and a private derivation are compiled side by side, and the errors show which access is kept. It is adapted from NIOS Lesson 19 section 19.5.</p>
+
+<p><b>Program</b></p><pre><code>class Base { public: int pub; protected: int prot; private: int priv; };
+class PubD  : public Base  {};
+class ProtD : protected Base {};
+class PrivD : private Base {};
+int main() {
+    PubD  a; ProtD b; PrivD c;
+    a.pub = 1;     // line 7
+    a.prot = 2;    // line 8
+    b.pub = 3;     // line 9
+    c.pub = 4;     // line 10
+    a.priv = 5;    // line 11
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>n4_visibility_probe.cpp:8:7: error: 'prot' is a protected member of 'Base'
+n4_visibility_probe.cpp:9:7: error: 'pub' is a protected member of 'Base'
+n4_visibility_probe.cpp:10:7: error: 'pub' is a private member of 'Base'
+n4_visibility_probe.cpp:11:7: error: 'priv' is a private member of 'Base'</code></pre>
+
+<p>The NIOS text (section 19.5) has the same class with a line such as <code>protected;</code> without a colon. That is not valid C++, so the program above uses the correct label syntax, <code>protected:</code>.</p>
+
+<h2>Constructors and destructors in inheritance</h2>
+<p>When a derived object is created, the base constructor runs first, then the derived constructor body. The destructors run in the reverse order: the derived destructor first, then the base destructor. The program below has three levels, and the argument of the base constructor is computed in the derived class's initialiser list. That is the way arguments reach the base.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class A { public: A(int x) { cout &lt;&lt; "A(" &lt;&lt; x &lt;&lt; ") ctor\n"; } ~A() { cout &lt;&lt; "A dtor\n"; } };
+class B : public A { public: B(int x) : A(x + 1) { cout &lt;&lt; "B ctor\n"; } ~B() { cout &lt;&lt; "B dtor\n"; } };
+class C : public B { public: C() : B(10) { cout &lt;&lt; "C ctor\n"; } ~C() { cout &lt;&lt; "C dtor\n"; } };
+int main() { C obj; return 0; }</code></pre><p><b>Output (compiled and run)</b></p><pre><code>A(11) ctor
+B ctor
+C ctor
+C dtor
+B dtor
+A dtor</code></pre>
+
+<p class="src">The order with inheritance is standard C++ behaviour. The member-object order rule is in the constructor section of the classes page.</p>
+
+<h2>Multiple inheritance, the ambiguous member, and the virtual base class</h2>
+<p>In the diamond of Figure 3, Child has two paths to School: one through Fees and one through Academics. Without a fix, Child holds two copies of School. Using <code>roll</code> then names two sub-objects, and the compiler refuses:</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class School { public: int roll = 7; };
+class Fees : public School {};
+class Academics : public School {};
+class Child : public Fees, public Academics {};
+int main() {
+    Child c;
+    cout &lt;&lt; c.roll &lt;&lt; "\n";        // error: roll found in two base sub-objects
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>i7_multiple_ambig_run.cpp:9:15: error: non-static member 'roll' found in multiple base-class subobjects of type 'School':
+    9 |     cout &lt;&lt; c.roll &lt;&lt; "\n";        // error: roll found in two base sub-objects</code></pre>
+
+<p>NIOS section 19.7 gives the fix. Declare the common base as <b>virtual</b> in both middle classes. Then Child has one School sub-object. Both versions below print the constructor calls, so you can see the difference.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class School {
+public:
+    School() { cout &lt;&lt; "School ctor\n"; }
+    int roll = 7;
+};
+class Fees : virtual public School { public: Fees() { cout &lt;&lt; "Fees ctor\n"; } };
+class Academics : virtual public School { public: Academics() { cout &lt;&lt; "Academics ctor\n"; } };
+class Child : public Fees, public Academics {
+public:
+    Child() { cout &lt;&lt; "Child ctor\n"; }
+};
+int main() {
+    Child c;
+    cout &lt;&lt; "roll=" &lt;&lt; c.roll &lt;&lt; "\n";      // unambiguous: only one School sub-object
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>School ctor
+Fees ctor
+Academics ctor
+Child ctor
+roll=7</code></pre>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class School { public: School() { cout &lt;&lt; "School ctor\n"; } };
+class Fees : public School { public: Fees() { cout &lt;&lt; "Fees ctor\n"; } };
+class Academics : public School { public: Academics() { cout &lt;&lt; "Academics ctor\n"; } };
+class Child : public Fees, public Academics { public: Child() { cout &lt;&lt; "Child ctor\n"; } };
+int main() { Child c; return 0; }</code></pre><p><b>Output (compiled and run)</b></p><pre><code>School ctor
+Fees ctor
+School ctor
+Academics ctor
+Child ctor</code></pre>
+
+<p>With virtual on both paths, School is built once. Without it, School is built twice. The virtual keyword can go before or after <code>public</code>, so <code>virtual public School</code> and <code>public virtual School</code> are the same.</p>
+
+<h2>Virtual functions and runtime polymorphism</h2>
+<div class="def"><b>Virtual function</b> A function declared <code>virtual</code> in a base class can be overridden in a derived class. When it is called through a base pointer or base reference, the version of the object's real class runs. That choice is made at run time, which is <b>runtime polymorphism</b>, also called dynamic binding. Overriding is the derived class giving a new body to a virtual function with the same signature.</div>
+
+<p>The program below has an abstract Shape with a virtual area() and a non-virtual name(). The pointer is a Shape*, but the object is a Square. The virtual call goes to Square. The non-virtual name() is hidden, not overridden, so the Shape version runs.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Shape {
+public:
+    Shape()          { cout &lt;&lt; "Shape ctor\n"; }
+    virtual ~Shape() { cout &lt;&lt; "Shape dtor\n"; }
+    virtual double area() const = 0;          // pure virtual: Shape is abstract
+    void name() const { cout &lt;&lt; "Shape name\n"; }
+};
+class Square : public Shape {
+    double s;
+public:
+    Square(double x) : s(x) { cout &lt;&lt; "Square ctor\n"; }
+    ~Square() override { cout &lt;&lt; "Square dtor\n"; }
+    double area() const override { return s * s; }
+    void name() const { cout &lt;&lt; "Square name\n"; }   // hides, does not override
+};
+int main() {
+    Shape *p = new Square(3);
+    cout &lt;&lt; "area via base pointer = " &lt;&lt; p-&gt;area() &lt;&lt; "\n";   // dynamic binding
+    p-&gt;name();                                                 // static binding
+    delete p;                                                  // virtual destructor
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>Shape ctor
+Square ctor
+area via base pointer = 9
+Shape name
+Square dtor
+Shape dtor</code></pre>
+
+<p>The destructor is also virtual here, so <code>delete p</code> runs the Square destructor and then the Shape destructor. If the base destructor is not virtual, the Square part is never destroyed. The next program shows that.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Shape {
+public:
+    Shape()  { cout &lt;&lt; "Shape ctor\n"; }
+    ~Shape() { cout &lt;&lt; "Shape dtor\n"; }        // NOT virtual
+};
+class Square : public Shape {
+public:
+    Square()  { cout &lt;&lt; "Square ctor\n"; }
+    ~Square() { cout &lt;&lt; "Square dtor\n"; }
+};
+int main() {
+    Shape *p = new Square();
+    delete p;                                   // only ~Shape runs: undefined behaviour
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>Shape ctor
+Square ctor
+Shape dtor</code></pre>
+
+<p>Standard C++ says this is undefined behaviour. The fix is the virtual destructor, which is what t4 does. HTET 2026 Q150 (in the classes page) asks which destructor type breaks inheritance cleanup, and the answer is not "virtual".</p>
+
+<h2>Abstract classes and pure virtual functions</h2>
+<div class="def"><b>Abstract class</b> A class with at least one <b>pure virtual function</b>, written <code>virtual double area() const = 0;</code>. An abstract class cannot be used to create objects. It is a base class that defines an interface for the derived classes, which must give a body to every pure virtual function before they can be created. (C++ rule, used by HTET.)</div>
+
+<p>The compiler refuses to create an object of an abstract class, so both of these lines fail:</p>
+
+<p><b>Program</b></p><pre><code>class Shape {
+public:
+    virtual double area() const = 0;   // pure virtual: class is abstract
+};
+int main() {
+    Shape s;                   // line 6: error
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e7_abstract.cpp:6:11: error: variable type 'Shape' is an abstract class
+    6 |     Shape s;                   // line 6: error</code></pre>
+
+<p><b>Program</b></p><pre><code>class Shape { public: virtual double area() const = 0; };
+int main() { Shape *p = new Shape(); return 0; }</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e14_abstract_new.cpp:2:29: error: allocating an object of abstract class type 'Shape'</code></pre>
+
+<p>A derived class that gives the function a body can be created. The pointer below is of the base type, and no Shape object exists.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Shape {
+public:
+    virtual double area() const = 0;     // pure virtual: Shape is abstract
+    virtual ~Shape() {}
+};
+class Circle : public Shape {
+    double r;
+public:
+    Circle(double x) : r(x) {}
+    double area() const override { return 3.14159 * r * r; }
+};
+int main() {
+    Circle c(2);
+    Shape *p = &amp;c;                       // base pointer, no Shape object created
+    cout &lt;&lt; "area = " &lt;&lt; p-&gt;area() &lt;&lt; "\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>area = 12.5664</code></pre>
+
+<div class="trap"><b>Two meanings of "abstract" in the NIOS text.</b> NIOS section 19.6 says that a class that is never used to create an object is "abstract" in a design sense, with the example of the student class in its own lesson. HTET uses the C++ rule: a class with at least one pure virtual function is abstract (HTET 2023 Q94). For the exam, use the C++ rule.</div>
+
+<h2>Overloading a unary operator as a member</h2>
+<p>A unary operator, such as minus, is written as a member function with <b>no explicit argument</b>. The object itself is the operand, and it is passed through <code>this</code> implicitly. So <code>-a</code> calls <code>a.operator-()</code>. The program below shows it.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Num {
+    int v;
+public:
+    Num(int x) : v(x) {}
+    Num operator-() const { return Num(-v); }   // unary member operator: no explicit argument
+    void show() const { cout &lt;&lt; v &lt;&lt; "\n"; }
+};
+int main() {
+    Num a(5);
+    (-a).show();                                // same as a.operator-()
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>-5</code></pre>
+
+<h2>Private destructors and inheritance</h2>
+<p>A derived class calls the base destructor when it is destroyed. If the base destructor is private, the derived class cannot be created at all. This is the rule behind HTET 2026 Q150. The compiler error below is the proof.</p>
+
+<p><b>Program</b></p><pre><code>class A { ~A() {} };        // private destructor in base
+class B : public A { };     // line 2: implicit ~B calls ~A
+int main() { B b; return 0; }   // line 3</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e18_private_base_dtor.cpp:3:16: error: call to implicitly-deleted default constructor of 'B'</code></pre>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>How to tell them apart</th></tr>
+<tr><td>Single and multiple inheritance</td><td>Single has one base class. Multiple has two or more after the colon.</td></tr>
+<tr><td>Multilevel and hierarchical</td><td>Multilevel is a chain (A, then B from A, then C from B). Hierarchical is a fan-out (A, with B and C both from A).</td></tr>
+<tr><td>Hybrid and multiple</td><td>Multiple is one derived class with several bases. Hybrid is any mix of types in the program, such as the diamond.</td></tr>
+<tr><td>Overriding and overloading</td><td>Overriding gives a new body to a virtual function with the same signature in a derived class, and runs at run time. Overloading is two functions with the same name and different parameters in one scope, and is chosen at compile time.</td></tr>
+<tr><td>Overriding and hiding</td><td>A non-virtual name() in Square hides Shape::name(). A virtual area() in Square overrides Shape::area(). Only overriding gives run-time choice.</td></tr>
+<tr><td>Virtual base and virtual function</td><td>A virtual base is about shared sub-objects in a diamond (inheritance). A virtual function is about run-time choice of the body (polymorphism).</td></tr>
+<tr><td>Abstract class and base class</td><td>Every abstract class is a base class, but not every base class is abstract. Abstract means it has a pure virtual function, so no object can be made.</td></tr>
+<tr><td>Public and private derivation</td><td>Public keeps the public members public. Private makes all inherited members private in the derived class, so main() cannot use them.</td></tr>
+</table>
+
+<h2>MCQ method for inheritance questions</h2>
+<ol class="steps">
+<li><b>Name the kind first.</b> Count the base classes after the colon (single or multiple) and count the levels (multilevel). Draw the arrows in your head.</li>
+<li><b>For access, apply the mode.</b> Public keeps everything as it is. Protected and private lower the access. Private base members never come down to the derived class.</li>
+<li><b>For virtual, ask: which function runs?</b> Through a base pointer, a virtual function runs the derived version. A non-virtual function runs the base version.</li>
+<li><b>For abstract, look for "= 0".</b> A class with a pure virtual function cannot be created.</li>
+</ol>
+
+<h2>HTET past questions, solved</h2>
+<p>All 9 questions tagged for this topic are solved below. The keys are those in the question bank. A trap note is given where the key needs a reason.</p>
+
+<div class="ex"><b>HTET 2021 Q130</b> (key D). Inheritance allows: A class re-usability. B creating a hierarchy of classes. C extendibility. D all options are correct.<br>
+<b>Why D is right.</b> All three are the stated purposes of inheritance in NIOS section 19.1. Reuse: Car and Bike use Vehicle (program in the hierarchical section). Hierarchy: Child, Parent, Grand (multilevel). Extension: a derived class adds members to the base.</div>
+
+<div class="ex"><b>HTET 2021 Q148</b> (key C). What is multiple inheritance? A deriving a base class from a derived class. B deriving a derived class from a base class. C deriving a derived class from more than one base class. D none of the mentioned.<br>
+<b>Why C is right.</b> Two or more bases after the colon. The program <code>class Result : public Theory, public Practical</code> is an example.<br>
+<b>Why the others are wrong.</b> A reverses the direction. B is ordinary single inheritance. D is false because C is correct.</div>
+
+<div class="ex"><b>HTET 2022 Q115</b> (key A). In C++, an overloaded unary operator defined as a member function requires how many arguments to be passed explicitly? A zero. B one. C two. D a unary operator cannot be overloaded.<br>
+<b>Why A is right.</b> The object is the operand, and it is passed implicitly through this. The program <code>-a</code> in the unary section calls <code>a.operator-()</code> with no argument.<br>
+<b>Why the others are wrong.</b> B is the case for a unary operator defined as a friend (one argument). C is for a binary operator. D is false: unary minus and increment can be overloaded.</div>
+
+<div class="ex"><b>HTET 2022 Q129</b> (key D). True statements about virtual functions: I the virtual functions must be members of some class. II they cannot be static members. III a virtual function can be a friend of another class. A I and II. B II and III. C I and III. D I, II and III.<br>
+<b>I is true.</b> A namespace-scope virtual function is refused by the compiler: "'virtual' can only appear on non-static member functions".
+<p><b>Program</b></p><pre><code>virtual void f();
+int main() { return 0; }</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e20_virtual_outside.cpp:1:1: error: 'virtual' can only appear on non-static member functions</code></pre>
+<b>II is true.</b> A static member cannot be virtual (the error in the classes page: "'virtual' can only appear on non-static member functions").<br>
+<b>III is true.</b> A friend declaration may name a member function of another class, and that member can be virtual. The program below compiles.
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class A {
+public:
+    virtual void show() const { cout &lt;&lt; "A::show\n"; }
+};
+class B {
+public:
+    friend void A::show() const;    // a virtual member of A named as a friend of B: allowed
+};
+int main() { A().show(); return 0; }</code></pre><p><b>Output (compiled and run)</b></p><pre><code>A::show</code></pre>
+<b>Why D is right.</b> All three statements hold, as the checks above show. The point of III is that the friend declaration itself cannot be virtual (see the classes page), but the friend can name a virtual function.</div>
+
+<div class="ex"><b>HTET 2023 Q94</b> (key B). If a class contains at least one pure virtual function, it is called a ______ class. A compiled. B abstract. C interpreted. D interface.<br>
+<b>Why B is right.</b> The C++ rule. Compiled and interpreted describe languages or execution, not classes. Interface is a loose word for the same idea; in C++ the term is abstract class.</div>
+
+<div class="ex"><b>HTET 2026 Q139</b> (key B). Method overriding demonstrates which type of polymorphism? A compile-time. B runtime. C static. D ad-hoc.<br>
+<b>Why B is right.</b> Overriding with virtual is chosen at run time, as in the t4 program: area() runs the Square version through a Shape pointer.<br>
+<b>Why the others are wrong.</b> A and C are the same idea in another word (overloading is compile-time). D (ad-hoc) is the overloading family, not overriding.</div>
+
+<div class="ex"><b>HTET 2026 Q140</b> (key C). A virtual function called through a base pointer that points to a derived object: A the program crashes. B the base version runs. C the derived version runs (dynamic binding). D compilation error.<br>
+<b>Why C is right.</b> In the t4 program, <code>p-&gt;area()</code> printed 9, which is the Square version (3 times 3). That is dynamic binding.<br>
+<b>Why the others are wrong.</b> A and D are false: the code is valid. B is what happens to a non-virtual function, as the name() line in t4 shows.</div>
+
+<div class="ex"><b>HTET 2026 Q141</b> (key A). Abstract classes primarily serve to: A define interfaces for concrete derived classes. B provide full implementation. C create objects directly. D eliminate inheritance.<br>
+<b>Why A is right.</b> An abstract class sets the interface (the pure virtual functions) that the derived classes must implement. Options B and C are the opposite: an abstract class does not create objects. D is wrong because abstract classes are used through inheritance.</div>
+
+<div class="ex"><b>HTET 2026 Q142</b> (key B). Which keyword achieves runtime polymorphism in C++? A override. B virtual. C static. D final.<br>
+<b>Why B is right.</b> virtual is the keyword that makes the call dynamic. override is a check added in C++11 that a function really overrides; it does not by itself make a call dynamic, but it is used with virtual. static gives compile-time or class-level behaviour. final stops further overriding.</div>
+
+<h2>Numericals</h2>
+<p>Each numerical gives the code, the output or compile error, and the fast method. The programs are compiled and run, and the output shown is the real output.</p>
+
+<div class="nqs">
+<div class="nq"><p class="q">NIOS Lesson 19, intext question 3. Name the base and derived classes of animal, and tell which members can be used from each place.</p>
+<dl><dt>Given</dt><dd>zoo (location private; no_of_animals protected; inputdata and outputdata public). animal is protected-derived from zoo, with tail private and legs protected. carnivorous is private-derived from animal, with paw_size private.</dd><dt>Find</dt><dd>(a) base and derived of animal. (b) data members usable inside displayed(). (c) data members of a carnivorous object. (d) whether outputdata is accessible to an animal object.</dd></dl>
+<ol class="steps">
+<li><b>(a)</b> Base of animal: zoo. A class derived from animal: carnivorous. Answer: zoo and carnivorous.</li>
+<li><b>(b)</b> In animal, no_of_animals is protected. In carnivorous (private base), animal's protected members become private to carnivorous. displayed() is a member of carnivorous, so it can use them. location is private in zoo and never inherited, and tail is private in animal. So displayed() uses legs, no_of_animals and paw_size.</li>
+<li><b>(c)</b> Every data member of a carnivorous object is private or hidden. Objects cannot use any data member. Answer: none.</li>
+<li><b>(d)</b> outputdata is public in zoo, but protected in animal. An animal object cannot call a protected function. Answer: no.</li>
+</ol>
+<p>The compiler agrees with (d): <code>a.outputdata()</code> fails. It also rejects <code>c.writedata()</code>, because writedata is private in carnivorous after the private derivation. The two errors are in the program below.</p>
+<p><b>Program</b></p><pre><code>// NIOS L19 intext Q3 classes, with "protected;" and "public;" written as valid labels
+class zoo {
+    char location[20];
+protected:
+    int no_of_animals;
+public:
+    void inputdata(char, int);
+    void outputdata();
+};
+class animal : protected zoo {
+    int tail;
+protected:
+    int legs;
+public:
+    void readdata(int, int);
+    void writedata();
+};
+class carnivorous : private animal {
+    int paw_size;
+public:
+    void fetchdata(int);
+    void displayed();
+};
+int main() {
+    zoo z;
+    animal a;
+    carnivorous c;
+    z.outputdata();          // (1) public member of zoo
+    a.outputdata();          // (2) objects of animal
+    a.readdata(1, 2);        // (3)
+    c.displayed();           // (4)
+    c.writedata();           // (5)
+    c.fetchdata(3);          // (6)
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>n1_zoo.cpp:29:7: error: 'outputdata' is a protected member of 'zoo'
+n1_zoo.cpp:32:7: error: 'writedata' is a private member of 'animal'</code></pre>
+<p class="ans">Answer: (a) zoo and carnivorous. (b) legs, no_of_animals and paw_size. (c) none. (d) no. Fast method: a member keeps the stricter of its own access and the mode; private base members never come down.</p></div>
+
+<div class="nq"><p class="q">Which access labels make main() fail? Base has pub (public), prot (protected) and priv (private). PubD is public-derived, ProtD protected-derived, PrivD private-derived.</p>
+<dl><dt>Given</dt><dd>The class declarations above.</dd><dt>Find</dt><dd>The lines that fail in main().</dd></dl>
+<ol class="steps"><li>a.pub: public in PubD, OK. a.prot: protected in PubD, so it fails outside the class. a.priv: never inherited, fails.</li><li>b.pub: public became protected in ProtD, so it fails.</li><li>c.pub: public became private in PrivD, so it fails.</li></ol>
+<p><b>Program</b></p><pre><code>class Base { public: int pub; protected: int prot; private: int priv; };
+class PubD  : public Base  {};
+class ProtD : protected Base {};
+class PrivD : private Base {};
+int main() {
+    PubD  a; ProtD b; PrivD c;
+    a.pub = 1;     // line 7
+    a.prot = 2;    // line 8
+    b.pub = 3;     // line 9
+    c.pub = 4;     // line 10
+    a.priv = 5;    // line 11
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>n4_visibility_probe.cpp:8:7: error: 'prot' is a protected member of 'Base'
+n4_visibility_probe.cpp:9:7: error: 'pub' is a protected member of 'Base'
+n4_visibility_probe.cpp:10:7: error: 'pub' is a private member of 'Base'
+n4_visibility_probe.cpp:11:7: error: 'priv' is a private member of 'Base'</code></pre>
+<p class="ans">Answer: line 8 (a.prot), line 9 (b.pub), line 10 (c.pub) and line 11 (a.priv) all fail. Fast method: after the mode, public members are public only in public mode; protected members are never public after a derivation.</p></div>
+
+<div class="nq"><p class="q">In what order are the constructors and destructors of the three-level chain called, and what value does A receive?</p>
+<dl><dt>Given</dt><dd>A(int x); B derived from A with B(int x) : A(x + 1); C derived from B with C() : B(10).</dd><dt>Find</dt><dd>The order of the lines and the value passed to A.</dd></dl>
+<ol class="steps"><li>C's constructor calls B(10). B's initialiser calls A(10 + 1), so A receives 11.</li><li>A runs first, then B body, then C body.</li><li>On destruction: C, then B, then A.</li></ol>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class A { public: A(int x) { cout &lt;&lt; "A(" &lt;&lt; x &lt;&lt; ") ctor\n"; } ~A() { cout &lt;&lt; "A dtor\n"; } };
+class B : public A { public: B(int x) : A(x + 1) { cout &lt;&lt; "B ctor\n"; } ~B() { cout &lt;&lt; "B dtor\n"; } };
+class C : public B { public: C() : B(10) { cout &lt;&lt; "C ctor\n"; } ~C() { cout &lt;&lt; "C dtor\n"; } };
+int main() { C obj; return 0; }</code></pre><p><b>Output (compiled and run)</b></p><pre><code>A(11) ctor
+B ctor
+C ctor
+C dtor
+B dtor
+A dtor</code></pre>
+<p class="ans">Answer: A(11), B, C, then C, B, A. Fast method: the argument flows down the initialiser list, and the build order is base first.</p></div>
+
+<div class="nq"><p class="q">Is the call roll valid? If not, how many copies of School are in Child, with and without virtual?</p>
+<dl><dt>Given</dt><dd>School with roll. Fees and Academics derived from School. Child derived from both.</dd><dt>Find</dt><dd>The access result, and the constructor count.</dd></dl>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class School { public: int roll = 7; };
+class Fees : public School {};
+class Academics : public School {};
+class Child : public Fees, public Academics {};
+int main() {
+    Child c;
+    cout &lt;&lt; c.roll &lt;&lt; "\n";        // error: roll found in two base sub-objects
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>i7_multiple_ambig_run.cpp:9:15: error: non-static member 'roll' found in multiple base-class subobjects of type 'School':
+    9 |     cout &lt;&lt; c.roll &lt;&lt; "\n";        // error: roll found in two base sub-objects</code></pre>
+<p class="ans">Answer: no, the access is ambiguous, because two copies of School exist (two sub-objects). With virtual on both paths the call is valid and School is built once (program t6 above). Without virtual, School is built twice (t7). Fast method: a common base reached by two paths needs virtual.</p></div>
+
+<div class="nq"><p class="q">A pointer of type Shape* points to a Square. Which area and which name run? What is printed?</p>
+<dl><dt>Given</dt><dd>Shape with virtual area() and non-virtual name(); Square overrides both with its own bodies.</dd><dt>Find</dt><dd>The output of the program.</dd></dl>
+<ol class="steps"><li>area() is virtual, so the Square version runs: 3 times 3 = 9.</li><li>name() is not virtual, so the pointer type decides: the Shape version.</li><li>Deleting the pointer runs the virtual destructor: Square, then Shape.</li></ol>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Shape {
+public:
+    Shape()          { cout &lt;&lt; "Shape ctor\n"; }
+    virtual ~Shape() { cout &lt;&lt; "Shape dtor\n"; }
+    virtual double area() const = 0;          // pure virtual: Shape is abstract
+    void name() const { cout &lt;&lt; "Shape name\n"; }
+};
+class Square : public Shape {
+    double s;
+public:
+    Square(double x) : s(x) { cout &lt;&lt; "Square ctor\n"; }
+    ~Square() override { cout &lt;&lt; "Square dtor\n"; }
+    double area() const override { return s * s; }
+    void name() const { cout &lt;&lt; "Square name\n"; }   // hides, does not override
+};
+int main() {
+    Shape *p = new Square(3);
+    cout &lt;&lt; "area via base pointer = " &lt;&lt; p-&gt;area() &lt;&lt; "\n";   // dynamic binding
+    p-&gt;name();                                                 // static binding
+    delete p;                                                  // virtual destructor
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>Shape ctor
+Square ctor
+area via base pointer = 9
+Shape name
+Square dtor
+Shape dtor</code></pre>
+<p class="ans">Answer: 9 for area, and "Shape name" for name(). Fast method: virtual looks at the object; non-virtual looks at the pointer type.</p></div>
+
+<div class="nq"><p class="q">An abstract class is used to create an object. Does it compile?</p>
+<dl><dt>Given</dt><dd>Shape has a pure virtual area().</dd><dt>Find</dt><dd>Lines that create Shape objects.</dd></dl>
+<p><b>Program</b></p><pre><code>class Shape {
+public:
+    virtual double area() const = 0;   // pure virtual: class is abstract
+};
+int main() {
+    Shape s;                   // line 6: error
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e7_abstract.cpp:6:11: error: variable type 'Shape' is an abstract class
+    6 |     Shape s;                   // line 6: error</code></pre>
+<p class="ans">Answer: no. Fast method: any "= 0" function makes the class abstract, and abstract classes can be used only as pointers or references.</p></div>
+
+<div class="nq"><p class="q">What is the value printed for the area of a circle of radius 2?</p>
+<dl><dt>Given</dt><dd>Circle derived from Shape; area() = 3.14159 times r squared; r = 2.</dd><dt>Find</dt><dd>The printed value (default precision).</dd></dl>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Shape {
+public:
+    virtual double area() const = 0;     // pure virtual: Shape is abstract
+    virtual ~Shape() {}
+};
+class Circle : public Shape {
+    double r;
+public:
+    Circle(double x) : r(x) {}
+    double area() const override { return 3.14159 * r * r; }
+};
+int main() {
+    Circle c(2);
+    Shape *p = &amp;c;                       // base pointer, no Shape object created
+    cout &lt;&lt; "area = " &lt;&lt; p-&gt;area() &lt;&lt; "\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>area = 12.5664</code></pre>
+<p class="ans">Answer: 12.5664 (six significant digits). Fast method: 3.14159 times 4 = 12.56636, and cout shows six digits.</p></div>
+
+<div class="nq"><p class="q">What is printed by -a for Num a(5)?</p>
+<dl><dt>Given</dt><dd>operator- is a member with no argument, and returns Num(-v).</dd><dt>Find</dt><dd>The output.</dd></dl>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Num {
+    int v;
+public:
+    Num(int x) : v(x) {}
+    Num operator-() const { return Num(-v); }   // unary member operator: no explicit argument
+    void show() const { cout &lt;&lt; v &lt;&lt; "\n"; }
+};
+int main() {
+    Num a(5);
+    (-a).show();                                // same as a.operator-()
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>-5</code></pre>
+<p class="ans">Answer: -5. Fast method: a unary member operator has no argument; the object is the operand.</p></div>
+</div>
+
+<h2>Diagrams</h2>
+<p>Three diagrams: the visibility table, the five types of inheritance as class graphs, and the diamond with a virtual base.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 252" role="img" aria-label="Visibility table: base member times inheritance mode gives the access in the derived class"><rect class="ab" x="20" y="8" width="200" height="46" rx="8"/><text x="120.0" y="36.0" text-anchor="middle">Member of the base class</text><rect class="bx" x="220" y="8" width="180" height="46" rx="8"/><text x="310.0" y="36.0" text-anchor="middle">public derivation</text><rect class="bx" x="400" y="8" width="180" height="46" rx="8"/><text x="490.0" y="36.0" text-anchor="middle">protected derivation</text><rect class="bx" x="580" y="8" width="180" height="46" rx="8"/><text x="670.0" y="36.0" text-anchor="middle">private derivation</text><rect class="bx" x="20" y="62" width="200" height="52" rx="8"/><text x="120.0" y="93.0" text-anchor="middle">public member</text><rect class="ab" x="220" y="62" width="180" height="52" rx="8"/><text x="310.0" y="93.0" text-anchor="middle">public</text><rect class="ab" x="400" y="62" width="180" height="52" rx="8"/><text x="490.0" y="93.0" text-anchor="middle">protected</text><rect class="ab" x="580" y="62" width="180" height="52" rx="8"/><text x="670.0" y="93.0" text-anchor="middle">private</text><rect class="bx" x="20" y="122" width="200" height="52" rx="8"/><text x="120.0" y="153.0" text-anchor="middle">protected member</text><rect class="ab" x="220" y="122" width="180" height="52" rx="8"/><text x="310.0" y="153.0" text-anchor="middle">protected</text><rect class="ab" x="400" y="122" width="180" height="52" rx="8"/><text x="490.0" y="153.0" text-anchor="middle">protected</text><rect class="ab" x="580" y="122" width="180" height="52" rx="8"/><text x="670.0" y="153.0" text-anchor="middle">private</text><rect class="bx" x="20" y="182" width="200" height="52" rx="8"/><text x="120.0" y="213.0" text-anchor="middle">private member</text><rect class="bx" x="220" y="182" width="180" height="52" rx="8"/><text x="310.0" y="213.0" text-anchor="middle" class="m">not inherited</text><rect class="bx" x="400" y="182" width="180" height="52" rx="8"/><text x="490.0" y="213.0" text-anchor="middle" class="m">not inherited</text><rect class="bx" x="580" y="182" width="180" height="52" rx="8"/><text x="670.0" y="213.0" text-anchor="middle" class="m">not inherited</text></svg><figcaption>Figure 1. Access of a base member in the derived class, by inheritance mode. Private base members are never inherited in any mode.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 262" role="img" aria-label="Five types of inheritance drawn as small class graphs"><text x="84" y="22" text-anchor="middle" class="a">Single</text><rect class="bx" x="53.0" y="40" width="62" height="30" rx="8"/><text x="84.0" y="60.0" text-anchor="middle">A</text><rect class="bx" x="53.0" y="110" width="62" height="30" rx="8"/><text x="84.0" y="130.0" text-anchor="middle">B</text><line class="al" x1="84" y1="70" x2="84" y2="110"/><polyline class="al" points="80.1,101.9 84,110 87.9,101.9"/><text x="236" y="22" text-anchor="middle" class="a">Multiple</text><rect class="bx" x="169.0" y="40" width="62" height="30" rx="8"/><text x="200.0" y="60.0" text-anchor="middle">A</text><rect class="bx" x="241.0" y="40" width="62" height="30" rx="8"/><text x="272.0" y="60.0" text-anchor="middle">B</text><rect class="bx" x="205.0" y="110" width="62" height="30" rx="8"/><text x="236.0" y="130.0" text-anchor="middle">C</text><line class="al" x1="200" y1="70" x2="236" y2="110"/><polyline class="al" points="227.7,106.6 236,110 233.5,101.4"/><line class="al" x1="272" y1="70" x2="236" y2="110"/><polyline class="al" points="238.5,101.4 236,110 244.3,106.6"/><text x="388" y="22" text-anchor="middle" class="a">Multilevel</text><rect class="bx" x="357.0" y="40" width="62" height="30" rx="8"/><text x="388.0" y="60.0" text-anchor="middle">A</text><rect class="bx" x="357.0" y="110" width="62" height="30" rx="8"/><text x="388.0" y="130.0" text-anchor="middle">B</text><rect class="bx" x="357.0" y="180" width="62" height="30" rx="8"/><text x="388.0" y="200.0" text-anchor="middle">C</text><line class="al" x1="388" y1="70" x2="388" y2="110"/><polyline class="al" points="384.1,101.9 388,110 391.9,101.9"/><line class="al" x1="388" y1="140" x2="388" y2="180"/><polyline class="al" points="384.1,171.9 388,180 391.9,171.9"/><text x="540" y="22" text-anchor="middle" class="a">Hierarchical</text><rect class="bx" x="509.0" y="40" width="62" height="30" rx="8"/><text x="540.0" y="60.0" text-anchor="middle">A</text><rect class="bx" x="473.0" y="110" width="62" height="30" rx="8"/><text x="504.0" y="130.0" text-anchor="middle">B</text><rect class="bx" x="545.0" y="110" width="62" height="30" rx="8"/><text x="576.0" y="130.0" text-anchor="middle">C</text><line class="al" x1="540" y1="70" x2="504" y2="110"/><polyline class="al" points="506.5,101.4 504,110 512.3,106.6"/><line class="al" x1="540" y1="70" x2="576" y2="110"/><polyline class="al" points="567.7,106.6 576,110 573.5,101.4"/><text x="692" y="22" text-anchor="middle" class="a">Hybrid</text><rect class="bx" x="661.0" y="40" width="62" height="30" rx="8"/><text x="692.0" y="60.0" text-anchor="middle">A</text><rect class="bx" x="625.0" y="110" width="62" height="30" rx="8"/><text x="656.0" y="130.0" text-anchor="middle">B</text><rect class="bx" x="697.0" y="110" width="62" height="30" rx="8"/><text x="728.0" y="130.0" text-anchor="middle">C</text><rect class="bx" x="661.0" y="180" width="62" height="30" rx="8"/><text x="692.0" y="200.0" text-anchor="middle">D</text><line class="al" x1="692" y1="70" x2="656" y2="110"/><polyline class="al" points="658.5,101.4 656,110 664.3,106.6"/><line class="al" x1="692" y1="70" x2="728" y2="110"/><polyline class="al" points="719.7,106.6 728,110 725.5,101.4"/><line class="al" x1="656" y1="140" x2="692" y2="180"/><polyline class="al" points="683.7,176.6 692,180 689.5,171.4"/><line class="al" x1="728" y1="140" x2="692" y2="180"/><polyline class="al" points="694.5,171.4 692,180 700.3,176.6"/><text x="380" y="246" text-anchor="middle" class="m">Arrows point from the base class down to the derived class.</text></svg><figcaption>Figure 2. The five types of inheritance, each as a small class graph. Single: one base. Multiple: two bases. Multilevel: a chain. Hierarchical: one base, two derived classes. Hybrid: a mix (here, hierarchical plus multiple).</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 272" role="img" aria-label="Diamond of classes with a virtual base class School"><rect class="ab" x="310" y="36" width="140" height="40" rx="8"/><text x="380.0" y="61.0" text-anchor="middle">School</text><rect class="bx" x="140" y="124" width="140" height="40" rx="8"/><text x="210.0" y="149.0" text-anchor="middle">Fees</text><rect class="bx" x="480" y="124" width="140" height="40" rx="8"/><text x="550.0" y="149.0" text-anchor="middle">Academics</text><rect class="bx" x="310" y="206" width="140" height="40" rx="8"/><text x="380.0" y="231.0" text-anchor="middle">Child</text><line class="al" x1="330" y1="76" x2="218" y2="124"/><polyline class="al" points="223.9,117.2 218,124 227.0,124.4"/><line class="al" x1="430" y1="76" x2="542" y2="124"/><polyline class="al" points="533.0,124.4 542,124 536.1,117.2"/><line class="al" x1="218" y1="164" x2="330" y2="206"/><polyline class="al" points="321.0,206.8 330,206 323.8,199.5"/><line class="al" x1="542" y1="164" x2="430" y2="206"/><polyline class="al" points="436.2,199.5 430,206 439.0,206.8"/><text x="250" y="74" text-anchor="middle" class="m">virtual</text><text x="510" y="74" text-anchor="middle" class="m">virtual</text><text x="380" y="264" text-anchor="middle" class="m">With virtual on both paths, Child holds one School sub-object.</text></svg><figcaption>Figure 3. The diamond. Without virtual, Child would hold two School sub-objects and roll would be ambiguous. Source: NIOS Lesson 19, section 19.7 (Fig. 19.9).</figcaption></figure>
+</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Inheritance derives a new class from a base class. It gives reuse, hierarchy and extension. The derived class may add members or redefine inherited ones.</li>
+<li>Five types: single, multiple (two or more bases), multilevel (a chain), hierarchical (one base, many derived), and hybrid (a mix).</li>
+<li>Visibility: public keeps the access; protected lowers public to protected; private lowers public and protected to private. Private base members are never inherited. The default mode for a class is private.</li>
+<li>A virtual base class (virtual on the path) gives one copy of a common base in a diamond. Without it, the base is duplicated and the access is ambiguous.</li>
+<li>A virtual function is chosen at run time through a base pointer (runtime polymorphism). Use virtual, and give the base a virtual destructor.</li>
+<li>A pure virtual function (= 0) makes a class abstract. An abstract class cannot be used to create objects, and it defines an interface.</li>
+<li>A unary operator defined as a member takes no explicit argument.</li>
+</ul></div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>Q1. A derived class that has two base classes is an example of: (A) single inheritance (B) multiple inheritance (C) multilevel inheritance (D) hierarchical inheritance</summary><p><b>Answer: (B) multiple inheritance.</b> Two or more bases after the colon.</p></details>
+<details class="quiz"><summary>Q2. If inheritance is done in private mode, the public members of the base become: (A) public (B) protected (C) private (D) not inherited</summary><p><b>Answer: (C) private.</b> In private mode, public and protected base members become private in the derived class.</p></details>
+<details class="quiz"><summary>Q3. Private members of a base class: (A) become public in the derived class (B) are never inherited (C) become protected in every mode (D) are inherited only in public mode</summary><p><b>Answer: (B).</b> Private base members are never inherited, in any mode.</p></details>
+<details class="quiz"><summary>Q4. A class with at least one pure virtual function is called: (A) compiled (B) abstract (C) interpreted (D) inline</summary><p><b>Answer: (B) abstract.</b> The C++ rule.</p></details>
+<details class="quiz"><summary>Q5. Which keyword gives runtime polymorphism in C++? (A) static (B) virtual (C) inline (D) friend</summary><p><b>Answer: (B) virtual.</b> A virtual function is chosen at run time through a base pointer.</p></details>
+<details class="quiz"><summary>Q6. A virtual function called through a base pointer to a derived object runs: (A) the base version (B) the derived version (C) neither (D) it does not compile</summary><p><b>Answer: (B) the derived version.</b> Dynamic binding, shown in the t4 program.</p></details>
+<details class="quiz"><summary>Q7. A unary member operator takes how many explicit arguments? (A) 0 (B) 1 (C) 2 (D) it cannot be overloaded</summary><p><b>Answer: (A) 0.</b> The object is the operand, passed implicitly.</p></details>
+<details class="quiz"><summary>Q8. To stop a common base class from appearing twice in a diamond, declare the inheritance: (A) private (B) virtual (C) static (D) friend</summary><p><b>Answer: (B) virtual.</b> virtual on each path gives one shared base sub-object.</p></details>
+<details class="quiz"><summary>Q9. Which is true of a non-virtual function called through a base pointer? (A) the derived version runs (B) the base version runs (C) it is an error (D) it runs both versions</summary><p><b>Answer: (B).</b> Non-virtual calls are bound at compile time to the pointer's type.</p></details>
+<details class="quiz"><summary>Q10. Abstract classes primarily serve to: (A) create objects (B) define interfaces for derived classes (C) hide the base class (D) replace friend functions</summary><p><b>Answer: (B).</b> The base defines the interface; the derived classes implement it.</p></details>
+
+<p class="src">Sources: NIOS Computer Science 330 (Programming in C++), Lesson 19 "Inheritance: Extending Classes": types of inheritance and derived-class syntax pp. 369-372; visibility modes and Table 19.1 pp. 373-377; abstract class p. 377; virtual base class pp. 377-378; intext questions and terminal exercise pp. 378-381. Virtual function, override and abstract rules are standard C++ and were checked by compiling. Past questions and keys are from the question bank (HTET 2021 to 2026).</p>

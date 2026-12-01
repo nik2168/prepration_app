@@ -1,0 +1,187 @@
+<figure class="cover"><img src="revise/img/cs-proto.webp" alt="Network cables plugged into the back of a white network router" loading="lazy"><figcaption>Network cables plugged into the ports of a router. Each cable carries data for protocols such as HTTP and SMTP. Photo: <a href="https://commons.wikimedia.org/wiki/File%3ANetwork_cables_plugged_to_router_20170903.jpg" target="_blank" rel="noopener">Santeri Viinamäki, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 10 questions from 2020 to 2026 (2020: 3, 2021: 1, 2022: 3, 2023: 1, 2024: 1, 2026: 1). They test five things: the meaning of a <b>protocol</b>; a <b>socket address</b> (IP address plus port); which protocol does which job (HTTP for web pages, SMTP for e-mail); TCP as the <b>connection-oriented, reliable</b> transport protocol; and the OSI layer that matches each function. Know the port table below, because a paper can ask "which port" as easily as "which protocol".</p>
+
+<h2>Introduction: protocols, ports and layers</h2>
+<div class="def"><b>Definition</b> A <b>protocol</b> is a set of rules that two or more machines follow to communicate on a network. The rules say how computers find each other, the form the data takes in transit, and how the data is handled when it arrives. (दो या अधिक मशीनों के बीच संचार के नियम।)</div>
+<p>A protocol is needed for every network task: sending a mail, opening a web page, printing on a network printer. Many protocols share the same cables. This is called <b>protocol independence</b>. The same physical network can carry HTTP, SMTP and FTP at the same time.</p>
+<div class="def"><b>Definition</b> A <b>port</b> is a 16-bit number that tells the computer which application (service) should receive the data. A <b>socket address</b> is the combination of an IP address and a port: <b>socket = IP address + port</b>. The 2020 Q104 and 2022 Q91 papers ask exactly this.</div>
+<p>Protocols are arranged in layers. The <b>TCP/IP model</b> has four layers. The <b>OSI model</b> has seven layers, and the 2022 Q130 question uses its names, so learn both.</p>
+<div class="cards">
+<div><h3>TCP/IP model (4 layers)</h3><p>Application (HTTP, SMTP, FTP, DNS) → Transport (TCP, UDP) → Internet (IP) → Network access (cables, Wi-Fi, Ethernet).</p></div>
+<div><h3>OSI model (7 layers)</h3><p>Application → Presentation (translation, compression, encryption) → Session (dialog control, synchronisation) → Transport → Network → Data link (framing, error control) → Physical (bit synchronisation, bit transmission).</p></div>
+</div>
+<p class="src">Source: NCERT CS Class 12, Ch 10–11 (local text: "Chapter-3 Network Protocols", PDF pp. 300–313); NIOS Computer Science 330, L05 (networking) and L06 (internet); Wikipedia "OSI model" (layer names, checked against the local copy).</p>
+
+<h2>Types of protocols, one by one</h2>
+<p>NCERT's syllabus list is TCP/IP, FTP, HTTP, PPP and the mail protocols SMTP and POP3, with Telnet for remote access. This page also covers IMAP, HTTPS, DNS, DHCP and SSH, because they appear next to these in exams.</p>
+
+<h3>TCP/IP: the backbone of the Internet</h3>
+<div class="def"><b>Definition</b> <b>TCP</b> (Transmission Control Protocol) is the <b>connection-oriented, reliable</b> transport protocol. It sets up a connection first, breaks data into segments, puts them back in order, retransmits lost parts, and controls the flow so the receiver is not overloaded. <b>IP</b> (Internet Protocol) gives each host an address and routes packets across networks. IP is connectionless and does a best-effort delivery; TCP adds the reliability.</div>
+<div class="ex"><b>Worked idea.</b> A 10 MB file sent by FTP: TCP splits it into segments, numbers them, and resends any segment that is not acknowledged. IP only moves each packet towards the destination address. So reliability comes from TCP, and addressing and routing come from IP.</div>
+<div class="trap"><b>Common mistake:</b> "TCP is connectionless" is wrong. The 2023 Q91 key is <b>D, connection-oriented</b>. UDP is the connectionless transport protocol, which is the opposite of TCP.</div>
+
+<h3>FTP: File Transfer Protocol</h3>
+<div class="def"><b>Definition</b> <b>FTP</b> transfers files between a client and a server over TCP. It uses <b>two connections</b>: a <b>control connection on port 21</b> for commands (login, list, get, put), and a <b>data connection on port 20</b> (in active mode) for the file itself.</div>
+<p class="eq"><span>FTP</span> control port = <b>21</b>, data port = <b>20</b></p>
+<p class="src">Source: NIOS Computer Science 330, L06 §6.3.2 (FTP divides the file into segments and checks errors); NCERT CS Class 12, Ch 10–11 (FTP listed among protocols). Port numbers: see the port table below.</p>
+
+<h3>TELNET: remote login</h3>
+<div class="def"><b>Definition</b> <b>TELNET</b> lets a user log in to a remote computer and run commands as if sitting at it. It uses <b>port 23</b>. Its big weakness: the username, password and commands travel as <b>plain text</b>. For this reason SSH (port 22) replaced it for most uses.</div>
+<p class="src">Source: NCERT CS Class 12, Ch 10–11 (Telnet under "Remote access protocol"); NIOS Computer Science 330, L05.</p>
+
+<h3>SMTP: sending e-mail</h3>
+<div class="def"><b>Definition</b> <b>SMTP</b> (Simple Mail Transfer Protocol) is used to <b>send</b> e-mail. It moves mail from the sender's client to the sender's server, and from one mail server to the next, until it reaches the recipient's server. It uses <b>port 25</b>. SMTP <b>pushes</b> mail; it does not fetch it.</div>
+<p>SMTP only moves mail. The actual mail transfer is done by <b>Message Transfer Agents (MTA)</b> on the servers. Most servers today use ESMTP, an extended version that can carry non-ASCII data such as pictures. MIME is a format, not a protocol, and cannot replace SMTP (NCERT says this explicitly).</p>
+<p class="src">Source: NCERT CS Class 12, Ch 10–11 ("Simple Mail Transfer protocol (SMTP)", "E-Mail Protocols"); NIOS Computer Science 330, L07 (email).</p>
+
+<h3>POP3 and IMAP: receiving e-mail</h3>
+<div class="cards">
+<div><h3>POP3 (Post Office Protocol v3)</h3><p>Downloads mail from the server to one device. Port <b>110</b>. Works well when a single device reads the mail. NCERT: "POP3 makes it easy for anyone to check their email" when the mail program is set up for it.</p></div>
+<div><h3>IMAP (Internet Message Access Protocol)</h3><p>Keeps the mail on the server, so the same mailbox can be read from a phone, a laptop and a PC. Port <b>143</b>. Not in the NCERT list; it is the usual companion of POP3 in exam tables.</p></div>
+</div>
+<div class="ex"><b>Why SMTP cannot receive:</b> NCERT explains that if the destination computer is offline, SMTP cannot deliver the mail. So the mail server holds the mail, and the client later fetches it with POP3 (or IMAP). Sending uses SMTP; receiving uses POP3 or IMAP.</div>
+<p class="src">Source: NCERT CS Class 12, Ch 10–11 ("POP3", "E-Mail Protocols"); NIOS Computer Science 330, L07 (email). IMAP detail: standard textbook knowledge, not in the local NCERT text.</p>
+
+<h3>HTTP: the web protocol</h3>
+<div class="def"><b>Definition</b> <b>HTTP</b> (HyperText Transfer Protocol) is the protocol of the World Wide Web. It is based on <b>client-server request and response</b>: the browser (client) sends a request for a resource, and the web server returns a response. It uses <b>port 80</b>.</div>
+<p>A request names the method and the resource, for example <code>GET /index.html HTTP/1.1</code>. The response has a status line, for example <code>HTTP/1.1 200 OK</code>, followed by the content. The 2020 Q112 paper tests HTTP by name; the 2024 Q118 paper tests the word "protocol".</p>
+<p>NCERT lists three features of HTTP, and the exam follows them:</p>
+<ol class="steps">
+<li><b>Connectionless:</b> after a request, the client disconnects and waits for the response.</li>
+<li><b>Media independent:</b> text, images, sound and video can all be sent, as long as both sides can handle the data.</li>
+<li><b>Stateless:</b> the server and client know each other only during a request, so neither keeps information between requests.</li>
+</ol>
+<div class="trap"><b>Note on the exam view:</b> NCERT calls HTTP "connectionless" and "stateless". This is the answer an HTET paper expects. Real HTTP/1.1 can reuse a TCP connection for several requests, and "cookies" are added by web applications to keep state. Answer with NCERT's wording in the exam.</div>
+<p class="src">Source: NCERT CS Class 12, Ch 10–11 ("HyperText Transfer Protocol (HTTP)": client-server, connectionless, media independent, stateless); RFC 9110 (HTTP semantics, default TCP port 80) in the local copy; RFC 2616 (HTTP/1.1, now obsolete).</p>
+
+<h3>HTTPS: secure HTTP</h3>
+<div class="def"><b>Definition</b> <b>HTTPS</b> is HTTP sent inside <b>TLS</b> (Transport Layer Security). TLS encrypts the data and lets the browser check the server's certificate. It uses <b>port 443</b>. The HTTP messages do not change; TLS sits between HTTP and TCP.</div>
+<div class="ex"><b>Example:</b> opening a bank site shows https:// in the address bar. Port 443 is used, and the login data is encrypted by TLS. The same site on http:// would use port 80 and send the data as plain text.</div>
+<p class="src">Source: RFC 9110 (default TCP port 443 for the https URI scheme) in the local copy; NCERT CS Class 12, Ch 10–11 (HTTP section, for the request-response model). TLS description: standard textbook knowledge.</p>
+
+<h3>SSH, DNS and DHCP: related protocols</h3>
+<div class="cards">
+<div><h3>SSH (Secure Shell)</h3><p>Encrypted remote login and command execution. Port <b>22</b>. Replaces TELNET.</p></div>
+<div><h3>DNS (Domain Name System)</h3><p>Translates a domain name such as <code>example.com</code> into an IP address. Mostly UDP port <b>53</b>, with TCP for large answers. A name-based system, as RFC 1034 describes.</p></div>
+<div><h3>DHCP (Dynamic Host Configuration Protocol)</h3><p>Gives a host its IP address, subnet mask, default gateway and DNS server automatically. Uses UDP: port <b>67</b> for the server, <b>68</b> for the client.</p></div>
+</div>
+<p class="src">Source: NIOS Computer Science 330, L06 (DNS as the domain naming system); RFC 1034 (DNS) in the local copy; DHCP, SSH and port values: IANA registry as known to the author, not re-downloaded for this page.</p>
+
+<h2>Well-known port table</h2>
+<p>Ports 0 to 1023 are the <b>well-known ports</b> (RFC 1122 §4.2.2.1 refers to them). Ports 1024 to 49151 are registered for applications, and 49152 to 65535 are dynamic (used by the client for a temporary port). The table lists the protocols an exam is likely to ask about.</p>
+<table>
+<tr><th>Protocol</th><th>Well-known port</th><th>Transport</th><th>Purpose</th></tr>
+<tr><td>FTP</td><td>20 (data), 21 (control)</td><td>TCP</td><td>File transfer</td></tr>
+<tr><td>SSH</td><td>22</td><td>TCP</td><td>Secure remote login</td></tr>
+<tr><td>TELNET</td><td>23</td><td>TCP</td><td>Remote login (plain text)</td></tr>
+<tr><td>SMTP</td><td>25</td><td>TCP</td><td>Send e-mail</td></tr>
+<tr><td>DNS</td><td>53</td><td>UDP (TCP for large answers)</td><td>Name to IP address</td></tr>
+<tr><td>DHCP</td><td>67 (server), 68 (client)</td><td>UDP</td><td>Automatic IP configuration</td></tr>
+<tr><td>TFTP</td><td>69</td><td>UDP</td><td>Simple file transfer</td></tr>
+<tr><td>HTTP</td><td>80</td><td>TCP</td><td>Web pages</td></tr>
+<tr><td>POP3</td><td>110</td><td>TCP</td><td>Download e-mail</td></tr>
+<tr><td>NTP</td><td>123</td><td>UDP</td><td>Clock synchronisation</td></tr>
+<tr><td>IMAP</td><td>143</td><td>TCP</td><td>E-mail kept on server</td></tr>
+<tr><td>SNMP</td><td>161</td><td>UDP</td><td>Network management</td></tr>
+<tr><td>LDAP</td><td>389</td><td>TCP</td><td>Directory access</td></tr>
+<tr><td>HTTPS</td><td>443</td><td>TCP (with TLS)</td><td>Encrypted web pages</td></tr>
+<tr><td>SMTPS</td><td>465</td><td>TCP</td><td>SMTP over TLS</td></tr>
+<tr><td>IMAPS</td><td>993</td><td>TCP</td><td>IMAP over TLS</td></tr>
+<tr><td>POP3S</td><td>995</td><td>TCP</td><td>POP3 over TLS</td></tr>
+</table>
+<p class="src">Source: port 80 and 443 checked in RFC 9110 (local copy). The other values are from the IANA service-names registry as the author knows it; the IANA file could not be downloaded during this session, so check the list against iana.org before relying on a rare port.</p>
+
+<h2>Diagrams</h2>
+<p>Three pictures: the port map, the e-mail path, and the HTTP and HTTPS stacks.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 330" role="img" aria-label="Table of protocols with their well-known port, transport protocol, TCP/IP layer and use"><rect class="ab" x="20" y="8" width="720" height="30" rx="4"/><text x="32" y="28" font-size="14">Protocol</text><text x="200" y="28" font-size="14">Port</text><text x="300" y="28" font-size="14">Transport</text><text x="420" y="28" font-size="14">TCP/IP layer</text><text x="560" y="28" font-size="14">Used for</text><rect class="bx" x="20" y="44" width="720" height="26" rx="3"/><text x="32" y="62" font-size="14">FTP</text><text x="200" y="62" font-size="14">20, 21</text><text x="300" y="62" font-size="14">TCP</text><text x="420" y="62" font-size="14" class="m">Application</text><text x="560" y="62" font-size="14">file transfer</text><rect class="bx" x="20" y="72" width="720" height="26" rx="3"/><text x="32" y="90" font-size="14">SSH</text><text x="200" y="90" font-size="14">22</text><text x="300" y="90" font-size="14">TCP</text><text x="420" y="90" font-size="14" class="m">Application</text><text x="560" y="90" font-size="14">secure remote login</text><rect class="bx" x="20" y="100" width="720" height="26" rx="3"/><text x="32" y="118" font-size="14">TELNET</text><text x="200" y="118" font-size="14">23</text><text x="300" y="118" font-size="14">TCP</text><text x="420" y="118" font-size="14" class="m">Application</text><text x="560" y="118" font-size="14">remote login (plain text)</text><rect class="bx" x="20" y="128" width="720" height="26" rx="3"/><text x="32" y="146" font-size="14">SMTP</text><text x="200" y="146" font-size="14">25</text><text x="300" y="146" font-size="14">TCP</text><text x="420" y="146" font-size="14" class="m">Application</text><text x="560" y="146" font-size="14">send e-mail</text><rect class="bx" x="20" y="156" width="720" height="26" rx="3"/><text x="32" y="174" font-size="14">DNS</text><text x="200" y="174" font-size="14">53</text><text x="300" y="174" font-size="14">UDP (+TCP)</text><text x="420" y="174" font-size="14" class="m">Application</text><text x="560" y="174" font-size="14">name to IP address</text><rect class="bx" x="20" y="184" width="720" height="26" rx="3"/><text x="32" y="202" font-size="14">DHCP</text><text x="200" y="202" font-size="14">67, 68</text><text x="300" y="202" font-size="14">UDP</text><text x="420" y="202" font-size="14" class="m">Application</text><text x="560" y="202" font-size="14">automatic IP setup</text><rect class="bx" x="20" y="212" width="720" height="26" rx="3"/><text x="32" y="230" font-size="14">HTTP</text><text x="200" y="230" font-size="14">80</text><text x="300" y="230" font-size="14">TCP</text><text x="420" y="230" font-size="14" class="m">Application</text><text x="560" y="230" font-size="14">web pages</text><rect class="bx" x="20" y="240" width="720" height="26" rx="3"/><text x="32" y="258" font-size="14">POP3</text><text x="200" y="258" font-size="14">110</text><text x="300" y="258" font-size="14">TCP</text><text x="420" y="258" font-size="14" class="m">Application</text><text x="560" y="258" font-size="14">download e-mail</text><rect class="bx" x="20" y="268" width="720" height="26" rx="3"/><text x="32" y="286" font-size="14">IMAP</text><text x="200" y="286" font-size="14">143</text><text x="300" y="286" font-size="14">TCP</text><text x="420" y="286" font-size="14" class="m">Application</text><text x="560" y="286" font-size="14">e-mail kept on server</text><rect class="bx" x="20" y="296" width="720" height="26" rx="3"/><text x="32" y="314" font-size="14">HTTPS</text><text x="200" y="314" font-size="14">443</text><text x="300" y="314" font-size="14">TCP (+TLS)</text><text x="420" y="314" font-size="14" class="m">Application</text><text x="560" y="314" font-size="14">encrypted web pages</text></svg><figcaption>Figure 1. Protocol to port to layer map. Every row is an Application-layer protocol; it runs over TCP or UDP, which are Transport-layer protocols, and over IP at the Internet layer.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 230" role="img" aria-label="E-mail flow: sender client to sender server by SMTP, server to server by SMTP, recipient client pulls from recipient server by POP3 or IMAP"><rect class="bx" x="25" y="90" width="140" height="60" rx="6"/><text x="95" y="116" font-size="14" text-anchor="middle">Sender client</text><text x="95" y="136" font-size="14" text-anchor="middle">(MUA)</text><text x="95" y="178" font-size="14" text-anchor="middle" class="m">Composes mail</text><rect class="bx" x="215" y="90" width="140" height="60" rx="6"/><text x="285" y="116" font-size="14" text-anchor="middle">Sender server</text><text x="285" y="136" font-size="14" text-anchor="middle">(MTA)</text><text x="285" y="178" font-size="14" text-anchor="middle" class="m">Relays mail</text><rect class="bx" x="405" y="90" width="140" height="60" rx="6"/><text x="475" y="116" font-size="14" text-anchor="middle">Recipient server</text><text x="475" y="136" font-size="14" text-anchor="middle">(MTA)</text><text x="475" y="178" font-size="14" text-anchor="middle" class="m">Stores until pickup</text><rect class="bx" x="595" y="90" width="140" height="60" rx="6"/><text x="665" y="116" font-size="14" text-anchor="middle">Recipient client</text><text x="665" y="136" font-size="14" text-anchor="middle">(MUA)</text><text x="665" y="178" font-size="14" text-anchor="middle" class="m">Reads mail</text><line class="al" x1="165" y1="120" x2="206" y2="120" stroke-width="2"/><polygon class="a" points="215,120 205,115 205,125"/><line class="al" x1="355" y1="120" x2="396" y2="120" stroke-width="2"/><polygon class="a" points="405,120 395,115 395,125"/><line class="al" x1="595" y1="120" x2="554" y2="120" stroke-width="2"/><polygon class="a" points="545,120 555,115 555,125"/><text x="190" y="80" font-size="14" text-anchor="middle" class="a">SMTP</text><text x="380" y="80" font-size="14" text-anchor="middle" class="a">SMTP</text><text x="570" y="80" font-size="14" text-anchor="middle" class="a">POP3 or IMAP</text><text x="190" y="144" font-size="14" text-anchor="middle" class="m">push</text><text x="380" y="144" font-size="14" text-anchor="middle" class="m">push</text><text x="570" y="144" font-size="14" text-anchor="middle" class="m">pull</text><text x="380" y="216" font-size="14" text-anchor="middle">SMTP sends mail (port 25). POP3 (port 110) or IMAP (port 143) fetches it.</text></svg><figcaption>Figure 2. E-mail flow. SMTP pushes mail from the sender to the sender's server and on to the recipient's server. The recipient's client pulls mail from its server with POP3 or IMAP.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 412" role="img" aria-label="HTTP request and response between browser and web server, and the layer stacks of HTTP on port 80 and HTTPS on port 443 with TLS"><rect class="bx" x="20" y="40" width="140" height="50" rx="6"/><text x="90" y="70" font-size="14" text-anchor="middle">Browser (client)</text><rect class="bx" x="600" y="40" width="140" height="50" rx="6"/><text x="670" y="70" font-size="14" text-anchor="middle">Web server</text><line class="al" x1="160" y1="60" x2="591" y2="60" stroke-width="2"/><polygon class="a" points="600,60 590,55 590,65"/><text x="380" y="52" font-size="14" text-anchor="middle" class="a">request: GET /index.html HTTP/1.1</text><line class="al" x1="600" y1="86" x2="169" y2="86" stroke-width="2"/><polygon class="a" points="160,86 170,81 170,91"/><text x="380" y="110" font-size="14" text-anchor="middle" class="a">response: HTTP/1.1 200 OK, then the page</text><text x="190" y="152" font-size="14" text-anchor="middle">HTTP on port 80 (plain text)</text><text x="570" y="152" font-size="14" text-anchor="middle">HTTPS on port 443 (HTTP inside TLS)</text><rect class="bx" x="40" y="164" width="300" height="44" rx="5"/><text x="190" y="191" font-size="14" text-anchor="middle">HTTP: request and response</text><rect class="bx" x="40" y="216" width="300" height="44" rx="5"/><text x="190" y="243" font-size="14" text-anchor="middle">TCP, port 80</text><rect class="bx" x="40" y="268" width="300" height="44" rx="5"/><text x="190" y="295" font-size="14" text-anchor="middle">IP</text><rect class="bx" x="420" y="164" width="300" height="44" rx="5"/><text x="570" y="191" font-size="14" text-anchor="middle">HTTP: request and response</text><rect class="ab" x="420" y="216" width="300" height="44" rx="5"/><text x="570" y="243" font-size="14" text-anchor="middle">TLS: encrypts and checks the server</text><rect class="bx" x="420" y="268" width="300" height="44" rx="5"/><text x="570" y="295" font-size="14" text-anchor="middle">TCP, port 443</text><rect class="bx" x="420" y="320" width="300" height="44" rx="5"/><text x="570" y="347" font-size="14" text-anchor="middle">IP</text><text x="380" y="400" font-size="14" text-anchor="middle" class="m">TLS sits between HTTP and TCP. The HTTP messages stay the same.</text></svg><figcaption>Figure 3. HTTP is a request and response pair. HTTPS sends the same HTTP messages through a TLS layer, which encrypts them, before TCP port 443.</figcaption></figure>
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Find the job.</b> Is it sending mail, receiving mail, moving a file, opening a web page, logging in remotely, or turning a name into an address?</li>
+<li><b>Name the protocol.</b> Sending mail: SMTP. Receiving mail: POP3 or IMAP. File: FTP. Web: HTTP, or HTTPS if secure. Remote login: TELNET, or SSH if secure. Name to IP: DNS.</li>
+<li><b>Check the layer.</b> All of these are at the Application layer of the TCP/IP model. TCP is Transport and IP is Internet.</li>
+<li><b>Check the port</b> only if the option lists ports. Port 80 is HTTP, 443 is HTTPS, 25 is SMTP, 110 is POP3, 143 is IMAP, 21 is FTP control, 23 is TELNET, 22 is SSH, 53 is DNS.</li>
+<li><b>Look for the trap word.</b> "Reliable" or "connection-oriented" means TCP. "Connectionless" means UDP or IP. "Encrypted" means SSH or HTTPS.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>SMTP vs POP3 / IMAP</h3><p>SMTP sends mail (push). POP3 and IMAP receive it (pull). Port 25 against 110 or 143.</p></div>
+<div><h3>HTTP vs HTTPS</h3><p>Same messages. HTTP is port 80 and plain text. HTTPS is port 443 with TLS encryption.</p></div>
+<div><h3>TELNET vs SSH</h3><p>Both log in remotely. TELNET is port 23 and plain text. SSH is port 22 and encrypted.</p></div>
+<div><h3>TCP vs UDP vs IP</h3><p>TCP is connection-oriented and reliable (Transport). UDP is connectionless (Transport). IP is addressing and routing (Internet).</p></div>
+<div><h3>Socket vs IP address vs port</h3><p>IP address names the host. Port names the service. Socket = both together.</p></div>
+<div><h3>Protocol vs layer vs port</h3><p>Protocol: the rules. Layer: the level in the stack. Port: the number of the service. An option that says "a set of rules" is the protocol.</p></div>
+</div>
+
+<h2>Past questions solved</h2>
+<p>All 10 HTET questions tagged to this topic are solved below. Each key matches the official key in the app's question bank.</p>
+
+<h3>HTET 2020 Q103: "a set of rules" in computer networks</h3>
+<p><b>Answer: B, Protocol.</b> A protocol is the set of rules. A resource locator (URL) and a domain name identify a resource, and "domain" is only a name. Both are wrong.</p>
+
+<h3>HTET 2020 Q104: Socket address</h3>
+<p><b>Answer: B, combination of IP address and port address.</b> A socket is IP + port. A is an address translation, C mixes MAC with domain, and D is not a socket.</p>
+
+<h3>HTET 2020 Q112: protocol used on the World Wide Web</h3>
+<p><b>Answer: C, HTTP.</b> HTT, HPP and HPPT are not protocols. The real one is HTTP.</p>
+
+<h3>HTET 2021 Q110: protocol that provides e-mail facility</h3>
+<p><b>Answer: B, SMTP.</b> FTP is file transfer and TELNET is remote login. Neither is e-mail. <b>D, None of these</b>, is wrong because SMTP is in the list.</p>
+
+<h3>HTET 2022 Q91: Socket address</h3>
+<p><b>Answer: B, combination of IP address and port address.</b> Same question as 2020 Q104; the reasoning is the same.</p>
+
+<h3>HTET 2022 Q112: IEEE 802.11 belongs to</h3>
+<p><b>Answer: A, Wireless LAN.</b> IEEE 802.11 is the family of standards behind Wi-Fi. B (wired LAN) is IEEE 802.3 (Ethernet). C (Bluetooth) is a separate IEEE standard. D (token bus) is IEEE 802.4.</p>
+<p class="src">Source: Wikipedia "Wi-Fi" (local copy: IEEE 802.11 standard family). The 802.3 and 802.4 numbers are standard textbook knowledge.</p>
+
+<h3>HTET 2022 Q130: match OSI layers with functions</h3>
+<p><b>Answer: A, i-b, ii-d, iii-a, iv-c.</b></p>
+<ol class="steps">
+<li>Physical layer: synchronisation of bits, so <b>i-b</b>.</li>
+<li>Data link layer: error control and framing, so <b>ii-d</b>.</li>
+<li>Session layer: dialog control and synchronisation, so <b>iii-a</b>.</li>
+<li>Presentation layer: translation and compression, so <b>iv-c</b>.</li>
+</ol>
+<p>Option B pairs Physical with dialog control, which is wrong. Option D pairs Data link with bit synchronisation, which belongs to the Physical layer.</p>
+<p class="src">Source: Wikipedia "OSI model" (local copy); NCERT CS Class 12, Ch 10–11 (layers). The matching follows standard OSI definitions.</p>
+
+<h3>HTET 2023 Q91: Transmission Control Protocol is</h3>
+<p><b>Answer: D, connection-oriented protocol.</b> TCP first sets up a connection. A (collision-sensitive) and B (collision-less) describe medium access, not TCP. C (connectionless) is UDP.</p>
+
+<h3>HTET 2024 Q118: formal operating rules, procedures or conventions</h3>
+<p><b>Answer: B, Protocol.</b> Routing and switching are functions. A layer is a level in the stack, not a set of rules.</p>
+
+<h3>HTET 2026 Q137: TCP/IP layer for reliable end-to-end delivery with error correction and flow control</h3>
+<p><b>Answer: C, Transport.</b> The Transport layer (TCP) gives end-to-end reliability, error control and flow control. The Network (IP) layer only addresses and routes. Application is where HTTP and SMTP live.</p>
+<div class="trap"><b>Check:</b> the question says "error correction". TCP detects errors and asks for retransmission, which is the usual exam meaning. The key C matches this.</div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>A <b>protocol</b> is a set of rules. A <b>socket</b> = IP address + port.</li>
+<li><b>TCP</b>: connection-oriented, reliable, Transport layer. <b>IP</b>: addressing and routing, Internet layer.</li>
+<li><b>FTP</b>: file transfer, ports 21 (control) and 20 (data).</li>
+<li><b>TELNET</b> 23 and <b>SSH</b> 22: remote login. TELNET is plain text; SSH is encrypted.</li>
+<li><b>SMTP</b> 25 sends mail. <b>POP3</b> 110 and <b>IMAP</b> 143 receive mail.</li>
+<li><b>HTTP</b> 80: web, request and response, connectionless and stateless (NCERT). <b>HTTPS</b> 443: HTTP with TLS.</li>
+<li><b>DNS</b> 53: names to addresses. <b>DHCP</b> 67/68: automatic IP configuration.</li>
+</ul>
+</div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>Q1. Which protocol is used to send e-mail from a client to a server? (A) POP3 (B) SMTP (C) IMAP (D) FTP</summary><p><b>Answer: (B)</b> SMTP sends mail; POP3 and IMAP receive it.</p></details>
+<details class="quiz"><summary>Q2. The well-known port of HTTPS is: (A) 80 (B) 21 (C) 443 (D) 25</summary><p><b>Answer: (C)</b> HTTPS uses TCP port 443. HTTP uses 80.</p></details>
+<details class="quiz"><summary>Q3. Which protocol keeps mail on the server so that it can be read from several devices? (A) POP3 (B) SMTP (C) IMAP (D) TELNET</summary><p><b>Answer: (C)</b> IMAP keeps the mailbox on the server. POP3 usually downloads it to one device.</p></details>
+<details class="quiz"><summary>Q4. The port used by POP3 is: (A) 25 (B) 110 (C) 143 (D) 53</summary><p><b>Answer: (B)</b> POP3 uses port 110. SMTP is 25, IMAP is 143, and DNS is 53.</p></details>
+<details class="quiz"><summary>Q5. Which transport protocol is connection-oriented and reliable? (A) UDP (B) IP (C) TCP (D) DHCP</summary><p><b>Answer: (C)</b> TCP. UDP is connectionless; IP is addressing; DHCP assigns addresses.</p></details>
+<details class="quiz"><summary>Q6. A protocol that gives encrypted remote login and replaces TELNET is: (A) SSH (B) FTP (C) SMTP (D) DNS</summary><p><b>Answer: (A)</b> SSH uses port 22 and encryption. TELNET sends plain text.</p></details>
+<details class="quiz"><summary>Q7. DNS mainly translates: (A) IP addresses to MAC addresses (B) domain names to IP addresses (C) e-mail to files (D) ports to protocols</summary><p><b>Answer: (B)</b> DNS turns names such as example.com into IP addresses.</p></details>
+<details class="quiz"><summary>Q8. In the TCP/IP model, HTTP belongs to the: (A) Physical layer (B) Transport layer (C) Internet layer (D) Application layer</summary><p><b>Answer: (D)</b> HTTP is an application protocol. TCP is Transport and IP is Internet.</p></details>
+<details class="quiz"><summary>Q9. In HTTPS, the layer that encrypts the HTTP data is: (A) TLS (B) IP (C) DHCP (D) SMTP</summary><p><b>Answer: (A)</b> TLS sits between HTTP and TCP and encrypts the data.</p></details>
+<details class="quiz"><summary>Q10. A socket address is made of: (A) MAC address and port (B) IP address and port (C) domain name and MAC address (D) URL and protocol</summary><p><b>Answer: (B)</b> IP address plus port, as in 2020 Q104.</p></details>

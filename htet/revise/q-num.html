@@ -1,0 +1,336 @@
+<figure class="cover"><img src="revise/img/q-num.webp" alt="An abacus with beads in a wooden frame, beside an electronic calculator" loading="lazy"><figcaption>An abacus in use at a kimono shop in Otaru. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AAbacus_actually_in_use_at_kimono_shop_in_Otaru.jpg" target="_blank" rel="noopener">Syced, CC0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 9 questions in 2020 to 2024 (2 in 2020, 3 in 2021, 2 in 2022, 1 in 2023, 1 in 2024). They test simplification with BODMAS, HCF and LCM, divisibility and least numbers, recurring decimals, square roots, and surds. Every one is solved below with the reason the key is right and why each other option fails.</p>
+
+<h2>Introduction: what a number system is</h2>
+<div class="def"><b>Definition</b> A number system is the set of numbers and the rules for working with them. In this unit you learn to tell the types of numbers apart, to simplify expressions in the right order, to test divisibility, to find HCF and LCM, to change recurring decimals into fractions, and to simplify square roots and surds.</div>
+<p>Start with the tree in the Diagrams section. Every number you meet in HTET is a <b>real number</b>. Each real number is either <b>rational</b> (it can be written as p/q with q not 0) or <b>irrational</b> (it cannot). Within the rational numbers sit the integers, and within the integers sit the whole numbers, and within the whole numbers sit the natural numbers. Each step down the tree adds a condition.</p>
+<p class="src">Source: NCERT Mathematics Class 8, Ch 1 "Rational Numbers"; NCERT Mathematics Class 9, Ch 1 "Number Systems"; NCERT Mathematics Class 10, Ch 1 "Real Numbers".</p>
+
+<h2>Core idea: rational and irrational</h2>
+<div class="cards">
+ <div><h3>Rational</h3><p>Can be written as p/q with q not 0. As a decimal it either <b>ends</b> (0.25, 2.375) or <b>repeats</b> (0.333..., 0.1212...).</p></div>
+ <div><h3>Irrational</h3><p>Its decimal <b>never ends and never repeats</b>. Examples: pi, and square roots that do not come out exact, such as sqrt(2) = 1.41421...</p></div>
+ <div><h3>Surd</h3><p>An irrational root that cannot be simplified to a whole number or fraction. sqrt(2), sqrt(3), 2 sqrt(5) are surds. sqrt(16) = 4 is <b>not</b> a surd.</p></div>
+</div>
+<p>Two rules carry most of this unit. First, sqrt(a) × sqrt(b) = sqrt(a × b). Second, a square root of a perfect square is exact: sqrt(144) = 12.</p>
+<p class="src">Source: NCERT Mathematics Class 9, Ch 1 "Number Systems" (rational and irrational numbers, surds); NCERT Mathematics Class 8, Ch 6 "Squares and Square Roots".</p>
+
+<h2>Types with worked steps</h2>
+
+<h3>1. BODMAS: the order of operations</h3>
+<div class="def"><b>Rule</b> Brackets first, then Of, then Division and Multiplication (left to right, same level), then Addition and Subtraction (left to right). The brackets order is ( ) then { } then [ ].</div>
+<ol class="steps">
+ <li><b>Brackets</b> from inside out: ( ), then { }, then [ ].</li>
+ <li><b>Of</b> means multiply: 1/2 of 8 = 1/2 × 8.</li>
+ <li><b>Division and multiplication</b> go left to right. So 6 ÷ 3 × 2 = 2 × 2 = 4, not 6 ÷ 6 = 1.</li>
+ <li><b>Addition and subtraction</b> go left to right last.</li>
+</ol>
+<div class="trap"><b>Common mistake</b> Doing × before ÷ when ÷ comes first. 12 ÷ 4 × 3 = 3 × 3 = 9. Never 12 ÷ 12 = 1.</div>
+
+<h3>2. Divisibility rules</h3>
+<table>
+ <tr><th>Divisor</th><th>Test</th><th>Example</th></tr>
+ <tr><td>2</td><td>last digit is even</td><td>4116: yes</td></tr>
+ <tr><td>3</td><td>digit sum divisible by 3</td><td>4116: 4+1+1+6 = 12, yes</td></tr>
+ <tr><td>4</td><td>last two digits divisible by 4</td><td>4116: 16, yes</td></tr>
+ <tr><td>5</td><td>last digit 0 or 5</td><td>2075: yes</td></tr>
+ <tr><td>6</td><td>divisible by 2 and by 3</td><td>4116: yes</td></tr>
+ <tr><td>8</td><td>last three digits divisible by 8</td><td>3816: 816 = 8 × 102, yes</td></tr>
+ <tr><td>9</td><td>digit sum divisible by 9</td><td>684: 6+8+4 = 18, yes</td></tr>
+ <tr><td>10</td><td>last digit 0</td><td>4120: yes</td></tr>
+ <tr><td>11</td><td>(sum of digits in odd places) minus (sum in even places) is 0 or divisible by 11</td><td>4213: 3-1+2-4 = 0, yes</td></tr>
+ <tr><td>12</td><td>divisible by 3 and by 4</td><td>4116: yes</td></tr>
+ <tr><td>7</td><td>remove the last digit, subtract twice it from the rest; repeat until small</td><td>364: 36 - 8 = 28 = 7 × 4, yes</td></tr>
+</table>
+<p class="src">Source: NCERT Mathematics Class 6, Ch 3 "Playing with Numbers" (divisibility tests, factors and multiples). The tests above are the standard ones from that chapter.</p>
+
+<h3>3. HCF and LCM</h3>
+<div class="def"><b>Definition</b> HCF (highest common factor) is the largest number that divides every given number. LCM (least common multiple) is the smallest number that every given number divides. For two numbers, HCF × LCM = product of the two numbers.</div>
+<ol class="steps">
+ <li>Write each number as a product of primes.</li>
+ <li><b>HCF</b> = product of the primes that appear in <i>all</i> numbers, each with its <i>lowest</i> power.</li>
+ <li><b>LCM</b> = product of all primes that appear in <i>any</i> number, each with its <i>highest</i> power.</li>
+</ol>
+<div class="ex"><b>Worked example</b> 36 = 2² × 3², 84 = 2² × 3 × 7, 120 = 2³ × 3 × 5. HCF = 2² × 3 = 12. LCM = 2³ × 3² × 5 × 7 = 2520.</div>
+<p>Two numbers that share no factor except 1 are <b>co-prime</b>: HCF = 1. For example 14 and 15 are co-prime, and their LCM is 14 × 15 = 210.</p>
+<p class="src">Source: NCERT Mathematics Class 10, Ch 1 "Real Numbers" (HCF and LCM by prime factorisation, fundamental theorem of arithmetic).</p>
+
+<h3>4. Fractions and decimals</h3>
+<div class="def"><b>Rule</b> A recurring decimal is changed to a fraction by subtraction. Let x be the decimal, multiply by 10 or 100 so the repeating part lines up, then subtract.</div>
+<ol class="steps">
+ <li>0.36 repeating: x = 0.3636...; 100x = 36.3636...</li>
+ <li>Subtract: 100x - x = 36, so 99x = 36, so x = 36/99 = <b>4/11</b>.</li>
+ <li>A terminating decimal is a fraction over a power of 10: 2.375 = 2375/1000 = <b>19/8</b>.</li>
+</ol>
+<div class="eq"><span>HCF of fractions</span> = <b>HCF of numerators / LCM of denominators</b></div>
+<div class="eq"><span>LCM of fractions</span> = <b>LCM of numerators / HCF of denominators</b></div>
+<div class="ex"><b>Worked example</b> HCF of 2/3, 4/9, 6/7 = HCF(2, 4, 6) / LCM(3, 9, 7) = 2 / 63.</div>
+
+<h3>5. Square roots by factorisation and by decimals</h3>
+<ol class="steps">
+ <li>Factorise: 7056 = 2⁴ × 3² × 7². Pair equal primes: 2² × 3 × 7 = <b>84</b>.</li>
+ <li>Decimals: sqrt(2.25) = sqrt(225)/10 = 15/10 = <b>1.5</b>. sqrt(0.0625) = sqrt(625)/100 = 25/100 = <b>0.25</b>.</li>
+ <li>Check: 84 × 84 = 7056.</li>
+</ol>
+<p class="src">Source: NCERT Mathematics Class 8, Ch 6 "Squares and Square Roots" (prime factorisation method, decimal square roots).</p>
+
+<h3>6. Surds: simplify, add, rationalise</h3>
+<div class="def"><b>Simplify</b> Take out the largest perfect square from under the root: sqrt(288) = sqrt(144 × 2) = 12 sqrt(2).</div>
+<ol class="steps">
+ <li>sqrt(50) = sqrt(25 × 2) = 5 sqrt(2). sqrt(20) = 2 sqrt(5).</li>
+ <li><b>Add like surds</b> only when the number under the root is the same: 3 sqrt(2) + 5 sqrt(2) - sqrt(8) = 8 sqrt(2) - 2 sqrt(2) = 6 sqrt(2). Note sqrt(8) = 2 sqrt(2).</li>
+ <li><b>Rationalise</b> a denominator with the conjugate. 1 / (sqrt(5) - sqrt(3)) = (sqrt(5) + sqrt(3)) / (5 - 3) = (sqrt(5) + sqrt(3)) / 2 ≈ 1.984.</li>
+</ol>
+<div class="eq"><span>(sqrt a + sqrt b)(sqrt a - sqrt b)</span> = <b>a - b</b></div>
+<div class="def"><b>Nested surd trick</b> sqrt(a + 2 sqrt(b)) is simple when you can find two numbers x and y with x + y = a and x × y = b. Then sqrt(a + 2 sqrt(b)) = sqrt(x) + sqrt(y).</div>
+<div class="ex"><b>Worked example</b> sqrt(3 + 2 sqrt(2)): need x + y = 3 and xy = 2, so x = 2 and y = 1. Answer: sqrt(2) + 1. Check: (1 + sqrt(2))² = 1 + 2 sqrt(2) + 2 = 3 + 2 sqrt(2).</div>
+<p class="src">Source: NCERT Mathematics Class 9, Ch 1 "Number Systems" (surds, rationalising the denominator); NCERT Mathematics Class 10, Ch 1 "Real Numbers".</p>
+
+<h3>7. Factors of a number</h3>
+<div class="def"><b>Rule</b> If N = p^a × q^b × r^c (primes p, q, r), then the number of factors = (a+1)(b+1)(c+1). The sum of factors = (p^(a+1) - 1)/(p - 1) × (q^(b+1) - 1)/(q - 1) × ...</div>
+<div class="ex"><b>Worked example</b> 360 = 2³ × 3² × 5. Number of factors = 4 × 3 × 2 = 24. Sum of factors = 15 × 13 × 6 = 1170.</div>
+
+<h3>8. Relationships between numbers</h3>
+<div class="def"><b>Division algorithm</b> Dividend = divisor × quotient + remainder, and 0 ≤ remainder &lt; divisor.</div>
+<ol class="steps">
+ <li>Divisor 15, quotient 9, remainder 4: dividend = 15 × 9 + 4 = 139.</li>
+ <li>Check: 139 ÷ 15 gives quotient 9 and remainder 4.</li>
+</ol>
+<div class="def"><b>Sum and difference</b> If two numbers have sum S and difference D, the bigger is (S + D)/2 and the smaller is (S - D)/2.</div>
+<ol class="steps"><li>Sum 45 and difference 9: bigger = 54/2 = 27, smaller = 36/2 = 18. Check: 27 + 18 = 45, 27 - 18 = 9.</li></ol>
+<div class="def"><b>Squares</b> A perfect square ends in 0, 1, 4, 5, 6 or 9 only. It can never end in 2, 3, 7 or 8. The sum of the first n odd numbers is n².</div>
+<ol class="steps"><li>Sum of the first 7 odd numbers: 1 + 3 + 5 + 7 + 9 + 11 + 13 = 49 = 7².</li><li>A number ending in 8 (like 1028) is never a perfect square, so there is no need to test it.</li></ol>
+
+<h3>9. Decimals</h3>
+<div class="def"><b>Rule</b> To multiply decimals, multiply as whole numbers, then put the decimal point so the total number of decimal places equals the sum of the places in the factors. To divide by a decimal, shift the point in both numbers until the divisor is a whole number.</div>
+<ol class="steps">
+ <li>0.4 × 0.05: 4 × 5 = 20; places 1 + 2 = 3; so 0.020 = 0.02.</li>
+ <li>2.4 ÷ 0.08: shift both by 2 places: 240 ÷ 8 = 30.</li>
+ <li>Identity trick: (0.6 × 0.6 - 0.4 × 0.4) ÷ (0.6 - 0.4) = (0.6 + 0.4) = 1.</li>
+</ol>
+<p class="src">Source: NCERT Mathematics Class 7, Ch 2 "Fractions and Decimals" (decimal multiplication and division).</p>
+
+<div class="trap"><b>Rule to remember</b> The HCF and LCM methods change for fractions and for decimals. Always convert to whole numbers first (multiply every number by the same power of 10), then apply the whole-number rule.</div>
+
+<h3>10. Mixed numbers and quick tricks</h3>
+<div class="def"><b>Rule</b> A mixed number a b/c = (a × c + b)/c. Add mixed numbers by converting them to improper fractions first.</div>
+<ol class="steps">
+ <li>2 11/12 = (2 × 12 + 11)/12 = 35/12.</li>
+ <li>1 3/4 + 2 1/3 = 7/4 + 7/3 = 21/12 + 28/12 = 49/12 = 4 1/12.</li>
+</ol>
+<div class="ex"><b>Quick tricks</b> (1) Square of a number ending in 5: 75² = (7 × 8) followed by 25 = 5625. (2) Multiply by 11: 36 × 11 = 3, (3 + 6), 6 = 396. (3) Check a division answer by multiplying back: 2736 ÷ 180 = 15 r 36.</div>
+
+<h2>Diagrams</h2>
+<p>The tree of number types. Read from the top: each box is a subset of the box above it.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 466" role="img" aria-label="Tree: real numbers split into rational and irrational; rational into integers and non-integer fractions; integers into negative and whole numbers; whole numbers contain natural numbers"><path d="M380,68 V89.0 H230 V110" class="ln"/><path d="M380,68 V89.0 H610 V110" class="ln"/><path d="M230,166 V189.0 H120 V212" class="ln"/><path d="M230,166 V189.0 H370 V212" class="ln"/><path d="M120,268 V292.0 H60 V316" class="ln"/><path d="M120,268 V292.0 H200 V316" class="ln"/><path d="M200,372 V400" class="ln"/><path d="M610,166 V189.0 H610 V212" class="ln"/><rect x="270" y="16" width="220" height="56" rx="10" class="ab"/><text x="380" y="39" text-anchor="middle">Real numbers</text><text x="380" y="57" text-anchor="middle" class="m" font-size="12">all numbers on the number line</text><rect x="80" y="110" width="300" height="56" rx="10" class="bx"/><text x="230" y="133" text-anchor="middle">Rational numbers</text><text x="230" y="151" text-anchor="middle" class="m" font-size="12">p/q with q not 0; decimal ends or repeats</text><rect x="470" y="110" width="280" height="56" rx="10" class="bx"/><text x="610" y="133" text-anchor="middle">Irrational numbers</text><text x="610" y="151" text-anchor="middle" class="m" font-size="12">decimal never ends or repeats</text><rect x="10" y="212" width="220" height="56" rx="10" class="bx"/><text x="120" y="235" text-anchor="middle">Integers</text><text x="120" y="253" text-anchor="middle" class="m" font-size="12">..., -2, -1, 0, 1, 2, ...</text><rect x="270" y="212" width="200" height="56" rx="10" class="bx"/><text x="370" y="235" text-anchor="middle">Non-integer fractions</text><text x="370" y="253" text-anchor="middle" class="m" font-size="12">3/4, 0.25, 1/3 = 0.333...</text><rect x="490" y="212" width="240" height="56" rx="10" class="bx"/><text x="610" y="235" text-anchor="middle">Surds and other irrationals</text><text x="610" y="253" text-anchor="middle" class="m" font-size="12">sqrt2, sqrt3, 2 sqrt5, pi</text><rect x="4" y="316" width="112" height="56" rx="10" class="bx"/><text x="60" y="339" text-anchor="middle">Negative</text><text x="60" y="357" text-anchor="middle" class="m" font-size="12">-3, -2, -1</text><rect x="125" y="316" width="150" height="56" rx="10" class="bx"/><text x="200" y="339" text-anchor="middle">Whole numbers</text><text x="200" y="357" text-anchor="middle" class="m" font-size="12">0, 1, 2, 3, ...</text><rect x="125" y="400" width="150" height="56" rx="10" class="ab"/><text x="200" y="423" text-anchor="middle">Natural numbers</text><text x="200" y="441" text-anchor="middle" class="m" font-size="12">1, 2, 3, ...</text></svg><figcaption>Figure 1. Number-system tree. Rational numbers include integers and non-integer fractions. Irrational numbers include surds and pi. Whole numbers are 0 with the natural numbers.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>Each question has the full working first, then a fast exam method. Try the question yourself before you read the working.</p>
+<div class="nqs">
+
+ <div class="nq"><p class="q">Simplify 1 3/4 + 2 1/3 and find 75².</p>
+  <ol class="steps"><li>Improper fractions: 7/4 + 7/3 = 21/12 + 28/12 = 49/12.</li><li>49/12 = 4 1/12.</li><li>75² = 7 × 8 = 56, then append 25: 5625.</li></ol>
+  <p class="ans">Answer: 4 1/12 and 5625</p>
+  <div class="ex"><b>Fast exam method</b> Mixed numbers: multiply the whole part by the denominator, add the numerator. For a number ending in 5, use n(n+1) followed by 25.</div></div>
+
+ <div class="nq"><p class="q">Simplify 8 + 2 × 5 - 3.</p>
+  <ol class="steps"><li>Multiplication first: 2 × 5 = 10.</li><li>Now 8 + 10 - 3 = 15.</li></ol>
+  <p class="ans">Answer: 15</p>
+  <div class="ex"><b>Fast exam method</b> Multiply first, then add and subtract left to right.</div></div>
+
+ <div class="nq"><p class="q">Simplify 50 - (1/3 of 36 + 4 × 2).</p>
+  <ol class="steps"><li>"Of" first inside the bracket: 1/3 of 36 = 12.</li><li>Multiplication: 4 × 2 = 8.</li><li>Bracket: 12 + 8 = 20. Then 50 - 20 = 30.</li></ol>
+  <p class="ans">Answer: 30</p>
+  <div class="ex"><b>Fast exam method</b> Inside a bracket, "of" and × come before +. Clear the bracket before the outside subtraction.</div></div>
+
+ <div class="nq"><p class="q">Simplify 48 ÷ [4 + {2 × (6 - 3)}].</p>
+  <ol class="steps"><li>Innermost bracket: 6 - 3 = 3.</li><li>Curly: 2 × 3 = 6.</li><li>Square bracket: 4 + 6 = 10.</li><li>Division: 48 ÷ 10 = 4.8 = 24/5.</li></ol>
+  <p class="ans">Answer: 24/5 (4.8)</p>
+  <div class="ex"><b>Fast exam method</b> Work from the innermost bracket outwards; never mix the levels.</div></div>
+
+ <div class="nq"><p class="q">Simplify 3/4 + 1/2 of 2/3 ÷ 1/6.</p>
+  <ol class="steps"><li>"Of" means ×: 1/2 × 2/3 = 1/3.</li><li>Division: 1/3 ÷ 1/6 = 1/3 × 6 = 2.</li><li>Addition: 3/4 + 2 = 11/4.</li></ol>
+  <p class="ans">Answer: 11/4 = 2 3/4</p>
+  <div class="ex"><b>Fast exam method</b> Turn "of" into × at once, then do ÷ as × reciprocal.</div></div>
+
+ <div class="nq"><p class="q">Simplify (7/8 - 1/4) ÷ (3/2 + 1/3).</p>
+  <ol class="steps"><li>7/8 - 2/8 = 5/8.</li><li>3/2 + 1/3 = 9/6 + 2/6 = 11/6.</li><li>5/8 ÷ 11/6 = 5/8 × 6/11 = 30/88 = 15/44.</li></ol>
+  <p class="ans">Answer: 15/44</p>
+  <div class="ex"><b>Fast exam method</b> Simplify top and bottom separately, then cancel before multiplying.</div></div>
+
+ <div class="nq"><p class="q">Check whether 3816 is divisible by 8, 684 by 9, and 4116 by 12.</p>
+  <ol class="steps"><li>3816 by 8: last three digits 816; 816 ÷ 8 = 102. Yes.</li><li>684 by 9: 6+8+4 = 18, a multiple of 9. Yes, 684 ÷ 9 = 76.</li><li>4116 by 12: last two digits 16 (divisible by 4) and digit sum 12 (divisible by 3). Yes, 4116 ÷ 12 = 343.</li></ol>
+  <p class="ans">Answer: all three are divisible.</p>
+  <div class="ex"><b>Fast exam method</b> 8 uses 3 digits, 4 uses 2 digits, 9 and 3 use the digit sum.</div></div>
+
+ <div class="nq"><p class="q">The number 6 ? 4 is divisible by 9. Find the missing digit.</p>
+  <ol class="steps"><li>Digit sum = 6 + 4 + x = 10 + x.</li><li>10 + x must be a multiple of 9. Only x = 8 works (sum 18).</li><li>Number = 684 = 9 × 76.</li></ol>
+  <p class="ans">Answer: 8</p>
+  <div class="ex"><b>Fast exam method</b> Find the digit sum so far, then add the digit that makes it the next multiple of 9.</div></div>
+
+ <div class="nq"><p class="q">Find the missing digit x so that 4x13 is divisible by 11.</p>
+  <ol class="steps"><li>Number is 4 x 1 3. From the right: 3 - 1 + x - 4 = x - 2.</li><li>x - 2 must be 0 or 11. With digits 0 to 9, x = 2.</li><li>Check: 4213 = 11 × 383.</li></ol>
+  <p class="ans">Answer: x = 2</p>
+  <div class="ex"><b>Fast exam method</b> Alternating sum from the right, set equal to 0 (or 11).</div></div>
+
+ <div class="nq"><p class="q">Find the HCF and LCM of 36, 84 and 120.</p>
+  <ol class="steps"><li>Factors: 36 = 2² × 3², 84 = 2² × 3 × 7, 120 = 2³ × 3 × 5.</li><li>HCF: common primes with lowest powers: 2² × 3 = 12.</li><li>LCM: all primes with highest powers: 2³ × 3² × 5 × 7 = 2520.</li></ol>
+  <p class="ans">Answer: HCF = 12, LCM = 2520</p>
+  <div class="ex"><b>Fast exam method</b> Find the HCF of the first two, then HCF with the third. For LCM, use the highest power of each prime.</div></div>
+
+ <div class="nq"><p class="q">HCF of 48 and 180 is 12. Find their LCM.</p>
+  <ol class="steps"><li>HCF × LCM = 48 × 180 = 8640.</li><li>LCM = 8640 ÷ 12 = 720.</li></ol>
+  <p class="ans">Answer: 720</p>
+  <div class="ex"><b>Fast exam method</b> For two numbers, LCM = product ÷ HCF. This works only for two numbers.</div></div>
+
+ <div class="nq"><p class="q">Three bells ring every 12, 18 and 24 minutes. They ring together at 9:00 a.m. At what time do they next ring together?</p>
+  <ol class="steps"><li>Next together = LCM(12, 18, 24). 12 = 2² × 3, 18 = 2 × 3², 24 = 2³ × 3. LCM = 2³ × 3² = 72 minutes.</li><li>72 minutes = 1 h 12 min. 9:00 + 1:12 = 10:12.</li></ol>
+  <p class="ans">Answer: 10:12 a.m.</p>
+  <div class="ex"><b>Fast exam method</b> "Together again after" always means LCM.</div></div>
+
+ <div class="nq"><p class="q">Find the largest number that divides 62, 92 and 122 leaving the same remainder each time.</p>
+  <ol class="steps"><li>Differences: 92 - 62 = 30 and 122 - 92 = 30.</li><li>The number must divide both differences exactly: HCF(30, 30) = 30.</li><li>Remainder: 62 = 2 × 30 + 2, so the remainder is 2.</li></ol>
+  <p class="ans">Answer: 30 (remainder 2)</p>
+  <div class="ex"><b>Fast exam method</b> Take the differences between the numbers, then their HCF.</div></div>
+
+ <div class="nq"><p class="q">What is the least number to be added to 1000 to make it divisible by 9?</p>
+  <ol class="steps"><li>1000 ÷ 9 = 111 remainder 1.</li><li>To reach the next multiple of 9, add 9 - 1 = 8. Check: 1008 = 9 × 112.</li></ol>
+  <p class="ans">Answer: 8</p>
+  <div class="ex"><b>Fast exam method</b> Least number to add = divisor - remainder. Least number to subtract = remainder.</div></div>
+
+ <div class="nq"><p class="q">Find the least number which leaves remainder 3 when divided by 4, 5 or 6.</p>
+  <ol class="steps"><li>The number minus 3 must be divisible by 4, 5 and 6. LCM(4, 5, 6) = 60.</li><li>Required number = 60 + 3 = 63. Check: 63 leaves 3 in each case.</li></ol>
+  <p class="ans">Answer: 63</p>
+  <div class="ex"><b>Fast exam method</b> Same remainder every time: LCM of the divisors, then add the remainder.</div></div>
+
+ <div class="nq"><p class="q">Express 0.36 recurring (0.3636...) as a fraction in lowest terms, and 2.375 as a fraction.</p>
+  <ol class="steps"><li>x = 0.3636...; 100x = 36.3636...; 99x = 36; x = 36/99 = 4/11.</li><li>2.375 = 2375/1000 = 19/8 after dividing by 125.</li></ol>
+  <p class="ans">Answer: 4/11 and 19/8</p>
+  <div class="ex"><b>Fast exam method</b> For purely recurring digits of length n, put the digits over (10^n - 1). Here 36 over 99.</div></div>
+
+ <div class="nq"><p class="q">Find the HCF of 2/3, 4/9 and 6/7.</p>
+  <ol class="steps"><li>HCF of numerators: HCF(2, 4, 6) = 2.</li><li>LCM of denominators: LCM(3, 9, 7) = 63.</li><li>HCF = 2/63.</li></ol>
+  <p class="ans">Answer: 2/63</p>
+  <div class="ex"><b>Fast exam method</b> HCF of fractions: numerator HCF over denominator LCM. Do not swap them.</div></div>
+
+ <div class="nq"><p class="q">Simplify sqrt(3 + 2 sqrt(2)).</p>
+  <ol class="steps"><li>Find x and y with x + y = 3 and x × y = 2: x = 2, y = 1.</li><li>So the root is sqrt(2) + sqrt(1) = sqrt(2) + 1.</li><li>Check: (sqrt(2) + 1)² = 3 + 2 sqrt(2).</li></ol>
+  <p class="ans">Answer: 1 + sqrt(2)</p>
+  <div class="ex"><b>Fast exam method</b> Split the constant term into two parts whose sum and product match the two terms.</div></div>
+
+ <div class="nq"><p class="q">Find the square root of 7056 and of 2.25 and 0.0625.</p>
+  <ol class="steps"><li>7056 = 2⁴ × 3² × 7². Square root = 2² × 3 × 7 = 84.</li><li>sqrt(2.25) = 1.5 and sqrt(0.0625) = 0.25.</li></ol>
+  <p class="ans">Answer: 84, 1.5, 0.25</p>
+  <div class="ex"><b>Fast exam method</b> For a decimal with an even number of decimal places, drop the point, root it, then put back half the decimal places.</div></div>
+
+ <div class="nq"><p class="q">Simplify sqrt(288), sqrt(50) and 3 sqrt(2) + 5 sqrt(2) - sqrt(8).</p>
+  <ol class="steps"><li>288 = 144 × 2, so sqrt(288) = 12 sqrt(2).</li><li>50 = 25 × 2, so sqrt(50) = 5 sqrt(2).</li><li>sqrt(8) = 2 sqrt(2). Then 3 sqrt(2) + 5 sqrt(2) - 2 sqrt(2) = 6 sqrt(2).</li></ol>
+  <p class="ans">Answer: 12 sqrt(2), 5 sqrt(2), 6 sqrt(2)</p>
+  <div class="ex"><b>Fast exam method</b> Find the biggest square factor under the root. Then add only the like surds.</div></div>
+
+ <div class="nq"><p class="q">Rationalise 1 / (sqrt(5) - sqrt(3)).</p>
+  <ol class="steps"><li>Multiply top and bottom by sqrt(5) + sqrt(3).</li><li>Bottom: (sqrt(5))² - (sqrt(3))² = 5 - 3 = 2.</li><li>Answer = (sqrt(5) + sqrt(3)) / 2 ≈ (2.236 + 1.732) / 2 ≈ 1.984.</li></ol>
+  <p class="ans">Answer: (sqrt(5) + sqrt(3)) / 2</p>
+  <div class="ex"><b>Fast exam method</b> Flip the sign of the second term in the denominator; the bottom becomes a - b.</div></div>
+
+ <div class="nq"><p class="q">If x = 2 + sqrt(3), find x + 1/x and x² + 1/x².</p>
+  <ol class="steps"><li>1/x = 1/(2 + sqrt(3)) = 2 - sqrt(3), because (2 + sqrt(3))(2 - sqrt(3)) = 4 - 3 = 1.</li><li>x + 1/x = (2 + sqrt(3)) + (2 - sqrt(3)) = 4.</li><li>x² + 1/x² = (x + 1/x)² - 2 = 16 - 2 = 14.</li></ol>
+  <p class="ans">Answer: 4 and 14</p>
+  <div class="ex"><b>Fast exam method</b> Find 1/x first by rationalising. Then use (x + 1/x)² = x² + 1/x² + 2.</div></div>
+
+ <div class="nq"><p class="q">Find the number of factors and the sum of the factors of 360.</p>
+  <ol class="steps"><li>360 = 2³ × 3² × 5.</li><li>Number of factors = (3+1)(2+1)(1+1) = 24.</li><li>Sum = (2⁴ - 1)/(2 - 1) × (3³ - 1)/(3 - 1) × (5² - 1)/(5 - 1) = 15 × 13 × 6 = 1170.</li></ol>
+  <p class="ans">Answer: 24 factors, sum 1170</p>
+  <div class="ex"><b>Fast exam method</b> Count exponents plus one and multiply. Use the sum formula only when the sum is asked.</div></div>
+
+ <div class="nq"><p class="q">Find the smallest 5-digit number divisible by both 6 and 9.</p>
+  <ol class="steps"><li>LCM(6, 9) = 18, so the number must be a multiple of 18.</li><li>Smallest 5-digit number is 10000. 10000 ÷ 18 = 555 remainder 10, so the next multiple is 18 × 556 = 10008.</li></ol>
+  <p class="ans">Answer: 10008</p>
+  <div class="ex"><b>Fast exam method</b> Take the LCM, divide the smallest number in the range by it, then go to the next multiple.</div></div>
+
+ <div class="nq"><p class="q">Find the largest 4-digit number exactly divisible by 12.</p>
+  <ol class="steps"><li>Largest 4-digit number is 9999. 9999 ÷ 12 = 833 remainder 3.</li><li>Subtract the remainder: 9999 - 3 = 9996 = 12 × 833.</li></ol>
+  <p class="ans">Answer: 9996</p>
+  <div class="ex"><b>Fast exam method</b> Largest multiple below N = N - (N mod divisor).</div></div>
+
+ <div class="nq"><p class="q">Two numbers have sum 45 and difference 9. Find them.</p>
+  <ol class="steps"><li>Bigger = (45 + 9)/2 = 27.</li><li>Smaller = (45 - 9)/2 = 18.</li></ol>
+  <p class="ans">Answer: 27 and 18</p>
+  <div class="ex"><b>Fast exam method</b> Add the sum and difference, then halve. Subtract the difference, then halve, for the smaller number.</div></div>
+
+ <div class="nq"><p class="q">Find the value of (0.6 × 0.6 - 0.4 × 0.4) ÷ 0.2.</p>
+  <ol class="steps"><li>Numerator is a² - b² with a = 0.6 and b = 0.4, so it equals (a - b)(a + b) = 0.2 × 1.0.</li><li>Divide by 0.2: 1.0.</li></ol>
+  <p class="ans">Answer: 1</p>
+  <div class="ex"><b>Fast exam method</b> Look for a² - b² first; it factorises to (a + b)(a - b) and the bottom term often cancels.</div></div>
+
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+ <li><b>Read the key word first.</b> "Least", "greatest", "together", "same remainder" tell you whether to use LCM, HCF or a remainder method.</li>
+ <li><b>Eliminate by the last digit or by size.</b> Options that end in the wrong digit or are too small can go at once.</li>
+ <li><b>Check the answer backwards.</b> For a square root, square the option. For a least number, divide it by each divisor and look at the remainder.</li>
+ <li><b>Use the formula only after you have checked the simple route.</b> For two numbers, HCF × LCM = product saves time.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+ <tr><th>Pair</th><th>Difference</th></tr>
+ <tr><td>Whole vs natural</td><td>0 is whole but not natural. Natural numbers start at 1.</td></tr>
+ <tr><td>Rational vs irrational</td><td>0.333... is rational (1/3). 0.1010010001... (no repeat) is irrational.</td></tr>
+ <tr><td>Surd vs perfect root</td><td>sqrt(2) is a surd. sqrt(16) = 4 is not a surd.</td></tr>
+ <tr><td>HCF vs LCM</td><td>HCF is never bigger than the smallest number. LCM is never smaller than the biggest number.</td></tr>
+ <tr><td>Divisible by 4 vs 8</td><td>4 uses the last 2 digits, 8 uses the last 3 digits.</td></tr>
+ <tr><td>Fractions: HCF vs LCM</td><td>HCF of fractions uses the numerators' HCF over the denominators' LCM. The reverse gives LCM.</td></tr>
+ <tr><td>Remainder vs divisor</td><td>A remainder is always smaller than the divisor.</td></tr>
+ <tr><td>Co-prime vs prime</td><td>14 and 15 are co-prime (HCF 1) though neither is prime. Two primes are always co-prime.</td></tr>
+ <tr><td>Perfect square vs perfect cube</td><td>Square: 49 = 7². Cube: 343 = 7³. A square needs every prime power even; a cube needs every power a multiple of 3.</td></tr>
+</table>
+
+<h2>HTET past questions, solved</h2>
+<p>Each key below was checked with a calculation. None needed a trap note.</p>
+
+<div class="ex"><b>HTET 2020 Q74 (Key A)</b> Use a² - b² factorisation. Numerator = a⁴ - b⁴ = (a² - b²)(a² + b²). So the whole value is (a² - b²)(a² + b²) / (a² - b²) = a² + b². With a = 7/4 and b = 7/3: a² + b² = 49/16 + 49/9 = 49 × 25 / 144 = 1225/144. Square root = 35/12 = 2 11/12. Option A is right. Options B (2 1/12 = 25/12), C (3 11/12) and D (3 1/12) fail when squared: they give 625/144, 2209/144 and 1369/144, none equal to 1225/144.</div>
+
+<div class="ex"><b>HTET 2020 Q79 (Key C)</b> LCM(8, 15, 24) = 120 = 2³ × 3 × 5. A square needs every prime to an even power, so the number must be 2⁴ × 3² × 5² = 3600 = 60². Option A (120) is not a square. Option B (1800 = 2³ × 3² × 5²) has an odd power of 2. Option D (6400) is not divisible by 3.</div>
+
+<div class="ex"><b>HTET 2021 Q67 (Key B)</b> First number: 0.34 + 0.0067676... = 0.34 + 67/9900 = 0.346767... Second: 0.1333... = 2/15. Adding the exact fractions gives 4753/9900 = 0.48 followed by 01 repeating (0.4801010...), which is option B. Option A (0.48) drops the repeat. Option C (0.4̅8̅ = 0.484848...) and option D (0.48̅ = 0.48888...) have the wrong repeating digits.</div>
+
+<div class="ex"><b>HTET 2021 Q72 (Key A)</b> Write each number over 1000: 11 = 11000/1000, 11.11 = 11110/1000, 0.11 = 110/1000, 0.011 = 11/1000. HCF of numerators (11000, 11110, 110, 11) = 11. LCM of denominators = 1000. HCF = 11/1000 = 0.011. Option A is right.</div>
+
+<div class="ex"><b>HTET 2021 Q77 (Key D)</b> Work from inside out, writing each level as a power of 2. sqrt(2) = 2^(1/2). Then 2 × 2^(1/2) = 2^(3/2), root = 2^(3/4). Then 2 × 2^(3/4) = 2^(7/4), root = 2^(7/8). Then 2^(15/8), root = 2^(15/16). Then 2^(31/16), root = 2^(31/32). Option D is right. Option B (2) is close but not equal: 2 = 2^(32/32), while the value is 2^(31/32), about 1.957. C (1) and A (0) are far too small.</div>
+
+<div class="ex"><b>HTET 2022 Q67 (Key B)</b> Divisor = 12 × quotient = 5 × remainder. Remainder = 36, so divisor = 5 × 36 = 180 and quotient = 180 ÷ 12 = 15. Dividend = divisor × quotient + remainder = 180 × 15 + 36 = 2736. Option B is right.</div>
+
+<div class="ex"><b>HTET 2022 Q69 (Key D)</b> The remainders are 2, 6, 10 for divisors 5, 9, 13. Each is 3 less than the divisor (5-3 = 2, 9-3 = 6, 13-3 = 10). So the number + 3 must be divisible by LCM(5, 9, 13) = 585. Least number = 585 - 3 = 582. Check: 582 ÷ 5 leaves 2; ÷ 9 leaves 6; ÷ 13 leaves 10. Option A (602), B (592) and C (572) fail these checks.</div>
+
+<div class="ex"><b>HTET 2023 Q75 (Key A)</b> 15463 ÷ 107 = 144 remainder 55 (107 × 144 = 15408). To be exact, add 107 - 55 = 52. Check: 15463 + 52 = 15515 = 107 × 145. Option A is right. Option B (55) is the remainder itself, not the number to add: 15463 + 55 leaves remainder 3 when divided by 107.</div>
+
+<div class="ex"><b>HTET 2024 Q64 (Key D)</b> 2880 = 2⁶ × 3² × 5. The power of 5 is 1, which is odd. Dividing by 5 leaves 2⁶ × 3² = 576 = 24², a perfect square. Dividing by 2, 3 or 4 leaves an odd power, so none of them makes a square. Option D (5) is right.</div>
+
+<h2>Recap</h2>
+<div class="recap">
+ <ul>
+  <li><b>Order:</b> brackets, of, ÷ and × left to right, + and - left to right.</li>
+  <li><b>Divisibility:</b> 4 and 8 use the last digits; 3 and 9 use the digit sum; 11 uses the alternating sum.</li>
+  <li><b>HCF:</b> lowest powers of common primes. <b>LCM:</b> highest powers of all primes. HCF × LCM = product (two numbers).</li>
+  <li><b>Fractions:</b> HCF of fractions = HCF(numerators) / LCM(denominators).</li>
+  <li><b>Recurring decimal:</b> subtract to clear the repeat, then divide.</li>
+  <li><b>Surds:</b> take out square factors; add only like surds; rationalise with the conjugate.</li>
+  <li><b>Least number to add</b> = divisor - remainder.</li>
+ </ul>
+</div>
+
+<h2>Practice: 10 MCQs</h2>
+<details class="quiz"><summary>Q1. 20 - 4 × 3 + 6 ÷ 2 = ? A) 5 B) 9 C) 11 D) 27</summary><p>Answer: C. 4 × 3 = 12; 6 ÷ 2 = 3; 20 - 12 + 3 = 11.</p></details>
+<details class="quiz"><summary>Q2. 84 ÷ 7 × 3 = ? A) 4 B) 12 C) 36 D) 252</summary><p>Answer: C. Left to right: 84 ÷ 7 = 12; 12 × 3 = 36.</p></details>
+<details class="quiz"><summary>Q3. Which number is divisible by 11? A) 4325 B) 4213 C) 4402 D) 4327</summary><p>Answer: B. 4213 = 11 × 383. For the others the alternating sum is 2, 2, 4 (not 0).</p></details>
+<details class="quiz"><summary>Q4. HCF of 18, 24 and 30 is ? A) 2 B) 3 C) 6 D) 12</summary><p>Answer: C. 18 = 2 × 3², 24 = 2³ × 3, 30 = 2 × 3 × 5. Common lowest: 2 × 3 = 6.</p></details>
+<details class="quiz"><summary>Q5. LCM of 4, 6 and 10 is ? A) 30 B) 60 C) 120 D) 240</summary><p>Answer: B. 4 = 2², 6 = 2 × 3, 10 = 2 × 5. LCM = 2² × 3 × 5 = 60.</p></details>
+<details class="quiz"><summary>Q6. Least number to add to 1000 to make it divisible by 9 is ? A) 1 B) 7 C) 8 D) 9</summary><p>Answer: C. 1000 leaves remainder 1, so add 8. 1008 = 9 × 112.</p></details>
+<details class="quiz"><summary>Q7. 0.3 recurring × 3 = ? A) 0.9 B) 1 C) 3 D) 0.333</summary><p>Answer: B. 0.3 recurring = 1/3, and 1/3 × 3 = 1.</p></details>
+<details class="quiz"><summary>Q8. sqrt(72) in simplest surd form is ? A) 8 sqrt(2) B) 6 sqrt(2) C) 12 sqrt(6) D) 36 sqrt(2)</summary><p>Answer: B. 72 = 36 × 2, so sqrt(72) = 6 sqrt(2). Option D squares to 2592, far too big.</p></details>
+<details class="quiz"><summary>Q9. 1 / (sqrt(7) + sqrt(6)) = ? A) sqrt(7) + sqrt(6) B) sqrt(7) - sqrt(6) C) 1 D) 13</summary><p>Answer: B. Multiply by (sqrt(7) - sqrt(6)); the bottom becomes 7 - 6 = 1.</p></details>
+<details class="quiz"><summary>Q10. Number of factors of 96 is ? A) 8 B) 10 C) 12 D) 14</summary><p>Answer: C. 96 = 2⁵ × 3, so factors = (5+1)(1+1) = 12.</p></details>

@@ -1,0 +1,543 @@
+<figure class="cover"><img src="revise/img/q-geo.webp" alt="A plastic protractor and compass set on a wooden surface" loading="lazy"><figcaption>A protractor and compass set. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AProtracter_and_compass_combo.jpg" target="_blank" rel="noopener">Nipponeselover, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> In the 2020 to 2024 papers there are 10 geometry, mensuration and trigonometry questions (one each in 2020, 2021, 2022, 2024 and two or three in the others). They test: the ratio of volumes of solids, the ratio of areas of incircle and circumcircle, a sphere melted into cones, the interior and exterior angle of a regular polygon, the circumradius of a triangle made by a line and the axes, an identity with tan and sec, the radius of a circle whose area equals a sum of areas, the square and triangle inscribed in one circle, the ratio of volumes from a ratio of surface areas, and a hollow cylinder's thickness. Every one of them is solved below.</p>
+
+<h2>Triangle centres (त्रिभुज के केंद्र)</h2>
+<div class="def"><b>Definition</b> A triangle has four important centres. Each one is the point where one special family of lines meets. The four are the <b>centroid</b> (medians), the <b>incentre</b> (angle bisectors), the <b>circumcentre</b> (perpendicular bisectors of the sides) and the <b>orthocentre</b> (altitudes). Each centre has a clear property, and that property is what the exam asks.</div>
+<p>The core idea is simple. A <b>median</b> joins a vertex to the midpoint of the opposite side. An <b>altitude</b> joins a vertex to the opposite side at a right angle. An <b>angle bisector</b> cuts a vertex angle into two equal parts. The <b>perpendicular bisector</b> of a side cuts the side into two equal halves at 90 degrees. Once you know which line gives which centre, the properties follow.</p>
+
+<h3>1. Centroid G: the three medians meet</h3>
+<ol class="steps">
+<li>Draw the median from each vertex to the midpoint of the opposite side. All three medians meet at G.</li>
+<li>G divides every median in the ratio <b>2 : 1</b>, counted from the vertex. So AG : GD = 2 : 1, where D is the midpoint of BC.</li>
+<li>G is the <b>centre of mass</b> of the triangle. Its coordinates are the average of the vertices: G = ((x1+x2+x3)/3, (y1+y2+y3)/3).</li>
+</ol>
+<div class="ex"><b>Example</b> A median is 9 cm long. Its vertex-to-centroid part is 2/3 of 9 = 6 cm. The part from the centroid to the midpoint is 3 cm.</div>
+
+<h3>2. Incentre I: the three angle bisectors meet</h3>
+<ol class="steps">
+<li>Draw the bisector of each angle. All three meet at I.</li>
+<li>I is the same distance from all three sides. That distance is the <b>inradius r</b>, and a circle with centre I touches all three sides. This is the <b>incircle</b>.</li>
+<li>r = Area / s, where s = (a+b+c)/2 is the semi-perimeter. For a right triangle, r = (P + B - H)/2, where P and B are the legs and H is the hypotenuse.</li>
+<li>Angle BIC = 90 + A/2. This is a standard result and it is often asked.</li>
+</ol>
+
+<h3>3. Circumcentre O: the three perpendicular bisectors meet</h3>
+<ol class="steps">
+<li>Draw the perpendicular bisector of each side. All three meet at O.</li>
+<li>O is the same distance from all three vertices. That distance is the <b>circumradius R</b>, and a circle with centre O passes through all three vertices. This is the <b>circumcircle</b>.</li>
+<li>R = abc / (4 x Area). For a right triangle, the circumcentre is the <b>midpoint of the hypotenuse</b>, and R = H / 2.</li>
+<li>For an acute triangle, O lies inside the triangle. For an obtuse triangle, O lies outside. For a right triangle, O lies on the hypotenuse.</li>
+<li>For an acute triangle, angle BOC = 2A. This is the angle at the centre, and it is double the angle at the circumference.</li>
+</ol>
+
+<h3>4. Orthocentre H: the three altitudes meet</h3>
+<ol class="steps">
+<li>Drop a perpendicular from each vertex to the opposite side. The three altitudes meet at H.</li>
+<li>For an acute triangle, H lies inside. For an obtuse triangle, H lies outside. For a right triangle, H is at the <b>right-angle vertex</b>.</li>
+<li>For an acute triangle, angle BHC = 180 - A.</li>
+</ol>
+
+<p class="src">Source: NCERT Mathematics Class 9, Ch 7 Triangles (medians, altitudes and the angle bisector properties). The circumcentre and incentre facts are standard textbook results for Class 10, Ch 10 Circles (incircle and tangents). Page numbers not checked.</p>
+
+<h3>Summary of the four centres</h3>
+<div class="cards">
+<div><h3>Centroid G</h3><p>Medians. Divides each median 2 : 1 from the vertex. Centre of mass.</p></div>
+<div><h3>Incentre I</h3><p>Angle bisectors. Equidistant from the sides. Centre of the incircle. Always inside.</p></div>
+<div><h3>Circumcentre O</h3><p>Perpendicular bisectors. Equidistant from the vertices. Centre of the circumcircle. Can be outside.</p></div>
+<div><h3>Orthocentre H</h3><p>Altitudes. For an obtuse triangle it is outside. For a right triangle it is at the right angle.</p></div>
+</div>
+
+<h2>Congruence and similarity (सर्वांगसमता और समरूपता)</h2>
+<div class="def"><b>Definition</b> Two triangles are <b>congruent</b> (सर्वांगसम) when they have the same shape and the same size, so one fits exactly on the other. Two triangles are <b>similar</b> (समरूप) when they have the same shape but possibly a different size. The symbol is ~ for similarity and ≅ for congruence.</div>
+<p>The core idea: for congruence, you need a matching set of three parts. For similarity, you need equal angles, or sides in the same ratio. The shortcut rules are below.</p>
+
+<div class="cards">
+<div><h3>Congruence: SSS, SAS, ASA, RHS</h3><p>SSS: three sides equal. SAS: two sides and the included angle equal. ASA or AAS: two angles and a side equal. RHS: in right triangles, hypotenuse and one side equal. AAA and SSA are not valid rules for congruence.</p></div>
+<div><h3>Similarity: AA, SSS, SAS</h3><p>AA: two angles equal. SSS: all three pairs of sides in the same ratio. SAS: two pairs of sides in the same ratio and the included angle equal.</p></div>
+</div>
+
+<h3>Basic proportionality theorem (Thales)</h3>
+<p>If a line is drawn parallel to one side of a triangle and cuts the other two sides, it divides those sides in the same ratio.</p>
+<p class="eq"><span>DE ∥ BC</span> <b>⇒</b> <span>AD/DB</span> = <b>AE/EC</b></p>
+<div class="ex"><b>Worked example</b> In triangle ABC, DE is parallel to BC. AD = 2 cm, DB = 3 cm, AE = 4 cm. Find EC.
+<ol class="steps"><li>AD/DB = AE/EC, so 2/3 = 4/EC.</li><li>EC = 4 x 3 / 2 = 6 cm.</li></ol></div>
+
+<h3>Areas and sides of similar triangles</h3>
+<p>If two triangles are similar with side ratio k : 1, then their perimeters are in the ratio k : 1 and their areas are in the ratio <b>k² : 1</b>. This is the most tested fact.</p>
+<p class="eq"><span>Sides a : b</span> <b>→</b> <span>Areas a² : b²</span></p>
+<div class="ex"><b>Worked example</b> Two similar triangles have corresponding sides 3 cm and 4 cm. Their areas are in the ratio 9 : 16. The ratio of their perimeters is 3 : 4.</div>
+
+<p class="src">Source: NCERT Mathematics Class 10, Ch 6 Triangles (similarity, BPT and area ratio). Congruence rules: NCERT Mathematics Class 9, Ch 7 Triangles. Page numbers not checked.</p>
+
+<h2>Circles: chords and tangents (वृत्त: जीवा और स्पर्शरेखा)</h2>
+<div class="def"><b>Definition</b> A <b>chord</b> is a line segment joining two points on a circle. A <b>tangent</b> is a line that touches the circle at exactly one point. The point of touching is the <b>point of contact</b>. The line from the centre to a chord, or the line from the centre to the point of contact, is the key line in every problem.</div>
+<p>The core idea: the radius, the chord's half-length and the distance from the centre form a right triangle. The tangent makes a right angle with the radius at the point of contact.</p>
+
+<h3>Chords</h3>
+<ol class="steps">
+<li>The perpendicular from the centre to a chord bisects the chord. If the chord is AB and the foot of the perpendicular is M, then AM = MB.</li>
+<li>In that right triangle, r² = d² + (chord/2)², where d is the distance from the centre to the chord.</li>
+<li>Equal chords are equidistant from the centre. A longer chord is closer to the centre.</li>
+</ol>
+<div class="ex"><b>Worked example</b> A chord of length 16 cm is in a circle of radius 10 cm. Half the chord is 8. d = sqrt(10² - 8²) = sqrt(36) = 6 cm.</div>
+
+<h3>Tangents</h3>
+<ol class="steps">
+<li>The tangent at a point is <b>perpendicular to the radius</b> through that point. So the angle between the radius and the tangent is 90 degrees.</li>
+<li>Two tangents drawn to a circle from one external point are <b>equal in length</b>. If P is outside and PA, PB are tangents, then PA = PB.</li>
+<li>The centre and the external point both lie on the bisector of the angle between the two tangents. So angle OPA = angle OPB.</li>
+<li>Tangent length from P: PT = sqrt(OP² - r²), where OP is the distance from the centre to P.</li>
+<li>If the angle between the two tangents is theta, then angle AOB = 180 - theta, and OP = r / sin(theta/2).</li>
+</ol>
+<div class="ex"><b>Worked example</b> The centre is 13 cm from an external point P and the radius is 5 cm. Tangent length = sqrt(13² - 5²) = sqrt(144) = 12 cm.</div>
+
+<p class="src">Source: NCERT Mathematics Class 9, Ch 10 Circles (chords, perpendicular from centre to chord). NCERT Mathematics Class 10, Ch 10 Circles (tangent is perpendicular to the radius, equal tangents, angle in a semicircle). Page numbers not checked.</p>
+
+<h3>Angles in a circle</h3>
+<ol class="steps">
+<li>The angle subtended by an arc at the <b>centre</b> is double the angle it subtends at any point on the remaining part of the circle.</li>
+<li>Angles in the <b>same segment</b> are equal.</li>
+<li>The angle in a <b>semicircle</b> (the arc is half the circle, so the chord is a diameter) is 90 degrees.</li>
+<li>In a <b>cyclic quadrilateral</b> (all four vertices on the circle), opposite angles add up to 180 degrees.</li>
+</ol>
+<div class="ex"><b>Worked example</b> An arc subtends 35 degrees at a point on the circle. At the centre it subtends 70 degrees. A cyclic quadrilateral has angle A = 80 degrees, so angle C = 180 - 80 = 100 degrees.</div>
+
+<h2>Quadrilaterals (चतुर्भुज)</h2>
+<div class="def"><b>Definition</b> A quadrilateral is a closed figure with four sides. The sum of its four interior angles is always <b>360 degrees</b>. Quadrilaterals are grouped into types: parallelogram, rectangle, rhombus, square, trapezium and kite.</div>
+<p>The core idea: each special quadrilateral has a few fixed facts about its sides, diagonals and angles. Memorise those facts in pairs.</p>
+
+<div class="cards">
+<div><h3>Parallelogram</h3><p>Opposite sides equal and parallel. Opposite angles equal. Adjacent angles add to 180. Diagonals bisect each other. Area = base x height.</p></div>
+<div><h3>Rhombus</h3><p>All four sides equal. Diagonals bisect each other at 90 degrees. Area = (d1 x d2) / 2. Side = sqrt((d1/2)² + (d2/2)²).</p></div>
+<div><h3>Rectangle and square</h3><p>Rectangle: all angles 90, diagonals equal. Square: sides equal and all angles 90. Diagonal of a square = side x sqrt(2).</p></div>
+<div><h3>Trapezium</h3><p>Exactly one pair of parallel sides (called the bases). Area = (sum of parallel sides / 2) x height.</p></div>
+<div><h3>Kite</h3><p>Two pairs of adjacent sides equal. The diagonals are perpendicular. One diagonal bisects the other. Area = (d1 x d2) / 2.</p></div>
+</div>
+<div class="ex"><b>Worked example</b> A rhombus has diagonals 6 cm and 8 cm. The half-diagonals are 3 and 4, so each side = sqrt(9 + 16) = 5 cm. Area = (6 x 8) / 2 = 24 sq cm.</div>
+
+<p class="src">Source: NCERT Mathematics Class 8, Ch 3 Understanding Quadrilaterals (types, angle sum). NCERT Mathematics Class 9, Ch 8 Quadrilaterals (parallelogram and mid-point theorem). Area formulas: NCERT Mathematics Class 9, Ch 9 Areas of Parallelograms and Triangles. Page numbers not checked.</p>
+
+<h2>Regular polygons (नियमित बहुभुज)</h2>
+<div class="def"><b>Definition</b> A <b>regular polygon</b> has all sides equal and all angles equal. A regular polygon with n sides is called an n-gon. Triangle (n = 3), square (4), pentagon (5), hexagon (6), octagon (8), decagon (10), dodecagon (12).</div>
+<p>The core idea: the exterior angles of any polygon add up to 360 degrees. For a regular polygon, the exterior angles are all equal, so each one is 360 / n. Everything else follows from that.</p>
+
+<p class="eq"><span>Sum of interior angles</span> = <b>(n - 2) x 180°</b></p>
+<p class="eq"><span>Each interior angle</span> = <b>(n - 2) x 180° / n</b> = <b>180° - 360°/n</b></p>
+<p class="eq"><span>Each exterior angle</span> = <b>360° / n</b></p>
+<p class="eq"><span>Sum of exterior angles</span> = <b>360°</b> (always, for any polygon)</p>
+<p class="eq"><span>Number of diagonals</span> = <b>n(n - 3) / 2</b></p>
+
+<ol class="steps">
+<li>To find n from an interior angle I, use 360 / n = 180 - I, so n = 360 / (180 - I).</li>
+<li>To find n from an exterior angle E, use n = 360 / E.</li>
+<li>Interior + exterior = 180 at every vertex (they form a straight line).</li>
+</ol>
+<div class="ex"><b>Worked example</b> Each interior angle of a regular polygon is 150 degrees. Exterior = 30. n = 360 / 30 = 12. It is a 12-gon.</div>
+
+<p class="src">Source: NCERT Mathematics Class 8, Ch 3 Understanding Quadrilaterals (polygon angle sum and exterior angle). NCERT Mathematics Class 9, Ch 8 Quadrilaterals (angle sum of a polygon). Page numbers not checked.</p>
+
+<h2>Mensuration of 3D solids (त्रिविमीय आकृतियों का मापन)</h2>
+<div class="def"><b>Definition</b> <b>Mensuration</b> means measuring length, area and volume. For a solid: <b>volume</b> is the space inside; <b>curved surface area (CSA)</b> is the outer curved part only; <b>total surface area (TSA)</b> is all faces together. Use the value of pi as 22/7 when the radius is a multiple of 7, and as 3.14 otherwise, unless the question says otherwise.</div>
+<p>The core idea: when a solid is melted and recast into another solid, the <b>volume stays the same</b>. Surface area changes. Most volume questions are solved by writing "volume before = volume after".</p>
+
+<h3>Formula cards</h3>
+<div class="cards">
+<div><h3>Cuboid (l, b, h)</h3><p>Volume = l x b x h. CSA = 2h(l + b). TSA = 2(lb + bh + hl). Diagonal = sqrt(l² + b² + h²).</p></div>
+<div><h3>Cube (side a)</h3><p>Volume = a³. TSA = 6a². Diagonal = a x sqrt(3). Lateral area = 4a².</p></div>
+<div><h3>Cylinder (radius r, height h)</h3><p>Volume = pi r² h. CSA = 2 pi r h. TSA = 2 pi r (r + h).</p></div>
+<div><h3>Cone (radius r, height h, slant l)</h3><p>l = sqrt(r² + h²). Volume = (1/3) pi r² h. CSA = pi r l. TSA = pi r (r + l).</p></div>
+<div><h3>Sphere (radius r)</h3><p>Volume = (4/3) pi r³. Surface area = 4 pi r².</p></div>
+<div><h3>Hemisphere (radius r)</h3><p>Volume = (2/3) pi r³. CSA = 2 pi r². TSA = 3 pi r² (the flat circular base is included).</p></div>
+<div><h3>Pyramid (base area B, height h)</h3><p>Volume = (1/3) B h. For a regular pyramid, lateral area = (1/2) x perimeter of base x slant height.</p></div>
+<div><h3>Prism (base area B, height h)</h3><p>Volume = B x h. For a triangular prism with equilateral base of side a: B = (sqrt(3)/4) a². CSA = perimeter of base x h.</p></div>
+</div>
+
+<h3>Melting and recasting</h3>
+<ol class="steps">
+<li>Write the volume of the original solid.</li>
+<li>Write the volume of one new solid.</li>
+<li>Number of new solids = (volume of original) / (volume of one new solid).</li>
+</ol>
+<div class="ex"><b>Worked example</b> A sphere of radius 6 cm is melted into a cylinder of radius 2 cm. Sphere volume = (4/3) pi 6³ = 288 pi. Cylinder: pi x 2² x h = 4 pi h. So h = 288 / 4 = 72 cm.</div>
+
+<h3>Hollow solids</h3>
+<p>A hollow cylinder has an outer radius R and an inner radius r. Its volume of metal = pi (R² - r²) h. Thickness = R - r.</p>
+
+<p class="src">Source: NCERT Mathematics Class 8, Ch 11 Mensuration (cube, cuboid, cylinder). NCERT Mathematics Class 9, Ch 13 Surface Areas and Volumes (cuboid, cube, cylinder, cone, sphere, hemisphere). NCERT Mathematics Class 10, Ch 13 Surface Areas and Volumes (combination of solids, melting and recasting). Page numbers not checked.</p>
+
+<h2>Trigonometry (त्रिकोणमिति)</h2>
+<div class="def"><b>Definition</b> <b>Trigonometry</b> studies the relation between the sides and angles of a right triangle. For an angle theta in a right triangle: <b>sin theta = P / H</b>, <b>cos theta = B / H</b>, <b>tan theta = P / B</b>, where P is the perpendicular, B is the base (adjacent side) and H is the hypotenuse.</div>
+<p>The core idea: the side opposite the right angle is H, the longest side. Sine and cosine always use H on the bottom. Tangent uses the two legs. The three reciprocals are cosec, sec and cot.</p>
+
+<h3>Reciprocal ratios and identities</h3>
+<p class="eq"><span>cosec θ</span> = <b>1 / sin θ</b> &nbsp; <span>sec θ</span> = <b>1 / cos θ</b> &nbsp; <span>cot θ</span> = <b>1 / tan θ</b></p>
+<p class="eq"><span>tan θ</span> = <b>sin θ / cos θ</b> &nbsp; <span>cot θ</span> = <b>cos θ / sin θ</b></p>
+<p class="eq"><span>sin² θ + cos² θ</span> = <b>1</b></p>
+<p class="eq"><span>1 + tan² θ</span> = <b>sec² θ</b></p>
+<p class="eq"><span>1 + cot² θ</span> = <b>cosec² θ</b></p>
+<ol class="steps">
+<li>Use sin² + cos² = 1 to find one ratio from another. If sin θ = 3/5, then cos θ = sqrt(1 - 9/25) = 4/5.</li>
+<li>Use 1 + tan² = sec² to find sec from tan. If tan θ = 3/4, then sec θ = 5/4 (take the positive root in the first quadrant).</li>
+<li>For a question with sec and tan together, use (sec θ - tan θ)(sec θ + tan θ) = 1. So sec θ - tan θ = 1 / (sec θ + tan θ).</li>
+</ol>
+
+<h3>Standard angle values</h3>
+<table>
+<tr><th>θ</th><th>0°</th><th>30°</th><th>45°</th><th>60°</th><th>90°</th></tr>
+<tr><td>sin θ</td><td>0</td><td>1/2</td><td>1/√2</td><td>√3/2</td><td>1</td></tr>
+<tr><td>cos θ</td><td>1</td><td>√3/2</td><td>1/√2</td><td>1/2</td><td>0</td></tr>
+<tr><td>tan θ</td><td>0</td><td>1/√3</td><td>1</td><td>√3</td><td>not defined</td></tr>
+<tr><td>cosec θ</td><td>not defined</td><td>2</td><td>√2</td><td>2/√3</td><td>1</td></tr>
+<tr><td>sec θ</td><td>1</td><td>2/√3</td><td>√2</td><td>2</td><td>not defined</td></tr>
+<tr><td>cot θ</td><td>not defined</td><td>√3</td><td>1</td><td>1/√3</td><td>0</td></tr>
+</table>
+
+<h3>Degree and radian</h3>
+<p>A full circle is 360 degrees, or <b>2 pi radians</b>. So 180 degrees = pi radians, and 1 radian = 180 / pi degrees (about 57.3 degrees).</p>
+<p class="eq"><span>Degrees to radians</span>: multiply by <b>pi / 180</b> &nbsp; <span>Radians to degrees</span>: multiply by <b>180 / pi</b></p>
+<p class="eq"><span>Arc length</span> = <b>r theta</b> (theta in radians) &nbsp; <span>Sector area</span> = <b>(1/2) r² theta</b></p>
+<div class="ex"><b>Worked example</b> 135 degrees = 135 x pi / 180 = 3 pi / 4 radians. An arc of a circle of radius 7 cm subtends 60 degrees. Theta = pi / 3, so arc length = 7 x pi / 3 = 22/3 cm (with pi = 22/7).</div>
+
+<h3>Heights and distances</h3>
+<ol class="steps">
+<li>Draw the figure. The <b>angle of elevation</b> is measured up from the horizontal line to the object. The <b>angle of depression</b> is measured down from the horizontal to the object. They are equal (alternate angles).</li>
+<li>Pick the right ratio. If you know the angle, the distance from the foot, and need the height, use tan. If you know the slant length (ladder, rope), use sin or cos.</li>
+<li>For two angles of elevation from two points on one line, eliminate the unknown distance with a subtraction.</li>
+</ol>
+<div class="ex"><b>Worked example 1</b> From a point 50 m from the foot of a tower, the angle of elevation is 30 degrees. Height = 50 tan 30 = 50 / sqrt(3) = 28.87 m.</div>
+<div class="ex"><b>Worked example 2</b> A 10 m ladder makes 60 degrees with the ground. Height on the wall = 10 sin 60 = 5 sqrt(3) = 8.66 m, and the foot is 10 cos 60 = 5 m from the wall.</div>
+<div class="ex"><b>Worked example 3</b> From point A (nearer to the tower) the angle of elevation is 60 degrees, and from point B (40 m further away, on the same line) it is 30 degrees. Let the height be h. Then distance A = h / tan 60 and distance B = h / tan 30, and B - A = 40. So h (sqrt(3) - 1/sqrt(3)) = 40, giving h x 2/sqrt(3) = 40, so h = 20 sqrt(3) = 34.64 m.</div>
+
+<p class="src">Source: NCERT Mathematics Class 10, Ch 8 Introduction to Trigonometry (ratios, identities, standard angles). NCERT Mathematics Class 10, Ch 9 Some Applications of Trigonometry (heights and distances). Degree and radian, arc length: NCERT Mathematics Class 10, Ch 12 Areas Related to Circles. Page numbers not checked.</p>
+
+<h2>MCQ method for this topic</h2>
+<ol class="steps">
+<li>Identify the solid, figure or property first. Write the one formula that the question needs.</li>
+<li>Check units. If the answer is a volume, it must be cubic.</li>
+<li>For ratio questions, use a general symbol (r, h, a) and simplify. Do not plug random numbers.</li>
+<li>For regular polygons, convert the given angle to n with n = 360 / (180 - I) or n = 360 / E.</li>
+<li>For trigonometry, reduce the expression with an identity first. Substitute standard values last.</li>
+<li>Estimate: if the four options differ by a lot, check the order of magnitude before computing.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>Median vs altitude</h3><p>A median ends at the <b>midpoint</b> of the opposite side. An altitude ends at a point on the side making a <b>90 degree</b> angle. They are the same only in an isosceles triangle.</p></div>
+<div><h3>Incentre vs circumcentre</h3><p>The incentre is equal from the <b>sides</b> (inradius). The circumcentre is equal from the <b>vertices</b> (circumradius). The incentre is always inside; the circumcentre may not be.</p></div>
+<div><h3>Centroid vs orthocentre</h3><p>Centroid: 2 : 1 split, always inside. Orthocentre: on the right angle for a right triangle, outside for an obtuse triangle.</p></div>
+<div><h3>Incircle vs circumcircle radius</h3><p>For a square of side a: inradius = a/2, circumradius = a/sqrt(2). Their area ratio is 1 : 2, not 1 : 4.</p></div>
+<div><h3>Ratio of areas vs ratio of sides</h3><p>Similar figures: sides k : 1, areas k² : 1. Volumes of similar solids: k³ : 1. Surface areas: k² : 1.</p></div>
+<div><h3>Hemisphere CSA vs TSA</h3><p>CSA = 2 pi r² (the curved part). TSA = 3 pi r² (curved part plus the flat base).</p></div>
+<div><h3>Sin 2A vs 2 sin A</h3><p>sin 2A = 2 sin A cos A. It is not 2 sin A. Always expand the formula.</p></div>
+<div><h3>Angle of elevation vs depression</h3><p>Elevation: looking <b>up</b> from the ground. Depression: looking <b>down</b> from a height. They are equal angles.</p></div>
+</div>
+
+<h2>Diagrams</h2>
+<p>Four figures: the four triangle centres with their defining lines; the circle facts (tangent perpendicular to the radius, equal tangents, angle in a semicircle); the regular hexagon with its angles; and the trigonometric ratio triangle. The table of standard angles is in the Trigonometry section.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 290" role="img" aria-label="Four centres of one triangle: centroid by medians, incentre by angle bisectors and incircle, circumcentre by perpendicular bisectors and circumcircle, orthocentre by altitudes"><polygon class="bx" points="81.5,28.2 168.3,131.7 27.5,144.0"/><path class="al" d="M81.5,28.2L97.9,137.8"/><path class="al" d="M168.3,131.7L54.5,86.1"/><path class="al" d="M27.5,144.0L124.9,79.9"/><circle class="a" cx="92.4" cy="101.3" r="4"/><text x="100.4" y="105.3" font-size="13">G</text><text x="75.5" y="20.2" font-size="13">A</text><text x="156.3" y="145.7" font-size="13">B</text><text x="35.5" y="158.0" font-size="13">C</text><text class="m" x="95" y="262" text-anchor="middle" font-size="13">Centroid G</text><text class="m" x="95" y="278" text-anchor="middle" font-size="12">3 medians meet</text><polygon class="bx" points="271.5,28.2 358.3,131.7 217.5,144.0"/><circle class="ln" cx="280.9" cy="99.6" r="38.7"/><path class="al" d="M271.5,28.2L285.9,138.0"/><path class="al" d="M358.3,131.7L245.1,84.8"/><path class="al" d="M217.5,144.0L312.7,77.3"/><circle class="a" cx="280.9" cy="99.6" r="4"/><text x="288.9" y="103.6" font-size="13">I</text><text x="265.5" y="20.2" font-size="13">A</text><text x="346.3" y="145.7" font-size="13">B</text><text x="225.5" y="158.0" font-size="13">C</text><text class="m" x="285" y="262" text-anchor="middle" font-size="13">Incentre I</text><text class="m" x="285" y="278" text-anchor="middle" font-size="12">angle bisectors meet</text><polygon class="bx" points="461.5,28.2 548.3,131.7 407.5,144.0"/><circle class="ln" cx="475.0" cy="105.0" r="78"/><path class="al" d="M481.8,182.7L468.2,27.3"/><path class="al" d="M404.3,72.0L545.7,138.0"/><path class="al" d="M534.8,54.9L415.2,155.1"/><circle class="a" cx="475.0" cy="105.0" r="4"/><text x="483.0" y="109.0" font-size="13">O</text><text x="455.5" y="20.2" font-size="13">A</text><text x="536.3" y="145.7" font-size="13">B</text><text x="415.5" y="158.0" font-size="13">C</text><text class="m" x="475" y="262" text-anchor="middle" font-size="13">Circumcentre O</text><text class="m" x="475" y="278" text-anchor="middle" font-size="12">perp. bisectors meet</text><polygon class="bx" points="651.5,28.2 738.3,131.7 597.5,144.0"/><path class="al" d="M651.5,28.2L661.1,138.4"/><path class="al" d="M738.3,131.7L627.3,79.9"/><path class="al" d="M597.5,144.0L686.2,69.6"/><circle class="a" cx="657.2" cy="93.9" r="4"/><text x="665.2" y="97.9" font-size="13">H</text><text x="645.5" y="20.2" font-size="13">A</text><text x="726.3" y="145.7" font-size="13">B</text><text x="605.5" y="158.0" font-size="13">C</text><text class="m" x="665" y="262" text-anchor="middle" font-size="13">Orthocentre H</text><text class="m" x="665" y="278" text-anchor="middle" font-size="12">3 altitudes meet</text></svg><figcaption>Figure 1. The four centres of one acute triangle ABC (all vertices on one circle). G: medians meet, 2 : 1 split. I: angle bisectors meet, centre of the incircle. O: perpendicular bisectors meet, centre of the circumcircle. H: altitudes meet, inside because the triangle is acute.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 255" role="img" aria-label="Three circle facts: tangent at a point is perpendicular to the radius, two tangents from an outside point are equal, and the angle in a semicircle is 90 degrees"><circle class="ln" cx="120" cy="120" r="78"/><path class="al" d="M143.7,17.9L224.0,132.6"/><path class="al" d="M120.0,120.0L183.9,75.3"/><path class="ln" d="M191.3,70.1L196.4,77.5L189.1,82.6"/><circle class="a" cx="120" cy="120" r="3.5"/><circle class="a" cx="183.9" cy="75.3" r="3.5"/><text x="104" y="138" font-size="13">O</text><text x="189.9" y="69.3" font-size="13">T</text><text class="m" x="120" y="245" text-anchor="middle" font-size="13">Tangent ⊥ radius</text><circle class="ln" cx="363" cy="130" r="55"/><path class="al" d="M483.0,40.0L409.8,158.8M483.0,40.0L348.4,77.0"/><path class="ln" d="M363.0,130.0L409.8,158.8M363.0,130.0L348.4,77.0"/><circle class="a" cx="363" cy="130" r="3.5"/><circle class="a" cx="483" cy="40" r="3.5"/><circle class="a" cx="409.8" cy="158.8" r="3.5"/><circle class="a" cx="348.4" cy="77.0" r="3.5"/><text x="347" y="146" font-size="13">O</text><text x="491" y="34" font-size="13">P</text><text x="391.8" y="162.8" font-size="13">A</text><text x="330.4" y="89.0" font-size="13">B</text><text class="m" x="373" y="245" text-anchor="middle" font-size="13">PA = PB (equal tangents)</text><circle class="ln" cx="632" cy="120" r="90"/><path class="al" d="M542.0,120.0L677.0,42.1L722.0,120.0Z"/><path class="ln" d="M668.3,47.1L673.3,55.7L682.0,50.7"/><circle class="a" cx="632" cy="120" r="3.5"/><text x="626" y="138" font-size="13">O</text><text x="526.0" y="124.0" font-size="13">A</text><text x="728.0" y="124.0" font-size="13">B</text><text x="683.0" y="36.1" font-size="13">C</text><text class="m" x="632" y="245" text-anchor="middle" font-size="13">Semicircle: angle = 90°</text></svg><figcaption>Figure 2. Three circle facts. Left: the tangent at T is perpendicular to the radius OT (right-angle mark at T). Middle: from an outside point P, tangents PA and PB are equal. Right: with AB as diameter, the angle ACB in the semicircle is 90 degrees.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 280" role="img" aria-label="Regular hexagon with one side extended: exterior angle 60 degrees and interior angle 120 degrees, with polygon angle formulas"><polygon class="bx" points="290.0,140.0 240.0,53.4 140.0,53.4 90.0,140.0 140.0,226.6 240.0,226.6"/><path class="ln" d="M240.0,53.4L202.5,-11.6" stroke-dasharray="5 4"/><path class="al" d="M255.0,79.4A30 30 0 0 1 210.0,53.4"/><path class="al" d="M217.0,13.6A46 46 0 0 0 194.0,53.4"/><text x="196.0" y="59.4" font-size="13">120</text><text x="193.0" y="13.4" font-size="13">60</text><circle class="a" cx="290.0" cy="140.0" r="3"/><text x="304.0" y="145.0" font-size="13">A</text><circle class="a" cx="240.0" cy="53.4" r="3"/><text x="245.0" y="42.8" font-size="13">B</text><circle class="a" cx="140.0" cy="53.4" r="3"/><text x="127.0" y="42.8" font-size="13">C</text><circle class="a" cx="90.0" cy="140.0" r="3"/><text x="68.0" y="145.0" font-size="13">D</text><circle class="a" cx="140.0" cy="226.6" r="3"/><text x="127.0" y="247.2" font-size="13">E</text><circle class="a" cx="240.0" cy="226.6" r="3"/><text x="245.0" y="247.2" font-size="13">F</text><text x="400" y="36" font-size="14">n = 6 sides</text><text x="400" y="65" font-size="14">Interior angle = 180 x (n-2) / n</text><text x="400" y="94" font-size="14">   = 180 x 4 / 6 = 120</text><text x="400" y="123" font-size="14">Exterior angle = 360 / n = 60</text><text x="400" y="152" font-size="14">Interior + exterior = 180</text><text x="400" y="181" font-size="14">Sum of interior angles = (n-2) x 180 = 720</text><text x="400" y="210" font-size="14">Sum of exterior angles = 360 (always)</text><text x="400" y="239" font-size="14">Diagonals = n(n-3)/2 = 9</text></svg><figcaption>Figure 3. A regular hexagon (n = 6) with one side extended. Exterior angle = 360 / 6 = 60 degrees. Interior angle = 180 - 60 = 120 degrees. Sum of interior angles = (6 - 2) x 180 = 720 degrees.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 260" role="img" aria-label="Right triangle with angle theta at the bottom left, showing hypotenuse, opposite and adjacent sides, and the six ratios"><polygon class="bx" points="60.0,230.0 360.0,230.0 360.0,70.0"/><path class="al" d="M60.0,230.0L360.0,70.0"/><path class="ln" d="M360.0,230.0L360.0,70.0"/><path class="ln" d="M60.0,230.0L360.0,230.0"/><path class="ln" d="M346.0,230.0L346.0,216.0L360.0,216.0"/><path class="a" d="M98.0,230.0A38 38 0 0 0 93.5,212.1" fill="none" stroke-width="1.5"/><text x="104" y="222" font-size="15" class="a">θ</text><text x="210.0" y="252" text-anchor="middle" font-size="14">Base = Adjacent side (B)</text><text x="352" y="155.0" text-anchor="end" font-size="14">Opposite (P)</text><text x="114.0" y="138.0" font-size="14" class="a">Hypotenuse (H)</text><text x="430" y="56" font-size="14">sin θ = P / H    cosec θ = H / P</text><text x="430" y="90" font-size="14">cos θ = B / H    sec θ = H / B</text><text x="430" y="124" font-size="14">tan θ = P / B    cot θ = B / P</text><text x="430" y="158" font-size="14">Right angle is opposite the hypotenuse</text><text x="430" y="192" font-size="14">H is always the longest side</text><text x="430" y="226" font-size="14">Angles theta and 90 - theta swap sin and cos</text></svg><figcaption>Figure 4. The trigonometric ratio triangle. Theta is at the bottom left. The base is adjacent to theta, the vertical side is opposite theta, and the longest side is the hypotenuse. sin = P/H, cos = B/H, tan = P/B.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>Each answer below was checked by calculation. Use pi = 22/7 where the radius is a multiple of 7, and pi = 3.14 otherwise.</p>
+<div class="nqs">
+<div class="nq"><p class="q">Triangle ABC has B(0,0), C(4,0), A(0,3). Find the circumradius.</p>
+<dl><dt>Given</dt><dd>Right angle at B, legs 3 and 4</dd><dt>Find</dt><dd>R</dd></dl>
+<ol class="steps"><li>The circumcentre of a right triangle is the midpoint of the hypotenuse.</li><li>Hypotenuse AC = sqrt(3² + 4²) = 5.</li><li>R = 5 / 2 = 2.5.</li></ol>
+<p class="ans">Answer: 2.5 units</p></div>
+
+<div class="nq"><p class="q">For the same triangle (3, 4, 5), find the inradius.</p>
+<dl><dt>Given</dt><dd>Sides 3, 4, 5; area 6</dd><dt>Find</dt><dd>r</dd></dl>
+<ol class="steps"><li>s = (3 + 4 + 5) / 2 = 6.</li><li>r = Area / s = 6 / 6 = 1.</li></ol>
+<p class="ans">Answer: 1 unit</p></div>
+
+<div class="nq"><p class="q">A triangle has sides 6, 8 and 10 cm. Find its inradius and circumradius.</p>
+<dl><dt>Given</dt><dd>Right triangle with hypotenuse 10</dd><dt>Find</dt><dd>r and R</dd></dl>
+<ol class="steps"><li>Area = (6 x 8) / 2 = 24. s = 12.</li><li>r = 24 / 12 = 2 cm.</li><li>R = hypotenuse / 2 = 5 cm.</li></ol>
+<p class="ans">Answer: r = 2 cm, R = 5 cm</p></div>
+
+<div class="nq"><p class="q">The median from vertex A of a triangle is 9 cm. Find the distance from A to the centroid.</p>
+<dl><dt>Given</dt><dd>Median length 9 cm</dd><dt>Find</dt><dd>AG</dd></dl>
+<ol class="steps"><li>The centroid divides the median 2 : 1 from the vertex.</li><li>AG = (2/3) x 9 = 6 cm.</li></ol>
+<p class="ans">Answer: 6 cm</p></div>
+
+<div class="nq"><p class="q">In a triangle ABC, angle A = 60 degrees and I is the incentre. Find angle BIC.</p>
+<dl><dt>Given</dt><dd>A = 60</dd><dt>Find</dt><dd>BIC</dd></dl>
+<ol class="steps"><li>Standard result: angle BIC = 90 + A/2.</li><li>= 90 + 30 = 120 degrees.</li></ol>
+<p class="ans">Answer: 120 degrees</p></div>
+
+<div class="nq"><p class="q">In an acute triangle, angle A = 70 degrees. Find angle BOC (O = circumcentre) and angle BHC (H = orthocentre).</p>
+<dl><dt>Given</dt><dd>Acute triangle, A = 70</dd><dt>Find</dt><dd>BOC and BHC</dd></dl>
+<ol class="steps"><li>Angle at the centre BOC = 2A = 140 degrees.</li><li>Angle BHC = 180 - A = 110 degrees.</li></ol>
+<p class="ans">Answer: BOC = 140 degrees, BHC = 110 degrees</p></div>
+
+<div class="nq"><p class="q">A chord of length 16 cm is drawn in a circle of radius 10 cm. Find its distance from the centre.</p>
+<dl><dt>Given</dt><dd>Chord 16, r = 10</dd><dt>Find</dt><dd>d</dd></dl>
+<ol class="steps"><li>Half-chord = 8. d² = r² - 8² = 100 - 64 = 36.</li><li>d = 6 cm.</li></ol>
+<p class="ans">Answer: 6 cm</p></div>
+
+<div class="nq"><p class="q">A chord of length 8 cm is in a circle of radius 5 cm. Find the distance of the chord from the centre.</p>
+<dl><dt>Given</dt><dd>Chord 8, r = 5</dd><dt>Find</dt><dd>d</dd></dl>
+<ol class="steps"><li>d = sqrt(5² - 4²) = sqrt(9) = 3 cm.</li></ol>
+<p class="ans">Answer: 3 cm</p></div>
+
+<div class="nq"><p class="q">From an external point P, the tangent length is 12 cm and the centre is 13 cm from P. Find the radius.</p>
+<dl><dt>Given</dt><dd>PT = 12, OP = 13</dd><dt>Find</dt><dd>r</dd></dl>
+<ol class="steps"><li>OT is perpendicular to PT, so OP² = OT² + PT².</li><li>r² = 169 - 144 = 25, r = 5.</li></ol>
+<p class="ans">Answer: 5 cm</p></div>
+
+<div class="nq"><p class="q">Two tangents from an external point P make an angle of 60 degrees with each other. The radius is 6 cm. Find OP.</p>
+<dl><dt>Given</dt><dd>Angle APB = 60, r = 6</dd><dt>Find</dt><dd>OP</dd></dl>
+<ol class="steps"><li>OP bisects angle APB, so angle OPA = 30.</li><li>sin 30 = r / OP, so OP = r / sin 30 = 6 / (1/2) = 12 cm.</li></ol>
+<p class="ans">Answer: 12 cm</p></div>
+
+<div class="nq"><p class="q">A cyclic quadrilateral ABCD has angle A = 80 degrees. Find angle C.</p>
+<dl><dt>Given</dt><dd>A = 80</dd><dt>Find</dt><dd>C</dd></dl>
+<ol class="steps"><li>Opposite angles of a cyclic quadrilateral add up to 180.</li><li>C = 180 - 80 = 100 degrees.</li></ol>
+<p class="ans">Answer: 100 degrees</p></div>
+
+<div class="nq"><p class="q">A rhombus has diagonals 6 cm and 8 cm. Find its side and its area.</p>
+<dl><dt>Given</dt><dd>d1 = 6, d2 = 8</dd><dt>Find</dt><dd>Side, area</dd></dl>
+<ol class="steps"><li>Half-diagonals are 3 and 4. Side = sqrt(9 + 16) = 5 cm.</li><li>Area = (6 x 8) / 2 = 24 sq cm.</li></ol>
+<p class="ans">Answer: side 5 cm, area 24 sq cm</p></div>
+
+<div class="nq"><p class="q">A trapezium has parallel sides 10 cm and 16 cm and height 4 cm. Find its area.</p>
+<dl><dt>Given</dt><dd>a = 10, b = 16, h = 4</dd><dt>Find</dt><dd>Area</dd></dl>
+<ol class="steps"><li>Area = (a + b) / 2 x h = (26 / 2) x 4 = 52 sq cm.</li></ol>
+<p class="ans">Answer: 52 sq cm</p></div>
+
+<div class="nq"><p class="q">A kite has diagonals 8 cm and 10 cm. Find its area.</p>
+<dl><dt>Given</dt><dd>d1 = 8, d2 = 10</dd><dt>Find</dt><dd>Area</dd></dl>
+<ol class="steps"><li>Area = (d1 x d2) / 2 = 80 / 2 = 40 sq cm.</li></ol>
+<p class="ans">Answer: 40 sq cm</p></div>
+
+<div class="nq"><p class="q">Two angles of a quadrilateral are 85 and 95 degrees, and a third is 110 degrees. Find the fourth.</p>
+<dl><dt>Given</dt><dd>85, 95, 110</dd><dt>Find</dt><dd>Fourth angle</dd></dl>
+<ol class="steps"><li>Sum of the angles = 360. 85 + 95 + 110 = 290.</li><li>Fourth angle = 360 - 290 = 70 degrees.</li></ol>
+<p class="ans">Answer: 70 degrees</p></div>
+
+<div class="nq"><p class="q">Each interior angle of a regular polygon is 150 degrees. Find the number of sides and the sum of its interior angles.</p>
+<dl><dt>Given</dt><dd>Interior = 150</dd><dt>Find</dt><dd>n and the angle sum</dd></dl>
+<ol class="steps"><li>Exterior = 180 - 150 = 30. n = 360 / 30 = 12.</li><li>Sum = (12 - 2) x 180 = 1800 degrees.</li></ol>
+<p class="ans">Answer: 12 sides, sum 1800 degrees</p></div>
+
+<div class="nq"><p class="q">Find the sum of the interior angles of a regular nonagon (9 sides), and the size of one interior angle.</p>
+<dl><dt>Given</dt><dd>n = 9</dd><dt>Find</dt><dd>Sum, each angle</dd></dl>
+<ol class="steps"><li>Sum = (9 - 2) x 180 = 1260 degrees.</li><li>Each = 1260 / 9 = 140 degrees.</li></ol>
+<p class="ans">Answer: 1260 degrees, 140 degrees</p></div>
+
+<div class="nq"><p class="q">How many diagonals does a regular hexagon have? How many does a 9-gon have?</p>
+<dl><dt>Given</dt><dd>n = 6 and n = 9</dd><dt>Find</dt><dd>Diagonals</dd></dl>
+<ol class="steps"><li>Hexagon: 6 x 3 / 2 = 9.</li><li>9-gon: 9 x 6 / 2 = 27.</li></ol>
+<p class="ans">Answer: 9 and 27</p></div>
+
+<div class="nq"><p class="q">Each exterior angle of a regular polygon is 24 degrees. Find the number of sides.</p>
+<dl><dt>Given</dt><dd>E = 24</dd><dt>Find</dt><dd>n</dd></dl>
+<ol class="steps"><li>n = 360 / 24 = 15.</li></ol>
+<p class="ans">Answer: 15 sides</p></div>
+
+<div class="nq"><p class="q">The ratio of an interior angle to an exterior angle of a regular polygon is 7 : 2. Find n.</p>
+<dl><dt>Given</dt><dd>Interior : exterior = 7 : 2</dd><dt>Find</dt><dd>n</dd></dl>
+<ol class="steps"><li>Let exterior = 2k, interior = 7k. Then 9k = 180, so k = 20 and exterior = 40.</li><li>n = 360 / 40 = 9.</li></ol>
+<p class="ans">Answer: 9 sides</p></div>
+
+<div class="nq"><p class="q">A cylinder has radius 7 cm and height 10 cm (pi = 22/7). Find its CSA, TSA and volume.</p>
+<dl><dt>Given</dt><dd>r = 7, h = 10</dd><dt>Find</dt><dd>CSA, TSA, V</dd></dl>
+<ol class="steps"><li>CSA = 2 pi r h = 2 x 22/7 x 7 x 10 = 440 sq cm.</li><li>TSA = 2 pi r (r + h) = 2 x 22/7 x 7 x 17 = 748 sq cm.</li><li>V = pi r² h = 22/7 x 49 x 10 = 1540 cu cm.</li></ol>
+<p class="ans">Answer: CSA 440, TSA 748, volume 1540 cu cm</p></div>
+
+<div class="nq"><p class="q">A cone has radius 3 cm and height 4 cm. Find its slant height, CSA and volume (in terms of pi).</p>
+<dl><dt>Given</dt><dd>r = 3, h = 4</dd><dt>Find</dt><dd>l, CSA, V</dd></dl>
+<ol class="steps"><li>l = sqrt(9 + 16) = 5 cm.</li><li>CSA = pi r l = 15 pi sq cm (about 47.1).</li><li>V = (1/3) pi r² h = (1/3) pi x 9 x 4 = 12 pi cu cm (about 37.7).</li></ol>
+<p class="ans">Answer: l = 5 cm, CSA = 15 pi, V = 12 pi cu cm</p></div>
+
+<div class="nq"><p class="q">A sphere has radius 7 cm (pi = 22/7). Find its surface area and volume.</p>
+<dl><dt>Given</dt><dd>r = 7</dd><dt>Find</dt><dd>SA, V</dd></dl>
+<ol class="steps"><li>Surface area = 4 pi r² = 4 x 22/7 x 49 = 616 sq cm.</li><li>Volume = (4/3) pi r³ = (4/3) x 22/7 x 343 = 4312/3 = 1437 1/3 cu cm.</li></ol>
+<p class="ans">Answer: 616 sq cm, 1437 1/3 cu cm</p></div>
+
+<div class="nq"><p class="q">A hemisphere has radius 7 cm (pi = 22/7). Find its CSA and TSA.</p>
+<dl><dt>Given</dt><dd>r = 7</dd><dt>Find</dt><dd>CSA, TSA</dd></dl>
+<ol class="steps"><li>CSA = 2 pi r² = 2 x 22/7 x 49 = 308 sq cm.</li><li>TSA = 3 pi r² = 3 x 22/7 x 49 = 462 sq cm (curved part plus the flat base).</li></ol>
+<p class="ans">Answer: CSA 308, TSA 462 sq cm</p></div>
+
+<div class="nq"><p class="q">A cuboid has sides 2 cm, 3 cm and 6 cm. Find its diagonal, TSA and volume.</p>
+<dl><dt>Given</dt><dd>l = 6, b = 3, h = 2</dd><dt>Find</dt><dd>Diagonal, TSA, V</dd></dl>
+<ol class="steps"><li>Diagonal = sqrt(4 + 9 + 36) = sqrt(49) = 7 cm.</li><li>TSA = 2(6 x 3 + 3 x 2 + 2 x 6) = 2(18 + 6 + 12) = 72 sq cm.</li><li>Volume = 6 x 3 x 2 = 36 cu cm.</li></ol>
+<p class="ans">Answer: diagonal 7 cm, TSA 72 sq cm, volume 36 cu cm</p></div>
+
+<div class="nq"><p class="q">The total surface area of a cube is 150 sq cm. Find its volume.</p>
+<dl><dt>Given</dt><dd>6a² = 150</dd><dt>Find</dt><dd>a³</dd></dl>
+<ol class="steps"><li>a² = 25, so a = 5 cm.</li><li>Volume = 5³ = 125 cu cm.</li></ol>
+<p class="ans">Answer: 125 cu cm</p></div>
+
+<div class="nq"><p class="q">A regular square pyramid has a base of side 6 cm and height 4 cm. Find its volume and its lateral surface area.</p>
+<dl><dt>Given</dt><dd>a = 6, h = 4</dd><dt>Find</dt><dd>V, lateral area</dd></dl>
+<ol class="steps"><li>Volume = (1/3) x 36 x 4 = 48 cu cm.</li><li>Slant height = sqrt(4² + 3²) = 5 cm (3 is half the base side).</li><li>Lateral area = (1/2) x perimeter x slant = (1/2) x 24 x 5 = 60 sq cm.</li></ol>
+<p class="ans">Answer: volume 48 cu cm, lateral area 60 sq cm</p></div>
+
+<div class="nq"><p class="q">A metal sphere of radius 6 cm is melted and recast into a cylinder of radius 2 cm. Find the height of the cylinder.</p>
+<dl><dt>Given</dt><dd>Sphere r = 6, cylinder r = 2</dd><dt>Find</dt><dd>h</dd></dl>
+<ol class="steps"><li>Volume is conserved: (4/3) pi 6³ = pi x 2² x h.</li><li>288 pi = 4 pi h, so h = 72 cm.</li></ol>
+<p class="ans">Answer: 72 cm</p></div>
+
+<div class="nq"><p class="q">A prism has an equilateral triangular base of side 6 cm and length 10 cm. Find its volume.</p>
+<dl><dt>Given</dt><dd>a = 6, length 10</dd><dt>Find</dt><dd>V</dd></dl>
+<ol class="steps"><li>Base area = (sqrt(3)/4) x 6² = 9 sqrt(3) sq cm.</li><li>Volume = 9 sqrt(3) x 10 = 90 sqrt(3) ≈ 155.9 cu cm.</li></ol>
+<p class="ans">Answer: 90 sqrt(3) cu cm (about 155.9)</p></div>
+
+<div class="nq"><p class="q">Two similar triangles have corresponding sides 3, 4, 5 and 6, 8, x. Find x and the ratio of their areas.</p>
+<dl><dt>Given</dt><dd>Scale factor 2</dd><dt>Find</dt><dd>x and area ratio</dd></dl>
+<ol class="steps"><li>Scale factor = 6/3 = 2, so x = 5 x 2 = 10.</li><li>Area ratio = 2² : 1 = 4 : 1 (small : big = 1 : 4).</li></ol>
+<p class="ans">Answer: x = 10, areas in the ratio 1 : 4</p></div>
+
+<div class="nq"><p class="q">In triangle ABC, DE is parallel to BC. AD = 2 cm, DB = 3 cm and AE = 4 cm. Find EC.</p>
+<dl><dt>Given</dt><dd>AD = 2, DB = 3, AE = 4</dd><dt>Find</dt><dd>EC</dd></dl>
+<ol class="steps"><li>By the basic proportionality theorem, AD/DB = AE/EC.</li><li>2/3 = 4/EC, so EC = 6 cm.</li></ol>
+<p class="ans">Answer: 6 cm</p></div>
+
+<div class="nq"><p class="q">A pole 6 m high casts a shadow of 4 m. At the same time, a tree casts a shadow of 10 m. Find the height of the tree.</p>
+<dl><dt>Given</dt><dd>Similar triangles</dd><dt>Find</dt><dd>Tree height</dd></dl>
+<ol class="steps"><li>Height / shadow is the same for both: 6/4 = H/10.</li><li>H = 60 / 4 = 15 m.</li></ol>
+<p class="ans">Answer: 15 m</p></div>
+
+<div class="nq"><p class="q">If sin θ = 3/5, find cos θ and tan θ.</p>
+<dl><dt>Given</dt><dd>sin θ = 3/5</dd><dt>Find</dt><dd>cos θ, tan θ</dd></dl>
+<ol class="steps"><li>cos θ = sqrt(1 - 9/25) = 4/5.</li><li>tan θ = (3/5) / (4/5) = 3/4.</li></ol>
+<p class="ans">Answer: cos θ = 4/5, tan θ = 3/4</p></div>
+
+<div class="nq"><p class="q">Evaluate sin² 30 + cos² 60 + tan 45.</p>
+<dl><dt>Given</dt><dd>Standard values</dd><dt>Find</dt><dd>The value</dd></dl>
+<ol class="steps"><li>sin 30 = 1/2, so sin² 30 = 1/4. cos 60 = 1/2, so cos² 60 = 1/4. tan 45 = 1.</li><li>Total = 1/4 + 1/4 + 1 = 3/2.</li></ol>
+<p class="ans">Answer: 3/2</p></div>
+
+<div class="nq"><p class="q">Evaluate sin 60 cos 30 + cos 60 sin 30.</p>
+<dl><dt>Given</dt><dd>Standard values</dd><dt>Find</dt><dd>The value</dd></dl>
+<ol class="steps"><li>This is sin(60 + 30) = sin 90.</li><li>Direct check: (√3/2)(√3/2) + (1/2)(1/2) = 3/4 + 1/4 = 1.</li></ol>
+<p class="ans">Answer: 1</p></div>
+
+<div class="nq"><p class="q">If cot θ = 5/12, find cosec θ.</p>
+<dl><dt>Given</dt><dd>cot θ = 5/12</dd><dt>Find</dt><dd>cosec θ</dd></dl>
+<ol class="steps"><li>cot = B / P = 5/12, so take B = 5 and P = 12. Then H = sqrt(25 + 144) = 13.</li><li>cosec θ = H / P = 13/12.</li></ol>
+<p class="ans">Answer: 13/12</p></div>
+
+<div class="nq"><p class="q">Convert 135 degrees to radians, and π/5 radians to degrees.</p>
+<dl><dt>Given</dt><dd>135 degrees; π/5 radians</dd><dt>Find</dt><dd>Radians; degrees</dd></dl>
+<ol class="steps"><li>135 x π/180 = 3π/4 radians.</li><li>(π/5) x 180/π = 36 degrees.</li></ol>
+<p class="ans">Answer: 3π/4 radians, 36 degrees</p></div>
+
+<div class="nq"><p class="q">An arc of a circle of radius 7 cm subtends an angle of 60 degrees at the centre. Find its length (pi = 22/7).</p>
+<dl><dt>Given</dt><dd>r = 7, θ = 60</dd><dt>Find</dt><dd>Arc length</dd></dl>
+<ol class="steps"><li>θ = 60 x π/180 = π/3 radians.</li><li>Arc = r θ = 7 x π/3 = 7 x 22/(7 x 3) = 22/3 ≈ 7.33 cm.</li></ol>
+<p class="ans">Answer: 22/3 cm (about 7.33 cm)</p></div>
+
+<div class="nq"><p class="q">From a point 50 m from the foot of a tower, the angle of elevation of the top is 30 degrees. Find the height of the tower.</p>
+<dl><dt>Given</dt><dd>Distance 50, angle 30</dd><dt>Find</dt><dd>Height</dd></dl>
+<ol class="steps"><li>tan 30 = h / 50, so h = 50 / sqrt(3) = 50 sqrt(3) / 3.</li><li>≈ 28.87 m.</li></ol>
+<p class="ans">Answer: 50 / sqrt(3) m, about 28.87 m</p></div>
+
+<div class="nq"><p class="q">A ladder 10 m long makes an angle of 60 degrees with the ground. Find the height it reaches on the wall and the distance of its foot from the wall.</p>
+<dl><dt>Given</dt><dd>Hypotenuse 10, angle 60</dd><dt>Find</dt><dd>Height, base</dd></dl>
+<ol class="steps"><li>Height = 10 sin 60 = 5 sqrt(3) ≈ 8.66 m.</li><li>Base = 10 cos 60 = 5 m.</li></ol>
+<p class="ans">Answer: 5 sqrt(3) m (about 8.66 m) and 5 m</p></div>
+
+<div class="nq"><p class="q">From point A the angle of elevation of a tower top is 60 degrees. From point B, which is 40 m further away on the same line, it is 30 degrees. Find the height of the tower.</p>
+<dl><dt>Given</dt><dd>60 at A (nearer), 30 at B, AB = 40</dd><dt>Find</dt><dd>h</dd></dl>
+<ol class="steps"><li>Distances: from A = h / tan 60, from B = h / tan 30. Their difference is 40.</li><li>h (1/tan 30 - 1/tan 60) = 40, so h (√3 - 1/√3) = 40, h x 2/√3 = 40.</li><li>h = 20√3 ≈ 34.64 m.</li></ol>
+<p class="ans">Answer: 20√3 m (about 34.64 m)</p></div>
+</div>
+
+<h2>HTET past questions, solved</h2>
+<p>All 10 geometry, mensuration and trigonometry questions in the app's 2020 to 2024 papers are solved here. The key printed in the app is checked against the working. No key was doubtful, so no trap box is needed.</p>
+
+<div class="nq">
+<p class="q">HTET 2020 Q65. The radii of two cylinders are in the ratio 2 : 3 and their heights are in the ratio 5 : 3. The ratio of their volumes is:</p>
+<dl><dt>Options</dt><dd>(A) 27 : 20 &nbsp; (B) 20 : 27 &nbsp; (C) 4 : 9 &nbsp; (D) 9 : 4</dd></dl>
+<ol class="steps"><li>V = pi r² h. Ratio = (2² x 5) : (3² x 3) = 20 : 27.</li></ol>
+<p class="ans">Answer: (B) 20 : 27</p>
+<p><b>Why not the others.</b> (A) is the inverse. (C) uses only the radii (4 : 9). (D) is the radius ratio flipped, with no height.</p></div>
+
+<div class="nq">
+<p class="q">HTET 2021 Q71. The ratio of the areas of the incircle and circumcircle of a square is:</p>
+<dl><dt>Options</dt><dd>(A) 1 : 4 &nbsp; (B) 4 : 1 &nbsp; (C) 1 : 2 &nbsp; (D) 2 : 1</dd></dl>
+<ol class="steps"><li>Side a. Incircle radius = a/2. Circumcircle radius = a/√2 (the diagonal is a√2, so half of it).</li><li>Ratio of areas = (a/2)² : (a/√2)² = a²/4 : a²/2 = 1 : 2.</li></ol>
+<p class="ans">Answer: (C) 1 : 2</p>
+<p><b>Why not the others.</b> 1 : 4 is the ratio of the squares of the radii only if the circumradius were a. (B) and (D) are inverted.</p></div>
+
+<div class="nq">
+<p class="q">HTET 2022 Q63. A metallic sphere of radius 10.5 cm is melted and recast into small cones, each of radius 3.5 cm and height 3 cm. The number of cones is:</p>
+<dl><dt>Options</dt><dd>(A) 112 &nbsp; (B) 126 &nbsp; (C) 132 &nbsp; (D) 138</dd></dl>
+<ol class="steps"><li>Sphere volume = (4/3) pi (10.5)³ = (4/3) pi x 1157.625 = 1543.5 pi.</li><li>Cone volume = (1/3) pi (3.5)² x 3 = 12.25 pi.</li><li>Number = 1543.5 / 12.25 = 126.</li></ol>
+<p class="ans">Answer: (B) 126</p>
+<p><b>Why not the others.</b> The options are close, so check each step. (A), (C) and (D) come from rounding the sphere volume or using a wrong cone height.</p></div>
+
+<div class="nq">
+<p class="q">HTET 2023 Q67. The ratio of an interior angle to the exterior angle of a regular polygon is 7 : 2. The number of sides is:</p>
+<dl><dt>Options</dt><dd>(A) 7 &nbsp; (B) 8 &nbsp; (C) 9 &nbsp; (D) 11</dd></dl>
+<ol class="steps"><li>Let exterior = 2k, interior = 7k. Their sum is 180, so 9k = 180 and k = 20. Exterior = 40.</li><li>n = 360 / 40 = 9.</li></ol>
+<p class="ans">Answer: (C) 9</p></div>
+
+<div class="nq">
+<p class="q">HTET 2023 Q74. The radius of the circumcircle of the triangle made by the x-axis, the y-axis and 4x + 3y = 12 is:</p>
+<dl><dt>Options</dt><dd>(A) 2 &nbsp; (B) 2.5 &nbsp; (C) 3 &nbsp; (D) 4</dd></dl>
+<ol class="steps"><li>Intercepts: x = 3 (y = 0) and y = 4 (x = 0). The triangle has vertices (0,0), (3,0), (0,4).</li><li>It is right-angled at the origin, so the hypotenuse is the diameter. Hypotenuse = sqrt(9 + 16) = 5.</li><li>R = 5 / 2 = 2.5.</li></ol>
+<p class="ans">Answer: (B) 2.5 units</p>
+<p><b>Why not the others.</b> (A) and (C) are guesses from the intercepts. (D) is the hypotenuse length, not the radius.</p></div>
+
+<div class="nq">
+<p class="q">HTET 2024 Q63. If tan θ + sec θ = 4, the value of cos θ is:</p>
+<dl><dt>Options</dt><dd>(A) 17/8 &nbsp; (B) 8/17 &nbsp; (C) 15/17 &nbsp; (D) 17/15</dd></dl>
+<ol class="steps"><li>sec² - tan² = 1, so (sec - tan)(sec + tan) = 1. Hence sec - tan = 1/4.</li><li>Add: 2 sec = 4 + 1/4 = 17/4, so sec θ = 17/8.</li><li>cos θ = 1 / sec θ = 8/17.</li></ol>
+<p class="ans">Answer: (B) 8/17</p>
+<p><b>Why not the others.</b> (A) is sec θ, not cos θ. (C) and (D) do not fit the identity.</p></div>
+
+<div class="nq">
+<p class="q">HTET 2024 Q69. The radius of a circular field whose area equals the sum of the areas of three circular fields of radii 8 m, 9 m and 12 m is:</p>
+<dl><dt>Options</dt><dd>(A) 16 m &nbsp; (B) 17 m &nbsp; (C) 18 m &nbsp; (D) 19 m</dd></dl>
+<ol class="steps"><li>pi R² = pi (8² + 9² + 12²) = pi (64 + 81 + 144) = 289 pi.</li><li>R = sqrt(289) = 17 m.</li></ol>
+<p class="ans">Answer: (B) 17 m</p></div>
+
+<div class="nq">
+<p class="q">HTET 2024 Q71. A square and an equilateral triangle are inscribed in a circle. If a and b are their side lengths, which is true?</p>
+<dl><dt>Options</dt><dd>(A) 2a² = 3b² &nbsp; (B) 3a² = 2b² &nbsp; (C) a² = 3b² &nbsp; (D) b² = 2a²</dd></dl>
+<ol class="steps"><li>Circle radius R. The square's diagonal is the diameter, 2R = a√2, so a = R√2 and a² = 2R².</li><li>The equilateral triangle's side is b = R√3 (for a triangle in a circle, b = 2R sin 60), so b² = 3R².</li><li>a² : b² = 2 : 3, so 3a² = 2b².</li></ol>
+<p class="ans">Answer: (B) 3a² = 2b²</p></div>
+
+<div class="nq">
+<p class="q">HTET 2024 Q72. The surface areas of two spheres are in the ratio 1 : 2. The ratio of their volumes is:</p>
+<dl><dt>Options</dt><dd>(A) 1 : 2 &nbsp; (B) 1 : √2 &nbsp; (C) 1 : 2√2 &nbsp; (D) 1 : 4</dd></dl>
+<ol class="steps"><li>Surface area ratio 1 : 2 means r₁² : r₂² = 1 : 2, so r₁ : r₂ = 1 : √2.</li><li>Volume ratio = (r₁ : r₂)³ = 1 : 2√2.</li></ol>
+<p class="ans">Answer: (C) 1 : 2√2</p></div>
+
+<div class="nq">
+<p class="q">HTET 2024 Q74. The volume of a metallic cylindrical pipe is 748 cm³. Its length is 14 cm and its external radius is 9 cm. The thickness of the pipe is:</p>
+<dl><dt>Options</dt><dd>(A) 0.25 cm &nbsp; (B) 0.5 cm &nbsp; (C) 1.0 cm &nbsp; (D) 1.5 cm</dd></dl>
+<ol class="steps"><li>Volume = pi (R² - r²) h = (22/7)(81 - r²)(14) = 44 (81 - r²).</li><li>44 (81 - r²) = 748, so 81 - r² = 17 and r² = 64, r = 8 cm.</li><li>Thickness = R - r = 9 - 8 = 1 cm.</li></ol>
+<p class="ans">Answer: (C) 1.0 cm</p>
+<p><b>Why not the others.</b> The working uses pi = 22/7, which gives exact whole numbers. Using pi = 3.14 gives the same answer to two decimal places.</p></div>
+
+<div class="recap">
+<b>Recap</b>
+<ul>
+<li>Centroid: medians, 2 : 1 split. Incentre: angle bisectors, equal to sides. Circumcentre: perpendicular bisectors, equal to vertices. Orthocentre: altitudes, on the right angle for a right triangle.</li>
+<li>Similar figures: sides k : 1, areas k² : 1, volumes k³ : 1.</li>
+<li>Tangent is perpendicular to the radius. Two tangents from one point are equal. Angle in a semicircle is 90.</li>
+<li>Regular n-gon: exterior = 360/n, interior = 180 - 360/n, sum of interior = (n - 2) 180.</li>
+<li>Volume is conserved on melting. Cylinder TSA = 2 pi r (r + h). Sphere SA = 4 pi r². Hemisphere TSA = 3 pi r².</li>
+<li>sin² + cos² = 1; 1 + tan² = sec²; 1 + cot² = cosec². Radian: 180 degrees = pi radians.</li>
+</ul></div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>Q1. The centroid divides each median in the ratio:</summary><p><b>Answer: 2 : 1</b> (from the vertex to the centroid, then from the centroid to the midpoint). Options were 1 : 2, 2 : 1, 1 : 1, 3 : 1.</p></details>
+<details class="quiz"><summary>Q2. A triangle has sides 5, 12 and 13 cm. Its inradius is:</summary><p><b>Answer: 2 cm.</b> Right triangle: r = (5 + 12 - 13)/2 = 2. Options were 2, 2.5, 3, 4.</p></details>
+<details class="quiz"><summary>Q3. A chord of length 24 cm is in a circle of radius 13 cm. Its distance from the centre is:</summary><p><b>Answer: 5 cm.</b> d = sqrt(13² - 12²) = sqrt(25) = 5. Options were 5, 6, 7, 12.</p></details>
+<details class="quiz"><summary>Q4. The tangent from a point 17 cm away from the centre of a circle of radius 8 cm is:</summary><p><b>Answer: 15 cm.</b> sqrt(17² - 8²) = sqrt(225) = 15. Options were 9, 12, 15, 25.</p></details>
+<details class="quiz"><summary>Q5. The sum of the interior angles of a regular octagon is:</summary><p><b>Answer: 1080 degrees.</b> (8 - 2) x 180 = 1080. Each angle is 135. Options were 900, 1080, 1260, 1440.</p></details>
+<details class="quiz"><summary>Q6. The volume of a cone with radius 6 cm and height 8 cm is:</summary><p><b>Answer: 96 pi cu cm.</b> (1/3) pi x 36 x 8 = 96 pi. Options were 48 pi, 96 pi, 144 pi, 288 pi.</p></details>
+<details class="quiz"><summary>Q7. The value of tan 60 x cot 30 is:</summary><p><b>Answer: 3.</b> tan 60 = √3 and cot 30 = √3, so the product is 3. Options were 1, √3, 3, 1/3.</p></details>
+<details class="quiz"><summary>Q8. The angle 2π/3 radians equals:</summary><p><b>Answer: 120 degrees.</b> (2π/3) x 180/π = 120. Options were 60, 90, 120, 150.</p></details>
+<details class="quiz"><summary>Q9. Two similar triangles have sides in the ratio 2 : 5. The ratio of their areas is:</summary><p><b>Answer: 4 : 25.</b> Area ratio = (2/5)² = 4/25. Options were 2 : 5, 4 : 25, 2 : 25, 4 : 5.</p></details>
+<details class="quiz"><summary>Q10. A ladder 8 m long makes an angle of 30 degrees with the ground. It reaches a height of:</summary><p><b>Answer: 4 m.</b> Height = 8 sin 30 = 8 x 1/2 = 4. Options were 4, 4√3, 8, 6.</p></details>

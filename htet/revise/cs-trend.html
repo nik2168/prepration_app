@@ -1,0 +1,275 @@
+<figure class="cover"><img src="revise/img/cs-trend.webp" alt="A white humanoid robot with a screen on its head, standing in an AI and robotics exhibition beside a glass display case of other robots" loading="lazy"><figcaption>A humanoid robot in the AI and Robotics exhibition at the Heinz Nixdorf MuseumsForum. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AArtificial_Intelligence_%28AI%29_and_Robotics_exhibition_at_the_Heinz_Nixdorf_MuseumsForum.jpg" target="_blank" rel="noopener">Sergei Magel/HNF, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+
+<p class="key"><b>What HTET asked:</b> 13 questions from 2020, 2023, 2024 and 2026. They cover AI and its definition, machine learning methods (logistic regression, PCA, collaborative filtering), hill climbing and greedy best-first search, first-order predicate logic (FOPL), the three cloud service models, the data science lifecycle, and the privacy issue of 5G network slicing. Every question is solved below.</p>
+
+<h2>Introduction</h2>
+<div class="def"><b>Definition</b> An emerging trend is a new technology that is gaining users and setting a new direction for digital life. Some trends fade away; others last and change how we work, learn and live (NCERT CS Class 11, Ch 3, p. 45).</div>
+<p>This chapter covers the trends that will shape the digital economy: artificial intelligence, big data, the Internet of Things, cloud and grid computing, and blockchain. The HTET syllabus line adds machine learning, NLP, robotics, data science, sensors, smart cities, 5G and e-commerce. Study the syllabus line item by item: the exam asks about one term at a time, often with a definition or a single example.</p>
+
+<h2>Syllabus checklist: every item, one line each</h2>
+<p>The HTET syllabus line for Emerging Trends has 14 items. Each one is listed here with its one-line meaning and where it is taught. Tick them off before you move on.</p>
+<table>
+<tr><th>Syllabus item</th><th>One-line meaning</th><th>Where to read</th></tr>
+<tr><td>Artificial intelligence</td><td>Making machines show human-like intelligence (learning, decisions, problem solving).</td><td>NCERT CS 11, Ch 3, p. 45</td></tr>
+<tr><td>Machine learning</td><td>Learning from data without explicit programming; train, test, predict.</td><td>NCERT CS 11, Ch 3, p. 46</td></tr>
+<tr><td>Natural language processing</td><td>Computers handling human language: speech, text, translation, chat.</td><td>NCERT CS 11, Ch 3, p. 46</td></tr>
+<tr><td>Robotics</td><td>Design and use of programmable machines that do tasks automatically.</td><td>NCERT CS 11, Ch 3, p. 48</td></tr>
+<tr><td>Big data</td><td>Data too large, fast and varied for traditional tools; five Vs.</td><td>NCERT CS 11, Ch 3, pp. 49–50</td></tr>
+<tr><td>Data science</td><td>Statistics, programming and domain knowledge to get knowledge from data; lifecycle phases.</td><td>NCERT CS 11, Ch 3, p. 50 (data analytics); lifecycle is standard text</td></tr>
+<tr><td>Internet of Things</td><td>Devices with embedded hardware and software that communicate with each other.</td><td>NCERT CS 11, Ch 3, p. 51</td></tr>
+<tr><td>Sensors</td><td>Devices that take input from the environment and process it; accelerometer, gyroscope.</td><td>NCERT CS 11, Ch 3, p. 52</td></tr>
+<tr><td>Smart cities</td><td>Cities that use IoT and ICT to manage resources and services efficiently.</td><td>NCERT CS 11, Ch 3, pp. 52–53</td></tr>
+<tr><td>Cloud computing</td><td>Computer services delivered over the internet, on pay-per-use; IaaS, PaaS, SaaS.</td><td>NCERT CS 11, Ch 3, pp. 53–55</td></tr>
+<tr><td>Grid computing</td><td>Dispersed nodes that join to act as one virtual supercomputer.</td><td>NCERT CS 11, Ch 3, pp. 55–56</td></tr>
+<tr><td>Blockchain</td><td>Decentralised, append-only ledger that every node copies.</td><td>NCERT CS 11, Ch 3, pp. 56–57</td></tr>
+<tr><td>5G network</td><td>Fifth generation of mobile networks; network slicing splits one network into virtual ones.</td><td>Not in NCERT chapters; HTET 2026 Q134 and standard text</td></tr>
+<tr><td>E-commerce</td><td>Buying and selling over the internet; carts use cookies.</td><td>NCERT CS 12, Ch 12, p. 233; IP 12 internet chapter</td></tr>
+</table>
+<p>VR and AR are not separate syllabus items. NCERT teaches them under AI as "immersive experiences", and the exam asks about them as a pair, so learn them together.</p>
+<p class="src">Source: syllabus line printed by the app (BSEH HTET syllabus, Emerging Trends); page numbers as listed.</p>
+
+<h2>The core idea: data in, learning, action</h2>
+<p>Almost every trend on this page works in the same chain:</p>
+<ol class="steps">
+<li><b>Sensors and devices collect data.</b> Phones, cameras, bulbs, fans and sensors produce large volumes of data (IoT, big data).</li>
+<li><b>Computers store and process it.</b> Cloud and grid computing supply the storage and processing power, often on demand.</li>
+<li><b>Software learns or decides.</b> Machine learning finds patterns in data. AI uses those patterns, or a knowledge base, to decide.</li>
+<li><b>The result acts in the world.</b> A robot moves, a smart city sends an alert, a blockchain records a transaction.</li>
+</ol>
+<p><b>A worked example from NCERT:</b> a smart bridge has wireless sensors that detect a loose bolt or a crack. It alerts the authorities by SMS. The sensors collect data (IoT), the centralised computer analyses it (big data), and the alert is the action (smart city) (NCERT CS Class 11, Ch 3, p. 53).</p>
+
+<h2>Artificial intelligence (AI)</h2>
+<div class="def"><b>Definition</b> AI tries to make machines show human-like intelligence: learning, decision-making and problem solving. A machine behaves intelligently when it is programmed to build a knowledge base and to decide on it, and it can learn from past experience or outcomes (NCERT CS Class 11, Ch 3, p. 45).</div>
+<p>A <b>knowledge base</b> is a store of facts, assumptions and rules that an AI system uses for decisions. Examples the book gives: the intelligent assistants Siri, Google Now, Cortana and Alexa, route-finding that uses traffic data, and automatic tagging of friends in photographs.</p>
+
+<div class="ex"><b>Worked example: an AI knowledge base at work (a rule-based route planner)</b><ol class="steps"><li>The knowledge base holds facts (roads, distances), assumptions (traffic is light at 6 am) and rules (if a road is closed, avoid it).</li><li>The system reads live data: a closed road is reported.</li><li>It applies the rule and removes that road from the options.</li><li>It picks the fastest remaining route and shows it. This is the decision step that NCERT describes (Ch 3, p. 45).</li></ol></div>
+<h3>Machine learning (ML)</h3>
+<div class="def"><b>Definition</b> ML is a subsystem of AI. Computers learn from data using statistical techniques, without being explicitly programmed for each rule (NCERT CS Class 11, Ch 3, p. 46).</div>
+<p>An ML <b>model</b> is first trained on <b>training data</b> and then tested on <b>testing data</b>. When its accuracy is acceptable, it is used to predict results for new, unknown data. Three families you must know by name:</p>
+<div class="cards">
+<div><h3>Supervised</h3><p>Labelled examples teach the model, for example to classify email as spam or not spam. Logistic regression is a supervised method.</p></div>
+<div><h3>Unsupervised</h3><p>No labels. The model finds groups or structure in the data. PCA reduces the number of variables.</p></div>
+<div><h3>Reinforcement</h3><p>The model learns by reward and penalty from its actions, for example a game-playing agent.</p></div>
+</div>
+<p class="src">Source: NCERT CS Class 11, Ch 3, p. 46 (definition and training/testing). The three families and their examples are standard textbook knowledge (not in the NCERT chapter), added to answer the HTET questions below.</p>
+
+<div class="ex"><b>Worked example: ML that learns a spam filter</b><ol class="steps"><li>Training: give the model many emails labelled "spam" or "not spam".</li><li>Testing: check it on emails it has not seen before, and measure accuracy.</li><li>If accuracy is acceptable, use the model on new mail. Otherwise train again with more data.</li><li>Prediction: a new email with the words "free prize" is flagged as spam.</li></ol></div>
+<h3>Deep learning (DL)</h3>
+<div class="def"><b>Definition</b> DL is a part of ML. It uses multi-layered neural networks, where the word "deep" means many layers, to do classification, regression and representation learning.</div>
+<p>DL is the innermost circle in the diagram below: every DL method is ML, and every ML method is AI. The reverse is not always true.</p>
+
+<h3>Natural language processing (NLP)</h3>
+<div class="def"><b>Definition</b> NLP deals with the interaction between humans and computers in a human language such as Hindi or English (NCERT CS Class 11, Ch 3, p. 46).</div>
+<ul>
+<li><b>Predictive typing</b> (the next word suggested by a search box) and <b>spell checking</b> are NLP.</li>
+<li><b>Speech to text</b> and <b>text to speech</b> let you search or control devices with your voice.</li>
+<li><b>Machine translation</b> converts text from one language to another with fair accuracy.</li>
+<li><b>Automated customer service</b>: software answers customers' queries or complaints.</li>
+</ul>
+<p>Other NLP tasks in the HTET syllabus include <b>first-order predicate logic (FOPL)</b>, a formal logic used to represent knowledge in AI. Its full name is First Order Predicate Logic, not "First Out" or "Prepositional" (see HTET 2024 Q96 below).</p>
+
+<h3>Immersive experiences: virtual reality (VR) and augmented reality (AR)</h3>
+<div class="cards">
+<div><h3>Virtual reality (VR)</h3><p>A three-dimensional, computer-generated situation that simulates the real world. The user is immersed in it through a headset. To feel more real, it adds sound, smell, motion and temperature. Used in gaming, military training, medical procedures and driving simulators.</p></div>
+<div><h3>Augmented reality (AR)</h3><p>Computer-generated information is superimposed on the physical world. AR does not create a new world. It adds digital information to what you already see, for example a location-based app that shows the history of a monument when you point the camera at it.</p></div>
+</div>
+<div class="trap"><b>Common mix-up:</b> VR replaces the surroundings with a made-up world; AR keeps the real world and adds to it. If the question says "the real surroundings are still visible and information is added", the answer is AR.</div>
+<p class="src">Source: NCERT CS Class 11, Ch 3, pp. 46–47 (NLP and immersive experiences).</p>
+
+<div class="ex"><b>Worked example: is it an augmented or a virtual reality experience?</b><ol class="steps"><li>Ask: is the real room or street still visible? If yes, the information is added to it, so it is <b>AR</b>.</li><li>Ask: is the whole scene computer-made and entered through a headset? If yes, it is <b>VR</b>.</li><li>A pilot practising in a full cockpit simulator: VR. A phone camera that shows shop reviews over a real street: AR.</li></ol></div>
+<h3>Robotics</h3>
+<div class="def"><b>Definition</b> A robot is a machine that carries out one or more tasks automatically, with accuracy and precision. It is programmable by a computer. Robotics is the interdisciplinary branch that deals with the design, fabrication, operation and use of robots. It draws on mechanical engineering, electronics and computer science.</div>
+<p>Sensors are the prime components of a robot. Robot types named in NCERT: <b>wheeled</b>, <b>legged</b>, <b>manipulators</b> (arms) and <b>humanoids</b> (robots that resemble humans). Examples: NASA's Mars Exploration Rover, which studies the planet Mars; Sophia, a humanoid that uses AI and facial recognition; and drones, which fly by remote control or on software-controlled flight plans.</p>
+<p class="src">Source: NCERT CS Class 11, Ch 3, p. 48 (robotics).</p>
+
+<div class="ex"><b>Worked example: a robot or not?</b><ol class="steps"><li>Does it carry out a task on its own with accuracy? Check.</li><li>Is it programmable by a computer, following instructions in a program? Check.</li><li>Does it use sensors to understand its surroundings? Check (NCERT: sensors are a prime component).</li><li>A wheeled arm in a factory that welds parts: robot. A plain hand-operated drill: not a robot.</li></ol></div>
+<h2>Big data and data science</h2>
+<div class="def"><b>Definition</b> Big data is a set of data so large, varied and fast-growing that traditional data processing tools cannot process and analyse it (NCERT CS Class 11, Ch 3, p. 49). The book notes that about 2.5 quintillion bytes of data are created each day.</div>
+<p>Big data is not only large. It also brings challenges of integration, storage, analysis, searching, processing, transfer, querying and visualisation. Its five characteristics, the <b>five Vs</b>, are in the diagram below.</p>
+<table>
+<tr><th>V</th><th>Meaning (NCERT, pp. 49–50)</th></tr>
+<tr><td>Volume</td><td>The enormous size of the data set.</td></tr>
+<tr><td>Velocity</td><td>The rate at which data is generated and stored.</td></tr>
+<tr><td>Variety</td><td>Structured, semi-structured and unstructured data: text, images, videos, web pages.</td></tr>
+<tr><td>Veracity</td><td>Trustworthiness. Big data can be inconsistent, biased or noisy, and wrong data gives wrong results.</td></tr>
+<tr><td>Value</td><td>Hidden patterns and useful knowledge with business value. Processing costs money, so check the value first.</td></tr>
+</table>
+<p><b>Data analytics</b> is the process of examining data sets to draw conclusions, with specialised systems and software. Pandas is a Python library that makes data analysis simpler.</p>
+<p class="src">Source: NCERT CS Class 11, Ch 3, pp. 49–50 (big data, five characteristics, data analytics).</p>
+
+<h3>Data science and its lifecycle</h3>
+<p>Data science combines statistics, programming and domain knowledge to get knowledge from data. The usual lifecycle has these phases: <b>business understanding</b>, <b>data understanding</b>, <b>data preparation</b> (cleaning and feature engineering), <b>modelling</b> (choosing a model, model selection, cross-validation), <b>evaluation</b>, and <b>deployment</b>. This is standard textbook knowledge; the HTET question below asks you to match a phase to its tasks.</p>
+<div class="trap"><b>Feature engineering vs modelling:</b> feature engineering is often grouped under data preparation. The HTET question (2026 Q132) puts it together with model selection via cross-validation, which belongs to modelling. The key (D, Modeling) is the better fit, because choosing and testing the model is the main job of that phase.</div>
+
+<div class="ex"><b>Worked example: a hospital's data under the five Vs (a made-up example)</b><ol class="steps"><li>Volume: years of scans and patient records, too big for a single spreadsheet.</li><li>Velocity: ICU monitors send readings every second.</li><li>Variety: doctors' notes (text), X-ray images (pictures) and lab tables (structured rows).</li><li>Veracity: typing mistakes in manual entries make some values wrong, so the data must be checked.</li><li>Value: a model that predicts which patients may need readmission saves cost, so the effort is worth it.</li></ol></div>
+<h2>Internet of Things (IoT), sensors and smart cities</h2>
+<div class="def"><b>Definition</b> The Internet of Things is a network of devices that have embedded hardware and software so that they can communicate (connect and exchange data) with other devices on the same network (NCERT CS Class 11, Ch 3, p. 51).</div>
+<p>Today many devices, such as a microwave, an air conditioner, a door lock or a CCTV camera, are used on their own. IoT links them so that they work together. With IoT, you can control them from a smartphone while you are away.</p>
+<ul>
+<li><b>Web of Things (WoT)</b>: uses web services to connect anything in the physical world, so one interface can reach all devices instead of one app for each device. It paves the way for smart homes, offices and cities (NCERT, pp. 51–52).</li>
+<li><b>Sensors</b>: a <b>smart sensor</b> takes input from the physical environment, uses built-in computing to process it, and passes the result on. In a phone, the <b>accelerometer</b> detects orientation and the <b>gyroscope</b> tracks rotation or twist (NCERT, p. 52).</li>
+<li><b>Smart cities</b>: computer and communication technology plus IoT manage resources (water, power, waste, traffic, public safety) efficiently. NCERT examples: a smart building senses earthquake tremors and warns nearby buildings; a smart bridge detects loose bolts or cracks; a smart tunnel detects leakage or congestion. Sensor nodes send their data to a central computer (NCERT, pp. 52–53).</li>
+</ul>
+<p class="src">Source: NCERT CS Class 11, Ch 3, pp. 51–53 (IoT, WoT, sensors, smart cities).</p>
+
+<div class="ex"><b>Worked example: an IoT smart thermostat, step by step</b><ol class="steps"><li>A sensor in the room measures the temperature.</li><li>The device's embedded software compares it with the set value.</li><li>It sends the reading over the network to the owner's phone or the cloud.</li><li>The owner changes the setting from the phone, and the device switches the air conditioner on or off.</li></ol></div>
+<h2>Cloud computing</h2>
+<div class="def"><b>Definition</b> Cloud computing delivers computer-based services over the internet, so they can be used from anywhere on any device. The services include software, servers, databases and storage. Cloud service providers charge on a <b>pay-per-use</b> basis, like electricity. A user can run a large application without owning the storage or processing power (NCERT CS Class 11, Ch 3, pp. 53–54).</div>
+<p>The book's rule is to think of everything as a service. There are three standard service models, shown as a stack in the diagram below.</p>
+<div class="cards">
+<div><h3>IaaS: Infrastructure as a Service</h3><p>Servers, virtual machines (VM), storage and backup, network parts, operating systems. You configure, deploy and run your own software on the rented infrastructure.</p></div>
+<div><h3>PaaS: Platform as a Service</h3><p>An environment to develop, test and deliver applications, without buying or setting up the hardware or the software stack underneath. Example: a pre-configured Apache server with MySQL and Python installed. You control your deployed application.</p></div>
+<div><h3>SaaS: Software as a Service</h3><p>On-demand access to application software, usually by subscription. Example: editing a document in Google Docs or Microsoft Office 365, or using Dropbox. You do not install or configure the software.</p></div>
+</div>
+<p>India's government cloud is named <b>MeghRaj</b> (GI Cloud), NCERT notes (p. 55).</p>
+<div class="trap"><b>Not a service model:</b> the three standard models are IaaS, PaaS and SaaS only. "System as a Service" is not one of them (see HTET 2023 Q140 below).</div>
+<p class="src">Source: NCERT CS Class 11, Ch 3, pp. 53–55 (cloud services, IaaS, PaaS, SaaS, MeghRaj).</p>
+
+<div class="ex"><b>Worked example: choosing the cloud model for a start-up (a made-up example)</b><ol class="steps"><li>Needs its own custom app, and wants to write and deploy it without managing servers: PaaS.</li><li>Needs raw servers and storage that it configures itself: IaaS.</li><li>Needs ready-made office software used in a browser, paid by subscription: SaaS.</li></ol></div>
+<h2>Grid computing</h2>
+<div class="def"><b>Definition</b> A grid is a computer network of geographically dispersed and heterogeneous computing resources. Its nodes temporarily join together to solve one large task and reach a common goal. It works like one virtual supercomputer (NCERT CS Class 11, Ch 3, p. 55).</div>
+<p>Grid computing uses the idle memory and processing power of many machines, from handheld devices to workstations, so that scientific problems can be solved without buying costly hardware. There are two types:</p>
+<ul>
+<li><b>Data grid</b>: manages large, distributed data that many users need to access.</li>
+<li><b>CPU (processor) grid</b>: a large task is divided into subtasks that run in parallel on many nodes, or processing moves from one PC to another as needed.</li>
+</ul>
+<p>To build a grid you need <b>middleware</b>. The Globus toolkit is an open-source example, with software for security, resource management, data management, communication and fault detection (NCERT, p. 56).</p>
+<table>
+<tr><th></th><th>Cloud (IaaS)</th><th>Grid</th></tr>
+<tr><td>Who provides?</td><td>A service provider rents infrastructure.</td><td>Many nodes join together, with no rental.</td></tr>
+<tr><td>Main focus</td><td>Providing services to users.</td><td>One common computational problem, a virtual supercomputer.</td></tr>
+</table>
+<p class="src">Source: NCERT CS Class 11, Ch 3, pp. 55–56 (grid computing).</p>
+
+<div class="ex"><b>Worked example: the grid split of one large job (illustrative numbers)</b><ol class="steps"><li>A job: process 1000 images. The grid manager divides it into 10 subtasks of 100 images each.</li><li>Ten nodes, each with its own memory and processor, take one subtask each and work in parallel.</li><li>The results are returned and combined into one output. The nodes then leave the grid.</li></ol></div>
+<h2>Blockchain</h2>
+<div class="def"><b>Definition</b> A blockchain is a system in which a group of connected computers keeps one updated and secure ledger. The ledger is decentralised: every node holds a full copy. It is <b>append-only</b>: a new block is added only after all nodes in the network authenticate the transaction (NCERT CS Class 11, Ch 3, pp. 56–57).</div>
+<p>Each block holds a set of valid transactions. Its header is visible to all nodes, while the private data is visible only to its owner. Because every member keeps a copy, one member cannot change the data alone. In the traditional model, a central database (as in banks and ticket websites) can be hacked or lost.</p>
+<ul>
+<li><b>Digital currency</b>: the most popular use, such as Bitcoin.</li>
+<li><b>Transparency and governance</b>: healthcare data sharing, land registration records and blockchain-based voting, which prevents vote alteration (NCERT, p. 57).</li>
+</ul>
+<p class="src">Source: NCERT CS Class 11, Ch 3, pp. 56–57 (blockchain).</p>
+
+<div class="ex"><b>Worked example: a blockchain transaction, in the order NCERT gives</b><ol class="steps"><li>Someone requests a transaction.</li><li>The request is broadcast to all nodes in the network.</li><li>If all nodes verify it, the block is added to the existing chain of blocks.</li><li>The transaction is complete, and every node holds the same updated ledger.</li></ol></div>
+<h2>5G network and e-commerce</h2>
+<p><b>5G</b> is the fifth generation of mobile networks, the successor to 4G. The HTET question 2026 Q134 is about a privacy concern of 5G network slicing: one physical network is split into several virtual networks. Network slicing is named in the question, so learn the term.</p>
+<div class="trap"><b>Source gap:</b> NCERT Class 11 Ch 3 and the local NCERT texts do not explain 5G. The 5G facts above are standard textbook knowledge, not an NCERT claim. Check them against your own standard text.</div>
+<p><b>E-commerce</b> is buying and selling goods and services over the internet. The NCERT Class 12 chapter on security gives the cookie example: on an e-commerce site, a cookie records the items you add to the cart (NCERT CS Class 12, Ch 12, p. 233). The NCERT Informatics Practices Class 12 internet chapter (leip105) lists e-commerce among internet services.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, p. 233 (cookies and e-commerce cart); NCERT Informatics Practices Class 12, internet chapter (internet services).</p>
+
+<h2>Diagrams</h2>
+<p>Three diagrams to draw from memory in the exam: the nested circles for AI, ML and DL; the stack of cloud models; and the five Vs.</p>
+<div class="figs"><figure class="wide"><svg viewBox="0 0 760 320" role="img" aria-label="Nested circles: AI contains ML, which contains DL"><circle class="bx" cx="380" cy="160" r="140"/><circle class="ab" cx="380" cy="200" r="95"/><circle class="on" cx="380" cy="235" r="50"/><text x="380" y="62" text-anchor="middle" font-size="14" font-weight="600"><tspan x="380" dy="0">Artificial Intelligence (AI)</tspan></text><text x="380" y="124" text-anchor="middle" font-size="14" font-weight="600"><tspan x="380" dy="0">Machine</tspan></text><text x="380" y="140" text-anchor="middle" font-size="14" font-weight="600"><tspan x="380" dy="0">Learning (ML)</tspan></text><text x="380" y="222" text-anchor="middle" font-size="13" font-weight="600"><tspan x="380" dy="0">Deep</tspan></text><text x="380" y="238" text-anchor="middle" font-size="13" font-weight="600"><tspan x="380" dy="0">learning (DL)</tspan></text><text class="m" x="380" y="254" text-anchor="middle" font-size="11"><tspan x="380" dy="0">neural nets</tspan></text><text x="20" y="60" text-anchor="start" font-size="13"><tspan x="20" dy="0">AI: machines that imitate</tspan><tspan x="20" dy="17">learning, decision-making</tspan><tspan x="20" dy="17">and problem solving.</tspan><tspan x="20" dy="17">NCERT: Siri, Alexa are AI.</tspan></text><text x="20" y="160" text-anchor="start" font-size="13"><tspan x="20" dy="0">ML: learns from data,</tspan><tspan x="20" dy="17">without being explicitly</tspan><tspan x="20" dy="17">programmed. Trained and</tspan><tspan x="20" dy="17">tested on separate data.</tspan></text><text x="560" y="230" text-anchor="start" font-size="13"><tspan x="560" dy="0">DL: ML that uses</tspan><tspan x="560" dy="17">multi-layer neural</tspan><tspan x="560" dy="17">networks.</tspan></text></svg><figcaption>Figure 1. AI is the biggest circle, ML is inside it, and DL is inside ML. Every ML method is AI, but not every AI method is ML.</figcaption></figure><figure class="wide"><svg viewBox="0 0 760 312" role="img" aria-label="Stack of cloud service models: SaaS on top of PaaS on top of IaaS"><rect class="ab" x="20" y="10" width="720" height="80" rx="10"/><text x="40" y="36" text-anchor="start" font-size="15" font-weight="600"><tspan x="40" dy="0">SaaS  Software as a Service</tspan></text><text class="m" x="40" y="56" text-anchor="start" font-size="13"><tspan x="40" dy="0">On-demand application, usually by subscription.</tspan></text><text x="40" y="76" text-anchor="start" font-size="13"><tspan x="40" dy="0">Example: Google Docs, Microsoft Office 365, Dropbox.</tspan></text><rect class="bx" x="20" y="100" width="720" height="80" rx="10"/><text x="40" y="126" text-anchor="start" font-size="15" font-weight="600"><tspan x="40" dy="0">PaaS  Platform as a Service</tspan></text><text class="m" x="40" y="146" text-anchor="start" font-size="13"><tspan x="40" dy="0">Environment to develop, test and deliver apps.</tspan></text><text x="40" y="166" text-anchor="start" font-size="13"><tspan x="40" dy="0">Example: pre-configured Apache with MySQL and Python.</tspan></text><rect class="bx" x="20" y="190" width="720" height="80" rx="10"/><text x="40" y="216" text-anchor="start" font-size="15" font-weight="600"><tspan x="40" dy="0">IaaS  Infrastructure as a Service</tspan></text><text class="m" x="40" y="236" text-anchor="start" font-size="13"><tspan x="40" dy="0">Servers, virtual machines, storage, network.</tspan></text><text x="40" y="256" text-anchor="start" font-size="13"><tspan x="40" dy="0">Example: rent hardware on demand, pay per use.</tspan></text><text class="m" x="380" y="300" text-anchor="middle" font-size="12"><tspan x="380" dy="0">Cloud services are charged per use. The user can ask for any layer on demand.</tspan></text></svg><figcaption>Figure 2. The three standard cloud service models (NCERT CS Class 11, Ch 3). Going up the stack, the provider manages more and the user manages less.</figcaption></figure><figure class="wide"><svg viewBox="0 0 760 270" role="img" aria-label="Five Vs of big data around the words BIG DATA"><rect class="ab" x="290" y="105" width="180" height="50" rx="10"/><text x="380" y="136" text-anchor="middle" font-size="16" font-weight="600"><tspan x="380" dy="0">BIG DATA</tspan></text><rect class="bx" x="30" y="10" width="200" height="60" rx="10"/><text x="130" y="34" text-anchor="middle" font-size="14" font-weight="600"><tspan x="130" dy="0">Volume</tspan></text><text class="m" x="130" y="54" text-anchor="middle" font-size="11"><tspan x="130" dy="0">Enormous size</tspan></text><path class="ln" d="M130 70 L130 85 L380 85 L380 105"/><rect class="bx" x="280" y="10" width="200" height="60" rx="10"/><text x="380" y="34" text-anchor="middle" font-size="14" font-weight="600"><tspan x="380" dy="0">Velocity</tspan></text><text class="m" x="380" y="54" text-anchor="middle" font-size="11"><tspan x="380" dy="0">Speed of generation</tspan></text><path class="ln" d="M380 70 L380 105"/><rect class="bx" x="530" y="10" width="200" height="60" rx="10"/><text x="630" y="34" text-anchor="middle" font-size="14" font-weight="600"><tspan x="630" dy="0">Variety</tspan></text><text class="m" x="630" y="54" text-anchor="middle" font-size="11"><tspan x="630" dy="0">Structured to unstructured</tspan></text><path class="ln" d="M630 70 L630 85 L380 85 L380 105"/><rect class="bx" x="155" y="195" width="200" height="60" rx="10"/><text x="255" y="219" text-anchor="middle" font-size="14" font-weight="600"><tspan x="255" dy="0">Veracity</tspan></text><text class="m" x="255" y="239" text-anchor="middle" font-size="11"><tspan x="255" dy="0">Trust: noise and bias</tspan></text><path class="ln" d="M255 195 L255 180 L380 180 L380 155"/><rect class="bx" x="405" y="195" width="200" height="60" rx="10"/><text x="505" y="219" text-anchor="middle" font-size="14" font-weight="600"><tspan x="505" dy="0">Value</tspan></text><text class="m" x="505" y="239" text-anchor="middle" font-size="11"><tspan x="505" dy="0">Hidden, useful patterns</tspan></text><path class="ln" d="M505 195 L505 180 L380 180 L380 155"/></svg><figcaption>Figure 3. The five characteristics of big data (NCERT CS Class 11, Ch 3, Figure 3.9): Volume, Velocity, Variety, Veracity and Value.</figcaption></figure></div>
+
+<h2>Exam traps: where candidates lose marks</h2>
+<div class="cards">
+<div><h3>Service model vs algorithm</h3><p>IaaS, PaaS and SaaS are cloud models. PCA, SVM and hill climbing are methods. Do not mix them.</p></div>
+<div><h3>Cloud vs grid</h3><p>A grid is not a rented service. Nodes join to share one job. Look for "one large task" in the question.</p></div>
+<div><h3>Heuristic words</h3><p>"Predict how close the end of a path is" means greedy best-first search, not hill climbing.</p></div>
+<div><h3>AR vs VR</h3><p>Ask whether the real world is still in view. Yes means AR; a fully made-up world means VR.</p></div>
+<div><h3>Full forms</h3><p>FOPL is First Order Predicate Logic. Check every expanded name, because one changed word makes an option wrong.</p></div>
+<div><h3>Odd one out</h3><p>Find the category of the three that match, then pick the one that does not (for example, a company name among malware names).</p></div>
+</div>
+
+<h2>MCQ method: how to answer trend questions fast</h2>
+<ol class="steps">
+<li><b>Find the key noun in the question</b> (for example "predict", "text", "tasks", "network", "ledger").</li>
+<li><b>Match it to one term from the syllabus line.</b> Ask: is this a field (AI), a method (PCA), a model (IaaS), or a property (Veracity)?</li>
+<li><b>Eliminate by category.</b> A service model cannot be an algorithm. A search algorithm cannot be a cloud service.</li>
+<li><b>Use the odd-one-out rule.</b> When the question asks for the odd one out, find the three that share a category and pick the one that does not.</li>
+<li><b>Check the exact name.</b> Keys test full names such as "first order predicate logic" and "principal component analysis", so learn the expansions.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>How to tell them apart</th></tr>
+<tr><td>AI, ML, DL</td><td>AI is the whole field; ML is the part that learns from data; DL is the part of ML that uses many-layered neural networks.</td></tr>
+<tr><td>VR and AR</td><td>VR replaces the surroundings with a computer-made world. AR keeps the real world and adds information.</td></tr>
+<tr><td>IoT and WoT</td><td>IoT: devices that have hardware and software and talk to each other. WoT: the web is used as the single interface to connect things.</td></tr>
+<tr><td>Cloud and grid</td><td>Cloud: a provider rents services to users. Grid: many nodes join to solve one problem.</td></tr>
+<tr><td>IaaS, PaaS, SaaS</td><td>IaaS gives hardware (you run your own software). PaaS gives a platform to develop and deliver apps. SaaS gives ready-made software you use online.</td></tr>
+<tr><td>Blockchain and central database</td><td>Blockchain: decentralised, append-only, every node holds a copy. Central database: one copy, one place to hack.</td></tr>
+<tr><td>Greedy best-first search and hill climbing</td><td>Greedy best-first search expands the node that looks closest to the goal by a heuristic estimate. Hill climbing moves to a better neighbouring solution, using feedback from the test step.</td></tr>
+<tr><td>Logistic regression types</td><td>Binary (or binomial) for two classes; ordinal for ordered classes; multinomial for more than two unordered classes.</td></tr>
+</table>
+
+<h2>HTET past questions, solved</h2>
+<p>There are 13 questions. Each key is checked against the explanation below. None needed a trap, except where noted.</p>
+
+<h3>HTET 2020 Q114</h3>
+<p><b>Question:</b> Which type of best-first search algorithm is used to predict how close the end of a path is to a solution?<br>(A) Greedy BFS (B) Divide and Conquer (C) Heuristic BFS (D) Combinatorial</p>
+<p><b>Answer: (A) Greedy BFS.</b> Greedy best-first search expands the node that a heuristic estimates to be closest to the goal. The phrase in the question is the standard description of that algorithm. (B) divide and conquer splits a problem into parts; (D) combinatorial is not a search type.</p>
+<div class="trap"><b>Option C:</b> "Heuristic BFS" is a loose name, because every best-first search that uses a heuristic is heuristic. The exam name is Greedy BFS. Key A stands.</div>
+
+<h3>HTET 2023 Q112</h3>
+<p><b>Question:</b> Logistic regression can be binomial, ........, or multinomial.<br>(A) ordinal (B) numbered (C) unimial (D) binary</p>
+<p><b>Answer: (A) ordinal.</b> The three types are binomial (two classes), ordinal (ordered classes) and multinomial (many unordered classes). "Binary" means the same as binomial, so it would repeat the first term, not fill the gap. "Numbered" and "unimial" are not types.</p>
+<h3>HTET 2024 Q91</h3>
+<p><b>Question:</b> Logistic regression can bionominal, ........... or multinominal.<br>(A) Ordinal (B) Numbered (C) Unimial (D) Binary</p>
+<p><b>Answer: (A) Ordinal.</b> The same question as 2023 Q112, with different spelling. The key is the same, so the same reasoning applies.</p>
+
+<h3>HTET 2023 Q123</h3>
+<p><b>Question:</b> The study of how to make computers do things which, at the moment, people do better.<br>(A) Machine Learning (B) Artificial Intelligence (C) Cloud Computing (D) Natural Language Processing</p>
+<p><b>Answer: (B) Artificial Intelligence.</b> This is the standard textbook definition of AI. ML is one part of AI, cloud computing is a service model, and NLP is one application area.</p>
+
+<h3>HTET 2023 Q124</h3>
+<p><b>Question:</b> A variant of generate and test in which feedback from the test procedure is used to decide the direction to move in the search space.<br>(A) Hill climbing (B) Best first search (C) Constraint satisfaction (D) Problem reduction</p>
+<p><b>Answer: (A) Hill climbing.</b> Hill climbing generates a neighbouring state and uses the test result to decide where to move next. Best-first search keeps a list of open nodes, and the other two are different problem-solving methods.</p>
+
+<h3>HTET 2023 Q140</h3>
+<p><b>Question:</b> Which of the following is not a cloud service model?<br>(A) Infrastructure-as-a-service (B) Platform-as-a-service (C) Software-as-a-service (D) System-as-a-service</p>
+<p><b>Answer: (D) System-as-a-service.</b> The standard models are IaaS, PaaS and SaaS (NCERT CS Class 11, Ch 3, p. 54).</p>
+
+<h3>HTET 2023 Q141</h3>
+<p><b>Question:</b> A mathematical procedure that transforms a number of possibly correlated variables into a small number of uncorrelated variables.<br>(A) Natural language analysis (B) Principal component analysis (C) Hidden Markov Model (D) Support Vector Machine</p>
+<p><b>Answer: (B) Principal Component Analysis (PCA).</b> PCA turns correlated variables into new, uncorrelated principal components, and keeps the most useful ones. The Hidden Markov Model and SVM are other ML models, and "natural language analysis" is not a named method. The key is B.</p>
+<h3>HTET 2024 Q113</h3>
+<p><b>Question:</b> The same definition as 2023 Q141.<br>(A) Natural Language Analysis (B) Principle Component Analysis (C) Hidden Markov Model (D) Support Vector Machine</p>
+<p><b>Answer: (B) Principal Component Analysis.</b> Same question, same key B.</p>
+
+<h3>HTET 2024 Q96</h3>
+<p><b>Question:</b> FOPL stands for:<br>(A) First Order Predicate Logic (B) Full Order Predicate Logic (C) First Out Predicate Logic (D) First Order Prepositional Logic</p>
+<p><b>Answer: (A) First Order Predicate Logic.</b> The other options change one word each: "Full", "First Out" and "Prepositional" (the correct word is predicate, not prepositional).</p>
+
+<h3>HTET 2024 Q102</h3>
+<p><b>Question:</b> Which of the following are examples of cloud computing?<br>(A) Web applications (B) SaaS (C) Software Plus Services (D) All options are correct</p>
+<p><b>Answer: (D) All options are correct.</b> Web applications and SaaS are cloud services (NCERT, p. 55, lists SaaS and online Google Docs). The third option is a cloud software phrase that the local sources do not define, so the key rests on the first two options. Key D stands.</p>
+
+<h3>HTET 2026 Q132</h3>
+<p><b>Question:</b> The data science lifecycle phase with feature engineering and model selection via cross-validation.<br>(A) Evaluation (B) Data prep (C) Deployment (D) Modeling</p>
+<p><b>Answer: (D) Modeling.</b> Model selection and cross-validation are modelling tasks. Feature engineering is the only part that also fits data preparation, which is why the trap note above applies.</p>
+
+<h3>HTET 2026 Q133</h3>
+<p><b>Question:</b> E-commerce recommendation: collaborative filtering using user-item matrices.<br>(A) Demographic (B) Matrix Factorization (SVD++) (C) Rule-based (D) Content-based</p>
+<p><b>Answer: (B) Matrix Factorization (SVD++).</b> Collaborative filtering predicts what a user will like from the tastes of many users. It uses a user-item matrix, and matrix factorisation is the standard method for it. Content-based filtering uses item features, not other users' data, and demographic and rule-based systems use other inputs.</p>
+
+<h3>HTET 2026 Q134</h3>
+<p><b>Question:</b> A 5G slicing privacy concern from location, biometric and behavioural data.<br>(A) Rural connectivity (B) Surveillance via digital profiling (C) Lower data costs (D) Emergency services</p>
+<p><b>Answer: (B) Surveillance via digital profiling.</b> Location, biometric and behaviour data together can build a detailed profile of a person. The other options are benefits of 5G, not privacy concerns.</p>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>AI imitates human intelligence (learning, decision-making, problem solving). ML learns from data; DL uses many-layered neural networks.</li>
+<li>NLP: text and speech in human languages, including predictive typing, spell check and machine translation.</li>
+<li>VR creates a new world; AR adds information to the real world. Robots are programmable machines; Sophia and NASA's MER are examples.</li>
+<li>Big data: Volume, Velocity, Variety, Veracity, Value. Data analytics examines it. Pandas is a Python library for analysis.</li>
+<li>IoT connects devices with embedded hardware and software; WoT uses the web as the common interface; smart sensors process input.</li>
+<li>Cloud: IaaS (hardware), PaaS (platform), SaaS (software); pay per use. Grid: many nodes join for one task; needs middleware such as Globus.</li>
+<li>Blockchain: decentralised, append-only ledger; every node has a copy.</li>
+<li>5G network slicing raised a surveillance concern (2026 Q134); PCA, hill climbing, greedy best-first search and FOPL appear in the past questions.</li>
+</ul>
+</div>
+
+<h2>Practice: 10 MCQs</h2>
+<details class="quiz"><summary>1. Which field lets computers learn from data without being explicitly programmed? (A) NLP (B) ML (C) Robotics (D) Grid computing</summary><p><b>Answer: (B) ML.</b> ML is a subsystem of AI that learns from data using statistical techniques (NCERT CS Class 11, Ch 3, p. 46).</p></details>
+<details class="quiz"><summary>2. Which of these contains all the others? (A) ML (B) DL (C) AI (D) NLP</summary><p><b>Answer: (C) AI.</b> ML is inside AI, and DL is inside ML.</p></details>
+<details class="quiz"><summary>3. In which cloud model do you rent servers, storage and networks? (A) SaaS (B) PaaS (C) IaaS (D) Web application</summary><p><b>Answer: (C) IaaS.</b> Infrastructure as a Service provides servers, VMs, storage and networks (NCERT, p. 54).</p></details>
+<details class="quiz"><summary>4. Editing a document online in Google Docs is an example of: (A) IaaS (B) PaaS (C) SaaS (D) Grid</summary><p><b>Answer: (C) SaaS.</b> Software as a Service gives on-demand application software (NCERT, p. 55).</p></details>
+<details class="quiz"><summary>5. Which is NOT one of the five Vs of big data? (A) Volume (B) Velocity (C) Veracity (D) Vendor</summary><p><b>Answer: (D) Vendor.</b> The five Vs are Volume, Velocity, Variety, Veracity and Value (NCERT, p. 49).</p></details>
+<details class="quiz"><summary>6. A headset that shows a computer-generated three-dimensional world you can explore is: (A) AR (B) VR (C) Blockchain (D) IoT</summary><p><b>Answer: (B) VR.</b> VR simulates a real or imagined world, and the user is immersed in it (NCERT, p. 47).</p></details>
+<details class="quiz"><summary>7. A shared ledger in which each node holds a full copy and new blocks are added only after all nodes authenticate them is: (A) Grid (B) Blockchain (C) WoT (D) Cloud</summary><p><b>Answer: (B) Blockchain.</b> It is decentralised and append-only (NCERT, pp. 56–57).</p></details>
+<details class="quiz"><summary>8. A computing model in which geographically dispersed nodes join to solve one large task is: (A) IaaS (B) Grid computing (C) PaaS (D) SaaS</summary><p><b>Answer: (B) Grid computing.</b> A grid is a virtual supercomputer made of dispersed nodes (NCERT, p. 55).</p></details>
+<details class="quiz"><summary>9. Which search algorithm uses a heuristic to predict how close the end of a path is to the solution? (A) Greedy best-first search (B) Binary search (C) Divide and conquer (D) Combinatorial search</summary><p><b>Answer: (A) Greedy best-first search.</b> It is the case of best-first search that uses a heuristic estimate of distance to the goal (HTET 2020 Q114).</p></details>
+<details class="quiz"><summary>10. Which technique reduces many correlated variables to a few uncorrelated ones? (A) PCA (B) SVM (C) HMM (D) FOPL</summary><p><b>Answer: (A) PCA.</b> Principal Component Analysis (HTET 2023 Q141).</p></details>

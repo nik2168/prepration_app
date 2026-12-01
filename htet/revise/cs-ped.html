@@ -1,0 +1,185 @@
+<figure class="cover"><img src="revise/img/cs-ped.webp" alt="A teacher seated at a desk, with a group of students standing behind him in a classroom with a blackboard" loading="lazy"><figcaption>A teacher with a group of students in a classroom. Teaching and learning in a classroom is the subject of this page. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AA_public_high_school_teacher_in_a_classroom_in_the_United_States_08.jpg" target="_blank" rel="noopener">Harrison Keely, CC BY 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 2 questions in 2020 (Q94: the right way to deal with student errors in programming; Q135: the most important quality of a good computer teacher). The syllabus line is only "Subject related pedagogy", so this page covers the whole area: the aims of teaching computer science, the methods (lecture-demonstration, laboratory, project, problem-solving, CAI), Bloom's revised taxonomy, lesson planning, evaluation, and the views of NCF 2005. Each part is a likely MCQ.</p>
+
+<h2>Introduction: what is teaching computer science?</h2>
+<div class="def"><b>Definition</b> <b>Pedagogy</b> (शिक्षाशास्त्र) is the study of how to teach: the aims, the methods, the material and the way learning is checked. <b>Subject-related pedagogy</b> is pedagogy applied to one subject, here Computer Science (कंप्यूटर विज्ञान).</div>
+<p>NCF 2005 makes an important distinction. The <b>Information Technology (IT)</b> curriculum is about using the tools of the computer age. The <b>Computer Science (CS)</b> curriculum is about how these tools are <b>designed and built</b>. A teacher of CS must teach the thinking behind the tools, not only how to click through a menu.</p>
+<p>NCF 2005 lists the core elements common to CS and IT curricula: <b>iterative processes and algorithms</b>, <b>general problem-solving strategies</b> arising from computing, the possibilities of computer use, the place of computers in the modern world, and the societal issues they raise.</p>
+<div class="trap"><b>Resource warning:</b> NCF 2005 says it is "absurd to teach computer science (let alone computer usage) without access to computing resources". A teacher without a lab must still teach CS through paper algorithms, flowcharts and role play. Do not answer an MCQ as if a computer is always present.</div>
+<p class="src">Source: NCF 2005, §3.2.3 "Computer Science" (printed p. 46; the local copy marks it PDF p. 65), in the local file <code>NCF2005/ncf.txt</code>; NCERT CS Class 12, Ch 10–11 for the networking chapters used as examples elsewhere.</p>
+
+<h2>Aims of teaching computer science</h2>
+<p>An <b>aim</b> (उद्देश्य) is a broad goal. An <b>objective</b> is a specific, testable outcome of one lesson. The aims of CS teaching follow the core elements above.</p>
+<div class="cards">
+<div><h3>Knowledge</h3><p>Know the parts of a computer, number systems, networks, and the basic facts of a programming language.</p></div>
+<div><h3>Thinking</h3><p>Break a problem into steps, design an algorithm, trace it, and find errors. This is the main aim of CS.</p></div>
+<div><h3>Skill</h3><p>Write, test and debug a program. Use a tool such as a spreadsheet or a browser for a real task.</p></div>
+<div><h3>Attitude and social awareness</h3><p>Understand the societal impact of computers: safety, privacy, copyright and fair use. NCF 2005 lists these as core.</p></div>
+</div>
+<p class="src">Source: NCF 2005, §3.2.3 (core elements: algorithms, problem-solving, societal issues); the four-way split is a standard classroom grouping, not a quotation.</p>
+
+<h2>Methods of teaching computer science</h2>
+<p>A <b>method</b> (विधि) is how the teacher carries out the lesson. A <b>technique</b> is a small step inside it. Choose the method by the objective: a fact may need a lecture, a skill needs practice, and a real task needs a project.</p>
+
+<h3>1. Lecture method</h3>
+<div class="def"><b>Definition</b> The teacher gives information, concepts, facts, laws or principles for most of the period. Students listen, take notes and answer some questions.</div>
+<p><b>Characteristics</b> (NIOS): the teacher talks for most of the period; the teacher uses the blackboard and asks questions; the method is quick for large classes. <b>Weakness:</b> students are passive, so they remember less unless they practise.</p>
+<div class="ex"><b>Example:</b> the teacher explains "what is a stack" on the board, with a diagram of push and pop, and then asks two questions.</div>
+
+<h3>2. Demonstration method</h3>
+<div class="def"><b>Definition</b> The teacher shows how to do something, step by step, while the students watch. Often used with the lecture method (the lecture-demonstration method).</div>
+<p>The teacher runs a short program on the projector and changes one line at a time, so the class sees the output change. Good for skills that are hard to describe in words.</p>
+<div class="ex"><b>Example:</b> the teacher types <code>for i in range(3): print(i)</code>, runs it, and shows the output 0, 1, 2 before students try their own loop.</div>
+
+<h3>3. Laboratory method</h3>
+<div class="def"><b>Definition</b> Students practise on computers themselves, under guidance, to build a skill. Learning is by doing.</div>
+<p>Students work in pairs on a set of tasks: write, run, fix a given program. The teacher walks around and helps. Needs a lab, so it depends on the resources NCF 2005 warns about.</p>
+
+<h3>4. Project method</h3>
+<div class="def"><b>Definition</b> Students plan and carry out a real, useful task on their own, from start to finish. The teacher guides rather than instructs.</div>
+<div class="cards">
+<div><h3>Characteristics</h3><p>Purposeful (it has a real aim), useful now, based on student choice (liberty), and involves planning, doing and checking.</p></div>
+<div><h3>Advantage</h3><p>Active learning. The student applies many skills together and learns to work in a team.</p></div>
+<div><h3>Limitation</h3><p>Takes a lot of time; hard to cover the syllabus on schedule; needs a teacher who can guide well.</p></div>
+</div>
+<div class="ex"><b>Example:</b> a class of 12 students writes a Python program that stores the timetable of their school and prints the free period for each teacher.</div>
+<p class="src">Source: NIOS Diploma in Elementary Education (D.El.Ed) 502, Block 1, §3.4.2 "Project Method" (characteristics: objective, liberty, usefulness; advantages and limitations).</p>
+
+<h3>5. Problem-solving method</h3>
+<div class="def"><b>Definition</b> The teacher presents a problem and the students find a solution by a set of steps. In CS the steps are the programming cycle.</div>
+<ol class="steps">
+<li><b>Understand the problem</b>: what is given, and what is asked?</li>
+<li><b>Plan</b>: design an algorithm, using a flowchart or steps in plain words.</li>
+<li><b>Code</b>: write the program.</li>
+<li><b>Test and debug</b>: run it on sample data, find the errors and fix them.</li>
+<li><b>Review</b>: is there a better or shorter way?</li>
+</ol>
+<div class="ex"><b>Example:</b> "Find the largest of three numbers." Students write the algorithm first, then test it with 3 5 2 and 2 2 7 (a tie case).</div>
+<p class="src">Source: NIOS D.El.Ed 502, Block 1, §3.4.3 "Problem Solving Method" (steps of the method); NCF 2005, §3.2.3 (general problem-solving strategies arising from computing).</p>
+
+<h3>6. CAI: computer-assisted instruction</h3>
+<div class="def"><b>Definition</b> <b>CAI</b> (Computer-Assisted Instruction) uses a computer program to teach or drill a topic: tutorials, quizzes with feedback, and practice that adapts to the student.</div>
+<p>CAI supports the teacher; it does not replace the teacher. It gives immediate feedback and lets a student repeat a topic at their own speed. <b>Caution from NCF 2005:</b> in the name of computer-aided learning, real-world experience is sometimes replaced by animations on a screen. A teacher should use CAI to extend real experience, not to replace it.</p>
+<p class="src">Source: NIOS D.El.Ed 502, Block 1 (computer-assisted learning listed among methods); NCF 2005, printed p. 31 (the passage on computer-aided learning and the living world).</p>
+
+<h3>Quick comparison of the methods</h3>
+<table>
+<tr><th>Method</th><th>Who is active</th><th>Best for</th><th>Typical CS example</th></tr>
+<tr><td>Lecture</td><td>Teacher</td><td>Facts, concepts, a large class</td><td>Explaining what a stack is</td></tr>
+<tr><td>Demonstration</td><td>Teacher shows, students watch</td><td>Showing a skill step by step</td><td>Running a loop on the projector</td></tr>
+<tr><td>Laboratory</td><td>Students practise</td><td>Building a skill</td><td>Writing and testing a program in pairs</td></tr>
+<tr><td>Project</td><td>Students plan and do</td><td>Applying many skills to a real task</td><td>A school timetable program</td></tr>
+<tr><td>Problem-solving</td><td>Students solve in steps</td><td>Algorithmic thinking</td><td>Finding the largest of three numbers</td></tr>
+<tr><td>CAI</td><td>Student with program</td><td>Drill and practice, self-pace</td><td>An online quiz with feedback</td></tr>
+</table>
+
+<h2>Bloom's revised taxonomy</h2>
+<p>Bloom's taxonomy is a classification of learning objectives. The original 1956 handbook covered the <b>cognitive</b> (knowledge) domain in six levels: Knowledge, Comprehension, Application, Analysis, Synthesis and Evaluation. The 2001 revision by Anderson and Krathwohl changed the names to <b>verbs</b> and swapped the top two levels. The revised levels are:</p>
+<ol class="steps">
+<li><b>Remember</b>: recall facts (define, list, name).</li>
+<li><b>Understand</b>: explain the meaning (explain, summarise, classify).</li>
+<li><b>Apply</b>: use the knowledge in a new situation (use, implement, execute).</li>
+<li><b>Analyze</b>: break into parts and see the relations (compare, differentiate, organise).</li>
+<li><b>Evaluate</b>: judge against a standard (justify, judge, critique).</li>
+<li><b>Create</b>: put parts together into a new whole (design, plan, produce).</li>
+</ol>
+<div class="def"><b>Definition</b> The three domains are <b>cognitive</b> (thinking, knowledge), <b>affective</b> (feelings, values, attitudes; Krathwohl, 1964) and <b>psychomotor</b> (physical skills; Simpson, 1972). For HTET, the cognitive domain is the one that is asked.</div>
+<div class="ex"><b>Writing an objective with a verb.</b> Topic: loops in Python. "Students will <b>write</b> a Python program that uses a for loop to print the squares of 1 to 10." The verb is "write", which is Create, or at least Apply. Compare: "Students will <b>state</b> the syntax of a for loop" is Remember.</div>
+<div class="trap"><b>Common mistake:</b> Bloom's levels are not a strict ladder for every lesson. A lesson can start at Apply and never need Remember. Choose the level from the objective, not from the position in the pyramid.</div>
+<p class="src">Source: Wikipedia "Bloom's taxonomy" (local copy, citing Bloom et al., 1956, and Anderson and Krathwohl, 2001, for the revised verbs and order); the 1964 affective and 1972 psychomotor dates are from the same local article.</p>
+
+<h2>Lesson planning</h2>
+<div class="def"><b>Definition</b> A <b>lesson plan</b> (पाठ योजना) is a written plan of one period. It says what the students should learn (objectives), what content, which method, which teaching-learning material (TLM), which activities, and how the learning will be checked.</div>
+<p>A unit plan covers several lessons; a lesson plan covers one. NIOS says a well-prepared lesson plan reduces wasted time in class. The plan has a fixed flow:</p>
+<ol class="steps">
+<li><b>Set the objectives</b> with Bloom verbs, so each can be checked.</li>
+<li><b>Choose the content and method</b> for those objectives (lecture for facts, project for application).</li>
+<li><b>Plan the activities and TLM</b>: the worksheet, the lab task, the diagram.</li>
+<li><b>Teach and check</b> during the lesson: ask questions, watch the students, correct errors.</li>
+<li><b>Evaluate</b>: did the students meet the objectives? If not, re-teach the weak part.</li>
+</ol>
+<div class="ex"><b>Sample plan (one period, class 11, Python lists):</b> Objective 1 (Remember): name the method to add an element to a list. Objective 2 (Apply): write code that adds 3 numbers to a list. Method: demonstration, then lab. TLM: a code sheet on the board. Evaluation: 3 short questions at the end.</div>
+<p class="src">Source: NIOS D.El.Ed 502, Block 2, §8.5 "Lesson Plan" and the note that a lesson plan states objectives and method of transaction; NIOS D.El.Ed 501, Block 1 (the move from the Herbartian plan to the constructivist plan). The 5-step flow is the author's summary of these.</p>
+
+<h2>Evaluation of learning</h2>
+<p><b>Evaluation</b> (मूल्यांकन) judges how far the objectives were met. Two forms matter for HTET:</p>
+<div class="cards">
+<div><h3>Formative (during teaching)</h3><p>Checks during the lesson or the term to guide the next step. Questions in class, a short task, self-assessment and feedback. Used to improve learning.</p></div>
+<div><h3>Summative (at the end)</h3><p>Checks what was learned at the end of a unit or year, such as a test or exam. Gives a score or grade.</p></div>
+</div>
+<p>NCF 2005 treats assessment as part of teaching: "assessment in the course of teaching", and "self-assessment and feedback", are its own sections.</p>
+<p class="src">Source: NCF 2005, §3.11 "Assessment and Evaluation" (printed p. 71; subsections 3.11.3 Assessment in the Course of Teaching and 3.11.6 Self-assessment and Feedback).</p>
+
+<h2>NCF 2005 views on teaching computer science</h2>
+<ul>
+<li><b>Distinguish</b> CS (how tools are built) from IT (how tools are used). Both have a place.</li>
+<li><b>Algorithms and problem-solving</b> are core. Teach them in every class, not only in the lab.</li>
+<li><b>Resources:</b> the lack of computers is a real challenge. Find alternatives for rural and urban schools.</li>
+<li><b>Real experience first:</b> computer animations should extend real experience, not replace it.</li>
+<li><b>Assessment</b> is part of learning and must give feedback.</li>
+</ul>
+<p class="src">Source: NCF 2005, §3.2.3 "Computer Science" (printed p. 46); the passage on computer-aided learning (printed p. 31). Use NCF 2005 by name in answers.</p>
+
+<h2>Teacher qualities and handling errors</h2>
+<p>HTET asks about the attitude of a good teacher as well as the methods. Two ideas recur in the questions: <b>errors are part of learning</b>, and <b>no teacher knows everything</b>. A good teacher treats an error as a chance to teach, not a reason to scold, and admits the limits of knowledge in a field as large as computing.</p>
+
+<h2>Diagrams</h2>
+<p>Two pictures: Bloom's revised levels, and the lesson-planning flow.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 368" role="img" aria-label="Bloom revised taxonomy pyramid, cognitive process levels from Remember at the base to Create at the top"><rect class="bx" x="30" y="300" width="440" height="50" rx="4"/><text x="250" y="331" font-size="14" text-anchor="middle">1. Remember</text><text x="500" y="331" font-size="14" class="m">recall, list, define</text><rect class="bx" x="65" y="244" width="370" height="50" rx="4"/><text x="250" y="275" font-size="14" text-anchor="middle">2. Understand</text><text x="500" y="275" font-size="14" class="m">explain, summarise, classify</text><rect class="bx" x="100" y="188" width="300" height="50" rx="4"/><text x="250" y="219" font-size="14" text-anchor="middle">3. Apply</text><text x="500" y="219" font-size="14" class="m">use, execute, implement</text><rect class="bx" x="135" y="132" width="230" height="50" rx="4"/><text x="250" y="163" font-size="14" text-anchor="middle">4. Analyze</text><text x="500" y="163" font-size="14" class="m">compare, organise, attribute</text><rect class="bx" x="170" y="76" width="160" height="50" rx="4"/><text x="250" y="107" font-size="14" text-anchor="middle">5. Evaluate</text><text x="500" y="107" font-size="14" class="m">judge, check, critique</text><rect class="ab" x="200" y="20" width="100" height="50" rx="4"/><text x="250" y="51" font-size="14" text-anchor="middle">6. Create</text><text x="500" y="51" font-size="14" class="m">design, plan, produce</text><text x="500" y="12" font-size="14" class="a">Key verbs</text></svg><figcaption>Figure 1. Bloom's revised cognitive taxonomy (Anderson and Krathwohl, 2001). Read from the base up: each level builds on the one below it. Evaluate and Create swap places compared with the 1956 version.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 215" role="img" aria-label="Lesson planning flow: set objectives, choose content and method, plan activities and teaching material, teach and ask questions, evaluate, with a loop back to re-teach"><rect class="bx" x="10" y="40" width="124" height="70" rx="6"/><text x="72" y="68" font-size="14" text-anchor="middle">1. Set</text><text x="72" y="90" font-size="14" text-anchor="middle">objectives</text><line class="al" x1="134" y1="75" x2="155" y2="75" stroke-width="2"/><polygon class="a" points="164,75 154,70 154,80"/><rect class="bx" x="164" y="40" width="124" height="70" rx="6"/><text x="226" y="68" font-size="14" text-anchor="middle">2. Choose</text><text x="226" y="90" font-size="14" text-anchor="middle">content, method</text><line class="al" x1="288" y1="75" x2="309" y2="75" stroke-width="2"/><polygon class="a" points="318,75 308,70 308,80"/><rect class="bx" x="318" y="40" width="124" height="70" rx="6"/><text x="380" y="68" font-size="14" text-anchor="middle">3. Plan</text><text x="380" y="90" font-size="14" text-anchor="middle">activities, TLM</text><line class="al" x1="442" y1="75" x2="463" y2="75" stroke-width="2"/><polygon class="a" points="472,75 462,70 462,80"/><rect class="bx" x="472" y="40" width="124" height="70" rx="6"/><text x="534" y="68" font-size="14" text-anchor="middle">4. Teach and</text><text x="534" y="90" font-size="14" text-anchor="middle">ask questions</text><line class="al" x1="596" y1="75" x2="617" y2="75" stroke-width="2"/><polygon class="a" points="626,75 616,70 616,80"/><rect class="bx" x="626" y="40" width="124" height="70" rx="6"/><text x="688" y="68" font-size="14" text-anchor="middle">5. Evaluate</text><text x="688" y="90" font-size="14" text-anchor="middle">objectives met</text><polyline class="al" stroke-width="2" fill="none" points="688,110 688,150 226,150 226,118"/><polygon class="a" points="226,110 221,120 231,120"/><text x="457" y="170" font-size="14" text-anchor="middle" class="m">objectives not met: re-teach the weak part</text><text x="380" y="204" font-size="14" text-anchor="middle" class="m">TLM = teaching-learning material such as charts, models, worksheets or a computer lab task.</text></svg><figcaption>Figure 2. Lesson planning flow. The plan starts from the objectives, and step 5 checks them. If they are not met, the lesson loops back to re-teach.</figcaption></figure>
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Find the question type.</b> Is it an aim, a method, a Bloom level, a plan step, an evaluation, or an NCF view?</li>
+<li><b>For a method,</b> match the activity: the teacher talks (lecture); the teacher shows (demonstration); students practise (lab); students plan a real task (project); students solve in steps (problem-solving); a computer tutors (CAI).</li>
+<li><b>For Bloom,</b> read the verb in the objective and match it to the six levels. "Explain" is Understand; "design" is Create.</li>
+<li><b>For a teacher-quality question,</b> prefer the answer that shows a positive, humble and student-centred attitude over harshness.</li>
+<li><b>Remove the options</b> that claim a method is always best or that a level is never used.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>Aim vs objective</h3><p>Aim is broad and long-term. Objective is specific and checkable in one lesson.</p></div>
+<div><h3>Lecture vs demonstration</h3><p>Lecture gives facts in words. Demonstration shows a skill in action.</p></div>
+<div><h3>Project vs problem-solving</h3><p>Project is a real, long task chosen by students. Problem-solving is a set of steps on a given problem.</p></div>
+<div><h3>Formative vs summative</h3><p>Formative is during learning, to improve. Summative is at the end, to grade.</p></div>
+<div><h3>IT vs CS</h3><p>IT: using the tools. CS: designing and building them.</p></div>
+<div><h3>Bloom's cognitive vs affective</h3><p>Cognitive: knowledge and thinking. Affective: feelings, values and attitudes.</p></div>
+</div>
+
+<h2>Past questions solved</h2>
+<p>Both HTET questions tagged to this topic are solved below. The keys match the official keys printed by the question bank.</p>
+
+<h3>HTET 2020 Q94: the right approach to student errors in programming</h3>
+<p><b>Answer: C, errors are part of a programmer's daily life.</b> Every programmer makes errors and learns from them. A says zero errors are expected even at stage I, which is unrealistic. B says errors mean the student does not know programming, which is false, since errors are how beginners learn. D says to scold the student, which harms learning.</p>
+
+<h3>HTET 2020 Q135: most important quality of a good computer teacher</h3>
+<p><b>Answer: B, accepting that the computer field is so vast that nobody can have complete or perfect knowledge.</b> The official key is B.</p>
+<div class="trap"><b>Key doubt:</b> C, content mastery, is the more common answer in textbooks and in many teacher-quality lists. I could not source a line that ranks B above C. The official key is B and it is kept here, but the reasoning above should be read as "B is the key given, and C is the usual alternative". Check the printed key on the paper before you rely on either answer.</div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li><b>Pedagogy</b> is how to teach. CS teaches how tools are <b>designed</b>; IT teaches how they are <b>used</b> (NCF 2005).</li>
+<li><b>Aims</b>: knowledge, thinking, skill and social attitude. <b>Objectives</b> are specific and checkable.</li>
+<li><b>Methods</b>: lecture (teacher talks), demonstration (teacher shows), lab (students practise), project (students plan a real task), problem-solving (steps), CAI (computer tutors).</li>
+<li><b>Bloom 2001</b>: Remember, Understand, Apply, Analyze, Evaluate, Create. Evaluate and Create are swapped from 1956.</li>
+<li><b>Lesson plan</b>: objectives, content and method, activities and TLM, teach and check, evaluate and re-teach.</li>
+<li><b>Evaluation</b>: formative (during) and summative (end). NCF 2005 treats assessment as part of teaching.</li>
+<li><b>Errors</b> are part of learning; no teacher knows everything.</li>
+</ul>
+</div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>Q1. The difference between the IT and CS curricula is: (A) IT teaches how tools are designed; CS teaches how tools are used (B) CS teaches how tools are designed; IT teaches how they are used (C) both are the same (D) IT has no place in school</summary><p><b>Answer: (B)</b> NCF 2005 separates the two in this way.</p></details>
+<details class="quiz"><summary>Q2. A teacher explains a topic to the whole class for most of the period, writes on the board and asks questions. This is the: (A) project method (B) laboratory method (C) lecture method (D) CAI</summary><p><b>Answer: (C)</b> Lecture method: the teacher gives the information.</p></details>
+<details class="quiz"><summary>Q3. In a project method, the student: (A) listens for most of the period (B) plans and does a real, useful task (C) only copies notes (D) takes a test each day</summary><p><b>Answer: (B)</b> The project method is purposeful and student-led.</p></details>
+<details class="quiz"><summary>Q4. In Bloom's revised taxonomy (2001), the top level of the cognitive domain is: (A) Evaluate (B) Create (C) Analyze (D) Apply</summary><p><b>Answer: (B)</b> Create. In 1956 Evaluation was the top level; the 2001 revision swapped the top two.</p></details>
+<details class="quiz"><summary>Q5. The objective "Students will explain the meaning of a loop" is at the Bloom level: (A) Remember (B) Understand (C) Apply (D) Create</summary><p><b>Answer: (B)</b> "Explain" is the verb of Understand.</p></details>
+<details class="quiz"><summary>Q6. Which is the first step of the lesson-planning flow? (A) Teach and ask questions (B) Set the objectives (C) Evaluate (D) Plan the activities</summary><p><b>Answer: (B)</b> The objectives come first, so that every later step can be checked against them.</p></details>
+<details class="quiz"><summary>Q7. Assessment during teaching that is used to improve learning is called: (A) summative (B) formative (C) final (D) grading</summary><p><b>Answer: (B)</b> Formative assessment guides the next step during learning.</p></details>
+<details class="quiz"><summary>Q8. The problem-solving method in CS follows the steps: (A) code, then plan (B) understand, plan, code, test (C) test, then copy (D) listen, then answer</summary><p><b>Answer: (B)</b> The steps are understand the problem, plan, code, test and debug, then review.</p></details>
+<details class="quiz"><summary>Q9. Computer-assisted instruction (CAI) is best described as: (A) a replacement for the teacher (B) a program that teaches or drills a topic with feedback (C) a paper test (D) a lecture given by a computer expert</summary><p><b>Answer: (B)</b> CAI supports the teacher; it gives feedback and lets the student go at their own pace.</p></details>
+<details class="quiz"><summary>Q10. According to NCF 2005, when a child learns from the living world, the best practice is to: (A) replace real experience with animations (B) use real experience first, with computer tools only to extend it (C) avoid all discussion (D) learn only from the textbook</summary><p><b>Answer: (B)</b> NCF 2005 warns against animations that replace real-world learning.</p></details>

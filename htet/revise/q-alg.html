@@ -1,0 +1,187 @@
+<figure class="cover"><img src="revise/img/q-alg.webp" alt="Mathematical formulas with integrals and partial derivatives on a dark background" loading="lazy"><figcaption>Pure mathematics formulae, on a blackboard. Photo: <a href="https://commons.wikimedia.org/wiki/File%3APure-mathematics-formul%C3%A6-blackboard.jpg" target="_blank" rel="noopener">Wallpoper, Public domain, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 2 questions in 2022 and 2023 on this topic. One needed the identity (x + y)² − 2xy after rationalising two surds. The other needed a simplification of fractional powers by writing a^½ as √a. Both are solved by one habit: <b>write the expression as a sum and a product first</b>, then use an identity. The syllabus line is: basic algebraic identities, graphs of linear equations. Graphs of linear equations are not in the past questions, so the graph section below is for the syllabus, not for a known question.</p>
+
+<h2>Introduction</h2>
+<div class="def"><b>Definition</b> An <b>identity</b> is an equation that holds for every value of its variables, unlike an ordinary equation, which holds only for some values. For example, (a + b)² = a² + 2ab + b² is true for all a and b.</div>
+<p>You do not memorise each identity alone. Learn four main ones and derive the rest by substitution. The key moves are: turn a sum of squares into a square of a sum minus twice a product, and turn a difference into a product of two factors.</p>
+<p class="src">Source: NCERT Mathematics Class 8, Ch 9 "Algebraic Expressions and Identities" (the first three identities and their use in multiplication). NCERT Class 9, Ch 2 "Polynomials" (the cube identities and factorisation). NCERT Class 9, Ch 4 "Linear Equations in Two Variables" (graph of a linear equation, intercepts and slope).</p>
+
+<h2>Core identities</h2>
+<div class="cards">
+<div><h3>Square of a sum</h3><p class="eq"><span>(a + b)²</span> = a² + 2ab + b²</p><p>Use it to expand, or to get a² + b² = (a + b)² − 2ab.</p></div>
+<div><h3>Square of a difference</h3><p class="eq"><span>(a − b)²</span> = a² − 2ab + b²</p><p>Use it to get (a − b)² = (a + b)² − 4ab, and a² + b² = (a − b)² + 2ab.</p></div>
+<div><h3>Difference of squares</h3><p class="eq"><span>a² − b²</span> = (a + b)(a − b)</p><p>Use it to factorise, or to compute 52² − 48² = (52 + 48)(52 − 48).</p></div>
+<div><h3>Cubes</h3><p class="eq"><span>(a + b)³</span> = a³ + b³ + 3ab(a + b)</p><p class="eq"><span>a³ + b³</span> = (a + b)(a² − ab + b²)</p><p>Use them for x³ + y³ when you know x + y and xy.</p></div>
+</div>
+
+<h2>Core idea: reduce to the sum and the product</h2>
+<p>Most identity questions in competitive exams need one of three forms: x + y and xy, or x + 1/x, or a + b and ab. Find these two numbers first. Then every expression you need follows from them.</p>
+<ol class="steps">
+<li>x² + y² = (x + y)² − 2xy.</li>
+<li>x³ + y³ = (x + y)³ − 3xy(x + y).</li>
+<li>x² + 1/x² = (x + 1/x)² − 2, and x³ + 1/x³ = (x + 1/x)³ − 3(x + 1/x).</li>
+</ol>
+
+<h2>Worked example: a sum of squares from surds</h2>
+<div class="ex"><p><b>Example.</b> If x = (√3 + 1)/(√3 − 1) and y = (√3 − 1)/(√3 + 1), find x² + y².</p>
+<ol class="steps">
+<li>Rationalise x: multiply top and bottom by (√3 + 1). x = (√3 + 1)² / (3 − 1) = (4 + 2√3)/2 = 2 + √3.</li>
+<li>Similarly y = (√3 − 1)² / (3 − 1) = 2 − √3.</li>
+<li>x + y = 4 and xy = (2 + √3)(2 − √3) = 4 − 3 = 1.</li>
+<li>x² + y² = (x + y)² − 2xy = 16 − 2 = 14.</li>
+</ol>
+<p>Exam shortcut: notice that x and y are reciprocals, so xy = 1. Then x² + y² = (x + y)² − 2 directly, with x + y found from the rationalised form.</p></div>
+
+<h2>Worked example: fractional powers</h2>
+<div class="ex"><p><b>Example.</b> Simplify (a^½ + a^−½)/(1 − a) + (1 − a^−½)/(1 + √a).</p>
+<ol class="steps">
+<li>Let s = √a, so a^½ = s, a^−½ = 1/s, and a = s².</li>
+<li>First term: (s + 1/s)/(1 − s²) = (s² + 1)/[s(1 − s²)].</li>
+<li>Second term: (1 − 1/s)/(1 + s) = (s − 1)/[s(1 + s)]. Multiply top and bottom by (1 − s) to get a common denominator: (s − 1)(1 − s)/[s(1 + s)(1 − s)] = −(1 − s)²/[s(1 − s²)].</li>
+<li>Sum = [s² + 1 − (1 − 2s + s²)]/[s(1 − s²)] = 2s/[s(1 − s²)] = 2/(1 − s²) = 2/(1 − a).</li>
+</ol>
+<p>Exam shortcut: test a = 4, so s = 2. The first term is 2.5/(−3) = −5/6 and the second is 0.5/3 = 1/6. The sum is −2/3, which equals 2/(1 − 4).</p></div>
+
+
+<h2>More: the square of three terms, and intersections</h2>
+<div class="ex"><p><b>Three-term square.</b> (a + b + c)² = a² + b² + c² + 2(ab + bc + ca).</p>
+<ol class="steps"><li>Check with a = 1, b = 2, c = 3: (1 + 2 + 3)² = 36.</li><li>Right side: 1 + 4 + 9 + 2(2 + 6 + 3) = 14 + 22 = 36 ✓.</li></ol></div>
+<div class="ex"><p><b>Intersection of two lines.</b> Find where x + y = 5 meets x − y = 1.</p>
+<ol class="steps"><li>Add the equations: 2x = 6, so x = 3.</li><li>Substitute: 3 + y = 5, so y = 2.</li><li>The lines meet at (3, 2). Check: 3 − 2 = 1 ✓.</li></ol>
+<p>Graphically, the intersection is the point where the two straight lines cross. Two lines with the same slope never meet, so they are parallel: 2x + 3y = 12 and 2x + 3y = 5 are parallel, both with slope −2/3.</p></div>
+<p class="src">Source: NCERT Mathematics Class 8, Ch 9 "Algebraic Expressions and Identities" (identities for expansion). NCERT Class 9, Ch 4 "Linear Equations in Two Variables" (solutions and graphs; a pair of lines meeting at a point).</p>
+
+<h2>Diagrams</h2>
+<p>A linear equation in two variables is a straight line. Its two intercepts give the line at once: put y = 0 to get the x-intercept, and x = 0 to get the y-intercept.</p>
+<div class="figs"><figure class="wide"><svg viewBox="0 0 440 320" role="img" aria-label="Graph of 2x + 3y = 12 with intercepts (6, 0) and (0, 4)"><path class="ln" d="M60 250H420M100 290V10"/><path class="al" d="M100 10l-4 8h8z"/><path class="al" d="M420 250l-8 -4v8z"/><path class="al" d="M60 63.333333333333314L400 290"/><circle class="a" cx="340" cy="250" r="5"/><circle class="a" cx="100" cy="90" r="5"/><text x="340" y="270" text-anchor="middle" font-size="12">(6, 0)</text><text x="110" y="82" font-size="12">(0, 4)</text><text x="180" y="266" text-anchor="middle" font-size="12">2</text><text x="260" y="266" text-anchor="middle" font-size="12">4</text><text x="90" y="174" text-anchor="end" font-size="12">2</text><text x="90" y="94" text-anchor="end" font-size="12">4</text><text x="90" y="14" text-anchor="end" font-size="12">6</text><text x="106" y="266" font-size="12">0</text><text x="420" y="242" text-anchor="end" font-size="13">x</text><text x="108" y="18" font-size="13">y</text><text class="a" x="250" y="110" font-size="14" font-weight="600">2x + 3y = 12</text><text x="220" y="308" text-anchor="middle" font-size="13">Slope = -2/3: right 3, down 2</text></svg><figcaption>Figure 1. Graph of 2x + 3y = 12. Put y = 0: x = 6, so the x-intercept is (6, 0). Put x = 0: y = 4, so the y-intercept is (0, 4). Slope = −2/3: moving 3 right drops the line by 2.</figcaption></figure></div>
+
+<h2>Graphs of linear equations: method</h2>
+<div class="def"><b>Definition</b> The general form of a linear equation is ax + by = c. Its slope is −a/b. The <b>x-intercept</b> is where the line crosses the x-axis (y = 0), and the <b>y-intercept</b> is where it crosses the y-axis (x = 0).</div>
+<ol class="steps">
+<li>To plot, find two points: x-intercept and y-intercept are the easiest.</li>
+<li>Join them with a straight line and extend it to both ends.</li>
+<li>Read the slope from the equation: slope = −a/b. Or compute rise ÷ run between two points.</li>
+</ol>
+<div class="ex"><p><b>Example.</b> Draw y = 3x − 6. Find the intercepts and the slope.</p>
+<ol class="steps">
+<li>y = 0: 3x = 6, x = 2. The x-intercept is (2, 0).</li>
+<li>x = 0: y = −6. The y-intercept is (0, −6).</li>
+<li>Slope = 3 (rise 3 for each run of 1).</li>
+</ol></div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li>If the expression has a sum and a product of two parts, find x + y and xy first.</li>
+<li>For surds, rationalise before adding. The rationalised form is usually simple.</li>
+<li>For fractional powers, put a = s² and simplify; or test with one value of a, such as a = 2, to check the option.</li>
+<li>For graphs, find the two intercepts and join them. Do not use the slope to plot unless the intercepts are awkward.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Look-alike</th><th>What is different</th></tr>
+<tr><td>(a + b)² and a² + b²</td><td>(a + b)² has the middle term 2ab. The sum of squares is a² + b² = (a + b)² − 2ab.</td></tr>
+<tr><td>(a + b)² and (a − b)²</td><td>The sign of the middle term is the only change: +2ab versus −2ab.</td></tr>
+<tr><td>a² − b² and (a − b)²</td><td>a² − b² factorises into (a − b)(a + b); (a − b)² is a square and does not factorise this way.</td></tr>
+<tr><td>x-intercept and y-intercept</td><td>Put y = 0 for x-intercept, and x = 0 for y-intercept. Students often swap them.</td></tr>
+</table>
+
+<h2>HTET past questions, solved</h2>
+<p>Both questions from 2022 and 2023 under this topic are solved below. The keys match the question bank.</p>
+
+<div class="ex"><p><b>HTET 2022 Q72 (key A: 14).</b> If x = (√3 + 1)/(√3 − 1) and y = (√3 − 1)/(√3 + 1), find x² + y².</p>
+<ol class="steps">
+<li>x = 2 + √3 and y = 2 − √3 (rationalise as shown above).</li>
+<li>x + y = 4 and xy = 1.</li>
+<li>x² + y² = 16 − 2 = 14.</li>
+</ol>
+<p>Why the others fail: 12, 13, and 16 do not equal (x + y)² − 2xy = 14.</p></div>
+
+<div class="ex"><p><b>HTET 2023 Q80 (key D: 2/(1 − a)).</b> Simplify (a^½ + a^−½)/(1 − a) + (1 − a^−½)/(1 + √a).</p>
+<ol class="steps">
+<li>Put s = √a and simplify as in the worked example above.</li>
+<li>The result is 2/(1 − a).</li>
+<li>Test with a = 2: the expression is (1.414 + 0.707)/(−1) + (1 − 0.707)/(2.414) = −2.121 + 0.121 = −2, and 2/(1 − 2) = −2 ✓.</li>
+</ol>
+<p>Why the others fail: at a = 2, option A gives 2, option B gives 0.5, and option C gives 2. Only D gives −2.</p></div>
+
+<h2>Numericals</h2>
+<p>Each question shows the full working and then the fast method.</p>
+<div class="nqs">
+<div class="nq"><p class="q">Find 103² without a calculator.</p>
+<dl><dt>Given</dt><dd>103 = 100 + 3.</dd><dt>Find</dt><dd>103².</dd></dl>
+<ol class="steps"><li>(100 + 3)² = 10000 + 2 × 100 × 3 + 9 = 10000 + 600 + 9 = 10609.</li></ol>
+<p class="ans">Answer: 10609.</p>
+<div class="ex"><b>Fast method:</b> write the number as 100 ± d and use (100 ± d)² = 10000 ± 200d + d².</div></div>
+
+<div class="nq"><p class="q">Find 99² and 52² − 48² without a calculator.</p>
+<dl><dt>Given</dt><dd>99 = 100 − 1; 52 and 48.</dd><dt>Find</dt><dd>99² and 52² − 48².</dd></dl>
+<ol class="steps"><li>(100 − 1)² = 10000 − 200 + 1 = 9801.</li><li>52² − 48² = (52 + 48)(52 − 48) = 100 × 4 = 400.</li></ol>
+<p class="ans">Answer: 9801 and 400.</p>
+<div class="ex"><b>Fast method:</b> for a difference of squares, multiply the sum by the difference.</div></div>
+
+<div class="nq"><p class="q">If x + 1/x = 5, find x² + 1/x² and x³ + 1/x³.</p>
+<dl><dt>Given</dt><dd>x + 1/x = 5.</dd><dt>Find</dt><dd>x² + 1/x² and x³ + 1/x³.</dd></dl>
+<ol class="steps"><li>x² + 1/x² = (x + 1/x)² − 2 = 25 − 2 = 23.</li><li>x³ + 1/x³ = (x + 1/x)³ − 3(x + 1/x) = 125 − 15 = 110.</li></ol>
+<p class="ans">Answer: 23 and 110.</p>
+<div class="ex"><b>Fast method:</b> square or cube the sum, then subtract 2 or 3 times the sum.</div></div>
+
+<div class="nq"><p class="q">If x + y = 5 and xy = 6, find x³ + y³.</p>
+<dl><dt>Given</dt><dd>x + y = 5; xy = 6.</dd><dt>Find</dt><dd>x³ + y³.</dd></dl>
+<ol class="steps"><li>x³ + y³ = (x + y)³ − 3xy(x + y) = 125 − 3 × 6 × 5 = 125 − 90 = 35.</li><li>Check: x = 2, y = 3 gives 8 + 27 = 35 ✓.</li></ol>
+<p class="ans">Answer: 35.</p>
+<div class="ex"><b>Fast method:</b> cube the sum and subtract 3 × product × sum.</div></div>
+
+<div class="nq"><p class="q">If a + b = 12 and a² − b² = 60, find a − b.</p>
+<dl><dt>Given</dt><dd>a + b = 12; a² − b² = 60.</dd><dt>Find</dt><dd>a − b.</dd></dl>
+<ol class="steps"><li>a² − b² = (a + b)(a − b), so 60 = 12(a − b).</li><li>a − b = 5.</li></ol>
+<p class="ans">Answer: 5.</p>
+<div class="ex"><b>Fast method:</b> divide the difference of squares by the sum.</div></div>
+
+<div class="nq"><p class="q">Find the x-intercept, the y-intercept, and the slope of 2x + 3y = 12.</p>
+<dl><dt>Given</dt><dd>2x + 3y = 12.</dd><dt>Find</dt><dd>Intercepts and slope.</dd></dl>
+<ol class="steps"><li>y = 0: 2x = 12, x = 6. x-intercept = (6, 0).</li><li>x = 0: 3y = 12, y = 4. y-intercept = (0, 4).</li><li>Slope = −a/b = −2/3.</li></ol>
+<p class="ans">Answer: (6, 0), (0, 4), slope −2/3.</p>
+<div class="ex"><b>Fast method:</b> divide the constant by each coefficient for the intercepts; slope is minus the ratio of the coefficients.</div></div>
+
+<div class="nq"><p class="q">Find the x-intercept and y-intercept of y = 3x − 6, and its slope.</p>
+<dl><dt>Given</dt><dd>y = 3x − 6.</dd><dt>Find</dt><dd>Intercepts and slope.</dd></dl>
+<ol class="steps"><li>y = 0: x = 2, so (2, 0).</li><li>x = 0: y = −6, so (0, −6).</li><li>Slope = 3.</li></ol>
+<p class="ans">Answer: (2, 0), (0, −6), slope 3.</p>
+<div class="ex"><b>Fast method:</b> the y-intercept is read straight from the constant term in y = mx + c.</div></div>
+
+<div class="nq"><p class="q">Find the slope of the line through (1, 2) and (3, 8).</p>
+<dl><dt>Given</dt><dd>Two points (1, 2) and (3, 8).</dd><dt>Find</dt><dd>Slope.</dd></dl>
+<ol class="steps"><li>Slope = (8 − 2)/(3 − 1) = 6/2 = 3.</li></ol>
+<p class="ans">Answer: 3.</p>
+<div class="ex"><b>Fast method:</b> rise over run.</div></div>
+
+<div class="nq"><p class="q">Expand (2x + 3)² − (2x − 3)².</p>
+<dl><dt>Given</dt><dd>(2x + 3)² − (2x − 3)².</dd><dt>Find</dt><dd>Expansion.</dd></dl>
+<ol class="steps"><li>Difference of squares: [(2x + 3) + (2x − 3)] × [(2x + 3) − (2x − 3)] = 4x × 6.</li><li>= 24x.</li></ol>
+<p class="ans">Answer: 24x.</p>
+<div class="ex"><b>Fast method:</b> the answer is 4 × (product of the two terms) = 4 × 2x × 3 = 24x.</div></div>
+</div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>(a ± b)² = a² ± 2ab + b²; a² − b² = (a + b)(a − b).</li>
+<li>Cubes: a³ + b³ = (a + b)³ − 3ab(a + b).</li>
+<li>Use x + y and xy to find any symmetric sum.</li>
+<li>Rationalise surds before adding; put a = s² for fractional powers.</li>
+<li>Linear graph: x-intercept at y = 0; y-intercept at x = 0; slope = −a/b for ax + by = c.</li>
+</ul>
+</div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. If x + y = 7 and xy = 6, then x² + y² is: A) 25 B) 37 C) 43 D) 61</summary><p>Answer: B. 49 − 12 = 37 (x and y are 6 and 1).</p></details>
+<details class="quiz"><summary>2. If a − b = 5 and ab = 4, then a² + b² is: A) 17 B) 25 C) 33 D) 41</summary><p>Answer: C. (a − b)² + 2ab = 25 + 8 = 33.</p></details>
+<details class="quiz"><summary>3. The value of 99² is: A) 9701 B) 9801 C) 9899 D) 9001</summary><p>Answer: B. (100 − 1)² = 10000 − 200 + 1.</p></details>
+<details class="quiz"><summary>4. If x + 1/x = 3, then x² + 1/x² is: A) 5 B) 7 C) 9 D) 11</summary><p>Answer: B. 9 − 2 = 7.</p></details>
+<details class="quiz"><summary>5. If a + b = 12 and a² − b² = 60, then a − b is: A) 3 B) 4 C) 5 D) 6</summary><p>Answer: C. 60 ÷ 12 = 5.</p></details>
+<details class="quiz"><summary>6. If x + y = 5 and xy = 6, then x³ + y³ is: A) 35 B) 65 C) 95 D) 125</summary><p>Answer: A. 125 − 3 × 6 × 5 = 35.</p></details>
+<details class="quiz"><summary>7. The x-intercept of 2x − y = 6 is: A) 2 B) 3 C) 6 D) −3</summary><p>Answer: B. Put y = 0: 2x = 6, x = 3.</p></details>
+<details class="quiz"><summary>8. The slope of the line through (1, 2) and (3, 8) is: A) 2 B) 3 C) 4 D) 6</summary><p>Answer: B. (8 − 2) ÷ (3 − 1) = 3.</p></details>
+<details class="quiz"><summary>9. The y-intercept of 3x + 4y = 24 is: A) 4 B) 6 C) 8 D) 12</summary><p>Answer: B. Put x = 0: 4y = 24, y = 6.</p></details>
+<details class="quiz"><summary>10. (2x + 3)² − (2x − 3)² equals: A) 12x B) 24x C) 36x D) 48x</summary><p>Answer: B. Difference of squares: 4x × 6 = 24x.</p></details>

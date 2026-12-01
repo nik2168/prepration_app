@@ -1,0 +1,197 @@
+<figure class="cover"><img src="revise/img/cs-sys.webp" alt="ENIAC, one of the first electronic computers, with its panels, switches and cables" loading="lazy"><figcaption>ENIAC, an early electronic computer. Its panels and cables show how the first machines were built from vacuum tubes and wiring. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AENIAC_Penn1.jpg" target="_blank" rel="noopener">The original uploader was TexasDex at English Wikipedia, CC BY-SA 3.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 17 questions in 2020 to 2026. They test the parts of a computer (control unit, ALU, registers), input and output devices with their full forms (OCR, MICR, OMR, VGA, VDU), the five generations and the technology of each, the stored-program idea of John von Neumann, and the 8086 microprocessor's 20-bit address bus. One full form and one generation-technology pair per line is enough to score on most of them.</p>
+
+<h2>Introduction: what a computer system is</h2>
+<div class="def"><b>Computer</b> An electronic device that can be programmed to accept data (input), process it, and give results (output).</div>
+<div class="def"><b>Computer system</b> A computer together with its additional hardware and software. It has a CPU, memory, input and output devices, and storage devices. All these parts work together as one unit to give the output.</div>
+<p>A computer system can be a high-end server, a desktop, a laptop, a tablet or a smartphone. The core idea is the same in all of them: <b>input, process, store, output</b>. The four steps are described in NIOS 330, Lesson 1 (Working of a Computer). The hardware is split into two parts: the processing hardware (the CPU) and the peripheral devices (input, output and storage).</p>
+<p class="src">Source: NCERT CS Class 11, Ch 1 (Computer System), Section 1.1, pp. 1 to 3; NIOS 330, Lesson 1, Section 1.1 and the working of a computer.</p>
+
+<h2>History of computing</h2>
+<p>Each step below is one thing an exam can ask. Learn the name, the inventor and the idea.</p>
+<table><tr><th>Device or idea</th><th>Who / when</th><th>What it did</th></tr>
+<tr><td>Abacus</td><td>About 3000 years ago</td><td>A mechanical aid for simple arithmetic (NCERT).</td></tr>
+<tr><td>Pascaline (Pascal calculator)</td><td>Blaise Pascal, 1642</td><td>Did addition and subtraction directly. Multiplication and division by repeated addition or subtraction (NCERT).</td></tr>
+<tr><td>Analytical Engine</td><td>Charles Babbage, 1834</td><td>A mechanical design for input, processing, storage and output. It is the basis of the modern computer (NCERT).</td></tr>
+<tr><td>Tabulating machine</td><td>Herman Hollerith, 1890</td><td>Summarised data stored on punched cards. A step towards programming (NCERT).</td></tr>
+<tr><td>Stored-program concept</td><td>John von Neumann</td><td>Data and programs are both stored in the same memory. EDVAC and ENIAC were built on this idea (NCERT).</td></tr>
+<tr><td>Transistor</td><td>Bell Labs, 1947</td><td>Replaced vacuum tubes (NCERT).</td></tr>
+<tr><td>Integrated circuit (IC)</td><td>Late 1950s</td><td>A whole electronic circuit on one small silicon chip (NCERT).</td></tr>
+<tr><td>Microprocessor</td><td>Early 1970s</td><td>The whole CPU on one chip. Intel 4004 (1971) was the first (NCERT, Table 1.2).</td></tr></table>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.2, pp. 3 to 4. The IC date is from standard history texts, not from the NCERT figure.</p>
+
+<h2>Generations of computers</h2>
+<p>The computer generations are set by the main electronic component of each period. Each generation is smaller, faster and cheaper than the one before. Dates are approximate: textbooks differ by a year or two at the edges. HTET keys follow the textbook scheme below.</p>
+<table><tr><th>Generation</th><th>Period</th><th>Main component</th><th>Language</th><th>Main features</th></tr>
+<tr><td>1st</td><td>1940 to 1956</td><td>Vacuum tubes</td><td>Machine language</td><td>Very large, very hot, unreliable. ENIAC is an example.</td></tr>
+<tr><td>2nd</td><td>1956 to 1964</td><td>Transistors</td><td>Assembly language</td><td>Smaller, cheaper, used less power and gave off less heat than tubes.</td></tr>
+<tr><td>3rd</td><td>1964 to 1971</td><td>Integrated circuits (IC)</td><td>High-level languages</td><td>Many transistors on one small chip. Smaller and more reliable than the 2nd generation.</td></tr>
+<tr><td>4th</td><td>1971 to present</td><td>Microprocessor (LSI, then VLSI)</td><td>High-level languages</td><td>The CPU on one chip. Personal computers and GUI-based systems came in.</td></tr>
+<tr><td>5th</td><td>Present</td><td>VLSI and beyond, multi-core processors</td><td>High-level, AI tools</td><td>Parallel processing, artificial intelligence, very fast networks and very large memory.</td></tr></table>
+<div class="trap"><b>Trap: VLSI is not the 3rd generation.</b> HTET 2021 Q137 has "The third generation computers were the first to use VLSI" as one option. It is wrong. The third generation used ICs (small-scale and medium-scale). VLSI came with the 4th generation microprocessors. Also, "vacuum tubes replaced by transistors" describes the 2nd generation, not the 3rd.</div>
+<p>NCERT does not use this five-generation table. It lists <b>microprocessor</b> generations (Table 1.2): 1st (1971 to 1973, 4/8-bit, Intel 8080 as the example), 2nd (1974 to 1978, 8-bit, Motorola 6800 and Intel 8085), 3rd (1979 to 1980, 16-bit, Intel 8086), 4th (1981 to 1995, 32-bit, Intel 80386 and Motorola 68030) and 5th (1995 onwards, 64-bit, multi-core, Pentium, Celeron and Xeon). Know both schemes, because a question may use either one.</p>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.2 (timeline and Table 1.2), pp. 3 to 5 and p. 9. Generation dates and the 5th-generation AI label: standard textbook scheme; NIOS 330, Lesson 1 (Working of a Computer).</p>
+
+<h2>Characteristics of a computer</h2>
+<div class="cards">
+<div><h3>Speed</h3><p>It executes millions of instructions per second. Time is measured in microseconds and nanoseconds.</p></div>
+<div><h3>Accuracy</h3><p>Results are correct if the data and instructions are correct. A wrong input gives a wrong output (garbage in, garbage out).</p></div>
+<div><h3>Diligence</h3><p>It does the same task for hours or days without tiredness or loss of attention.</p></div>
+<div><h3>Versatility</h3><p>The same machine can do word processing, calculation, games and design, just by changing the program.</p></div>
+<div><h3>Storage</h3><p>It stores large amounts of data and programs, and it retrieves them quickly.</p></div>
+<div><h3>Automation</h3><p>It works without a human doing each step, once a program is loaded.</p></div>
+</div>
+
+<h2>Advantages and limitations</h2>
+<div class="cards">
+<div><h3>Advantages</h3><p>Fast and accurate calculation. Large storage in small space. Work is automatic and repeatable. Data can be shared and copied with no loss. Helps in research, medicine, banking, and education.</p></div>
+<div><h3>Limitations</h3><p>It has no intelligence of its own: it only follows instructions. It has no feelings or judgement. It depends on the quality of the data (garbage in, garbage out). It needs electricity and maintenance. It can be damaged by viruses, theft, heat and dust.</p></div>
+</div>
+<div class="trap"><b>Trap</b> A computer is fast and accurate but has no IQ. "Computer can think" is a false statement. It needs a program to do every step.</div>
+
+<h2>Types of computer systems</h2>
+<p>A computer can be classified in three ways. Each classification has its own examples.</p>
+<table><tr><th>Basis</th><th>Types</th><th>Meaning and example</th></tr>
+<tr><td>Working principle</td><td>Analog</td><td>Works on continuous quantities such as voltage or speed. Example: the speedometer of a car.</td></tr>
+<tr><td>Working principle</td><td>Digital</td><td>Works on discrete values, 0 and 1. Almost every modern computer is digital.</td></tr>
+<tr><td>Working principle</td><td>Hybrid</td><td>Uses both analog and digital parts. Example: an ICU monitor that measures analog signals and shows digital values.</td></tr>
+<tr><td>Purpose</td><td>General-purpose</td><td>Can do many kinds of work. Example: a desktop or a laptop.</td></tr>
+<tr><td>Purpose</td><td>Special-purpose</td><td>Built for one job. Example: a traffic controller or a washing-machine controller.</td></tr>
+<tr><td>Size and power</td><td>Supercomputer</td><td>Largest and fastest. Used for weather forecasting, space and nuclear research.</td></tr>
+<tr><td>Size and power</td><td>Mainframe</td><td>Very large, used by banks and large organisations for huge volumes of data.</td></tr>
+<tr><td>Size and power</td><td>Minicomputer (mid-range)</td><td>Smaller than a mainframe. Used by departments and small businesses.</td></tr>
+<tr><td>Size and power</td><td>Microcomputer (PC)</td><td>Personal computer. Includes desktop, laptop, tablet and smartphone (NCERT, Section 1.1).</td></tr>
+<tr><td>Size and power</td><td>Server</td><td>Provides services to other computers over a network. NCERT lists servers at the top of the range.</td></tr></table>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.1, p. 1 (range of computer forms); NIOS 330, Lesson 1 (classification of computers). Working-principle and purpose classes: standard textbook classification.</p>
+
+<h2>Applications of computer systems</h2>
+<div class="cards">
+<div><h3>Business</h3><p>Accounts, payroll, billing, stock and banking transactions.</p></div>
+<div><h3>Education and research</h3><p>Teaching software, e-learning, simulation and data analysis.</p></div>
+<div><h3>Medicine</h3><p>Scans and imaging, patient records and, in research, 3D printing of body parts (NCERT).</p></div>
+<div><h3>Science and engineering</h3><p>Design (CAD), simulations of weather, space and chemistry.</p></div>
+<div><h3>Communication</h3><p>E-mail, video calls, the World Wide Web (NCERT, Section 1.2).</p></div>
+<div><h3>Government and defence</h3><p>Census, tax records, radar and missile guidance systems.</p></div>
+</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Sections 1.1 and 1.2; NIOS 330, Lesson 1. The list of examples is standard textbook content.</p>
+
+<h2>CPU, ALU, CU and registers</h2>
+<div class="def"><b>CPU (Central Processing Unit)</b> The electronic circuitry that carries out the actual processing. It has three main parts: the ALU, the CU and the registers. In a microcomputer the CPU is one chip, called the microprocessor.</div>
+<div class="def"><b>ALU (Arithmetic Logic Unit)</b> Performs arithmetic operations (addition, subtraction, multiplication, division, shifting) and logical operations (AND, OR, NOT, comparison). Decision making is done here.</div>
+<div class="def"><b>CU (Control Unit)</b> Manages the instructions. It fetches instructions from memory, decodes them, and sends control signals that run the other parts. It controls the flow of data between memory, the ALU and input and output devices.</div>
+<div class="def"><b>Registers</b> Very small, very fast storage inside the CPU. They hold data, instructions and intermediate results during processing. They hold data for less than a millisecond (NIOS 330, Lesson 1).</div>
+<p>The CU sends instructions. The ALU does the work. The registers hold the values in use. A typical cycle is <b>fetch, decode, execute, store</b> (see the Diagrams section).</p>
+<div class="ex"><b>Who does what?</b> A student asks "Add 5 and 7 and store the answer." The CU fetches this instruction from memory and decodes it. The ALU adds 5 and 7. The result is kept in a register, and the CU moves it to memory.</div>
+<div class="trap"><b>Trap</b> The CU does not do arithmetic, and the ALU does not decide the order of instructions. HTET 2021 Q95 asks which part does addition, subtraction, multiplication, division and comparison: that is the ALU, not the memory or the CPU as a whole.</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.1.1 (CPU, p. 1 to 2); NIOS 330, Lesson 1, Sections 1.4.1 to 1.4.3 (Control Unit, ALU, Memory Registers).</p>
+
+<h2>Input and output devices</h2>
+<p>An input device gives data and control signals to the computer and converts them into a form the computer can use. An output device gives results to the user in a form the user can read or use.</p>
+<div class="cards">
+<div><h3>Input devices</h3><p>Keyboard (text and numbers). Mouse (pointing). Scanner (text and pictures from paper). Touch screen. Light pen (sketching on screen). Joystick. Microphone and speech input. Barcode reader (BCR, supermarkets). OCR (Optical Character Recognition): reads printed or typed text. OMR (Optical Mark Recognition): reads marks on answer sheets. MICR (Magnetic Ink Character Recognition): reads the magnetic ink on cheques, used by banks.</p></div>
+<div><h3>Output devices</h3><p>Monitor or VDU (Visual Display Unit): shows soft copy. Printer: hard copy (inkjet, laser, dot matrix). Plotter: large drawings and designs. Speaker and headphone: sound. Projector. 3D printer: a physical copy of a 3D design (NCERT). Braille display for visually challenged users.</p></div>
+</div>
+<div class="def"><b>VGA</b> Video Graphics Array. It is a display standard and adapter for the monitor, not an output device by itself.</div>
+<div class="trap"><b>Trap: a device is input or output, not both.</b> MICR, OCR, OMR and the barcode reader are input devices. Printer, plotter, VDU, speaker and headphone are output devices. For HTET 2022 Q92, the set "Plotter, VDU, Headphone" is the only all-output set, so the key is C. Option A (MICR, Barcode Reader) and option B (OMR) contain input devices.</div>
+<div class="def"><b>Output interface</b> A part that converts the binary data of the computer into a form that people can read (for example, the screen driver and the printer port). HTET 2021 Q125 uses this wording; the key is A.</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.1.2 and 1.1.3 (Figures 1.2 and 1.3), pp. 2 to 3; NIOS 330, Lesson 1, Section 1.3 (input devices) and Section 1.5 (output devices, monitor and printer).</p>
+
+<h2>Diagrams</h2>
+<p>Three pictures: the block diagram of a computer, the fetch-decode-execute cycle, and the five generations on one timeline.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 380" role="img" aria-label="Block diagram: input devices feed the CPU, which holds the ALU, CU and registers and links to primary memory, secondary storage and output devices"><rect class="bx" x="20" y="100" width="150" height="60" rx="10"/><text x="95" y="126" text-anchor="middle" font-weight="600">Input devices</text><text class="m" x="95" y="146" text-anchor="middle" font-size="12">keyboard, scanner</text><line class="al" x1="170" y1="130" x2="218" y2="130"/><polyline class="al" points="210,124 218,130 210,136"/><rect class="bx" x="220" y="20" width="280" height="240" rx="12"/><text x="360" y="46" text-anchor="middle" font-weight="600">CPU (microprocessor)</text><rect class="ab" x="245" y="60" width="230" height="50" rx="8"/><text x="360" y="82" text-anchor="middle" font-weight="600">ALU</text><text class="m" x="360" y="100" text-anchor="middle" font-size="12">arithmetic and logic</text><rect class="ab" x="245" y="125" width="230" height="50" rx="8"/><text x="360" y="147" text-anchor="middle" font-weight="600">CU</text><text class="m" x="360" y="165" text-anchor="middle" font-size="12">control and sequencing</text><rect class="bx" x="245" y="190" width="230" height="52" rx="8"/><text x="360" y="212" text-anchor="middle" font-weight="600">Registers</text><text class="m" x="360" y="230" text-anchor="middle" font-size="12">small, fast storage inside the CPU</text><line class="al" x1="500" y1="130" x2="588" y2="130"/><polyline class="al" points="580,124 588,130 580,136"/><rect class="bx" x="590" y="100" width="150" height="60" rx="10"/><text x="665" y="126" text-anchor="middle" font-weight="600">Output devices</text><text class="m" x="665" y="146" text-anchor="middle" font-size="12">monitor, printer</text><line class="al" x1="360" y1="260" x2="360" y2="300"/><text class="m" x="372" y="284" font-size="12">data and instructions</text><rect class="bx" x="220" y="300" width="280" height="50" rx="8"/><text x="360" y="330" text-anchor="middle" font-weight="600">Primary memory (RAM, ROM)</text><line class="ln" x1="170" y1="325" x2="218" y2="325"/><rect class="bx" x="20" y="300" width="150" height="50" rx="8"/><text x="95" y="322" text-anchor="middle" font-weight="600">Secondary storage</text><text class="m" x="95" y="340" text-anchor="middle" font-size="12">HDD, SSD, pen drive</text></svg><figcaption>Figure 1. Block diagram of a computer system (NCERT Figure 1.1; NIOS 330, Lesson 1, Fig. 1.1). Arrows show the direction of data flow. The CPU holds the ALU, the CU and the registers.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 200" role="img" aria-label="Fetch, decode, execute and store cycle with a loop back to fetch"><rect class="bx" x="20" y="50" width="150" height="70" rx="10"/><text x="95" y="78" text-anchor="middle" font-weight="600">1. Fetch</text><text class="m" x="95" y="98" text-anchor="middle" font-size="12">CU reads the</text><text class="m" x="95" y="112" text-anchor="middle" font-size="12">instruction</text><line class="al" x1="170" y1="85" x2="208" y2="85"/><polyline class="al" points="200,79 208,85 200,91"/><rect class="bx" x="210" y="50" width="150" height="70" rx="10"/><text x="285" y="78" text-anchor="middle" font-weight="600">2. Decode</text><text class="m" x="285" y="98" text-anchor="middle" font-size="12">CU works out</text><text class="m" x="285" y="112" text-anchor="middle" font-size="12">the meaning</text><line class="al" x1="360" y1="85" x2="398" y2="85"/><polyline class="al" points="390,79 398,85 390,91"/><rect class="ab" x="400" y="50" width="150" height="70" rx="10"/><text x="475" y="78" text-anchor="middle" font-weight="600">3. Execute</text><text class="m" x="475" y="98" text-anchor="middle" font-size="12">ALU does the</text><text class="m" x="475" y="112" text-anchor="middle" font-size="12">operation</text><line class="al" x1="550" y1="85" x2="588" y2="85"/><polyline class="al" points="580,79 588,85 580,91"/><rect class="bx" x="590" y="50" width="150" height="70" rx="10"/><text x="665" y="78" text-anchor="middle" font-weight="600">4. Store</text><text class="m" x="665" y="98" text-anchor="middle" font-size="12">result is kept in</text><text class="m" x="665" y="112" text-anchor="middle" font-size="12">register or memory</text><path class="ln" d="M665,120 V160 H95 V120"/><polyline class="al" points="89,128 95,120 101,128"/><text class="m" x="380" y="186" text-anchor="middle" font-size="12">repeat for the next instruction</text></svg><figcaption>Figure 2. The fetch, decode, execute and store cycle. The CU fetches and decodes, the ALU executes, and the result is stored before the next instruction starts.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 230" role="img" aria-label="Timeline of five computer generations: vacuum tubes, transistors, integrated circuits, microprocessors, and AI and parallel processing"><line class="ln" x1="40" y1="110" x2="720" y2="110"/><circle class="a" cx="95" cy="110" r="7"/><text x="95" y="84" text-anchor="middle" font-weight="600">1940-1956</text><text x="95" y="140" text-anchor="middle" font-weight="600">1st generation</text><text class="m" x="95" y="160" text-anchor="middle" font-size="12">Vacuum tubes</text><text class="m" x="95" y="176" text-anchor="middle" font-size="12">machine code</text><circle class="a" cx="235" cy="110" r="7"/><text x="235" y="84" text-anchor="middle" font-weight="600">1956-1964</text><text x="235" y="140" text-anchor="middle" font-weight="600">2nd generation</text><text class="m" x="235" y="160" text-anchor="middle" font-size="12">Transistors</text><text class="m" x="235" y="176" text-anchor="middle" font-size="12">assembly</text><circle class="a" cx="375" cy="110" r="7"/><text x="375" y="84" text-anchor="middle" font-weight="600">1964-1971</text><text x="375" y="140" text-anchor="middle" font-weight="600">3rd generation</text><text class="m" x="375" y="160" text-anchor="middle" font-size="12">ICs</text><text class="m" x="375" y="176" text-anchor="middle" font-size="12">high-level</text><circle class="a" cx="515" cy="110" r="7"/><text x="515" y="84" text-anchor="middle" font-weight="600">1971-present</text><text x="515" y="140" text-anchor="middle" font-weight="600">4th generation</text><text class="m" x="515" y="160" text-anchor="middle" font-size="12">Microprocessor</text><text class="m" x="515" y="176" text-anchor="middle" font-size="12">PCs, GUI</text><circle class="a" cx="655" cy="110" r="7"/><text x="655" y="84" text-anchor="middle" font-weight="600">Present</text><text x="655" y="140" text-anchor="middle" font-weight="600">5th generation</text><text class="m" x="655" y="160" text-anchor="middle" font-size="12">AI, parallel</text><text class="m" x="655" y="176" text-anchor="middle" font-size="12">multi-core</text></svg><figcaption>Figure 3. The five generations of computers, by main technology. Dates are approximate. The 4th generation includes the microprocessor, which is a CPU on one VLSI chip.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>These are the calculations on the 8086 microprocessor, the chip behind HTET 2026 Q93. Each answer was checked by a computer program.</p>
+<div class="nqs">
+<div class="nq"><p class="q">The 8086 has a 20-bit address bus. How many bytes can it address (1 MB)?</p>
+<dl><dt>Given</dt><dd>20 address lines</dd><dt>Find</dt><dd>number of addresses</dd></dl>
+<ol class="steps"><li>Each address line is one bit, so 2 to the power of 20 addresses are possible.</li><li>2<sup>20</sup> = 1,048,576.</li></ol>
+<p class="ans">Answer: 2<sup>20</sup> = 1,048,576 bytes = 1 MB.</p></div>
+<div class="nq"><p class="q">A 16-bit microprocessor has 16 address lines. How many addresses can it reach?</p>
+<dl><dt>Given</dt><dd>16 address lines</dd><dt>Find</dt><dd>addresses</dd></dl>
+<ol class="steps"><li>2<sup>16</sup> = 65,536.</li><li>So a 16-bit address space is 64 KB (65,536 bytes).</li></ol>
+<p class="ans">Answer: 65,536 addresses (64 KB).</p></div>
+<div class="nq"><p class="q">In the 8086, the segment is 1000H and the offset is 0020H. Find the 20-bit physical address (segment:offset).</p>
+<dl><dt>Given</dt><dd>segment = 1000H, offset = 0020H</dd><dt>Find</dt><dd>physical address</dd></dl>
+<ol class="steps"><li>Physical address = segment × 16 + offset (shift the segment left by one hex digit).</li><li>1000H × 10H = 10000H.</li><li>10000H + 0020H = 10020H.</li><li>10020H in decimal is 65,568.</li></ol>
+<p class="ans">Answer: 10020H (decimal 65,568).</p></div>
+<div class="nq"><p class="q">Find the 20-bit physical address for segment F000H and offset FFF0H (the 8086 reset address).</p>
+<dl><dt>Given</dt><dd>segment = F000H, offset = FFF0H</dd><dt>Find</dt><dd>physical address</dd></dl>
+<ol class="steps"><li>F000H × 10H = F0000H.</li><li>F0000H + FFF0H = FFFF0H.</li><li>FFFF0H is 20 bits and lies at the top of the 1 MB range (decimal 1,048,560).</li></ol>
+<p class="ans">Answer: FFFF0H (decimal 1,048,560).</p></div>
+</div>
+<div class="ex"><b>Fast exam method.</b> Address lines n give 2<sup>n</sup> addresses. 20 lines: 1 MB. 16 lines: 64 KB. For segment:offset, shift the segment one hex digit left and add the offset. The physical address is always 20 bits (5 hex digits).</div>
+<div class="trap"><b>Trap: NCERT's 16 MB figure.</b> NCERT Table 1.2 gives 16 MB as the maximum memory of the 3rd-generation chip (Intel 8086 as the example). The 8086 itself has a 20-bit address bus, so its addressable memory is 1 MB (2<sup>20</sup>). HTET 2026 Q93 is answered with 1 MB, which matches the address-bus question, so use 1 MB for the exam.</div>
+<p class="src">Source: segment × 16 + offset and the 20-bit address bus are standard Intel 8086 textbook content; the arithmetic was checked by a computer program. NCERT CS Class 11, Ch 1, Table 1.2 (p. 9) for the 16 MB figure.</p>
+
+<h2>Look-alike pairs</h2>
+<table><tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>CU vs ALU</td><td>CU controls and sends signals. ALU does the arithmetic and logic. Decisions come from the ALU's comparison results, but the CU directs the next step.</td></tr>
+<tr><td>Input vs output</td><td>Input gives data to the computer (keyboard, scanner, MICR). Output gives results to the user (printer, monitor, plotter).</td></tr>
+<tr><td>OCR vs OMR vs MICR</td><td>OCR reads printed or typed characters. OMR reads marks (tick and pencil marks on sheets). MICR reads magnetic ink characters on cheques (banks).</td></tr>
+<tr><td>VDU vs VGA</td><td>VDU (Visual Display Unit) is the monitor, an output device. VGA (Video Graphics Array) is a display standard and adapter.</td></tr>
+<tr><td>Vacuum tube vs transistor vs IC</td><td>Tube (1st gen), transistor (2nd gen), IC (3rd gen, many transistors on one chip), VLSI microprocessor (4th gen).</td></tr>
+<tr><td>Analog vs digital</td><td>Analog works on continuous values. Digital works on 0 and 1.</td></tr>
+<tr><td>Mainframe vs supercomputer</td><td>Mainframe: large data processing for organisations. Supercomputer: the fastest machines for scientific calculation.</td></tr>
+<tr><td>Microprocessor vs CPU</td><td>The CPU is the processing part. The microprocessor is the CPU built on one chip (NCERT).</td></tr>
+</table>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Look for the key word first.</b> "Calculations and decisions" means ALU. "Coordinates all the units" means CU. "Holds data during processing" means registers.</li>
+<li><b>Check the full form.</b> Most HTET questions test OCR, OMR, MICR, VGA, VDU, DRAM and EPROM. Learn one clear expansion per term.</li>
+<li><b>Eliminate the wrong class.</b> In an input or output set, one wrong device rules out the option.</li>
+<li><b>Match generation to technology.</b> Tubes first, then transistors, then IC, then VLSI microprocessor.</li>
+<li><b>Numbers:</b> 2<sup>n</sup> addresses for n lines. 20 lines give 1 MB.</li>
+</ol>
+
+<h2>Past questions solved</h2>
+<p>All 17 questions from 2020 to 2026 are solved below. The key is the one printed by the paper. Two keys carry a trap note.</p>
+<div class="ex"><p><b>HTET 2020 Q101</b> Which of the following is responsible for extending commands to the Arithmetic Logic Unit of a computer?</p><p>A) Primary memory B) Control Unit C) External Memory D) Cache Memory</p><p><b>Key: B.</b> The Control Unit sends the control signals and commands to the ALU. Primary memory and external memory store data, and cache memory holds data that is used often. None of them sends commands.</p></div>
+<div class="ex"><p><b>HTET 2020 Q110</b> OCR stands for:</p><p>A) Online Character Rendering B) Optical Character Recognition C) Online Character Restoration D) Optical Character Re-organization</p><p><b>Key: B.</b> OCR is Optical Character Recognition. A, C and D are made-up expansions.</p></div>
+<div class="ex"><p><b>HTET 2020 Q121</b> The key processing component of "fourth generation computers" comprises which of the following?</p><p>A) VLSI Microprocessor B) Vacuum Tubes C) Diodes D) Transistors</p><p><b>Key: A.</b> The 4th generation is built on the VLSI microprocessor. Vacuum tubes belong to the 1st generation, and transistors to the 2nd. Diodes are not the main processing part of any generation.</p></div>
+<div class="ex"><p><b>HTET 2020 Q148</b> Microprocessor memory and other parts of the microcomputer are physically connected through which of the following?</p><p>A) Route B) Cache memory C) Path D) Address bus</p><p><b>Key: D.</b> The key is D, the Address bus. Trap note: the parts are linked by the system bus, which has three lines: address, data and control. The address bus alone carries only addresses. The key is printed as D, so answer D in the exam, but know that "system bus" is the full answer.</p></div>
+<div class="ex"><p><b>HTET 2021 Q95</b> The part of the computer which does addition, subtraction, multiplication, division and comparison is:</p><p>A) ALU B) Memory C) CPU D) Control</p><p><b>Key: A.</b> These are arithmetic and logical operations, done by the ALU. The CPU contains the ALU but is not the answer to "the part which does". Control only directs.</p></div>
+<div class="ex"><p><b>HTET 2021 Q100</b> What is used to input text and numerical data in a computer?</p><p>A) Keyboard B) Scanner C) Printer D) Plotter</p><p><b>Key: A.</b> The keyboard is the standard input device for text and numbers. Printer and plotter are output devices, and the scanner reads paper pictures and printed text, not typed data.</p></div>
+<div class="ex"><p><b>HTET 2021 Q107</b> The basic architecture of computers was developed by:</p><p>A) Jon Von Neuman B) Blaise Pascal C) Garden Moore D) Charles Babbage</p><p><b>Key: A.</b> John von Neumann proposed the stored-program architecture. Pascal built the Pascaline, Moore stated the transistor-count law, and Babbage designed the Analytical Engine. The paper spells the name "Neuman"; the key is A.</p></div>
+<div class="ex"><p><b>HTET 2021 Q125</b> ... transform the information from binary form to human acceptable form.</p><p>A) Output interfaces B) Processor C) Input interfaces D) None of these</p><p><b>Key: A.</b> Output interfaces convert binary data to a form people can read or use. Processor works on data, and input interfaces do the reverse conversion.</p></div>
+<div class="ex"><p><b>HTET 2021 Q136</b> The part of the CPU that coordinates all the functionality of the computer and other components:</p><p>A) Motherboard B) ALU C) Control Unit D) (1) and (3)</p><p><b>Key: C.</b> The Control Unit coordinates all units. The motherboard is not part of the CPU, so option D (which includes the motherboard) is wrong too.</p></div>
+<div class="ex"><p><b>HTET 2021 Q137</b> The third generation computers:</p><p>A) Were the first computers to use VLSI B) Were the first computers to use built-in error detecting devices C) Used transistors instead of vacuum tubes D) Were the first computers to use integrated circuits</p><p><b>Key: D.</b> The 3rd generation was the first to use integrated circuits. A is the 4th generation. C describes the 2nd generation.</p></div>
+<div class="ex"><p><b>HTET 2021 Q142</b> ... is used by the banking industry for pre-printing of characters on the cheque.</p><p>A) MICR B) OCR C) Bar Code Reader D) None of these</p><p><b>Key: A.</b> MICR (Magnetic Ink Character Recognition) reads the magnetic-ink characters printed on cheques. OCR reads ordinary printed text.</p></div>
+<div class="ex"><p><b>HTET 2022 Q92</b> Choose the valid set of output devices:</p><p>A) Printer, MICR, Bar Code Reader B) Speaker, OMR, VDU C) Plotter, VDU, Headphone D) Headphone, OCR, Joystick</p><p><b>Key: C.</b> Plotter, VDU and headphone are all output devices. A has two input devices, B has OMR (input), and D has OCR and a joystick (input).</p></div>
+<div class="ex"><p><b>HTET 2022 Q98</b> VGA stands for:</p><p>A) Video Graphics Array B) Visual Graphical Array C) Versatile Graph Adapter D) Vast Graphics Adapter</p><p><b>Key: A.</b> VGA is Video Graphics Array. The others are not the correct words.</p></div>
+<div class="ex"><p><b>HTET 2023 Q105</b> All the calculations and decision-making operations are performed in which unit?</p><p>A) Control Unit B) Algorithm Unit C) Arithmetic Logical Unit D) Memory Unit</p><p><b>Key: C.</b> The ALU does the calculations and the logic (decisions). The CU controls, and memory stores.</p></div>
+<div class="ex"><p><b>HTET 2024 Q133</b> ... of the CPU is the place where the actual execution of instructions takes place during data processing.</p><p>A) Control Unit B) Arithmetic Logic Unit C) Arithmetic Long Unit D) Concise Unit</p><p><b>Key: B.</b> Execution of the arithmetic and logic is done in the ALU. "Arithmetic Long Unit" and "Concise Unit" are not CPU parts.</p></div>
+<div class="ex"><p><b>HTET 2026 Q91</b> In modern computer applications like scientific simulations, which characteristic provides the primary advantage over earlier generations?</p><p>A) Fixed-word instruction sets B) Multi-core parallel processing C) Mechanical reliability only D) Magnetic core memory usage</p><p><b>Key: B.</b> Multi-core parallel processing (the 5th generation, NCERT Table 1.2) lets many tasks run at once, which speeds up simulations. The earlier generations had a single core, and mechanical or magnetic-core options are not the advantage.</p></div>
+<div class="ex"><p><b>HTET 2026 Q93</b> Which Intel 8086 innovation enabled 1 MB segmented memory addressing over the 8080?</p><p>A) Pipeline prefetch queue B) Harvard architecture C) 20-bit physical address bus (segment:offset) D) Built-in FPU</p><p><b>Key: C.</b> A 20-bit address bus gives 2<sup>20</sup> = 1 MB. Segment:offset (16-bit segment, 16-bit offset) forms the 20-bit address. The 8086 had a prefetch queue, but it did not give 1 MB. The 8086 used the von Neumann architecture, not Harvard. The 8087 was a separate coprocessor, not built in.</p></div>
+
+<div class="trap"><b>Two keys to note</b> HTET 2020 Q148 (key D, address bus): the full answer is the system bus. HTET 2021 Q125 (key A, output interfaces): the question's wording is a little loose, because output devices do this conversion. Keep the printed key in the exam.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A computer accepts input, processes it, stores data, and gives output. Its parts: input, CPU (ALU, CU, registers), primary memory, secondary storage, output.</li>
+<li>CU controls and fetches and decodes instructions. ALU calculates and compares. Registers hold values during processing.</li>
+<li>Generations: 1st vacuum tubes (machine language), 2nd transistors (assembly), 3rd integrated circuits (high-level languages), 4th microprocessor (VLSI), 5th AI and parallel or multi-core processing.</li>
+<li>Characteristics: speed, accuracy, diligence, versatility, storage, automation. Limitations: no intelligence, depends on the data and instructions, no feelings.</li>
+<li>Types by principle: analog, digital, hybrid. By purpose: general, special. By size: supercomputer, mainframe, minicomputer, microcomputer, workstation, server.</li>
+<li>Input: keyboard, scanner, OCR, OMR, MICR, BCR. Output: monitor (VDU), printer, plotter, speaker, headphone.</li>
+<li>8086: 20-bit address bus, 2<sup>20</sup> = 1 MB; physical address = segment × 16 + offset.</li>
+</ul></div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. Which part of the CPU decides the order in which instructions are carried out and sends control signals?</summary><p>Answer: Control Unit (CU). The ALU does arithmetic and logic.</p></details>
+<details class="quiz"><summary>2. Which of these is an input device?</summary><p>Answer: MICR (or OCR, OMR, BCR). Printer, plotter and VDU are output devices.</p></details>
+<details class="quiz"><summary>3. VDU stands for:</summary><p>Answer: Visual Display Unit (the monitor).</p></details>
+<details class="quiz"><summary>4. The 1st generation of computers used:</summary><p>Answer: Vacuum tubes and machine language.</p></details>
+<details class="quiz"><summary>5. The 3rd generation of computers was the first to use:</summary><p>Answer: Integrated circuits (ICs).</p></details>
+<details class="quiz"><summary>6. The 4th generation is based on:</summary><p>Answer: The microprocessor (VLSI chips).</p></details>
+<details class="quiz"><summary>7. A 20-bit address bus can address how many bytes?</summary><p>Answer: 2<sup>20</sup> = 1,048,576 bytes = 1 MB.</p></details>
+<details class="quiz"><summary>8. A computer can think on its own, without a program. True or false?</summary><p>Answer: False. A computer has no intelligence of its own. It only follows the instructions of a program.</p></details>
+<details class="quiz"><summary>9. Which component holds data temporarily inside the CPU during processing?</summary><p>Answer: Registers.</p></details>
+<details class="quiz"><summary>10. MICR is used in:</summary><p>Answer: Banks, to read magnetic-ink characters on cheques.</p></details>
+
+<p class="src">Sources, in full: NCERT Computer Science Class 11, Chapter 1 (Computer System), Sections 1.1, 1.2 and 1.3 (pp. 1 to 9, including Table 1.2); NIOS 330 (Computer Science), Lesson 1 (Working of a Computer), Sections 1.1 to 1.6.</p>

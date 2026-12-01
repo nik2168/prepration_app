@@ -1,0 +1,383 @@
+<figure class="cover"><img src="revise/img/cs-xl.webp" alt="A spreadsheet grid with a header row, filter arrows and many rows of data" loading="lazy"><figcaption>A spreadsheet: data in rows and columns, with a header row and filter arrows. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AWikiProject_Smithsonian_AWHI_Mary_Vaux_Walcott_Illustrations_Edit-a-thon_-_spreadsheet_01.png" target="_blank" rel="noopener">Fuzheado, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 25 questions from 2020 to 2026, all on MS Excel. They fall in six groups. (1) <b>Screen parts and names:</b> workbook, fill handle, column width, cell address, constant. (2) <b>Functions:</b> COUNTIF, COUNTA, COUNTBLANK, HLOOKUP/VLOOKUP, TYPE, RAND, MOD. (3) <b>Keys:</b> Alt+=, F9, Ctrl+Shift+Arrow. (4) <b>What-if tools:</b> Scenario, Goal Seek, Pivot table. (5) <b>Charts:</b> Insert menu, embedded chart. (6) <b>Protection and view:</b> Freeze Panes, Protection. The 2026 paper adds four loosely worded questions (Q102 to Q105); read the trap boxes for those.</p>
+
+<h2>Introduction: what a spreadsheet is</h2>
+<div class="def"><b>Definition</b> A <b>spreadsheet</b> is application software for handling numbers and short text in a grid of rows and columns. You can write formulas that calculate on that data, sort and filter it, and show it as charts. Each page of a spreadsheet is a <b>worksheet</b>; a collection of worksheets is a <b>workbook</b> (NIOS 330 L09, 9.1).</div>
+<p>Spreadsheet programs include Lotus 1-2-3, MS Excel and OpenOffice Calc (NIOS L09). Common uses: automatic calculation, what-if analysis, managing financial data such as accounts, drawing charts, and processing data with built-in functions.</p>
+<div class="trap"><b>NIOS teaches Calc, HTET asks Excel.</b> NIOS L09 explains OpenOffice Calc (file extension <b>.ods</b>, argument separator <b>;</b>, three sheets by default). HTET asks <b>Microsoft Excel</b> (extension <b>.xlsx</b>, separator <b>,</b>). The ideas are the same; where the two differ, answer for Excel. The Excel limits in this page come from the Microsoft Support page "Excel specifications and limits".</div>
+<p class="src">Sources: NIOS Computer Science 330, Lesson 9 "Spreadsheets", sections 9.1 to 9.3; Microsoft Support, "Excel glossary".</p>
+
+<h2>The Excel window and its parts</h2>
+<p>Figure 1 (in Diagrams) shows the window. Learn each part by its job.</p>
+<table><tr><th>Part</th><th>What it is</th></tr>
+<tr><td>Title bar</td><td>Shows the workbook name and the application name, with Minimize, Maximize/Restore and Close buttons.</td></tr>
+<tr><td>Ribbon and tabs</td><td>Commands grouped on tabs: File, Home, Insert, Page Layout, Formulas, Data, Review, View.</td></tr>
+<tr><td>Name Box</td><td>Box at the left end of the formula bar. It shows the address of the selected cell or range (for example B3). To name a cell or range, type the name here and press Enter.</td></tr>
+<tr><td>Formula bar</td><td>Shows the constant or formula stored in the active cell. Use it to enter or edit.</td></tr>
+<tr><td>Column headers</td><td>Letters A, B, C ... across the top. Click a letter to select the whole column. Drag the border between two column headers to change the column width; double-click that border for AutoFit.</td></tr>
+<tr><td>Row headers</td><td>Numbers 1, 2, 3 ... down the left side. Click a number to select the whole row.</td></tr>
+<tr><td>Cell</td><td>The box where a row and a column cross. It is the smallest unit of a worksheet.</td></tr>
+<tr><td>Active cell and cell pointer</td><td>The selected cell, marked by a thick border. Typing goes into it. Only one cell is active at a time.</td></tr>
+<tr><td>Fill handle</td><td>The small square at the lower-right corner of the selection. The pointer turns into a black cross over it. Dragging it copies or continues a series.</td></tr>
+<tr><td>Sheet tabs</td><td>At the bottom: Sheet1, Sheet2 ... The active sheet's tab is highlighted. The <b>+</b> button adds a sheet.</td></tr>
+<tr><td>Status bar</td><td>Bottom strip: Ready or Edit mode, plus quick sums of the selected cells and the zoom slider.</td></tr></table>
+<div class="ex"><b>Cell address.</b> A cell address is the column letter followed by the row number: the cell where column D meets row 10 is <b>D10</b>. Valid: D6, AB200, XFD1048576. Invalid: A:20 (colon is the range operator), B;15, 10H (row number first). A <b>range</b> uses a colon: <b>A1:C5</b> is the block from A1 to C5, 15 cells. See HTET 2021 Q114.</div>
+<p class="src">Sources: NIOS L09, 9.3 "Components of Calc application window" (Name Box, Formula Bar, Cells, Active Cell, Sheet Tabs); Microsoft Support, "Excel glossary" (Name box, Fill handle, Active cell, Cell reference, Row heading).</p>
+
+<h2>Workbook, worksheet and size limits</h2>
+<div class="cards">
+<div><h3>Workbook</h3><p>The file you create in Excel. It contains worksheets (and chart sheets). Excel file extension: .xlsx. NIOS: "a collection of worksheets constitutes a workbook".</p></div>
+<div><h3>Worksheet</h3><p>One page of cells in rows and columns, always stored in a workbook. Also called a spreadsheet.</p></div>
+<div><h3>Chart sheet</h3><p>A sheet that holds only a chart. A chart placed on an ordinary worksheet is an <b>embedded chart</b>.</p></div>
+</div>
+<table><tr><th>Limit (current Excel)</th><th>Value</th></tr>
+<tr><td>Rows by columns on one worksheet</td><td>1,048,576 rows by 16,384 columns</td></tr>
+<tr><td>Last column name</td><td>XFD (the 16,384th column)</td></tr>
+<tr><td>Last cell</td><td>XFD1048576</td></tr>
+<tr><td>Characters in one cell</td><td>32,767</td></tr>
+<tr><td>Column width</td><td>255 characters</td></tr>
+<tr><td>Row height</td><td>409 points</td></tr>
+<tr><td>Sheets in a workbook</td><td>Limited by available memory; a new workbook starts with 1 sheet by default</td></tr>
+<tr><td>Zoom range</td><td>10 percent to 400 percent</td></tr>
+<tr><td>Arguments in a function</td><td>255</td></tr>
+<tr><td>Number precision</td><td>15 digits</td></tr></table>
+<div class="trap"><b>Old numbers to avoid.</b> Excel 2003 and earlier (.xls) had only 65,536 rows by 256 columns (to column IV). Old books also said "3 sheets by default" (NIOS says so for Calc). In current Excel, answer 1,048,576 rows, 16,384 columns and 1 default sheet.</div>
+<p class="src">Sources: Microsoft Support, "Excel specifications and limits" (worksheet and workbook limits; calculation limits); NIOS L09, 9.3 (three sheets in Calc).</p>
+
+<h2>Entering and editing data</h2>
+<p>Cell content is one of three kinds. <b>Text</b> (a label) such as Grade or Flat # 100 cannot be used in arithmetic. A <b>number</b> (value) may include +, -, a decimal point, %, a currency sign, brackets and E for scientific notation. A <b>formula</b> starts with the equal sign (=). By default, numbers and dates are <b>right-aligned</b> and text is <b>left-aligned</b>; vertically all data sits at the bottom (NIOS L09, 9.8 and 9.13.1).</p>
+<div class="def"><b>Constant</b> A value that is not calculated. The number 210 and the text "Quarterly Earnings" are constants. A formula, or a value that comes from a formula, is not a constant. So "any cell containing static data such as numbers or text, but not formulas" is a constant (HTET 2024 Q130).</div>
+<ol class="steps">
+<li><b>Type and press Enter</b> to overwrite the content; Enter moves down. <b>Tab</b> moves right. <b>Esc</b> cancels the entry.</li>
+<li><b>F2</b> edits the active cell in place (partial modification); you can also double-click it or click in the formula bar.</li>
+<li><b>Alt+Enter</b> starts a new line inside the same cell. <b>Ctrl+Enter</b> fills the selected range with the entry.</li>
+<li><b>Delete</b> clears contents. Right-click > Delete removes cells and shifts neighbours; Insert adds cells, a row (above the selection) or a column (left of it).</li>
+</ol>
+<h3>Fill handle and AutoFill</h3>
+<p>Drag the fill handle to extend a series. Type January and drag: February, March ... appear (months and weekdays are built-in lists). Type 51 and 53, select both, drag: 55, 57, ... because Excel uses the difference of the first two numbers. Type 20 and 19: it counts down 18, 17 ... A plain number typed once is copied, not counted, unless you hold Ctrl or fill a series from two values. <b>Ctrl+D</b> fills down and <b>Ctrl+R</b> fills right.</p>
+<h3>Selecting</h3>
+<table><tr><th>To select</th><th>Do this</th></tr>
+<tr><td>Adjacent range</td><td>Click the first cell, drag, or hold Shift and press arrow keys</td></tr>
+<tr><td>Non-adjacent cells</td><td>Hold Ctrl while clicking, or Shift+F8 to add to the selection</td></tr>
+<tr><td>Whole row / column</td><td>Click the row number / column letter (Shift+Space / Ctrl+Space)</td></tr>
+<tr><td>Whole sheet</td><td>Ctrl+A (press again to go from the current region to the whole sheet), or the corner button</td></tr>
+<tr><td>Jump to the edge of data</td><td>Ctrl+Arrow</td></tr>
+<tr><td>Extend to the edge of data</td><td>Ctrl+Shift+Arrow</td></tr>
+<tr><td>Current region (the block of filled cells around the active cell)</td><td>Ctrl+Shift+* or Ctrl+Shift+Space</td></tr>
+<tr><td>Last used cell</td><td>Ctrl+End (Ctrl+Shift+End selects up to it)</td></tr></table>
+<h3>Formatting</h3>
+<p>Formatting changes how data looks, never its value. <b>Text formatting:</b> font, size, colour, bold, italic, underline, fill colour, alignment, orientation (rotation), wrap text (shows long text on several lines of one cell) and merge (joins cells into one large cell). <b>Number formatting</b> (Ctrl+1 opens Format Cells): General, Number, Currency, Percentage, Date, Time and more. A date is stored as a serial number, a time as a fraction of a day; this is why 0.75 formatted as time is 6:00 PM.</p>
+<p class="src">Sources: NIOS L09, 9.8 to 9.13 (entering, selecting, editing, AutoFill, formatting); Microsoft Support, "Keyboard shortcuts in Excel" (Ctrl+Shift+*, Ctrl+Shift+Space, Ctrl+Shift+Arrow, Alt+Enter, Ctrl+Enter, Ctrl+D, Shift+F8, F2); "Excel glossary" (Constant, Current region, Fill handle).</p>
+
+<h2>Formulas and operators</h2>
+<div class="def"><b>Formula</b> An expression that starts with <b>=</b> and combines constants, cell references, operators and functions. Because it points to cells, the result updates when those cells change. A <b>function</b> is a predefined formula: =NAME(argument list).</div>
+<table><tr><th>Operator type</th><th>Operators</th><th>Result</th></tr>
+<tr><td>Arithmetic</td><td>+ - * / % ^</td><td>number</td></tr>
+<tr><td>Comparison</td><td>= &gt; &lt; &gt;= &lt;= &lt;&gt;</td><td>TRUE or FALSE</td></tr>
+<tr><td>Text</td><td>&amp; (joins text)</td><td>text, e.g. ="North"&amp;"wind" gives Northwind</td></tr>
+<tr><td>Reference</td><td>: (range), , (union), space (intersection)</td><td>a reference</td></tr></table>
+<h3>Order of evaluation</h3>
+<p>Excel works left to right, but by precedence (Figure 3). Highest first: reference operators; negation (-1); percent %; exponent ^; * and / together; + and - together; &amp;; comparison. Operators of equal rank run left to right. Brackets override everything.</p>
+<p class="eq"><span>=5+2*3</span> gives <b>11</b> &nbsp; <span>=(5+2)*3</span> gives <b>21</b></p>
+<div class="trap"><b>Two surprises.</b> (1) <b>=-2^2 gives 4</b>, not -4, because negation is done before ^: (-2)^2. (2) <b>=2^3^2 gives 64</b>, not 512, because the same operator runs left to right: (2^3)^2.</div>
+<p><b>Text to number.</b> With +, Excel converts text that looks like a number: ="1"+"2" gives 3. =SQRT("8+1") gives #VALUE! because "8+1" is not a number. With &amp;, numbers become text: ="A"&amp;TRUE gives ATRUE.</p>
+<p class="src">Sources: Microsoft Support, "Calculation operators and precedence in Excel" (operator tables, precedence table, =5+2*3, ="1"+"2", ="A"&amp;TRUE); NIOS L09, 9.8.1.</p>
+
+<h2>Cell references</h2>
+<p>A reference is the address of a cell used inside a formula. What matters is what happens when you <b>copy</b> the formula.</p>
+<div class="cards">
+<div><h3>Relative (A1)</h3><p>Default. Shifts with the copy. =B4*C4 copied from D4 to D5 becomes =B5*C5.</p></div>
+<div><h3>Absolute ($A$1)</h3><p>Dollar before column and row. Never changes. =$B$4*$C$4 stays the same wherever copied.</p></div>
+<div><h3>Mixed ($A1, A$1)</h3><p>Only the part after the $ is locked. $A1 locks the column; A$1 locks the row.</p></div>
+</div>
+<ol class="steps">
+<li>Find how far the formula moved: columns right (+) or left (-), rows down (+) or up (-).</li>
+<li>Apply that shift to every part of the reference that has <b>no</b> dollar sign.</li>
+<li>Parts with a dollar sign stay as they are.</li>
+</ol>
+<p>Select the reference in the formula bar and press <b>F4</b> to cycle through the four forms. In a multiplication table, B2 = <b>$A2*B$1</b> is the classic mixed formula: the column of A and the row 1 stay locked while you fill right and down.</p>
+<div class="trap"><b>Copy versus Cut.</b> Copy and paste adjusts relative references. <b>Cut and paste (move) does not change the formula's references</b>: a formula =A1+B1 moved by cut and paste still says =A1+B1. Also, deleting a cell that a formula uses makes that part <b>#REF!</b>.</div>
+<p class="src">Sources: Microsoft Support, "Switch between relative, absolute, and mixed references" (the copy table, F4); NIOS L09, 9.15.1 to 9.15.3.</p>
+
+<h2>Functions</h2>
+<p>A function has a name and arguments in brackets, separated by commas: =FUNCTION(arg1, arg2, ...). You can type it, or use <b>Insert Function (fx)</b> / the Formulas tab. <b>Alt+=</b> inserts the SUM (AutoSum) formula for the cells beside or above (HTET 2024 Q139).</p>
+<table><tr><th>Function</th><th>What it does</th><th>Example and result</th></tr>
+<tr><td>SUM(a, b, ...)</td><td>Adds numbers; text and blanks in a range are ignored</td><td>=SUM(10,20,30) gives 60</td></tr>
+<tr><td>AVERAGE(...)</td><td>Mean of the numbers; ignores text, blanks, TRUE/FALSE in ranges</td><td>=AVERAGE(10,20,30) gives 20</td></tr>
+<tr><td>MAX / MIN</td><td>Largest / smallest number</td><td>=MAX(4,9,2) gives 9</td></tr>
+<tr><td>COUNT</td><td>Counts cells that contain <b>numbers</b> (dates count too)</td><td>See below</td></tr>
+<tr><td>COUNTA</td><td>Counts cells that are <b>not empty</b> (text, numbers, logical values, errors, and "")</td><td>See below</td></tr>
+<tr><td>COUNTBLANK(range)</td><td>Counts <b>empty</b> cells; one argument only; also counts "" results, not zeros</td><td>See below</td></tr>
+<tr><td>COUNTIF(range, criteria)</td><td>Counts cells that <b>meet one condition</b></td><td>=COUNTIF(A1:A5,"&gt;25")</td></tr>
+<tr><td>IF(test, if_true, if_false)</td><td>Chooses between two results</td><td>=IF(70&gt;=40,"Pass","Fail") gives Pass</td></tr>
+<tr><td>ROUND(number, digits)</td><td>Rounds. digits &gt; 0 decimals; 0 whole number; &lt; 0 left of the point</td><td>=ROUND(23.7825,2) gives 23.78</td></tr>
+<tr><td>INT(x)</td><td>Rounds down to the next lower whole number</td><td>=INT(-3.5) gives -4</td></tr>
+<tr><td>MOD(n, d)</td><td>Remainder; sign follows the divisor; MOD(n,d) = n - d*INT(n/d)</td><td>=MOD(10,3) gives 1</td></tr>
+<tr><td>RAND()</td><td>Random decimal, 0 or more and <b>less than 1</b>; no arguments; changes on every recalculation</td><td>=RAND()*(b-a)+a gives a number from a up to b</td></tr>
+<tr><td>TYPE(value)</td><td>Type code of the value: number 1, text 2, logical 4, error 16, array 64</td><td>=TYPE("Hi") gives 2</td></tr>
+<tr><td>LEN(text)</td><td>Number of characters</td><td>=LEN("Excel") gives 5</td></tr>
+<tr><td>TODAY()</td><td>Today's date; no arguments</td><td>changes daily</td></tr>
+<tr><td>HLOOKUP, VLOOKUP</td><td>Look up a value (see below)</td><td></td></tr></table>
+<h3>COUNT, COUNTA, COUNTBLANK together</h3>
+<p>Take the range B1:B6 holding <b>7, (empty), Hello, 12, #DIV/0!, TRUE</b>. COUNT counts only numbers, so it gives <b>2</b>. COUNTA counts every non-empty cell, so it gives <b>5</b> (errors and TRUE are counted). COUNTBLANK gives <b>1</b>.</p>
+<h3>VLOOKUP and HLOOKUP</h3>
+<p><b>VLOOKUP</b> (V = vertical) searches for a value in the <b>first column</b> of a table and returns the value from the same row, in the column you name. <b>HLOOKUP</b> (H = horizontal) searches the <b>top row</b> and returns the value from the same column, in the row you name. Use HLOOKUP when data is organised in rows (HTET 2023 Q116).</p>
+<p class="eq"><span>VLOOKUP(lookup_value, table_array, col_index_num, [range_lookup])</span></p>
+<p class="eq"><span>HLOOKUP(lookup_value, table_array, row_index_num, [range_lookup])</span></p>
+<ul>
+<li><b>range_lookup TRUE or omitted</b> = approximate match (the default); the first column must be sorted ascending; if there is no exact match it uses the largest value that is smaller than lookup_value.</li>
+<li><b>range_lookup FALSE (or 0)</b> = exact match; if not found you get <b>#N/A</b>.</li>
+<li>Column number counts from 1 at the <b>left</b> of table_array. A number larger than the number of columns gives <b>#REF!</b>.</li>
+<li>LOOKUP is a third function that also looks up values. So "VLOOKUP, HLOOKUP and LOOKUP are all primary lookup functions" (HTET 2024 Q132). XLOOKUP is a newer function that works in any direction.</li>
+</ul>
+<p class="src">Sources: Microsoft Support function pages: SUM, AVERAGE, MAX, MIN, COUNT, COUNTA, COUNTBLANK, ROUND, MOD, RAND, TYPE, IF, VLOOKUP, HLOOKUP (syntax and remarks); NIOS L09, 9.14 (Sum, Average, Len, Today, Function Wizard).</p>
+
+<h2>Error values</h2>
+<table><tr><th>Shows</th><th>Meaning</th><th>Typical cause</th></tr>
+<tr><td>#DIV/0!</td><td>Division by zero</td><td>=10/0, or dividing by an empty cell, or AVERAGE of a range with no numbers</td></tr>
+<tr><td>#NAME?</td><td>Excel does not recognise a name</td><td>Misspelt function (=SUMM(A1:A3)), text without quotation marks</td></tr>
+<tr><td>#REF!</td><td>A reference is not valid</td><td>Referenced row or column deleted; VLOOKUP column number too large</td></tr>
+<tr><td>#VALUE!</td><td>Wrong type of value</td><td>="abc"+1; maths on cells that hold text or spaces</td></tr>
+<tr><td>#N/A</td><td>Value not available</td><td>Exact-match lookup found nothing</td></tr>
+<tr><td>#####</td><td>Not a formula error: the column is too narrow, or a date/time is negative</td><td>Widen the column (double-click the border)</td></tr></table>
+<p><b>IFERROR(value, value_if_error)</b> replaces an error with something else: =IFERROR(10/0,0) gives 0. Microsoft advises not to hide #NAME? this way; fix the spelling instead.</p>
+<p class="src">Sources: Microsoft Support, "How to correct a #DIV/0! error", "#NAME? error", "#REF! error", "#VALUE! error", "How to correct a ##### error", and the VLOOKUP page (Common problems).</p>
+
+<h2>Charts</h2>
+<p>A chart is a picture of data. Create it: select the data, then <b>Insert &gt; Charts</b> and choose a type (HTET 2021 Q96). <b>F11</b> creates a chart of the selected data on a separate chart sheet. By default a chart sits on the worksheet as an <b>embedded chart</b> (HTET 2023 Q131).</p>
+<table><tr><th>Type</th><th>Use</th></tr>
+<tr><td>Column</td><td>Vertical bars; compare items or show change over time</td></tr>
+<tr><td>Bar</td><td>Horizontal bars; compare individual items</td></tr>
+<tr><td>Line</td><td>Points joined by a line; trends at regular intervals</td></tr>
+<tr><td>Pie</td><td>Parts of a whole; one data series only</td></tr>
+<tr><td>Area</td><td>Line chart with the area below filled; change over time</td></tr>
+<tr><td>XY (Scatter)</td><td>Relation between two numeric variables</td></tr>
+<tr><td>Bubble</td><td>Scatter where a third variable sets the bubble size</td></tr>
+<tr><td>Stock</td><td>Stock market movement</td></tr>
+<tr><td>Surface</td><td>Best combination of two numeric sets, like a topographic map</td></tr>
+<tr><td>Radar (Net)</td><td>Compares several series on spokes</td></tr>
+<tr><td>Combo</td><td>Column and line in one chart</td></tr></table>
+<p><b>Parts of a chart:</b> chart area (everything), plot area (the region bounded by the axes), chart title, axis titles, X-axis (category axis), Y-axis (value axis), data series, legend (identifies each series), gridlines.</p>
+<p class="src">Sources: NIOS L09, 9.18 "Making charts" (types and components); Microsoft Support, "Available chart types in Office", "Excel glossary" (Embedded chart, Chart sheet, Data series, Legend, Plot area), "Keyboard shortcuts in Excel" (F11).</p>
+
+<h2>Data tools: sort, filter, view and protect</h2>
+<div class="cards">
+<div><h3>Sort</h3><p>Rearranges rows in ascending or descending order of one or more columns. Data &gt; Sort.</p></div>
+<div><h3>Filter</h3><p>Hides rows that do not meet a condition; nothing is moved or deleted. Data &gt; Filter shows arrows on the headers.</p></div>
+<div><h3>Freeze Panes</h3><p>View &gt; Freeze Panes keeps chosen rows and columns visible while the rest scrolls. It locks rows above and columns left of the selected cell (HTET 2022 Q110).</p></div>
+<div><h3>Protection</h3><p>Review &gt; Protect Sheet. All cells are locked by default, but locking takes effect only after protection is on. A locked item cannot be changed (HTET 2024 Q146).</p></div>
+<div><h3>Data validation</h3><p>Limits what can be typed in a cell and shows messages for wrong entries.</p></div>
+<div><h3>Conditional formatting</h3><p>Applies a format (shading, font colour) automatically when a condition is true. The rule can be a formula.</p></div>
+</div>
+<h3>Pivot table</h3>
+<p>A <b>PivotTable</b> summarises, groups and analyses data from a list or table without writing formulas. Insert &gt; PivotTable, then drag fields into Rows, Columns and Values. Number fields are summed by default; text fields are counted (HTET 2023 Q118).</p>
+<h3>What-if analysis (Data tab)</h3>
+<table><tr><th>Tool</th><th>What it does</th></tr>
+<tr><td>Scenario Manager</td><td>Saves named sets of input values (scenarios) and switches between them to see different results, e.g. best case and worst case. A scenario holds up to 32 changing cells.</td></tr>
+<tr><td>Goal Seek</td><td>You give the target result; Excel works backward and adjusts <b>one</b> input to reach it, e.g. the interest rate that gives a target payment.</td></tr>
+<tr><td>Data Table</td><td>Shows results for many values of one or two inputs in a table.</td></tr></table>
+<p>The <b>Solver</b> add-in handles several inputs, so Microsoft lists it beside these tools. <b>Auto Outline</b> is a Data tab grouping tool, not a what-if tool (HTET 2021 Q122).</p>
+<p class="src">Sources: NIOS L09, 9.16 and 9.17 (sort, filter); Microsoft Support, "Introduction to What-If Analysis", "Switch between various sets of values by using scenarios", "Use Goal Seek...", "Create a PivotTable to analyze worksheet data", "Freeze panes to lock rows and columns", "Lock or unlock specific areas of a protected worksheet", "Excel glossary" (Scenario, Goal seek, Data validation, Conditional format).</p>
+
+<h2>Keyboard shortcuts to remember</h2>
+<table><tr><th>Keys</th><th>Action</th></tr>
+<tr><td>F2</td><td>Edit the active cell</td></tr>
+<tr><td>F4</td><td>Inside a formula: cycle $ forms. Otherwise: repeat last action</td></tr>
+<tr><td>F9</td><td>Calculate all open workbooks. <b>Pressed while editing a formula, it turns the formula (or the selected part) into its value</b> (HTET 2022 Q145)</td></tr>
+<tr><td>Shift+F9</td><td>Calculate the active sheet</td></tr>
+<tr><td>F11 / Shift+F11</td><td>New chart sheet / new worksheet</td></tr>
+<tr><td>Alt+=</td><td>AutoSum</td></tr>
+<tr><td>Ctrl+Arrow / Ctrl+Shift+Arrow</td><td>Move to / select to the edge of the data region</td></tr>
+<tr><td>Ctrl+Shift+* or Ctrl+Shift+Space</td><td>Select the current region</td></tr>
+<tr><td>Ctrl+Home / Ctrl+End</td><td>First cell / last used cell</td></tr>
+<tr><td>Ctrl+Page Down / Page Up</td><td>Next / previous sheet</td></tr>
+<tr><td>Ctrl+C, X, V, Z, Y</td><td>Copy, cut, paste, undo, redo</td></tr>
+<tr><td>Ctrl+1</td><td>Format Cells</td></tr>
+<tr><td>Ctrl+D / Ctrl+R</td><td>Fill down / fill right</td></tr></table>
+<p><b>RAND and F9:</b> type =RAND() in the formula bar and press F9: the formula is replaced by a fixed random number (HTET 2022 Q145 asks the same idea for any formula).</p>
+<p class="src">Sources: Microsoft Support, "Keyboard shortcuts in Excel" (function-key table, Alt+Equal sign, Ctrl+Shift+Asterisk); "Replace a formula with its result"; RAND function page.</p>
+
+<h2>MCQ method and look-alike pairs</h2>
+<ol class="steps">
+<li><b>Name the family first:</b> screen part, function, key, tool, chart or protection.</li>
+<li><b>Functions:</b> read the verb. "Counts numbers" is COUNT; "not empty" is COUNTA; "empty" is COUNTBLANK; "meets a condition" is COUNTIF. "Rows" is H, "columns" is V.</li>
+<li><b>Calculation questions:</b> do brackets, then ^, then * and /, then + and -. Mark every $ before copying.</li>
+<li>If two options look right, pick the one that matches the exact word in the question (for example "excluding errors").</li>
+</ol>
+<table><tr><th>Look-alike</th><th>Difference</th></tr>
+<tr><td>COUNT / COUNTA / COUNTBLANK / COUNTIF</td><td>numbers / non-empty / empty / by condition</td></tr>
+<tr><td>VLOOKUP / HLOOKUP</td><td>first column, down / top row, across</td></tr>
+<tr><td>Relative / Absolute / Mixed</td><td>A1 / $A$1 / $A1 or A$1</td></tr>
+<tr><td>Scenario / Goal Seek / Data Table</td><td>named sets of inputs / work backward from a target (one input) / many results for 1 or 2 inputs</td></tr>
+<tr><td>Sort / Filter</td><td>rearranges rows / hides rows</td></tr>
+<tr><td>Workbook / Worksheet</td><td>the file / one page in it</td></tr>
+<tr><td>Embedded chart / Chart sheet</td><td>on a worksheet / on its own sheet</td></tr>
+<tr><td>Fill handle / Cell pointer</td><td>small square at the corner / the thick border showing the active cell</td></tr>
+<tr><td>#REF! / #NAME? / #VALUE!</td><td>bad reference / unknown name / wrong type</td></tr>
+<tr><td>Ctrl+Arrow / Ctrl+Shift+Arrow</td><td>move / select</td></tr></table>
+<h2>Past questions solved</h2>
+<p>Every question below is from HTET papers. The key given is the one in the app; where it is doubtful, a trap box says so.</p>
+
+<h3>2020</h3>
+<div class="ex"><b>HTET 2020 Q100.</b> Creating "what-if" conditions based on several uncertain future conditions is called: Pivot table / <b>Scenario</b> / Goal seek / Decision Table. <b>Key B.</b> A scenario is a named set of input values you substitute in the sheet; you save several (best case, worst case) and switch between them. A pivot table summarises data, Goal Seek finds one input for a target, and "Decision Table" is not an Excel tool.</div>
+<div class="ex"><b>HTET 2020 Q122.</b> Fine-tuning an input value to get a precise outcome: <b>Goal seek</b> (key A). Goal Seek adjusts one input until a formula reaches the target. Charting, sorting and validation do not work backward from a result.</div>
+<div class="ex"><b>HTET 2020 Q139.</b> What do we drag or double-click to adjust the width of a column? Cell pointer / <b>Column marker</b> / Fill handle / Formula bar. <b>Key B.</b> You drag the border between two column headers. The other options are clearly wrong: the cell pointer is the active-cell border, the fill handle copies data, and the formula bar edits content. <div class="trap"><b>Wording note.</b> "Column marker" is not a term in Microsoft's glossary (it speaks of the column heading border). B is the only option that names a column-width control, so it is the key.</div></div>
+
+<h3>2021</h3>
+<div class="ex"><b>HTET 2021 Q94.</b> COUNTIF is used to: <b>count cells in a range that meet a given condition</b> (A). B describes COUNTBLANK, C describes COUNTA (not empty) or ROWS/COLUMNS-type functions, and D counts rows, which is ROWS.</div>
+<div class="ex"><b>HTET 2021 Q96.</b> To enter charts: <b>Insert menu &gt; Charts</b> (C). Formulas, Data and View tabs have no Charts group.</div>
+<div class="ex"><b>HTET 2021 Q114.</b> Valid cell address: A:20, B;15, <b>D6</b>, 10H. Key C. An address is column letter then row number, no punctuation. A:20 uses the colon (range operator), B;15 a semicolon, 10H reverses the order.</div>
+<div class="ex"><b>HTET 2021 Q122.</b> Not a what-if tool: Goal Seek / Solver Add-in / Scenarios / <b>Auto Outline</b> (D). The what-if tools are Scenario Manager, Goal Seek and Data Table, and Solver is the add-in used for several inputs. Auto Outline groups rows and columns into an outline.</div>
+<div class="ex"><b>HTET 2021 Q128.</b> A workbook is a collection of: Chart / Wordbook / <b>Worksheet</b> / Page (C). NIOS: "collection of worksheets constitutes a workbook". "Wordbook" is not an Excel term.</div>
+
+<h3>2022</h3>
+<div class="ex"><b>HTET 2022 Q110.</b> Option to keep desired rows and columns visible while the rest scrolls: <b>Freeze panes</b> (C). Print Titles repeats rows on each printed page, not on screen. The Watch Window follows chosen cells' values. Headings is the show/hide row and column headers option.</div>
+<div class="ex"><b>HTET 2022 Q136.</b> Output <b>not</b> expected from =RAND(): 0.73 / <b>1</b> / 0.01 / 0.99. RAND returns a number that is 0 or more and <b>less than 1</b>. So 1 can never appear; key B.</div>
+<div class="ex"><b>HTET 2022 Q145.</b> Pressing which function key, instead of Enter, after entering a formula leaves its result as a value and removes the formula? F12 / F11 / F10 / <b>F9</b> (D). Microsoft's method is: press F2 to edit, press F9, then Enter. F12 is Save As, F11 a chart sheet, F10 key tips. <div class="trap"><b>Fine point.</b> Strictly, you press F9 while editing the cell and then Enter, rather than F9 in place of Enter. F9 is still the only possible option.</div></div>
+
+<h3>2023</h3>
+<div class="ex"><b>HTET 2023 Q116.</b> Data organised in rows, search with: <b>HLOOKUP</b> (A). H is horizontal: it searches the top row. VLOOKUP searches the first column. RLOOKUP and CLOOKUP do not exist.</div>
+<div class="ex"><b>HTET 2023 Q118.</b> Tool to synthesise and analyse data from a list or table: <b>Pivot table</b> (D). The others are not Excel analysis tools.</div>
+<div class="ex"><b>HTET 2023 Q131.</b> A chart created on a worksheet is called: <b>Embedded chart</b> (B). Column and bar charts are chart types, not placements.</div>
+<div class="ex"><b>HTET 2023 Q149.</b> The small dark square in the corner of a cell: <b>Fill Handle</b> (D). It sits at the lower right of the selection; dragging it extends a series.</div>
+
+<h3>2024</h3>
+<div class="ex"><b>HTET 2024 Q122.</b> Function that finds whether a cell holds text, number, logical value, array or error: <b>TYPE</b> (B). It returns 1, 2, 4, 64 or 16. CELLTYPE, VALUETYPE and FORMULATYPE do not exist.</div>
+<div class="ex"><b>HTET 2024 Q130.</b> A cell with static data (numbers or text) but not formulas: <b>Constant</b> (A). Data Validation limits entries; Current Region is a block of cells; Object is a drawing or chart.</div>
+<div class="ex"><b>HTET 2024 Q132.</b> Primary lookup functions: HLOOKUP, VLOOKUP, LOOKUP, <b>all are correct</b> (D).</div>
+<div class="ex"><b>HTET 2024 Q139.</b> Quick SUM entry: <b>Alt + =</b> (A). Ctrl+= is not AutoSum; F2 edits a cell.</div>
+<div class="ex"><b>HTET 2024 Q145.</b> Counts the empty cells in a range; its only argument is the range: <b>COUNTBLANK</b> (C). COUNT counts numbers and COUNTA non-empty cells; COUNTB does not exist.</div>
+<div class="ex"><b>HTET 2024 Q146.</b> After ... is on you cannot change a locked item: <b>Protection</b> (B). Locking has an effect only when sheet protection is switched on.</div>
+
+<h3>2026</h3>
+<div class="ex"><b>HTET 2026 Q102.</b> Advanced conditional formatting using formulas referencing cells outside the selection: <b>Formula-based with relative references</b> (C). Colour scales, data bars and icon sets format by value within the selected cells; only the "Use a formula to determine which cells to format" rule can refer to other cells. In such a rule, relative references are read from the top-left cell of the selection.</div>
+<div class="ex"><b>HTET 2026 Q103.</b> Counts non-empty cells (numbers, text, logical) excluding errors: <b>COUNTA()</b> (A). <div class="trap"><b>Doubtful question.</b> Microsoft's COUNTA page says COUNTA counts cells with any type of information, <b>including error values</b> and empty text (""). So no option fits "excluding errors" exactly. COUNT counts numbers only (not text or logical values), COUNTIF needs a condition, COUNTBLANK counts empty cells. COUNTA is the nearest, so key A is accepted for the app; do not trust the "excluding errors" phrase.</div></div>
+<div class="ex"><b>HTET 2026 Q104.</b> Extract the time from a datetime and keep fractional hours: <b>=MOD(A1,1)</b> (C). A date-time is stored as days.fraction, so the time is the fraction. MOD(A1,1) = A1 - 1*INT(A1/1) = A1 - INT(A1). Example: A1 = 45000.75 gives 0.75 (6:00 PM). =TEXT(A1,"hh:mm:ss") gives text, not a number. =HOUR(A1)+MINUTE(A1)/60 gives hours as a decimal and loses the seconds. <div class="trap"><b>Option A is also correct.</b> =A1-INT(A1) gives exactly the same number as =MOD(A1,1), for negative values too (Microsoft defines MOD in terms of INT). The app's key is C, so choose C here; in a real paper with both options you would flag the question.</div></div>
+<div class="ex"><b>HTET 2026 Q105.</b> Keyboard technique that selects the whole contiguous data table, excluding headers and totals: key <b>A, Ctrl+Shift+Arrow</b>. <div class="trap"><b>Doubtful question.</b> Ctrl+Shift+Arrow extends the selection from the active cell to the last non-blank cell in that direction; the result depends on where you start, so starting at the first data cell below the header and pressing it twice (right, then down) selects data without headers. Microsoft names <b>Ctrl+Shift+Space</b> (or Ctrl+Shift+*) as the shortcut that selects the <b>current region</b>, which is the whole table including headers. Ctrl+A selects the current region first and the whole sheet on a second press; Ctrl+Shift+End selects to the last used cell. None of the options excludes headers and totals by itself. The app keeps key A.</div></div>
+<p class="src">Sources: as listed in each section above (Microsoft Support function, shortcut, what-if and glossary pages; NIOS 330 L09).</p>
+
+<h2>Diagrams</h2>
+<p>Three pictures: the Excel window, the copy behaviour of references, and the order of operators.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 340" role="img" aria-label="Excel window with Name Box, formula bar, cell pointer and sheet tabs"><rect class="bx" x="8" y="8" width="744" height="324" rx="10"/><text class="m" x="380" y="28" text-anchor="middle" font-size="13">Book1 - Excel</text><text class="m" x="24" y="52" text-anchor="start" font-size="12">File</text><text class="m" x="74" y="52" text-anchor="start" font-size="12">Home</text><text class="m" x="124" y="52" text-anchor="start" font-size="12">Insert</text><text class="m" x="188" y="52" text-anchor="start" font-size="12">Page Layout</text><text class="m" x="287" y="52" text-anchor="start" font-size="12">Formulas</text><text class="m" x="365" y="52" text-anchor="start" font-size="12">Data</text><text class="m" x="415" y="52" text-anchor="start" font-size="12">Review</text><text class="m" x="479" y="52" text-anchor="start" font-size="12">View</text><rect class="ab" x="20" y="64" width="86" height="26" rx="5"/><text x="63" y="82" text-anchor="middle" font-size="14" font-weight="600">B3</text><text class="a" x="124" y="82" text-anchor="start" font-size="14" font-weight="600">fx</text><rect class="bx" x="150" y="64" width="590" height="26" rx="5"/><text x="160" y="82" text-anchor="start" font-size="14">=SUM(B1:B2)</text><rect class="on" x="20" y="100" width="40" height="22"/><rect class="bx" x="60" y="100" width="100" height="22"/><text class="m" x="110" y="116" text-anchor="middle" font-size="13">A</text><rect class="bx" x="160" y="100" width="100" height="22"/><text class="m" x="210" y="116" text-anchor="middle" font-size="13">B</text><rect class="bx" x="260" y="100" width="100" height="22"/><text class="m" x="310" y="116" text-anchor="middle" font-size="13">C</text><rect class="bx" x="360" y="100" width="100" height="22"/><text class="m" x="410" y="116" text-anchor="middle" font-size="13">D</text><rect class="bx" x="20" y="122" width="40" height="28"/><text class="m" x="40" y="141" text-anchor="middle" font-size="13">1</text><rect class="bx" x="60" y="122" width="100" height="28"/><rect class="bx" x="160" y="122" width="100" height="28"/><rect class="bx" x="260" y="122" width="100" height="28"/><rect class="bx" x="360" y="122" width="100" height="28"/><rect class="bx" x="20" y="150" width="40" height="28"/><text class="m" x="40" y="169" text-anchor="middle" font-size="13">2</text><rect class="bx" x="60" y="150" width="100" height="28"/><rect class="bx" x="160" y="150" width="100" height="28"/><rect class="bx" x="260" y="150" width="100" height="28"/><rect class="bx" x="360" y="150" width="100" height="28"/><rect class="bx" x="20" y="178" width="40" height="28"/><text class="m" x="40" y="197" text-anchor="middle" font-size="13">3</text><rect class="bx" x="60" y="178" width="100" height="28"/><rect class="bx" x="160" y="178" width="100" height="28"/><rect class="bx" x="260" y="178" width="100" height="28"/><rect class="bx" x="360" y="178" width="100" height="28"/><rect class="bx" x="20" y="206" width="40" height="28"/><text class="m" x="40" y="225" text-anchor="middle" font-size="13">4</text><rect class="bx" x="60" y="206" width="100" height="28"/><rect class="bx" x="160" y="206" width="100" height="28"/><rect class="bx" x="260" y="206" width="100" height="28"/><rect class="bx" x="360" y="206" width="100" height="28"/><rect class="bx" x="20" y="234" width="40" height="28"/><text class="m" x="40" y="253" text-anchor="middle" font-size="13">5</text><rect class="bx" x="60" y="234" width="100" height="28"/><rect class="bx" x="160" y="234" width="100" height="28"/><rect class="bx" x="260" y="234" width="100" height="28"/><rect class="bx" x="360" y="234" width="100" height="28"/><rect class="ab" x="160" y="178" width="100" height="28" stroke-width="3"/><rect class="a" x="256" y="202" width="7" height="7"/><text x="66" y="141" text-anchor="start" font-size="14">Item</text><text x="254" y="141" text-anchor="end" font-size="14">10</text><text x="254" y="169" text-anchor="end" font-size="14">20</text><text x="254" y="197" text-anchor="end" font-size="14">30</text><text x="66" y="169" text-anchor="start" font-size="14">Pen</text><text x="66" y="197" text-anchor="start" font-size="14">Total</text><rect class="ab" x="20" y="272" width="70" height="24" rx="4"/><text x="55" y="289" text-anchor="middle" font-size="13">Sheet1</text><rect class="bx" x="96" y="272" width="70" height="24" rx="4"/><text class="m" x="131" y="289" text-anchor="middle" font-size="13">Sheet2</text><text class="m" x="182" y="289" text-anchor="middle" font-size="16">+</text><rect class="on" x="20" y="304" width="720" height="20"/><text class="m" x="28" y="318" text-anchor="start" font-size="12">Ready</text><circle class="ab" cx="106" cy="62" r="9"/><text class="a" x="106" y="66" text-anchor="middle" font-size="11" font-weight="600">1</text><circle class="ab" cx="734" cy="62" r="9"/><text class="a" x="734" y="66" text-anchor="middle" font-size="11" font-weight="600">2</text><circle class="ab" cx="262" cy="180" r="9"/><text class="a" x="262" y="184" text-anchor="middle" font-size="11" font-weight="600">3</text><circle class="ab" cx="272" cy="214" r="9"/><text class="a" x="272" y="218" text-anchor="middle" font-size="11" font-weight="600">4</text><circle class="ab" cx="456" cy="100" r="9"/><text class="a" x="456" y="104" text-anchor="middle" font-size="11" font-weight="600">5</text><circle class="ab" cx="14" cy="136" r="9"/><text class="a" x="14" y="140" text-anchor="middle" font-size="11" font-weight="600">6</text><circle class="ab" cx="92" cy="272" r="9"/><text class="a" x="92" y="276" text-anchor="middle" font-size="11" font-weight="600">7</text><circle class="ab" cx="496" cy="120" r="9"/><text class="a" x="496" y="124" text-anchor="middle" font-size="11" font-weight="600">1</text><text x="514" y="124" text-anchor="start" font-size="13">Name Box: address of active cell</text><circle class="ab" cx="496" cy="144" r="9"/><text class="a" x="496" y="148" text-anchor="middle" font-size="11" font-weight="600">2</text><text x="514" y="148" text-anchor="start" font-size="13">Formula bar: content or formula</text><circle class="ab" cx="496" cy="168" r="9"/><text class="a" x="496" y="172" text-anchor="middle" font-size="11" font-weight="600">3</text><text x="514" y="172" text-anchor="start" font-size="13">Cell pointer: active cell border</text><circle class="ab" cx="496" cy="192" r="9"/><text class="a" x="496" y="196" text-anchor="middle" font-size="11" font-weight="600">4</text><text x="514" y="196" text-anchor="start" font-size="13">Fill handle: small corner square</text><circle class="ab" cx="496" cy="216" r="9"/><text class="a" x="496" y="220" text-anchor="middle" font-size="11" font-weight="600">5</text><text x="514" y="220" text-anchor="start" font-size="13">Column headers: A, B, C, D</text><circle class="ab" cx="496" cy="240" r="9"/><text class="a" x="496" y="244" text-anchor="middle" font-size="11" font-weight="600">6</text><text x="514" y="244" text-anchor="start" font-size="13">Row headers: 1, 2, 3 ...</text><circle class="ab" cx="496" cy="264" r="9"/><text class="a" x="496" y="268" text-anchor="middle" font-size="11" font-weight="600">7</text><text x="514" y="268" text-anchor="start" font-size="13">Sheet tabs: Sheet1, Sheet2 ...</text></svg><figcaption>Figure 1. The Excel window. Active cell B3 shows 30; the formula bar shows =SUM(B1:B2).</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 312" role="img" aria-label="Copy behaviour of absolute, mixed and relative references"><text x="10" y="22" text-anchor="start" font-size="14" font-weight="600">Formula written in A1 is copied 2 columns right and 2 rows down (to C3)</text><rect class="on" x="10" y="36" width="150" height="28" rx="4"/><text class="m" x="18" y="55" text-anchor="start" font-size="13" font-weight="600">You write</text><rect class="on" x="170" y="36" width="230" height="28" rx="4"/><text class="m" x="178" y="55" text-anchor="start" font-size="13" font-weight="600">Type</text><rect class="on" x="410" y="36" width="200" height="28" rx="4"/><text class="m" x="418" y="55" text-anchor="start" font-size="13" font-weight="600">Becomes in C3</text><rect class="on" x="620" y="36" width="130" height="28" rx="4"/><text class="m" x="628" y="55" text-anchor="start" font-size="13" font-weight="600">Why</text><rect class="bx" x="10" y="74" width="150" height="44" rx="8"/><text x="85" y="102" text-anchor="middle" font-size="20" font-weight="600">$A$1</text><rect class="bx" x="170" y="74" width="230" height="44" rx="8"/><text x="180" y="101" text-anchor="start" font-size="13">Absolute</text><path class="al" d="M400 96h8"/><rect class="ab" x="410" y="74" width="200" height="44" rx="8"/><text class="a" x="510" y="102" text-anchor="middle" font-size="20" font-weight="600">$A$1</text><rect class="bx" x="620" y="74" width="130" height="44" rx="8"/><text class="m" x="630" y="101" text-anchor="start" font-size="12">nothing moves</text><rect class="bx" x="10" y="128" width="150" height="44" rx="8"/><text x="85" y="156" text-anchor="middle" font-size="20" font-weight="600">A$1</text><rect class="bx" x="170" y="128" width="230" height="44" rx="8"/><text x="180" y="155" text-anchor="start" font-size="13">Mixed: column moves, row fixed</text><path class="al" d="M400 150h8"/><rect class="ab" x="410" y="128" width="200" height="44" rx="8"/><text class="a" x="510" y="156" text-anchor="middle" font-size="20" font-weight="600">C$1</text><rect class="bx" x="620" y="128" width="130" height="44" rx="8"/><text class="m" x="630" y="155" text-anchor="start" font-size="12">column A to C</text><rect class="bx" x="10" y="182" width="150" height="44" rx="8"/><text x="85" y="210" text-anchor="middle" font-size="20" font-weight="600">$A1</text><rect class="bx" x="170" y="182" width="230" height="44" rx="8"/><text x="180" y="209" text-anchor="start" font-size="13">Mixed: column fixed, row moves</text><path class="al" d="M400 204h8"/><rect class="ab" x="410" y="182" width="200" height="44" rx="8"/><text class="a" x="510" y="210" text-anchor="middle" font-size="20" font-weight="600">$A3</text><rect class="bx" x="620" y="182" width="130" height="44" rx="8"/><text class="m" x="630" y="209" text-anchor="start" font-size="12">row 1 to 3</text><rect class="bx" x="10" y="236" width="150" height="44" rx="8"/><text x="85" y="264" text-anchor="middle" font-size="20" font-weight="600">A1</text><rect class="bx" x="170" y="236" width="230" height="44" rx="8"/><text x="180" y="263" text-anchor="start" font-size="13">Relative</text><path class="al" d="M400 258h8"/><rect class="ab" x="410" y="236" width="200" height="44" rx="8"/><text class="a" x="510" y="264" text-anchor="middle" font-size="20" font-weight="600">C3</text><rect class="bx" x="620" y="236" width="130" height="44" rx="8"/><text class="m" x="630" y="263" text-anchor="start" font-size="12">both move</text><text class="m" x="10" y="300" text-anchor="start" font-size="13">Dollar sign locks the part right after it. F4 cycles A1 &gt; $A$1 &gt; A$1 &gt; $A1.</text></svg><figcaption>Figure 2. The same copy (2 columns right, 2 rows down) on the four reference forms, from the Microsoft Support table.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 330" role="img" aria-label="Operator precedence from first to last"><rect class="bx" x="40" y="10" width="330" height="34" rx="8"/><text class="a" x="54" y="32" text-anchor="start" font-size="14" font-weight="600">1</text><text x="76" y="32" text-anchor="start" font-size="13" font-weight="600">Reference operators</text><text class="m" x="384" y="32" text-anchor="start" font-size="12">colon : , space (comma , and single space)</text><rect class="bx" x="40" y="50" width="330" height="34" rx="8"/><text class="a" x="54" y="72" text-anchor="start" font-size="14" font-weight="600">2</text><text x="76" y="72" text-anchor="start" font-size="13" font-weight="600">Negation</text><text class="m" x="384" y="72" text-anchor="start" font-size="12">minus sign in front of a number, as in -1</text><rect class="bx" x="40" y="90" width="330" height="34" rx="8"/><text class="a" x="54" y="112" text-anchor="start" font-size="14" font-weight="600">3</text><text x="76" y="112" text-anchor="start" font-size="13" font-weight="600">Percent</text><text class="m" x="384" y="112" text-anchor="start" font-size="12">%</text><rect class="ab" x="40" y="130" width="330" height="34" rx="8"/><text class="a" x="54" y="152" text-anchor="start" font-size="14" font-weight="600">4</text><text x="76" y="152" text-anchor="start" font-size="13" font-weight="600">Exponentiation</text><text class="m" x="384" y="152" text-anchor="start" font-size="12">^</text><rect class="ab" x="40" y="170" width="330" height="34" rx="8"/><text class="a" x="54" y="192" text-anchor="start" font-size="14" font-weight="600">5</text><text x="76" y="192" text-anchor="start" font-size="13" font-weight="600">Multiplication and division</text><text class="m" x="384" y="192" text-anchor="start" font-size="12">* and /  (left to right)</text><rect class="ab" x="40" y="210" width="330" height="34" rx="8"/><text class="a" x="54" y="232" text-anchor="start" font-size="14" font-weight="600">6</text><text x="76" y="232" text-anchor="start" font-size="13" font-weight="600">Addition and subtraction</text><text class="m" x="384" y="232" text-anchor="start" font-size="12">+ and -  (left to right)</text><rect class="bx" x="40" y="250" width="330" height="34" rx="8"/><text class="a" x="54" y="272" text-anchor="start" font-size="14" font-weight="600">7</text><text x="76" y="272" text-anchor="start" font-size="13" font-weight="600">Concatenation</text><text class="m" x="384" y="272" text-anchor="start" font-size="12">&amp;</text><rect class="bx" x="40" y="290" width="330" height="34" rx="8"/><text class="a" x="54" y="312" text-anchor="start" font-size="14" font-weight="600">8</text><text x="76" y="312" text-anchor="start" font-size="13" font-weight="600">Comparison</text><text class="m" x="384" y="312" text-anchor="start" font-size="12">=  &lt;  &gt;  &lt;=  &gt;=  &lt;&gt;</text><path class="al" d="M20 20V320"/><path class="al" d="m14 310 6 10 6-10"/><text class="m" x="14" y="12" text-anchor="start" font-size="11">first</text></svg><figcaption>Figure 3. Order of evaluation in Excel formulas. Same-rank operators run left to right; brackets override all.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>Do these without a computer. First the working, then the exam shortcut.</p>
+<div class="nqs">
+<div class="nq"><p class="q">Cells A1 to A5 hold 10, 20, 30, 40, 50. Find =SUM(A1:A5), =AVERAGE(A1:A5), =MAX(A1:A5), =MIN(A1:A5), =COUNT(A1:A5).</p>
+<dl><dt>Given</dt><dd>Five numbers, 10 to 50 in steps of 10</dd><dt>Find</dt><dd>Five function results</dd></dl>
+<ol class="steps"><li>SUM = 10 + 20 + 30 + 40 + 50 = 150.</li><li>AVERAGE = 150 / 5 = 30.</li><li>MAX = 50 and MIN = 10.</li><li>COUNT counts the number cells: 5.</li></ol>
+<p class="ans">Answer: 150, 30, 50, 10, 5</p></div>
+
+<div class="nq"><p class="q">What do these formulas give? (a) =2+3*4 (b) =(2+3)*4 (c) =10-4/2 (d) =20/4*5 (e) =10/2+3*2-1</p>
+<dl><dt>Given</dt><dd>Precedence: brackets, then * and / (left to right), then + and -</dd><dt>Find</dt><dd>Five values</dd></dl>
+<ol class="steps"><li>(a) 3*4 = 12, then 2 + 12 = 14.</li><li>(b) bracket first: 5*4 = 20.</li><li>(c) 4/2 = 2, then 10 - 2 = 8.</li><li>(d) * and / are equal rank, so left to right: 20/4 = 5, then 5*5 = 25.</li><li>(e) 10/2 = 5 and 3*2 = 6; then 5 + 6 - 1 = 10.</li></ol>
+<p class="ans">Answer: (a) 14 (b) 20 (c) 8 (d) 25 (e) 10</p></div>
+
+<div class="nq"><p class="q">Find (a) =2^3*2 (b) =-2^2 (c) =2^3^2 (d) =50%*10 (e) ="5"&amp;"3" (f) =1+"2".</p>
+<dl><dt>Given</dt><dd>Order: negation, %, ^, then * and /. Same-rank operators go left to right.</dd><dt>Find</dt><dd>Six values</dd></dl>
+<ol class="steps"><li>(a) 2^3 = 8, then 8*2 = 16.</li><li>(b) negation comes before ^, so it is (-2)^2 = 4.</li><li>(c) left to right: (2^3)^2 = 8^2 = 64.</li><li>(d) 50% = 0.5, then 0.5*10 = 5.</li><li>(e) &amp; joins text: the text 53.</li><li>(f) + converts the text "2" to a number: 3.</li></ol>
+<p class="ans">Answer: (a) 16 (b) 4 (c) 64 (d) 5 (e) 53 (as text) (f) 3</p></div>
+
+<div class="nq"><p class="q">B1:B6 hold 7, (empty), Hello, 12, #DIV/0!, TRUE. Find COUNT, COUNTA, COUNTBLANK of B1:B6, and SUM and AVERAGE of B1:B4.</p>
+<dl><dt>Given</dt><dd>B1=7, B2 empty, B3=Hello, B4=12, B5=#DIV/0!, B6=TRUE</dd><dt>Find</dt><dd>Five results</dd></dl>
+<ol class="steps"><li>COUNT counts numbers only: 7 and 12, so 2.</li><li>COUNTA counts non-empty cells: B1, B3, B4, B5, B6, so 5.</li><li>COUNTBLANK counts empty cells: B2, so 1.</li><li>B1:B4: SUM skips text and blanks, so 7 + 12 = 19.</li><li>AVERAGE uses only the numbers: 19 / 2 = 9.5 (the blank and the text are not counted).</li></ol>
+<p class="ans">Answer: COUNT 2, COUNTA 5, COUNTBLANK 1, SUM 19, AVERAGE 9.5</p></div>
+
+<div class="nq"><p class="q">A1=10, A2=20, A3=30. Find (a) =IF(A3&gt;25,"Pass","Fail") (b) =IF(A1&gt;=50,"A",IF(A1&gt;=20,"B","C")) (c) the same formula with A2.</p>
+<dl><dt>Given</dt><dd>Nested IF: the second IF runs only when the first test is FALSE</dd><dt>Find</dt><dd>Three results</dd></dl>
+<ol class="steps"><li>(a) 30 &gt; 25 is TRUE, so Pass.</li><li>(b) A1 = 10: 10 &gt;= 50 is FALSE; 10 &gt;= 20 is FALSE; so C.</li><li>(c) A2 = 20: 20 &gt;= 50 FALSE; 20 &gt;= 20 TRUE; so B.</li></ol>
+<p class="ans">Answer: Pass, C, B</p></div>
+
+<div class="nq"><p class="q">Find (a) =ROUND(2.15,1) (b) =ROUND(-1.475,2) (c) =ROUND(21.5,-1) (d) =ROUND(626.3,-3) (e) =ROUND(1.98,-1) (f) =INT(-3.5) (g) =MOD(10,3) (h) =MOD(-3,2).</p>
+<dl><dt>Given</dt><dd>ROUND(number, digits): digits &gt; 0 decimals, 0 whole number, &lt; 0 left of the point. MOD takes the divisor's sign.</dd><dt>Find</dt><dd>Eight values</dd></dl>
+<ol class="steps"><li>(a) 2.15 to one decimal: 2.2.</li><li>(b) -1.475 to two decimals: -1.48 (rounds away from zero at 5).</li><li>(c) digits = -1: nearest 10 to 21.5 is 20.</li><li>(d) nearest 1000 to 626.3 is 1000.</li><li>(e) nearest 10 to 1.98 is 0.</li><li>(f) INT goes to the next lower whole number: -4.</li><li>(g) 10 = 3*3 + 1, so 1.</li><li>(h) -3 - 2*INT(-3/2) = -3 - 2*(-2) = 1.</li></ol>
+<p class="ans">Answer: (a) 2.2 (b) -1.48 (c) 20 (d) 1000 (e) 0 (f) -4 (g) 1 (h) 1</p></div>
+
+<div class="nq"><p class="q">D2 holds =B2*C2. It is copied to D5. What formula does D5 hold?</p>
+<dl><dt>Given</dt><dd>Both references are relative; the move is 3 rows down, 0 columns</dd><dt>Find</dt><dd>Formula in D5</dd></dl>
+<ol class="steps"><li>Row numbers shift by +3: B2 becomes B5, C2 becomes C5.</li><li>Column letters stay as the move is within column D.</li></ol>
+<p class="ans">Answer: =B5*C5</p></div>
+
+<div class="nq"><p class="q">G3 holds =$A$1+B2. It is copied to I5. What does I5 hold?</p>
+<dl><dt>Given</dt><dd>Move: 2 columns right (G to I), 2 rows down (3 to 5)</dd><dt>Find</dt><dd>Formula in I5</dd></dl>
+<ol class="steps"><li>$A$1 is absolute: stays $A$1.</li><li>B2 is relative: column B + 2 = D, row 2 + 2 = 4, so D4.</li></ol>
+<p class="ans">Answer: =$A$1+D4</p></div>
+
+<div class="nq"><p class="q">C3 holds =$A1+B$1. It is copied to E6. What does E6 hold?</p>
+<dl><dt>Given</dt><dd>Move: 2 columns right (C to E), 3 rows down (3 to 6)</dd><dt>Find</dt><dd>Formula in E6</dd></dl>
+<ol class="steps"><li>$A1: column locked (stays A), row relative: 1 + 3 = 4, so $A4.</li><li>B$1: column relative: B + 2 = D, row locked (stays 1), so D$1.</li></ol>
+<p class="ans">Answer: =$A4+D$1</p></div>
+
+<div class="nq"><p class="q">A2:A4 hold 2, 3, 4 and B1:D1 hold 10, 20, 30. B2 holds =$A2*B$1, and is copied over B2:D4. Find C3 and D4.</p>
+<dl><dt>Given</dt><dd>Mixed formula; the column of A and the row 1 are locked</dd><dt>Find</dt><dd>Values of C3 and D4</dd></dl>
+<ol class="steps"><li>C3 is one column right and one row down of B2: the formula becomes =$A3*C$1.</li><li>$A3 = 3 and C$1 = 20, so C3 = 3*20 = 60.</li><li>D4 is two columns right, two rows down: =$A4*D$1 = 4*30 = 120.</li></ol>
+<p class="ans">Answer: C3 = 60, D4 = 120</p></div>
+
+<div class="nq"><p class="q">C1 holds =A1+B1. It is (a) copied and (b) cut and pasted to E5. What does E5 hold in each case?</p>
+<dl><dt>Given</dt><dd>Move: 2 columns right, 4 rows down</dd><dt>Find</dt><dd>Formula in E5 in both cases</dd></dl>
+<ol class="steps"><li>(a) Copy shifts relative references: A1 becomes C5, B1 becomes D5.</li><li>(b) Cut and paste (move) keeps the references unchanged.</li></ol>
+<p class="ans">Answer: (a) =C5+D5 (b) =A1+B1</p></div>
+
+<div class="nq"><p class="q">D1:F4 hold: 101 Ravi 60 / 102 Sita 75 / 103 Mohan 82 / 104 Geeta 90 (id, name, marks). Find (a) =VLOOKUP(103,D1:F4,2,FALSE) (b) =VLOOKUP(104,D1:F4,3,FALSE) (c) =VLOOKUP(105,D1:F4,3,FALSE) (d) =VLOOKUP(102,D1:F4,4,FALSE) (e) =VLOOKUP(103.5,D1:F4,3,TRUE) (f) =VLOOKUP(100,D1:F4,3,TRUE).</p>
+<dl><dt>Given</dt><dd>Table has 3 columns: D (id), E (name), F (marks); ids are sorted</dd><dt>Find</dt><dd>Six results</dd></dl>
+<ol class="steps"><li>(a) 103 is found in row 3; column 2 is the name: Mohan.</li><li>(b) 104 is in row 4; column 3 is the marks: 90.</li><li>(c) FALSE means exact; 105 is not in the first column: #N/A.</li><li>(d) Column 4 does not exist in a 3-column table: #REF!.</li><li>(e) Approximate match takes the largest id not above 103.5, which is 103: marks 82.</li><li>(f) 100 is smaller than the smallest id (101): #N/A.</li></ol>
+<p class="ans">Answer: (a) Mohan (b) 90 (c) #N/A (d) #REF! (e) 82 (f) #N/A</p></div>
+
+<div class="nq"><p class="q">A1:C4 hold: Axles, Bearings, Bolts / 4, 4, 9 / 5, 7, 10 / 6, 8, 11 (row 1 is the heading). Find =HLOOKUP("Axles",A1:C4,2,TRUE) and =HLOOKUP("Bearings",A1:C4,3,FALSE).</p>
+<dl><dt>Given</dt><dd>HLOOKUP searches the top row and returns from the row number you give (row 1 is the top row)</dd><dt>Find</dt><dd>Two results</dd></dl>
+<ol class="steps"><li>"Axles" is in column A; row 2 of that column is 4.</li><li>"Bearings" is in column B; row 3 of that column is 7.</li></ol>
+<p class="ans">Answer: 4 and 7</p></div>
+
+<div class="nq"><p class="q">A1 holds 45000.75 (a date and time). Find =INT(A1), =MOD(A1,1) and =A1-INT(A1).</p>
+<dl><dt>Given</dt><dd>Whole part is the date, fraction is the time of day</dd><dt>Find</dt><dd>Three values (HTET 2026 Q104)</dd></dl>
+<ol class="steps"><li>INT(45000.75) = 45000.</li><li>MOD(A1,1) = 45000.75 - 1*45000 = 0.75, which is 18:00 (6:00 PM) as a time.</li><li>A1 - INT(A1) = 0.75, the same number.</li></ol>
+<p class="ans">Answer: 45000, 0.75, 0.75</p></div>
+
+<div class="nq"><p class="q">Name the value each formula returns: (a) =10/0 (b) =SUMM(A1:A3) (c) ="abc"+1 (d) =IFERROR(10/0,0) (e) a formula =B1+A1 in C1 after column B is deleted (f) a date or number that is wider than its column.</p>
+<dl><dt>Given</dt><dd>Error values and their causes</dd><dt>Find</dt><dd>The shown value</dd></dl>
+<ol class="steps"><li>(a) division by zero: #DIV/0!.</li><li>(b) SUMM is not a function: #NAME?.</li><li>(c) "abc" cannot become a number: #VALUE!.</li><li>(d) IFERROR catches the error and gives the second argument: 0.</li><li>(e) the reference to B1 is gone: #REF!.</li><li>(f) display problem, not a formula error: #####.</li></ol>
+<p class="ans">Answer: (a) #DIV/0! (b) #NAME? (c) #VALUE! (d) 0 (e) #REF! (f) #####</p></div>
+
+<div class="nq"><p class="q">RAND() gives a number x. Between which limits does =RAND()*10+5 lie, and what are the possible values of =INT(RAND()*100)?</p>
+<dl><dt>Given</dt><dd>0 &lt;= RAND() &lt; 1</dd><dt>Find</dt><dd>Range of each expression</dd></dl>
+<ol class="steps"><li>Multiply by 10: 0 &lt;= value &lt; 10. Add 5: 5 &lt;= value &lt; 15. (The form is RAND()*(b-a)+a with a = 5, b = 15.)</li><li>RAND()*100 is 0 up to (but not including) 100; INT cuts it down to a whole number from 0 to 99.</li></ol>
+<p class="ans">Answer: from 5 up to (not including) 15; whole numbers 0 to 99</p></div>
+
+<div class="nq"><p class="q">Which column letter is the 16,384th column, and what is the address of the last cell of a worksheet?</p>
+<dl><dt>Given</dt><dd>Column letters work like base 26 with A = 1</dd><dt>Find</dt><dd>Last column and last cell</dd></dl>
+<ol class="steps"><li>XFD = 24*26*26 + 6*26 + 4 = 16224 + 156 + 4 = 16,384.</li><li>The last row is 1,048,576.</li></ol>
+<p class="ans">Answer: column XFD; last cell XFD1048576</p></div>
+</div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Workbook = file of worksheets; cell address = column letter + row number (D6); range uses a colon (A1:C5).</li>
+<li>Name Box shows the address; formula bar shows the content; fill handle is the small square at the lower right; the thick border is the active cell.</li>
+<li>Limits: 1,048,576 rows, 16,384 columns (to XFD), 32,767 characters per cell, 1 default sheet.</li>
+<li>Formula starts with =. Precedence: brackets, reference, negation, %, ^, * /, + -, &amp;, comparison. -2^2 = 4; 2^3^2 = 64.</li>
+<li>$ locks: $A$1 fixed; A$1 row fixed; $A1 column fixed. Copy shifts, cut and paste does not. F4 cycles.</li>
+<li>COUNT numbers; COUNTA non-empty (including errors); COUNTBLANK empty; COUNTIF by condition. VLOOKUP first column; HLOOKUP top row; TYPE gives 1, 2, 4, 16, 64.</li>
+<li>RAND is 0 up to but not including 1. MOD(n,d) = n - d*INT(n/d).</li>
+<li>Errors: #DIV/0!, #NAME?, #REF!, #VALUE!, #N/A, ##### (column too narrow).</li>
+<li>Keys: F2 edit, F4 absolute, F9 calculate or formula to value, F11 chart, Alt+= AutoSum, Ctrl+Shift+Space current region.</li>
+<li>What-if: Scenario (sets of inputs), Goal Seek (one input to hit a target), Data Table. Pivot table analyses a list. Freeze Panes keeps headings visible. Protection locks cells.</li>
+<li>Chart: Insert &gt; Charts; embedded chart sits on the worksheet; F11 makes a chart sheet.</li>
+</ul>
+</div>
+
+<h2>Practice quiz</h2>
+<details class="quiz"><summary>1. What does =5+2*3^2 give?</summary><p>23. First 3^2 = 9, then 2*9 = 18, then 5 + 18 = 23.</p></details>
+<details class="quiz"><summary>2. C1 holds =A1+$B$1 and is copied to C4. What does C4 hold?</summary><p>=A4+$B$1. The relative A1 moves down 3 rows; $B$1 is absolute.</p></details>
+<details class="quiz"><summary>3. A1:A5 hold 4, x, TRUE, (empty), 9. What is =COUNT(A1:A5)?</summary><p>2. Only 4 and 9 are numbers; text, TRUE in a range and the blank are not counted. (COUNTA would give 4.)</p></details>
+<details class="quiz"><summary>4. Which key edits the active cell?</summary><p>F2.</p></details>
+<details class="quiz"><summary>5. What is =ROUND(7.456,1)?</summary><p>7.5. The second decimal, 5, rounds the first decimal 4 up to 5.</p></details>
+<details class="quiz"><summary>6. A formula refers to a cell whose column was deleted. What does it show?</summary><p>#REF!.</p></details>
+<details class="quiz"><summary>7. How many rows does a worksheet in current Excel have?</summary><p>1,048,576 (with 16,384 columns).</p></details>
+<details class="quiz"><summary>8. A1:B3 hold 1 a / 2 b / 3 c. What is =VLOOKUP(2,A1:B3,2,FALSE)?</summary><p>b. The id 2 is in row 2 and column 2 holds b.</p></details>
+<details class="quiz"><summary>9. What is =MOD(17,5)?</summary><p>2, because 17 = 5*3 + 2.</p></details>
+<details class="quiz"><summary>10. Which key combination inserts the SUM formula?</summary><p>Alt + = (AutoSum).</p></details>

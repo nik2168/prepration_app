@@ -1,0 +1,361 @@
+<figure class="cover"><img src="revise/img/cs-py.webp" alt="Portrait of Guido van Rossum" loading="lazy"><figcaption>Guido van Rossum, who created Python. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AGuido-portrait-2014-drc.jpg" target="_blank" rel="noopener">Daniel Stroud, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 9 questions in 2023 to 2026 on Python basics. They covered the interpreter and the bytecode file (.pyc), the Python Virtual Machine, dynamic typing against C++, the len() function, what == checks, print() with sep and end, operator precedence, and find() with a start index. Every one is answered by a rule you can learn in an hour. The rules are below, and each output was checked by running Python 3.9.</p>
+
+<h2>Introduction to Python and how a program runs</h2>
+<div class="def"><b>Python</b> A high-level, general-purpose programming language. Its code reads close to plain English, it is run by an interpreter, and the same source runs on Windows, Linux and macOS without changes.</div>
+
+<p><b>Core idea.</b> A computer understands only machine code (0s and 1s). A program written in Python goes through three steps. First, the source file (<code>.py</code>) is converted into bytecode (a lower-level code, stored in a <code>.pyc</code> file). The module <code>py_compile</code> does exactly this conversion. Second, the bytecode is run by the Python Virtual Machine (PVM), which is a program that reads the bytecode and carries it out. Third, the PVM runs the bytecode on the machine. Because the bytecode is the same on every platform, and only the PVM is different for each platform, the same program runs unchanged on different operating systems.</p>
+
+<div class="cards">
+<div><h3>Interactive mode</h3><p>You type one statement after another at the prompt <code>&gt;&gt;&gt;</code> and the result appears at once. Good for trying things out.</p></div>
+<div><h3>Script mode</h3><p>You write the whole program in a file ending in <code>.py</code>, then run the file. Use this for every real program.</p></div>
+</div>
+
+<p><b>Main features.</b> Python is interpreted, it has dynamic typing (you do not declare a type; the type is decided by the value when the program runs), it manages memory automatically, it supports object-oriented programming, and its bytecode runs on any platform that has a PVM.</p>
+
+<div class="trap"><b>Exam point.</b> Dynamic typing is the feature that separates Python from C++. In C++ every variable has a fixed type declared by the programmer. In Python you can bind a name to an int and later bind the same name to a string. Python code is also compiled to bytecode, but "platform independence" and "dynamic typing" are the features HTET asks about, not the compile step.</div>
+
+<h3>Structure of a program</h3>
+<ul>
+<li>A program is a list of <b>statements</b>. Each statement is normally written on its own line.</li>
+<li>Python uses <b>indentation</b> (spaces at the start of a line) to group statements into a block. There are no braces. Indent by 4 spaces inside an <code>if</code>, a loop or a function.</li>
+<li>A <b>comment</b> starts with <code>#</code> and runs to the end of the line. Python ignores it.</li>
+</ul>
+
+<h3>Statements and expressions</h3>
+<div class="def"><b>Expression</b> A combination of values and operators that Python evaluates to give one value, such as <code>10 + 5</code>. <b>Statement</b> An instruction that Python carries out, such as an assignment <code>x = 10 + 5</code> or a call <code>print(x)</code>.</div>
+<pre><code>x = 10 + 5
+print(x, 10 + 5)</code></pre>
+<p class="src">Output: <code>15 15</code>. The first line is an assignment statement. In <code>print(x, 10 + 5)</code>, the part <code>10 + 5</code> is an expression, and its value is 15.</p>
+
+<h3>Identifiers, keywords, constants and variables</h3>
+<div class="def"><b>Identifier</b> A name given by the programmer to a variable, function, module or class.</div>
+<p><b>Rules for identifiers:</b> use letters (a to z, A to Z), digits (0 to 9) and the underscore <code>_</code>. The first character cannot be a digit. Spaces, hyphens and other symbols are not allowed. Names are case-sensitive, so <code>Total</code> and <code>total</code> are different. A keyword cannot be used as an identifier.</p>
+
+<table>
+<tr><th>Name</th><th>Valid?</th><th>Reason</th></tr>
+<tr><td><code>total_marks</code></td><td>Yes</td><td>letters and underscore</td></tr>
+<tr><td><code>_x1</code></td><td>Yes</td><td>starts with underscore</td></tr>
+<tr><td><code>2abc</code></td><td>No</td><td>starts with a digit</td></tr>
+<tr><td><code>my-name</code></td><td>No</td><td>hyphen is not allowed</td></tr>
+<tr><td><code>class</code></td><td>No</td><td>a keyword</td></tr>
+</table>
+<p class="src">Checked by running <code>'2abc'.isidentifier()</code>, <code>'my-name'.isidentifier()</code> and <code>'_x1'.isidentifier()</code>: <code>False</code>, <code>False</code>, <code>True</code>.</p>
+
+<p><b>Keywords</b> are words that have a fixed meaning in Python. There are 35 in Python 3.9. They are:</p>
+<pre><code>False  None   True   and    as     assert  async  await
+break  class  continue def   del    elif    else   except
+finally for   from   global if    import  in     is
+lambda nonlocal not   or    pass   raise   return try
+while  with   yield</code></pre>
+<p class="src">Python docs and the keyword list printed by <code>keyword.kwlist</code> (Python 3.9). Source: NCERT Computer Science Class 11, Ch 5 Introduction to Python, Section 5.2 Python Keywords.</p>
+
+<p><b>Constants.</b> Python has no keyword for a constant. By convention a name written in capital letters, such as <code>MAX_MARKS = 100</code>, is treated as a constant. Python does not stop you from changing it, so this is a rule the programmer follows, not one the language enforces.</p>
+
+<p><b>Variables.</b> A variable is a name that refers to a value. Assignment uses <code>=</code>, and the value on the right is stored under the name on the left. The same name can later refer to a value of another type.</p>
+<pre><code>x = 5
+print(x, type(x).__name__)
+x = "five"
+print(x, type(x).__name__)</code></pre>
+<p class="src">Output when run: <code>5 int</code>, then <code>five str</code>.</p>
+
+<h3>Data types</h3>
+<table>
+<tr><th>Type</th><th>Example</th><th><code>type(...).__name__</code></th></tr>
+<tr><td>Integer</td><td>5</td><td>int</td></tr>
+<tr><td>Float (decimal)</td><td>5.0</td><td>float</td></tr>
+<tr><td>Complex</td><td>2+3j</td><td>complex</td></tr>
+<tr><td>String</td><td>'a'</td><td>str</td></tr>
+<tr><td>Boolean</td><td>True</td><td>bool</td></tr>
+<tr><td>None (no value)</td><td>None</td><td>NoneType</td></tr>
+<tr><td>List, tuple, dictionary</td><td>[1], (1,), {1: 2}</td><td>list, tuple, dict (Chapters 9 and 10)</td></tr>
+</table>
+<p class="src">Output of <code>repr(v)</code> and <code>type(v)</code> for each value, run in Python 3.9: <code>5 int</code>, <code>5.0 float</code>, <code>'a' str</code>, <code>True bool</code>, <code>(2+3j) complex</code>, <code>None NoneType</code>. Source: NCERT Computer Science Class 11, Ch 5 Introduction to Python.</p>
+
+<h3>Type conversion</h3>
+<p>Python does not change types silently when you use the functions <code>int()</code>, <code>float()</code>, <code>str()</code> and <code>bool()</code>. You call them to convert a value.</p>
+<pre><code>print(int("25") + 5)
+print(float("3.5"))
+print(str(10) + "5")
+print(int(3.9), int(-3.9))
+print(bool(0), bool("0"))</code></pre>
+<p class="src">Output: <code>30</code>, <code>3.5</code>, <code>105</code>, <code>3 -3</code>, <code>False True</code>.</p>
+<ol class="steps">
+<li><code>int(3.9)</code> drops the decimal part and keeps <code>3</code>. <code>int(-3.9)</code> gives <code>-3</code>. The number moves toward zero.</li>
+<li><code>bool(0)</code> is <code>False</code>. Zero is false. <code>bool("0")</code> is <code>True</code>, because "0" is a string that is not empty.</li>
+<li><code>str(10) + "5"</code> joins two strings, giving <code>"105"</code>. It does not add numbers, because <code>str(10)</code> is text.</li>
+</ol>
+<p>Converting from a base: <code>int("101", 2)</code> reads the text as a binary number and gives <code>5</code> (verified).</p>
+
+<h3>Input and output</h3>
+<ul>
+<li><code>print()</code> writes values to the screen. Its <code>sep</code> option sets the text between values (default one space). Its <code>end</code> option sets the text after the last value (default a newline).</li>
+<li><code>input()</code> always returns a <b>string</b>, even if the user types a number. Convert it with <code>int()</code> or <code>float()</code> before arithmetic.</li>
+</ul>
+<pre><code>print("Age:", 25, sep='-', end='!')</code></pre>
+<p class="src">Output: <code>Age:-25!</code>. <code>sep</code> puts a hyphen between the two values, and <code>end</code> replaces the newline, so the cursor stays after <code>!</code>.</p>
+
+<pre><code>n = input()          # the user types 7
+print(type(n).__name__, int(n) * 2)</code></pre>
+<p class="src">Output: <code>str 14</code>. The typed 7 is a string, so <code>int(n)</code> is needed before multiplying.</p>
+
+<h3>Operators and precedence</h3>
+<p>An <b>operator</b> acts on operands. The main groups are arithmetic (<code>+ - * / // % **</code>), relational or comparison (<code>== != &lt; &lt;= &gt; &gt;=</code>), assignment (<code>= += -=</code> and so on), logical (<code>and or not</code>), identity (<code>is</code>, <code>is not</code>) and membership (<code>in</code>, <code>not in</code>).</p>
+<p><b>Precedence</b> decides which operator is applied first. The ladder below is the NCERT Table 5.9 order. A higher row is evaluated before a lower row. Brackets override everything.</p>
+
+<p>Division has two forms. <code>/</code> is true division and always gives a float. <code>//</code> is floor division and gives the result rounded down to a whole number.</p>
+<pre><code>print(7 / 2, 7 // 2, 7 % 3, -7 // 2, -7 % 3, 7 % -3, 2 ** 10)</code></pre>
+<p class="src">Output: <code>3.5 3 1 -4 2 -2 1024</code>. Run in Python 3.9.</p>
+
+<div class="ex"><b>Worked evaluation of 20 + 30 * 40.</b>
+<ol class="steps">
+<li><code>*</code> is above <code>+</code> in the ladder, so compute <code>30 * 40 = 1200</code> first.</li>
+<li><code>20 + 1200 = 1220</code>.</li>
+</ol>
+<p>Output: <code>1220</code>. Confirmed by running the expression. NCERT Example 5.9 gives the same working.</p>
+</div>
+
+<div class="ex"><b>Worked evaluation of 20 - 30 + 40.</b> Both <code>-</code> and <code>+</code> are in the same row. For operators in the same row, the expression is evaluated left to right: <code>(20 - 30) + 40 = -10 + 40 = 30</code>. Output: <code>30</code>. This is NCERT Example 5.10.</div>
+
+<div class="trap"><b>Exception to left-to-right.</b> <code>**</code> is the one operator that works right to left. <code>2 ** 3 ** 2</code> is <code>2 ** (3 ** 2) = 2 ** 9 = 512</code>, not <code>(2 ** 3) ** 2 = 64</code>. Verified output: <code>512</code>. Also, <code>-2 ** 2</code> is <code>-(2 ** 2) = -4</code>, while <code>(-2) ** 2 = 4</code>.</div>
+
+<h2>Debugging a program</h2>
+<p>Debugging is listed in the Python basics syllabus. It means finding and fixing the errors in a program. There are three kinds.</p>
+<div class="cards">
+<div><h3>Syntax error</h3><p>The code breaks the grammar of Python, for example a missing colon after <code>if</code>. Python stops before it runs anything.</p></div>
+<div><h3>Runtime error</h3><p>The code is valid, but something fails while it runs, for example dividing by zero. Python stops with an exception.</p></div>
+<div><h3>Logic error</h3><p>The program runs to the end but gives a wrong answer. Python shows no message. You find it by checking the output against what you expected.</p></div>
+</div>
+
+<p><b>Reading an error.</b> Python prints a traceback. The line it names is where the problem was found. The last line gives the error type and a short message. Read the type first: it tells you the kind of fault.</p>
+<table>
+<tr><th>Error</th><th>Code that causes it</th><th>Message (Python 3.9, verified)</th></tr>
+<tr><td>SyntaxError</td><td><code>if 3 &gt; 2</code> with no colon</td><td><code>SyntaxError: invalid syntax</code> (newer versions give a more specific message)</td></tr>
+<tr><td>ZeroDivisionError</td><td><code>1 / 0</code></td><td><code>division by zero</code></td></tr>
+<tr><td>ValueError</td><td><code>int('abc')</code></td><td><code>invalid literal for int() with base 10: 'abc'</code></td></tr>
+<tr><td>TypeError</td><td><code>len(5)</code></td><td><code>object of type 'int' has no len()</code></td></tr>
+<tr><td>TypeError</td><td><code>5 + 'a'</code></td><td><code>unsupported operand type(s) for +: 'int' and 'str'</code></td></tr>
+<tr><td>NameError</td><td><code>s</code> when s was never assigned</td><td><code>name 's' is not defined</code></td></tr>
+<tr><td>IndexError</td><td><code>"PYTHON"[6]</code></td><td><code>string index out of range</code></td></tr>
+<tr><td>KeyError</td><td><code>{'a': 1}['b']</code></td><td><code>KeyError: 'b'</code></td></tr>
+</table>
+
+<p><b>Catching an error.</b> <code>try</code> and <code>except</code> let a program continue after a runtime error. The block after <code>try</code> runs first; if an error occurs, the block after <code>except</code> runs instead.</p>
+<pre><code>try:
+    print(1 / 0)
+except ZeroDivisionError as e:
+    print('ZeroDivisionError:', e)</code></pre>
+<p class="src">Output: <code>ZeroDivisionError: division by zero</code>.</p>
+
+<p><b>Finding a logic error with print.</b> Print a value at each step and compare it with what you expect. This is the usual way to trace a program.</p>
+<pre><code>def avg_wrong(a, b):
+    return (a + b) // 2      # floor division, not true division
+
+print('logic error: avg_wrong(3, 4) =', avg_wrong(3, 4), 'expected 3.5')
+x = 5
+print('trace x =', x)
+x = x + 1
+print('trace x =', x)</code></pre>
+<p class="src">Output: <code>logic error: avg_wrong(3, 4) = 3 expected 3.5</code>, then <code>trace x = 5</code>, then <code>trace x = 6</code>. The first line shows the bug: <code>//</code> was used where <code>/</code> was needed. The trace lines show that <code>x</code> changes exactly once.</p>
+
+<p><b>A complete small program.</b> This program uses a comment, input and output, a list, and a function call.</p>
+<pre><code># Average of marks
+marks = [40, 55, 70]
+total = sum(marks)
+avg = total / len(marks)
+print('Average:', avg)
+print('Integer part:', total // len(marks))</code></pre>
+<p class="src">Output: <code>Average: 55.0</code>, then <code>Integer part: 55</code>. <code>sum</code> and <code>len</code> are built-in functions (see the functions page).</p>
+
+<h2>Control structures: sequence, selection and repetition</h2>
+<p><b>Syllabus line.</b> Control structures: sequence, selection and repetition. The NCERT Chapter 6 (Flow of Control) text names the same three.</p>
+<p><b>Core idea.</b> A program runs by one of three patterns. In a <b>sequence</b>, statements run one after another from top to bottom. In <b>selection</b> (also called branching), a condition decides which block runs. In <b>repetition</b> (also called iteration or looping), a block runs again and again while a condition holds, or once for each item in a range.</p>
+
+<h3>Selection: if, elif and else</h3>
+<pre><code>def grade(m):
+    if m &gt;= 90:
+        return 'A'
+    elif m &gt;= 75:
+        return 'B'
+    elif m &gt;= 50:
+        return 'C'
+    else:
+        return 'F'
+
+print([grade(m) for m in (95, 80, 60, 30)])</code></pre>
+<p class="src">Output: <code>['A', 'B', 'C', 'F']</code>. Each condition is tested in order. Once one is true, its block runs and the rest are skipped. <code>else</code> runs when none is true. NCERT Chapter 6 Flow of Control, Section 6.2 Selection.</p>
+
+<h3>Repetition: for and while</h3>
+<div class="cards">
+<div><h3>for loop</h3><p>Runs the block once for each item in a sequence. Use <code>range(start, stop, step)</code> to make numbers. <code>stop</code> is never included.</p></div>
+<div><h3>while loop</h3><p>Checks a condition before each pass. It runs while the condition is true. You must change something inside the loop, or the loop never ends.</p></div>
+</div>
+<pre><code>print(list(range(1, 6)), list(range(10, 0, -2)), sum(range(1, 6)))
+total = 0
+for i in range(1, 6):
+    total += i
+print('total', total)
+
+n = 3
+while n &gt; 0:
+    print('count', n)
+    n -= 1</code></pre>
+<p class="src">Output: <code>[1, 2, 3, 4, 5] [10, 8, 6, 4, 2] 15</code>, then <code>total 15</code>, then <code>count 3</code>, <code>count 2</code>, <code>count 1</code>.</p>
+
+<h3>break, continue, pass and the else of a loop</h3>
+<ul>
+<li><code>break</code> leaves the loop at once.</li>
+<li><code>continue</code> skips the rest of this pass and goes to the next one.</li>
+<li><code>pass</code> does nothing. It fills a block that must not be empty.</li>
+<li>A loop's <code>else</code> runs only when the loop ends normally, without <code>break</code>.</li>
+</ul>
+<pre><code>for i in range(1, 8):
+    if i == 2:
+        continue
+    if i == 5:
+        break
+    print('i =', i)
+
+for x in [3, 5, 7]:
+    if x == 4:
+        break
+else:
+    print('loop finished without break')</code></pre>
+<p class="src">Output: <code>i = 1</code>, <code>i = 3</code>, <code>i = 4</code>, then <code>loop finished without break</code>. The number 2 is skipped by <code>continue</code>, and the loop stops at 5 with <code>break</code>. The second loop never hits 4, so its <code>else</code> runs.</p>
+
+<h3>Nested loops</h3>
+<pre><code>for r in range(1, 4):
+    for c in range(1, 4):
+        print(r * c, end=' ')
+    print()</code></pre>
+<p class="src">Output: <code>1 2 3</code>, <code>2 4 6</code>, <code>3 6 9</code>, one line each. The inner loop finishes fully for each value of <code>r</code>.</p>
+
+<h3>Flowcharts</h3>
+<p>Figure 1 shows the operator ladder. Figure 2 shows how a <code>while</code> loop and a <code>for</code> loop run. In a <code>while</code> loop the condition is tested first, so the body may run zero times. In a <code>for</code> loop the next item is taken first, and the loop stops when the items run out.</p>
+
+<h2>Diagrams</h2>
+<p>Figure 1 is the precedence ladder, and Figure 2 shows the two loop patterns.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 486" role="img" aria-label="Ladder of Python operators from highest precedence at top to lowest at bottom"><text x="380" y="26" text-anchor="middle" font-size="15" class="a">Python operator precedence: row 1 is evaluated first</text><text x="60" y="50" text-anchor="middle" font-size="13" class="m">Level</text><text x="200" y="50" text-anchor="middle" font-size="13" class="m">Operators</text><text x="520" y="50" text-anchor="middle" font-size="13" class="m">Meaning</text><rect x="20" y="60" width="720" height="30" rx="6" class="ab"/><text x="60" y="80" text-anchor="middle" font-size="14">1</text><text x="200" y="80" text-anchor="middle" font-size="13">**</text><text x="560" y="80" text-anchor="middle" font-size="13" class="m">Exponentiation (power)</text><rect x="20" y="96" width="720" height="30" rx="6" class="bx"/><text x="60" y="116" text-anchor="middle" font-size="14">2</text><text x="200" y="116" text-anchor="middle" font-size="13">~ + - (unary)</text><text x="560" y="116" text-anchor="middle" font-size="13" class="m">Complement, unary plus, unary minus</text><rect x="20" y="132" width="720" height="30" rx="6" class="bx"/><text x="60" y="152" text-anchor="middle" font-size="14">3</text><text x="200" y="152" text-anchor="middle" font-size="13">* / % //</text><text x="560" y="152" text-anchor="middle" font-size="13" class="m">Multiply, divide, modulo, floor division</text><rect x="20" y="168" width="720" height="30" rx="6" class="bx"/><text x="60" y="188" text-anchor="middle" font-size="14">4</text><text x="200" y="188" text-anchor="middle" font-size="13">+ -</text><text x="560" y="188" text-anchor="middle" font-size="13" class="m">Addition, subtraction</text><rect x="20" y="204" width="720" height="30" rx="6" class="bx"/><text x="60" y="224" text-anchor="middle" font-size="14">5</text><text x="200" y="224" text-anchor="middle" font-size="13">< <= > >= == !=</text><text x="560" y="224" text-anchor="middle" font-size="13" class="m">Relational and comparison</text><rect x="20" y="240" width="720" height="30" rx="6" class="bx"/><text x="60" y="260" text-anchor="middle" font-size="14">6</text><text x="200" y="260" text-anchor="middle" font-size="13">= += -= *= /= //= %= **=</text><text x="560" y="260" text-anchor="middle" font-size="13" class="m">Assignment</text><rect x="20" y="276" width="720" height="30" rx="6" class="bx"/><text x="60" y="296" text-anchor="middle" font-size="14">7</text><text x="200" y="296" text-anchor="middle" font-size="13">is, is not</text><text x="560" y="296" text-anchor="middle" font-size="13" class="m">Identity</text><rect x="20" y="312" width="720" height="30" rx="6" class="bx"/><text x="60" y="332" text-anchor="middle" font-size="14">8</text><text x="200" y="332" text-anchor="middle" font-size="13">in, not in</text><text x="560" y="332" text-anchor="middle" font-size="13" class="m">Membership</text><rect x="20" y="348" width="720" height="30" rx="6" class="bx"/><text x="60" y="368" text-anchor="middle" font-size="14">9</text><text x="200" y="368" text-anchor="middle" font-size="13">not</text><text x="560" y="368" text-anchor="middle" font-size="13" class="m">Logical NOT</text><rect x="20" y="384" width="720" height="30" rx="6" class="bx"/><text x="60" y="404" text-anchor="middle" font-size="14">10</text><text x="200" y="404" text-anchor="middle" font-size="13">and</text><text x="560" y="404" text-anchor="middle" font-size="13" class="m">Logical AND</text><rect x="20" y="420" width="720" height="30" rx="6" class="bx"/><text x="60" y="440" text-anchor="middle" font-size="14">11</text><text x="200" y="440" text-anchor="middle" font-size="13">or</text><text x="560" y="440" text-anchor="middle" font-size="13" class="m">Logical OR</text><text x="380" y="468" text-anchor="middle" font-size="13" class="m">Same row: left to right. Exception: ** works right to left, so 2**3**2 = 512.</text></svg><figcaption>Figure 1. Python operator precedence, from highest (row 1) to lowest (row 11). Source: NCERT Computer Science Class 11, Ch 5 Introduction to Python, Table 5.9.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 340" role="img" aria-label="Flowcharts of a while loop on the left and a for loop on the right"><text x="190" y="22" text-anchor="middle" font-size="15" class="a">while loop</text><text x="570" y="22" text-anchor="middle" font-size="15" class="a">for loop</text><rect x="100" y="34" width="180" height="30" rx="6" class="bx"/><text x="190" y="54" text-anchor="middle" font-size="14">Start</text><line x1="190" y1="64" x2="190" y2="120" class="al"/><polyline points="185,112 190,120 195,112" class="al"/><polygon points="190,120 270,150 190,180 110,150" class="bx"/><text x="190" y="155" text-anchor="middle" font-size="14">condition?</text><line x1="190" y1="180" x2="190" y2="218" class="al"/><polyline points="185,210 190,218 195,210" class="al"/><text x="200" y="204" text-anchor="start" font-size="13" class="m">True</text><rect x="100" y="218" width="180" height="36" rx="6" class="bx"/><text x="190" y="240" text-anchor="middle" font-size="14">loop body</text><line x1="280" y1="236" x2="310" y2="236" class="al"/><line x1="310" y1="236" x2="310" y2="150" class="al"/><line x1="310" y1="150" x2="274" y2="150" class="al"/><polyline points="280,145 272,150 280,155" class="al"/><line x1="110" y1="150" x2="60" y2="150" class="al"/><line x1="60" y1="150" x2="60" y2="300" class="al"/><line x1="60" y1="300" x2="100" y2="300" class="al"/><polyline points="92,295 100,300 92,305" class="al"/><text x="70" y="144" text-anchor="start" font-size="13" class="m">False</text><rect x="100" y="282" width="180" height="36" rx="6" class="bx"/><text x="190" y="304" text-anchor="middle" font-size="14">next statement</text><rect x="480" y="34" width="180" height="30" rx="6" class="bx"/><text x="570" y="54" text-anchor="middle" font-size="14">Start</text><line x1="570" y1="64" x2="570" y2="84" class="al"/><polyline points="565,76 570,84 575,76" class="al"/><rect x="480" y="84" width="180" height="30" rx="6" class="bx"/><text x="570" y="104" text-anchor="middle" font-size="14">take next item</text><line x1="570" y1="114" x2="570" y2="130" class="al"/><polyline points="565,122 570,130 575,122" class="al"/><polygon points="570,130 650,160 570,190 490,160" class="bx"/><text x="570" y="165" text-anchor="middle" font-size="14">items left?</text><line x1="570" y1="190" x2="570" y2="218" class="al"/><polyline points="565,210 570,218 575,210" class="al"/><text x="580" y="204" text-anchor="start" font-size="13" class="m">Yes</text><rect x="480" y="218" width="180" height="36" rx="6" class="bx"/><text x="570" y="240" text-anchor="middle" font-size="14">loop body</text><line x1="660" y1="236" x2="700" y2="236" class="al"/><line x1="700" y1="236" x2="700" y2="99" class="al"/><line x1="700" y1="99" x2="664" y2="99" class="al"/><polyline points="670,94 662,99 670,104" class="al"/><line x1="490" y1="160" x2="450" y2="160" class="al"/><line x1="450" y1="160" x2="450" y2="300" class="al"/><line x1="450" y1="300" x2="480" y2="300" class="al"/><polyline points="472,295 480,300 472,305" class="al"/><text x="458" y="154" text-anchor="start" font-size="13" class="m">No</text><rect x="480" y="282" width="180" height="36" rx="6" class="bx"/><text x="570" y="304" text-anchor="middle" font-size="14">next statement</text></svg><figcaption>Figure 2. Flowcharts of a while loop (left) and a for loop (right). Both exit to the next statement when the test fails.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<p>These are output-tracing problems. Work them out on paper first, then check by running the expression.</p>
+<div class="nqs">
+<div class="nq"><p class="q">What is the value of <code>10 // 3 + 2 ** 2</code>?</p>
+<dl><dt>Given</dt><dd><code>10 // 3 + 2 ** 2</code></dd><dt>Find</dt><dd>the value</dd></dl>
+<ol class="steps"><li><code>2 ** 2 = 4</code> (highest row).</li><li><code>10 // 3 = 3</code> (floor division, row 3).</li><li><code>3 + 4 = 7</code> (row 4).</li></ol>
+<p class="ans">Answer: 7 (verified output <code>7</code>). This is HTET 2026 Q126.</p></div>
+
+<div class="nq"><p class="q">Evaluate <code>-2 ** 2</code> and <code>(-2) ** 2</code>.</p>
+<dl><dt>Given</dt><dd>two expressions</dd><dt>Find</dt><dd>both values</dd></dl>
+<ol class="steps"><li>In <code>-2 ** 2</code>, <code>**</code> is applied first: <code>2 ** 2 = 4</code>, then the unary minus gives <code>-4</code>.</li><li>In <code>(-2) ** 2</code>, the bracket makes <code>-2</code> first, then <code>(-2) ** 2 = 4</code>.</li></ol>
+<p class="ans">Answer: -4 and 4 (verified output <code>-4 4</code>).</p></div>
+
+<div class="nq"><p class="q">Evaluate <code>2 ** 3 ** 2</code>.</p>
+<dl><dt>Given</dt><dd><code>2 ** 3 ** 2</code></dd><dt>Find</dt><dd>the value</dd></dl>
+<ol class="steps"><li>Power is right to left: <code>3 ** 2 = 9</code> first.</li><li><code>2 ** 9 = 512</code>.</li></ol>
+<p class="ans">Answer: 512 (verified).</p></div>
+
+<div class="nq"><p class="q">Evaluate <code>7 % -3</code>, <code>-7 % 3</code> and <code>-7 // 2</code>.</p>
+<dl><dt>Given</dt><dd>three expressions</dd><dt>Find</dt><dd>each value</dd></dl>
+<ol class="steps"><li><code>7 % -3</code>: <code>7 = (-3) * (-3) + (-2)</code>, so the remainder takes the sign of the divisor: -2.</li><li><code>-7 % 3</code>: <code>-7 = 3 * (-3) + 2</code>, so the remainder is 2.</li><li><code>-7 // 2</code>: the exact value is -3.5, and floor rounds down to -4.</li></ol>
+<p class="ans">Answer: -2, 2 and -4 (verified output <code>-2 2 -4</code>).</p></div>
+
+<div class="nq"><p class="q">Evaluate <code>10 + 5 * 2 % 4 - 1</code>.</p>
+<dl><dt>Given</dt><dd>the expression</dd><dt>Find</dt><dd>the value</dd></dl>
+<ol class="steps"><li><code>5 * 2 = 10</code>. <code>*</code> and <code>%</code> are in the same row, so go left to right.</li><li><code>10 % 4 = 2</code>.</li><li><code>10 + 2 - 1 = 11</code>. <code>+</code> and <code>-</code> are in the same row, left to right.</li></ol>
+<p class="ans">Answer: 11 (verified).</p></div>
+
+<div class="nq"><p class="q">Evaluate <code>not 5 &gt; 3 or 2 == 2 and False</code>.</p>
+<dl><dt>Given</dt><dd>the expression</dd><dt>Find</dt><dd>True or False</dd></dl>
+<ol class="steps"><li>Comparisons first: <code>5 &gt; 3</code> is True, <code>2 == 2</code> is True.</li><li><code>not</code> is below comparisons in the ladder, so <code>not True</code> is False.</li><li><code>and</code> is above <code>or</code>: <code>True and False = False</code>.</li><li><code>False or False = False</code>.</li></ol>
+<p class="ans">Answer: False (verified).</p></div>
+
+<div class="nq"><p class="q">A loop <code>x = 2</code>, then <code>for i in range(3): x = x * 2 + i</code>. What is the final value of <code>x</code>?</p>
+<dl><dt>Given</dt><dd>x = 2 and three passes with i = 0, 1, 2</dd><dt>Find</dt><dd>x after the loop</dd></dl>
+<ol class="steps"><li>i = 0: x = 2 * 2 + 0 = 4.</li><li>i = 1: x = 4 * 2 + 1 = 9.</li><li>i = 2: x = 9 * 2 + 2 = 20.</li></ol>
+<p class="ans">Answer: 20 (verified: the loop prints 4, 9 and then 20).</p></div>
+
+<div class="nq"><p class="q">How many numbers from 1 to 10 are multiples of 3, counted with a <code>while</code> loop?</p>
+<dl><dt>Given</dt><dd>i runs from 1 to 10</dd><dt>Find</dt><dd>count of i % 3 == 0</dd></dl>
+<ol class="steps"><li>The multiples are 3, 6 and 9.</li><li>Each pass with i a multiple of 3 adds 1 to count.</li></ol>
+<p class="ans">Answer: 3 (verified).</p></div>
+
+<div class="nq"><p class="q">What does <code>print(9 / 3)</code> show?</p>
+<dl><dt>Given</dt><dd>9 / 3</dd><dt>Find</dt><dd>the printed value</dd></dl>
+<ol class="steps"><li><code>/</code> is true division, so the result is a float even when the answer is whole.</li></ol>
+<p class="ans">Answer: 3.0 (verified). <code>type(9/3).__name__</code> is <code>float</code>.</p></div>
+</div>
+
+<h2>Method for MCQs on this topic</h2>
+<ol class="steps">
+<li>Read what the question asks: a value, an output, a name, or a rule. Circle the operator or function it names.</li>
+<li>For an expression, first list the rows that apply, from the top of the precedence ladder. Do the highest row first and write the intermediate value.</li>
+<li>For an output question, check <code>sep</code>, <code>end</code> and the number of spaces. Python prints exactly what you ask.</li>
+<li>For a "which is valid" question, test each identifier against the rules: no digit first, no hyphen, no keyword.</li>
+<li>Eliminate options that break a rule you know, such as a type that is not in the list of types above. Then pick the remaining option that matches the rule.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>Difference</th><th>Example</th></tr>
+<tr><td><code>=</code> and <code>==</code></td><td><code>=</code> assigns a value; <code>==</code> compares two values and gives True or False.</td><td><code>x = 5</code> assigns; <code>x == 5</code> compares.</td></tr>
+<tr><td><code>==</code> and <code>is</code></td><td><code>==</code> compares content; <code>is</code> checks that both names refer to the same object.</td><td><code>[1,2] == [1,2]</code> is True, <code>[1,2] is [1,2]</code> is False.</td></tr>
+<tr><td><code>/</code> and <code>//</code></td><td><code>/</code> gives the exact result as float; <code>//</code> gives the floor.</td><td><code>7/2 = 3.5</code>; <code>7//2 = 3</code>.</td></tr>
+<tr><td><code>%</code> and <code>//</code></td><td><code>%</code> gives the remainder; <code>//</code> gives the quotient.</td><td><code>7%2 = 1</code>; <code>7//2 = 3</code>.</td></tr>
+<tr><td><code>break</code> and <code>continue</code></td><td><code>break</code> ends the loop; <code>continue</code> skips one pass.</td><td>see the loop example above</td></tr>
+<tr><td><code>while</code> and <code>for</code></td><td><code>while</code> tests a condition each pass; <code>for</code> goes through items.</td><td><code>for i in range(3)</code> runs 3 times.</td></tr>
+<tr><td><code>print</code> and <code>input</code></td><td><code>print</code> shows output; <code>input</code> reads text and always returns a string.</td><td><code>int(input())</code> to get a number.</td></tr>
+</table>
+
+<h2>Past questions solved</h2>
+<p>All 9 questions for this topic are solved below, with their labels. Each answer is the key printed by the question bank.</p>
+
+<p><b>HTET 2023 Q144 (key D).</b> The module that converts the Python source file into a .pyc file is <code>py_compile</code>. The other options are wrong: <code>py_source</code> and <code>py_run</code> are not standard modules, and <code>py_interpreter</code> is the name of the program that runs code, not the one that converts it to .pyc.</p>
+
+<p><b>HTET 2023 Q150 (key B).</b> The software that reads bytecode and carries it out is the Python Virtual Machine. "Viscuss" and "Viscuss Memory" are misspelt in the question, and "Virtual Memory" is not the name of the interpreter.</p>
+
+<p><b>HTET 2024 Q98 (key B).</b> The built-in function that returns the length of a string is <code>len()</code>. Option B is written "Len" in the question. Python names are case-sensitive, so in running code <code>Len("abc")</code> fails with NameError, and the intended answer is the function <code>len</code>.</p>
+<div class="trap"><b>Key note.</b> Option B is typed with a capital L. The key B is the intended answer (the function is <code>len</code>, written in lowercase), but the printed spelling is wrong for Python code. Use B and note the capital L as a typo.</div>
+
+<p><b>HTET 2024 Q147 (key C).</b> The question asks when <code>==</code> returns True. Option A describes aliases (two names bound to one object), and option B describes equal content. Both are true for <code>==</code>: if <code>b = a</code>, then <code>a == b</code> is True, and <code>[1,2] == [1,2]</code> is also True. So key C ("options 1 and 2 are correct") is right for <code>==</code>.</p>
+<div class="trap"><b>Key note.</b> The key C is accepted for the question as printed, because <code>==</code> is True for aliases and for equal content. But option A describes the exact test <code>is</code>, not <code>==</code>. Learn the difference: <code>==</code> compares content, <code>is</code> compares identity. Verified with <code>a = [1,2]; b = a; c = [1,2]</code>: <code>a==b, a is b, a==c, a is c</code> prints <code>True True True False</code>.</div>
+
+<p><b>HTET 2026 Q123 (key D).</b> The feature that differs from C++ is dynamic typing. In C++ each variable has a declared, fixed type, while in Python a name can refer to values of any type at different times. Option A, "compiled before execution", is not the feature that separates the two, because Python also compiles to bytecode. Options B and C describe C++ style memory handling, not Python's.</p>
+
+<p><b>HTET 2026 Q124 (key B).</b> The feature that lets the same code run on Windows, Linux and macOS is the platform independence given by bytecode and the Python Virtual Machine. Option A (automatic memory management) and option D (dynamic typing) are real Python features but do not explain running on several platforms. Option C (OOP paradigm) is also a feature but not about platforms.</p>
+
+<p><b>HTET 2026 Q125 (key A).</b> <code>print("Age:", 25, sep='-', end='!')</code> joins the two values with <code>-</code> because of <code>sep</code>, and ends with <code>!</code> because of <code>end</code>. Output: <code>Age:-25!</code>. Verified by running it. Option B has a space instead of the hyphen, and option C has no <code>!</code>.</p>
+
+<p><b>HTET 2026 Q126 (key C).</b> <code>10//3+2**2</code>: <code>2**2 = 4</code>, <code>10//3 = 3</code>, <code>3 + 4 = 7</code>. Verified output <code>7</code>. Option B (4) comes from ignoring <code>10//3</code>, and option A (13) comes from doing <code>+</code> before <code>**</code>.</p>
+
+<p><b>HTET 2026 Q129 (key B).</b> <code>find('py', 2)</code> searches for the lowercase text <code>py</code> from index 2 onward. In "Happy" the letters are H(0) a(1) p(2) p(3) y(4), so <code>py</code> starts at index 3. Verified output: <code>3</code>. Option A (-1) means not found, which is wrong because "py" is present. Option C (6) is the capital <code>P</code> of "Python", and the search is case-sensitive, so it does not match. Option D (2) is where the search starts, but the text there is "pp", not "py".</p>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Python source goes to bytecode (<code>.pyc</code>), and the Python Virtual Machine runs the bytecode. That is why one program runs on many platforms.</li>
+<li>Python is dynamically typed: the type belongs to the value, not to the name.</li>
+<li>Identifiers may not start with a digit, contain hyphens or be keywords. Python has 35 keywords in 3.9.</li>
+<li><code>int()</code> truncates toward zero; <code>input()</code> returns a string.</li>
+<li>Precedence order, highest first: <code>**</code>, unary signs, <code>* / % //</code>, <code>+ -</code>, comparisons, <code>=</code>, <code>is</code>, <code>in</code>, <code>not</code>, <code>and</code>, <code>or</code>. Same row: left to right, except <code>**</code>.</li>
+<li><code>/</code> is always a float; <code>//</code> is floor division and rounds toward minus infinity.</li>
+<li>Control structures are sequence, selection (if, elif, else) and repetition (for, while), with break, continue and pass.</li>
+</ul>
+</div>
+
+<h2>Quiz</h2>
+<details class="quiz"><summary>Q1. What is the value of <code>2 + 3 * 4 ** 2</code>?<br>A) 50 &nbsp; B) 80 &nbsp; C) 224 &nbsp; D) 30</summary><p>Answer: A (50). <code>4 ** 2 = 16</code>, <code>3 * 16 = 48</code>, <code>2 + 48 = 50</code>.</p></details>
+<details class="quiz"><summary>Q2. What does <code>print(7 // 2, 7 % 2)</code> show?<br>A) 3.5 1 &nbsp; B) 3 1 &nbsp; C) 4 1 &nbsp; D) 3 0</summary><p>Answer: B (3 1). Floor division gives 3; the remainder is 1.</p></details>
+<details class="quiz"><summary>Q3. Which function converts <code>"42"</code> to an integer?<br>A) str() &nbsp; B) int() &nbsp; C) float() &nbsp; D) bool()</summary><p>Answer: B. <code>int("42")</code> gives 42.</p></details>
+<details class="quiz"><summary>Q4. What is printed by <code>print('a', 'b', sep='')</code>?<br>A) a b &nbsp; B) ab &nbsp; C) a,b &nbsp; D) an error</summary><p>Answer: B (ab). <code>sep=''</code> sets nothing between the values.</p></details>
+<details class="quiz"><summary>Q5. Which is a valid identifier?<br>A) 2nd_name &nbsp; B) class &nbsp; C) first-name &nbsp; D) _total</summary><p>Answer: D. It starts with an underscore. A starts with a digit, B is a keyword, and C has a hyphen.</p></details>
+<details class="quiz"><summary>Q6. What is the value of <code>-7 % 3</code>?<br>A) 1 &nbsp; B) 2 &nbsp; C) -1 &nbsp; D) -2</summary><p>Answer: B (2). The remainder has the sign of the divisor, which is positive here. Verified output: 2.</p></details>
+<details class="quiz"><summary>Q7. After <code>x = 0</code> and <code>for i in range(1, 4): x += i</code>, what is x?<br>A) 3 &nbsp; B) 4 &nbsp; C) 6 &nbsp; D) 10</summary><p>Answer: C (6). The loop adds 1, 2 and 3. range(1, 4) stops before 4.</p></details>
+<details class="quiz"><summary>Q8. Which statement skips the rest of the current pass of a loop?<br>A) break &nbsp; B) continue &nbsp; C) pass &nbsp; D) exit</summary><p>Answer: B. <code>break</code> ends the whole loop, and <code>pass</code> does nothing.</p></details>
+<details class="quiz"><summary>Q9. What does <code>list(range(10, 0, -3))</code> give?<br>A) [10, 7, 4, 1] &nbsp; B) [10, 7, 4] &nbsp; C) [0, 3, 6, 9] &nbsp; D) [10, 9, 8]</summary><p>Answer: A. Verified output: <code>[10, 7, 4, 1]</code>. The stop value 0 is not included.</p></details>
+<details class="quiz"><summary>Q10. What is <code>bool("0")</code>?<br>A) False &nbsp; B) True &nbsp; C) an error &nbsp; D) 0</summary><p>Answer: B (True). "0" is a non-empty string, so it is true. Only the number 0 is false.</p></details>
+
+<p class="src">Sources: NCERT Computer Science Class 11, Ch 5 Introduction to Python (Table 5.9, Examples 5.9 and 5.10, Section 5.2 Python Keywords); Ch 6 Flow of Control (Section 6.2 Selection and the repetition section). Examples were run in Python 3.9.6, the interpreter on the author's machine; the outputs match the rules in the NCERT text.</p>

@@ -1,0 +1,817 @@
+<figure class="cover"><img src="revise/img/cs-cpp.webp" alt="Lines of program code on a computer monitor" loading="lazy"><figcaption>Program code on a computer monitor. Photo: <a href="https://commons.wikimedia.org/wiki/File%3ACode_on_computer_monitor_%28Unsplash%29.jpg" target="_blank" rel="noopener">Markus Spiske, CC0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 19 questions from 2020 to 2026, spread over four ideas. (1) Basics: keywords, identifier rules, scope, the operators <code>&lt;&lt;</code> and <code>::</code>, operator precedence, a <code>do-while(0)</code> loop. (2) Reference variables: <code>int&amp; y = x;</code> and passing by reference. (3) Arrays: indexing, the array name as an address, <code>at()</code> versus <code>[]</code>, buffer overflow. (4) Structures: the dot operator and the cost of passing a structure by value. Most questions are one-line facts. The rest need you to trace a few lines by hand. This page teaches the facts first, then gives 30 traced numericals. Every program on it was compiled and run, and the output shown is the real output.</p>
+<h2>Introduction: a C++ program and the old Turbo C++ style</h2>
+<div class="def"><b>C++</b> C++ is an extension of the C language, developed at AT&amp;T Bell Laboratories in the early 1980s by Bjarne Stroustrup. It keeps C's procedural features and adds Object Oriented Programming (OOP). A program starts at the function <code>main()</code>, and statements end with a semicolon.</div>
+<p>Here is the smallest standard program, compiled with <code>g++ -std=c++17</code> and run:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int a = 5, b = 7;
+    cout &lt;&lt; a + b &lt;&lt; " " &lt;&lt; "x" &lt;&lt; endl;
+    cout &lt;&lt; 1 &lt;&lt; 2 &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+12 x
+12</code></pre>
+<p><code>cout &lt;&lt; 1 &lt;&lt; 2</code> prints <code>12</code>, not <code>3</code>. The <code>&lt;&lt;</code> here is the "put to" operator, and the chain is called <b>cascading</b>.</p>
+<p>HTET papers and the NIOS book use the old <b>Turbo C++</b> style. It differs from standard C++ as follows. Tested on this machine:</p>
+<table><tr><th>Old Turbo C++ style</th><th>Standard C++ (what compilers accept today)</th><th>Tested result</th></tr>
+<tr><td><code>#include&lt;iostream.h&gt;</code></td><td><code>#include &lt;iostream&gt;</code> and <code>using namespace std;</code></td><td>the old header gives: 'iostream.h' file not found</td></tr>
+<tr><td><code>void main()</code></td><td><code>int main()</code></td><td>'main' must return 'int'</td></tr>
+<tr><td><code>int</code> is 2 bytes, range -32768 to 32767 (NIOS Table 12.2)</td><td><code>int</code> is 4 bytes on current compilers; the standard only guarantees at least 16 bits</td><td>sizeof(int) printed 4</td></tr>
+<tr><td><code>clrscr()</code>, <code>getch()</code> from conio.h</td><td>not part of standard C++</td><td>none</td></tr>
+<tr><td><code>gets(name)</code> (used in NIOS Lesson 17)</td><td>removed from the language; use <code>cin &gt;&gt; name</code> or <code>getline</code></td><td>none</td></tr></table>
+<div class="trap"><b>Exam habit</b> When a question says "C++ program", read it as Turbo C++ style. Ignore <code>void main()</code> and <code>iostream.h</code> and trace the logic. But for a question about sizes, use the sizes the question or the NIOS book states: <code>int</code> is 2 bytes in NIOS Lesson 12 and Lesson 16, and 4 bytes on modern compilers. Check which one the options match.</div>
+<p class="src">Source: NIOS 330 Lesson 12 (Introduction to C++), sections 12.9 and 12.10; the "Tested result" column was run with Apple clang 21 (g++ on macOS).</p>
+<h2>Data types</h2>
+<div class="def"><b>Data type</b> A data type tells the compiler how much memory a variable needs and what operations are allowed on it. C++ data types fall into three groups: <b>built-in</b> (integer, floating point, character, boolean, void), <b>derived</b> (array, pointer, reference, function) and <b>user-defined</b> (structure, union, class, enumeration). NIOS Lesson 12 names the three basic types: integer, floating point and character.</div>
+<p>Figure 1 in the Diagrams section draws this tree. Sizes: C++ fixes only the order <code>char</code> &lt;= <code>short</code> &lt;= <code>int</code> &lt;= <code>long</code>, and <code>sizeof(char)</code> is always 1. The other sizes depend on the compiler. Real output of a program that prints <code>sizeof</code> for each type:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    cout &lt;&lt; sizeof(char) &lt;&lt; " " &lt;&lt; sizeof(short) &lt;&lt; " " &lt;&lt; sizeof(int) &lt;&lt; " "
+         &lt;&lt; sizeof(long long) &lt;&lt; " " &lt;&lt; sizeof(float) &lt;&lt; " " &lt;&lt; sizeof(double) &lt;&lt; endl;
+    cout &lt;&lt; sizeof('a') &lt;&lt; " " &lt;&lt; sizeof(3.5) &lt;&lt; " " &lt;&lt; sizeof(3.5f) &lt;&lt; endl;
+    int k = 7;
+    cout &lt;&lt; sizeof(k) &lt;&lt; " " &lt;&lt; sizeof k &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+1 2 4 8 4 8
+1 8 4
+4 4</code></pre>
+<table><tr><th>Type</th><th>NIOS / Turbo C++ (16-bit)</th><th>Typical today</th><th>Holds</th></tr>
+<tr><td><code>char</code></td><td>1 byte, -128 to 127</td><td>1 byte</td><td>one character, stored as its code</td></tr>
+<tr><td><code>int</code></td><td>2 bytes, -32768 to 32767</td><td>4 bytes</td><td>whole numbers</td></tr>
+<tr><td><code>short int</code></td><td>2 bytes</td><td>2 bytes</td><td>smaller whole numbers</td></tr>
+<tr><td><code>long int</code></td><td>-2147483648 to 2147483647 (4 bytes)</td><td>4 or 8 bytes (8 on this machine)</td><td>larger whole numbers</td></tr>
+<tr><td><code>float</code></td><td>4 bytes (NIOS: sizeof(float) returns 4), about 3.4 x 10^38, 6-7 digits precision</td><td>4 bytes</td><td>real numbers</td></tr>
+<tr><td><code>double</code></td><td>about 1.7 x 10^308, about 15 digits</td><td>8 bytes</td><td>real numbers, more precise</td></tr>
+<tr><td><code>long double</code></td><td>range about 1.7 x 10^4932 (NIOS)</td><td>8, 12 or 16 bytes, by compiler</td><td>real numbers, most precise</td></tr></table>
+<div class="ex"><b>Two traps</b> (1) <code>9</code> is an <code>int</code> but <code>'9'</code> is a <code>char</code> (NIOS Lesson 12). (2) In C++ the type of <code>'a'</code> is <code>char</code>, so <code>sizeof('a')</code> is 1. In C it is <code>int</code>, so it is 4 there. The program above printed 1 for it. <code>sizeof</code> is an operator, not a function, and it is evaluated at compile time, so <code>sizeof k</code> needs no brackets.</div>
+<p class="src">Source: NIOS 330 Lesson 12, section 12.2 (Basic data types) and Table 12.2, and section 12.4 (The sizeof operator).</p>
+<h2>Tokens, identifiers, keywords, literals, scope and storage class</h2>
+<p>A <b>token</b> is the smallest group of characters that belongs together. C++ has five kinds: keywords, identifiers, literals, punctuators and operators (NIOS Lesson 12, 12.3).</p>
+<div class="cards"><div><h3>Identifier rules</h3><p>Letters, digits and underscore only. It must not start with a digit. It is case sensitive (<code>TOTAL</code> and <code>total</code> differ). It must not be a keyword. No spaces or symbols such as <code>@ $ -</code>.</p></div>
+<div><h3>Keywords</h3><p>Reserved words with a fixed meaning, for example <code>int</code>, <code>class</code>, <code>public</code>, <code>private</code>, <code>protected</code>, <code>template</code>, <code>virtual</code>, <code>static</code>, <code>sizeof</code>, <code>explicit</code>. <code>implicit</code> is NOT a C++ keyword.</p></div>
+<div><h3>Literals</h3><p>Integer: decimal <code>124</code>, octal <code>014</code> (starts with 0), hex <code>0x1F</code>. Real: <code>3.0</code>, <code>2E03</code>. Character: <code>'A'</code>. String: <code>"HELLO"</code>, which stores a hidden <code>'\0'</code>, so its size is 6.</p></div></div>
+<table><tr><th>Escape</th><th>Meaning</th><th>Escape</th><th>Meaning</th></tr>
+<tr><td><code>\n</code></td><td>new line</td><td><code>\t</code></td><td>horizontal tab</td></tr>
+<tr><td><code>\0</code></td><td>null character</td><td><code>\\</code></td><td>backslash</td></tr>
+<tr><td><code>\a</code></td><td>bell</td><td><code>\b</code></td><td>backspace</td></tr></table>
+<h3>Scope and storage class</h3>
+<p><b>Local (block) scope:</b> a variable declared inside <code>{ }</code> exists only inside that block. <b>Global scope:</b> declared outside every function and visible to all functions after it. When a local and a global variable share a name, the local one wins, and the scope resolution operator <code>::</code> reaches the global one (NIOS Lesson 15). The block-scope rule, tested:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int x = 1;
+    {
+        int y = 2;
+        cout &lt;&lt; x &lt;&lt; y &lt;&lt; endl;
+    }
+    cout &lt;&lt; y &lt;&lt; endl;
+}</code></pre><pre><code>Compile error: use of undeclared identifier 'y'</code></pre>
+<p>The four storage classes are automatic (the default for locals), register, static and external. A <code>static</code> local keeps its value between calls. See Numericals Q28 and Q29 for traced examples.</p>
+<p class="src">Source: NIOS 330 Lesson 12 (12.3 Tokens, Table 12.3 keywords, Table 12.4 escape sequences) and Lesson 15 (Global and local variables, Variables and storage class).</p>
+<h2>Operators and expressions</h2>
+<div class="cards"><div><h3>Arithmetic</h3><p><code>+ - * / %</code>. <code>/</code> on two integers is integer division and drops the fraction (truncates toward zero). <code>%</code> works only on integers, and the sign of the result follows the left operand. C++ has no power operator.</p></div>
+<div><h3>Relational and logical</h3><p><code>&lt; &lt;= &gt; &gt;= == !=</code> give 1 (true) or 0 (false). Logical: <code>&amp;&amp;</code> (AND), <code>||</code> (OR), <code>!</code> (NOT). <code>&amp;&amp;</code> and <code>||</code> use <b>short-circuit</b> evaluation.</p></div>
+<div><h3>Increment / decrement</h3><p><code>++x</code> (prefix): change first, then use. <code>x++</code> (postfix): use first, then change. They work on variables, never on constants.</p></div>
+<div><h3>Assignment</h3><p><code>=</code> stores. Compound: <code>+= -= *= /= %=</code>, so <code>A += 2</code> means <code>A = A + 2</code>. <code>x = y = z = 0</code> works right to left.</p></div>
+<div><h3>Conditional and comma</h3><p><code>c ? e1 : e2</code> is the only ternary operator. The comma operator evaluates left to right and gives the last value.</p></div>
+<div><h3>Bitwise</h3><p><code>&amp;  |  ^  ~  &lt;&lt;  &gt;&gt;</code> work on the bits of integers. <code>x &lt;&lt; n</code> multiplies by 2^n.</p></div></div>
+<h3>Precedence: which operator goes first</h3>
+<p>From the highest level to the lowest, with the associativity of each level (cppreference "C++ Operator Precedence"):</p>
+<table><tr><th>Level</th><th>Operators</th><th>Associativity</th></tr>
+<tr><td>1 (highest)</td><td><code>::</code></td><td>left to right</td></tr>
+<tr><td>2</td><td>postfix <code>x++ x--</code>, function call <code>()</code>, <code>[ ]</code>, <code>.</code>, <code>-&gt;</code></td><td>left to right</td></tr>
+<tr><td>3</td><td>prefix <code>++x --x</code>, unary <code>+ -</code>, <code>! ~</code>, cast <code>(type)</code>, unary <code>*</code> and <code>&amp;</code>, <code>sizeof</code></td><td>right to left</td></tr>
+<tr><td>5</td><td><code>* / %</code></td><td>left to right</td></tr>
+<tr><td>6</td><td><code>+ -</code></td><td>left to right</td></tr>
+<tr><td>7</td><td><code>&lt;&lt; &gt;&gt;</code></td><td>left to right</td></tr>
+<tr><td>9</td><td><code>&lt; &lt;= &gt; &gt;=</code></td><td>left to right</td></tr>
+<tr><td>10</td><td><code>== !=</code></td><td>left to right</td></tr>
+<tr><td>11, 12, 13</td><td><code>&amp;</code>, then <code>^</code>, then <code>|</code> (bitwise)</td><td>left to right</td></tr>
+<tr><td>14</td><td><code>&amp;&amp;</code></td><td>left to right</td></tr>
+<tr><td>15</td><td><code>||</code></td><td>left to right</td></tr>
+<tr><td>16</td><td><code>?:</code> and all assignments <code>= += -= ...</code></td><td>right to left</td></tr>
+<tr><td>17 (lowest)</td><td>comma <code>,</code></td><td>left to right</td></tr></table>
+<p>(Levels 4 and 8 are rarely tested and are left out; the level numbers are cppreference's.) NIOS Table 12.9 gives the same order in shorter form: post ++/--, then prefix ++/--, sizeof, (), !, unary -/+, then * / %, + -, relational, == !=, &amp;&amp;, ?:, =, comma.</p>
+<div class="def"><b>Short-circuit evaluation</b> In <code>A &amp;&amp; B</code>, if A is false, B is never evaluated. In <code>A || B</code>, if A is true, B is never evaluated. So a side effect in B (like <code>b++</code>) may not happen. Numericals Q6 traces this.</div>
+<h3>Type conversion</h3>
+<p><b>Implicit conversion:</b> in a mixed expression the lower type is promoted to the higher one, in the order <code>char &lt; int &lt; long &lt; float &lt; double &lt; long double</code> (NIOS Table 12.10). <b>Explicit conversion (type cast):</b> <code>(float)i1 / i2</code> converts <code>i1</code> first, so the division is a real division. Assigning a real number to an <code>int</code> drops the fraction: <code>int n = 3.99;</code> stores 3.</p>
+<h3>Input and output, and the operators &lt;&lt;, &gt;&gt;, ::</h3>
+<p><code>cout</code> is the console output stream and <code>cin</code> the console input stream. <code>&lt;&lt;</code> is the <b>insertion</b> ("put to") operator, and <code>&gt;&gt;</code> the <b>extraction</b> ("get from") operator. They are the bit-shift operators, <b>overloaded</b> to work with streams, so the same <code>&lt;&lt;</code> shifts bits when both sides are integers and displays a value when the left side is <code>cout</code>. Because the compiler picks the correct version from the operand types, conversions are resolved at <b>compile time</b>, and no <code>%d</code> format code is needed as in C's <code>printf</code>. <code>::</code> is the <b>scope resolution operator</b>.</p>
+<p class="src">Source: NIOS 330 Lesson 12, sections 12.3.5 (Operators), 12.5 (Order of precedence), 12.6 (Type conversion), 12.9 (Input/output); precedence levels from cppreference.com, "C++ Operator Precedence".</p>
+<h2>Control statements and loops</h2>
+<p>Selection statements: <code>if</code>, <code>if-else</code>, <code>if-else if-else</code>, nested <code>if</code>, and <code>switch</code> (multi-way branch on an integer or character value). In a <code>switch</code>, execution falls through to the next case until a <code>break</code> (or the end) is reached:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int n = 2;
+    switch (n) {
+        case 1: cout &lt;&lt; "one ";
+        case 2: cout &lt;&lt; "two ";
+        case 3: cout &lt;&lt; "three ";
+        default: cout &lt;&lt; "other ";
+    }
+    cout &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+two three other </code></pre>
+<div class="def"><b>Loop</b> A loop repeats a block while a condition is true. Every loop has three jobs on its control variable: <b>initialise</b>, <b>test</b>, <b>update</b>. If the update is missing, the loop never ends (NIOS Lesson 14).</div>
+<table><tr><th>Loop</th><th>Syntax</th><th>Test is made</th><th>Minimum runs</th></tr>
+<tr><td><code>while</code></td><td><code>while (cond) { ... }</code></td><td>before each run (entry-controlled)</td><td>0</td></tr>
+<tr><td><code>do-while</code></td><td><code>do { ... } while (cond);</code></td><td>after each run (exit-controlled)</td><td>1, always</td></tr>
+<tr><td><code>for</code></td><td><code>for (init; cond; update) { ... }</code></td><td>before each run (entry-controlled)</td><td>0</td></tr></table>
+<p>Figure 2 draws the three flowcharts. <code>break</code> leaves the loop. <code>continue</code> skips to the next round. A lone semicolon is the <b>null statement</b>; <code>for (i = 0; i &lt; 3; i++);</code> loops with an empty body (Numericals Q17). Note the semicolon after <code>while (cond)</code> at the end of a do-while: it is required.</p>
+<p class="src">Source: NIOS 330 Lesson 14 (Control statements), sections 14.1 and 14.2.</p>
+<h2>Functions, reference variables and call by value or reference</h2>
+<p>Arguments can be passed in two ways. <b>Call by value</b> copies the argument, and changes inside the function do not affect the caller. <b>Call by reference</b> passes the variable itself: the parameter is declared with <code>&amp;</code> and becomes another name for the caller's variable. The symbol for passing by reference in C++ is <code>&amp;</code> (HTET 2021 Q145).</p>
+<div class="def"><b>Reference variable</b> A reference is a second name (alias) for an existing variable: <code>int&amp; y = x;</code>. It must be initialised at the point of declaration, and it uses the same memory as <code>x</code>, so there is one value and two names.</div>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int x;
+    int&amp; y = x;
+    y = 25;
+    x = 2 * x + 30;
+    cout &lt;&lt; "x=" &lt;&lt; x &lt;&lt; " y=" &lt;&lt; y &lt;&lt; endl;
+    cout &lt;&lt; (&amp;x == &amp;y) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+x=80 y=80
+1</code></pre>
+<p>Both functions below swap their parameters. Only the reference version changes the caller (NIOS Lesson 15 uses exactly this pair):</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+void swapv(int c, int d) { int t = c; c = d; d = t; cout &lt;&lt; c &lt;&lt; d &lt;&lt; endl; }
+void swapr(int &amp;c, int &amp;d) { int t = c; c = d; d = t; cout &lt;&lt; c &lt;&lt; d &lt;&lt; endl; }
+int main() {
+    int a = 1, b = 2;
+    swapv(a, b); cout &lt;&lt; a &lt;&lt; b &lt;&lt; endl;
+    swapr(a, b); cout &lt;&lt; a &lt;&lt; b &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+21
+12
+21
+21</code></pre>
+<p>Other facts from Lesson 15: an <b>inline function</b> has its code inserted at each call, which saves call time for short functions. <b>Default arguments</b> can only be the trailing parameters. <b>Function overloading</b> means several functions with one name and different parameter lists. Scope: <code>::m</code> means the global <code>m</code>.</p>
+<p class="src">Source: NIOS 330 Lesson 15 (Functions), sections 15.3 to 15.5.</p>
+<h2>Arrays</h2>
+<div class="def"><b>Array</b> An array is a collection of values of the <b>same type</b> stored in <b>contiguous</b> (side by side) memory. <code>int A[5];</code> makes five integers <code>A[0]</code> to <code>A[4]</code>. The number in brackets is the index (subscript), and it starts at 0. The last valid index is size minus 1.</div>
+<p>Key facts about arrays:</p>
+<ul><li><code>height[0]</code> is the first element. <code>height</code> alone is the <b>address</b> of the first element, not a value (HTET 2021 Q123).</li>
+<li>The array name converts to a pointer to element 0, so <code>*(a + 3)</code> and <code>a[3]</code> mean the same thing.</li>
+<li>Number of elements = <code>sizeof(arr) / sizeof(arr[0])</code>. Dividing by <code>sizeof(arr)</code> itself gives 1.</li>
+<li>C++ does <b>not check bounds</b>. Reading or writing <code>a[5]</code> in a 5-element array is undefined behaviour.</li>
+<li>When an array is passed to a function, only its address is passed. The function gets a pointer, so changes made inside show in the caller, and <code>sizeof</code> inside the function gives the size of a pointer. Arrays are never passed by value.</li></ul>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int a[5] = {2, 4, 6, 8, 10};
+    cout &lt;&lt; a[2] &lt;&lt; " " &lt;&lt; *(a + 3) &lt;&lt; " " &lt;&lt; 2[a] &lt;&lt; " " &lt;&lt; sizeof(a) &lt;&lt; " " &lt;&lt; sizeof(a) / sizeof(a[0]) &lt;&lt; endl;
+    int b[5] = {1, 2};
+    for (int i = 0; i &lt; 5; i++) cout &lt;&lt; b[i] &lt;&lt; " ";
+    cout &lt;&lt; endl;
+    int c[] = {7, 8, 9, 10};
+    cout &lt;&lt; sizeof(c) / sizeof(c[0]) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+6 8 6 20 5
+1 2 0 0 0 
+4</code></pre>
+<p>Initialisation: <code>int A[] = {1,2,3,4,5};</code> lets the compiler count the elements. If fewer values are given than the size, the <b>rest become 0</b> in standard C++ (as shown above: <code>1 2 0 0 0</code>). The NIOS book says "garbage value" here, which is true for an array declared with no initialiser inside a function, but not for one that has some initial values.</p>
+<h3>Address of an element</h3>
+<p class="eq"><span>address of A[i]</span> = <span>base</span> + <span>i</span> x <b>size of one element</b></p>
+<p>For a 2D array <code>A[M][N]</code> stored in <b>row-major</b> order (C and C++), the whole of row 0 comes first, then row 1, and so on:</p>
+<p class="eq"><span>address of A[i][j]</span> = <span>base</span> + (<span>i</span> x N + <span>j</span>) x <b>size</b></p>
+<p>N is the number of <b>columns</b>. Figure 3 shows the layout. Column-major order (Fortran) would use (j x M + i) instead; C++ never uses it.</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int A[3][4];
+    cout &lt;&lt; sizeof(A) &lt;&lt; " " &lt;&lt; sizeof(A[0]) &lt;&lt; " " &lt;&lt; sizeof(A) / sizeof(A[0][0]) &lt;&lt; endl;
+    cout &lt;&lt; (char*)&amp;A[2][1] - (char*)&amp;A[0][0] &lt;&lt; " " &lt;&lt; (char*)&amp;A[1][0] - (char*)&amp;A[0][3] &lt;&lt; endl;
+    int B[2][3] = {1, 2, 3, 4, 5, 6};
+    cout &lt;&lt; B[1][0] &lt;&lt; " " &lt;&lt; *(*B + 4) &lt;&lt; " " &lt;&lt; *(B[1] + 2) &lt;&lt; endl;
+    int m[3][3] = {{1,2,3},{4,5,6},{7,8,9}};
+    int d1 = 0, d2 = 0;
+    for (int i = 0; i &lt; 3; i++) { d1 += m[i][i]; d2 += m[i][2 - i]; }
+    cout &lt;&lt; d1 &lt;&lt; " " &lt;&lt; d2 &lt;&lt; endl;
+    for (int i = 0; i &lt; 3; i++) {
+        int rs = 0;
+        for (int j = 0; j &lt; 3; j++) rs += m[i][j];
+        cout &lt;&lt; rs &lt;&lt; " ";
+    }
+    cout &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+48 16 12
+36 4
+4 5 6
+15 15
+6 15 24 </code></pre>
+<h3>Strings as character arrays</h3>
+<p>A C-style string is a <code>char</code> array that ends with the null character <code>'\0'</code>. <code>char s[] = "HELLO";</code> has 6 elements (5 letters and the null). For <code>std::string s = "HELLO";</code>, <code>s[i]</code> does <b>no bounds check</b>, while <code>s.at(i)</code> checks the index and throws an <code>out_of_range</code> exception for a bad one (HTET 2026 Q128):</p>
+<pre><code>#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;stdexcept&gt;
+using namespace std;
+int main() {
+    string s = "HELLO";
+    cout &lt;&lt; s[1] &lt;&lt; " " &lt;&lt; s.at(1) &lt;&lt; endl;
+    try {
+        cout &lt;&lt; s.at(10) &lt;&lt; endl;
+    } catch (const out_of_range&amp; e) {
+        cout &lt;&lt; "caught out_of_range" &lt;&lt; endl;
+    }
+    cout &lt;&lt; s.size() &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+E E
+caught out_of_range
+5</code></pre>
+<div class="trap"><b>NIOS errors to avoid</b> The NIOS printed examples have typos. <code>char name[5] = {'G','A','U','R','A','V'};</code> has six values for five places, which this compiler rejected: <i>excess elements in array initializer</i>. And <code>int A[2] = {10,20,30};</code> is also an error. Do not copy these into answers.</div>
+<p class="src">Source: NIOS 330 Lesson 16 (Array), sections 16.1 to 16.3 and the answers to Intext Questions 16.1 and 16.2.</p>
+<h2>Structures</h2>
+<div class="def"><b>Structure</b> A structure is a user-defined type that groups variables of the <b>same or different</b> types under one name. The variables inside are called <b>members</b>. An array holds one type only, while a structure may hold many.</div>
+<p>Declare the type once, then make variables of it. Access a member with the <b>dot operator</b>: <code>structure_variable.member</code>. Through a pointer, use the arrow: <code>p-&gt;member</code>, which is the same as <code>(*p).member</code>. Not <code>price.book</code> (the wrong order), not <code>::</code>.</p>
+<pre><code>#include &lt;iostream&gt;
+#include &lt;cstring&gt;
+using namespace std;
+struct student { char name[20]; int marks; };
+void showval(student s) { s.marks = 0; cout &lt;&lt; s.name &lt;&lt; " " &lt;&lt; s.marks &lt;&lt; endl; }
+void showref(student &amp;s) { s.marks = 0; cout &lt;&lt; s.name &lt;&lt; " " &lt;&lt; s.marks &lt;&lt; endl; }
+void addbonus(int &amp;m) { m += 5; }
+int main() {
+    student S2 = {"ANKIT", 32};
+    student S3;
+    S3 = S2;
+    cout &lt;&lt; S3.name &lt;&lt; " " &lt;&lt; S3.marks &lt;&lt; endl;
+    student *p = &amp;S2;
+    cout &lt;&lt; p-&gt;marks &lt;&lt; " " &lt;&lt; (*p).name &lt;&lt; endl;
+    showval(S2); cout &lt;&lt; S2.marks &lt;&lt; endl;
+    addbonus(S2.marks); cout &lt;&lt; S2.marks &lt;&lt; endl;
+    showref(S2); cout &lt;&lt; S2.marks &lt;&lt; endl;
+    student cls[3] = {{"Asha", 80}, {"Ravi", 65}, {"Meena", 90}};
+    int total = 0;
+    for (int i = 0; i &lt; 3; i++) total += cls[i].marks;
+    cout &lt;&lt; cls[1].name &lt;&lt; " " &lt;&lt; total &lt;&lt; " " &lt;&lt; total / 3.0 &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+ANKIT 32
+32 ANKIT
+ANKIT 0
+32
+37
+ANKIT 0
+0
+Ravi 235 78.3333</code></pre>
+<ul><li><b>Initialise</b> at the time of declaration: <code>student S2 = {"ANKIT", 32};</code>.</li>
+<li><b>Assignment</b> <code>S3 = S2;</code> copies every member, and it works only for variables of the <b>same structure type</b>.</li>
+<li><b>Array of structures:</b> <code>student cls[3];</code> then <code>cls[1].marks</code>. Each element is a whole structure.</li>
+<li><b>Nested structure:</b> a member that is itself a structure needs two dots: <code>b.date_of_birth.month</code>.</li>
+<li><b>Passing to functions.</b> You can pass a single member (<code>addbonus(S2.marks)</code> changes <code>S2.marks</code> only if the parameter is a reference), or the whole structure. By value copies <code>sizeof(student)</code> bytes. By reference (or pointer) copies only an address, 4 or 8 bytes. So large structures should go by reference (HTET 2026 Q149).</li>
+<li>You <b>cannot compare</b> two structures with <code>==</code>. Compare member by member.</li></ul>
+<h3>Size of a structure: padding</h3>
+<p>The compiler places each member at an address that is a multiple of its own size ("alignment") and rounds the total up to a multiple of the largest member's alignment. The unused bytes are <b>padding</b>. So the size can be more than the sum of the members, and reordering the members can change it. All sizes below are compiler-dependent; these are the real values on this machine:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+struct student { char name[20]; int marks; };
+struct A { char c; int i; char d; };
+struct B { int i; char c; char d; };
+struct C { char a, b, c; };
+struct D { short s; char c; };
+struct E { char c; double d; };
+struct F { int a; char c; short s; };
+struct today { int month, date, year; };
+struct biodata { char name[20]; today date_of_birth; char add[30]; };
+int main() {
+    cout &lt;&lt; sizeof(student) &lt;&lt; " " &lt;&lt; sizeof(A) &lt;&lt; " " &lt;&lt; sizeof(B) &lt;&lt; " " &lt;&lt; sizeof(C) &lt;&lt; endl;
+    cout &lt;&lt; sizeof(D) &lt;&lt; " " &lt;&lt; sizeof(E) &lt;&lt; " " &lt;&lt; sizeof(F) &lt;&lt; " " &lt;&lt; sizeof(today) &lt;&lt; " " &lt;&lt; sizeof(biodata) &lt;&lt; endl;
+    student cls[3];
+    cout &lt;&lt; sizeof(cls) &lt;&lt; " " &lt;&lt; sizeof(cls) / sizeof(cls[0]) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+24 12 8 3
+4 16 8 12 64
+72 3</code></pre>
+<p>NIOS says a <code>student</code> variable takes 22 bytes. That counts a 2-byte Turbo C++ <code>int</code> (20 + 2). Here the answer is 24, because <code>int</code> is 4 bytes (20 + 4).</p>
+<div class="trap"><b>NIOS error: comparing structures</b> NIOS Intext Q17.1 (4b) has <code>if (S1 == S2)</code> and the answer "The structures are equal". Standard C++ rejects it:</div>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+struct student { int roll; int age; };
+int main() {
+    student S1 = {100, 15};
+    student S2 = S1;
+    if (S1 == S2) cout &lt;&lt; "The structures are equal";
+    else cout &lt;&lt; "The structures are not equal";
+}</code></pre><pre><code>Compile error: invalid operands to binary expression ('student' and 'student')</code></pre>
+<p>The correct way is member by member:</p>
+<pre><code>#include &lt;iostream&gt;
+using namespace std;
+struct student { int roll; int age; };
+int main() {
+    student S1 = {100, 15};
+    student S2 = S1;
+    if (S1.roll == S2.roll &amp;&amp; S1.age == S2.age) cout &lt;&lt; "The structures are equal";
+    else cout &lt;&lt; "The structures are not equal";
+    cout &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+The structures are equal</code></pre>
+<h3>typedef and enum</h3>
+<p><code>typedef float real;</code> gives a new name to an existing type; it does not create a new type. <code>enum</code> defines named integer constants: the first is 0 and each next is the previous + 1, unless a value is given, so in <code>enum color { red, green = 5, blue };</code> blue is 6. You cannot use <code>++</code> on an enum variable in C++ (the NIOS terminal exercise does; the compiler says "cannot increment expression of enum type"), but the constants convert to <code>int</code>.</p>
+<p class="src">Source: NIOS 330 Lesson 17 (Structure, Typedef and Enumerated data type), sections 17.1 to 17.3 and the answers to Intext Questions 17.1 and 17.2.</p>
+<h2>Diagrams</h2><p>Three pictures to keep in mind: the type tree, the three loops, and how a 2D array sits in memory.</p><div class="figs"><figure class="wide"><svg viewBox="0 0 760 320" role="img" aria-label="C++ data types tree"><rect class="ab" x="300" y="8" width="160" height="34" rx="10"/><text x="380.0" y="30.0" text-anchor="middle" font-size="14">C++ data types</text><path class="ln" d="M380 42L130 84"/><rect class="ab" x="45" y="84" width="170" height="34" rx="10"/><text x="130.0" y="106.0" text-anchor="middle" font-size="14">Built-in</text><rect class="bx" x="25" y="146" width="210" height="30" rx="10"/><text x="130.0" y="166.0" text-anchor="middle" font-size="13">int, short, long</text><rect class="bx" x="25" y="186" width="210" height="30" rx="10"/><text x="130.0" y="206.0" text-anchor="middle" font-size="13">char, bool</text><rect class="bx" x="25" y="226" width="210" height="30" rx="10"/><text x="130.0" y="246.0" text-anchor="middle" font-size="13">float, double</text><rect class="bx" x="25" y="266" width="210" height="30" rx="10"/><text x="130.0" y="286.0" text-anchor="middle" font-size="13">void</text><path class="ln" d="M130 118L130 146"/><path class="ln" d="M380 42L380 84"/><rect class="ab" x="295" y="84" width="170" height="34" rx="10"/><text x="380.0" y="106.0" text-anchor="middle" font-size="14">Derived</text><rect class="bx" x="275" y="146" width="210" height="30" rx="10"/><text x="380.0" y="166.0" text-anchor="middle" font-size="13">array</text><rect class="bx" x="275" y="186" width="210" height="30" rx="10"/><text x="380.0" y="206.0" text-anchor="middle" font-size="13">pointer</text><rect class="bx" x="275" y="226" width="210" height="30" rx="10"/><text x="380.0" y="246.0" text-anchor="middle" font-size="13">reference</text><rect class="bx" x="275" y="266" width="210" height="30" rx="10"/><text x="380.0" y="286.0" text-anchor="middle" font-size="13">function</text><path class="ln" d="M380 118L380 146"/><path class="ln" d="M380 42L630 84"/><rect class="ab" x="545" y="84" width="170" height="34" rx="10"/><text x="630.0" y="106.0" text-anchor="middle" font-size="14">User-defined</text><rect class="bx" x="525" y="146" width="210" height="30" rx="10"/><text x="630.0" y="166.0" text-anchor="middle" font-size="13">struct</text><rect class="bx" x="525" y="186" width="210" height="30" rx="10"/><text x="630.0" y="206.0" text-anchor="middle" font-size="13">union</text><rect class="bx" x="525" y="226" width="210" height="30" rx="10"/><text x="630.0" y="246.0" text-anchor="middle" font-size="13">class</text><rect class="bx" x="525" y="266" width="210" height="30" rx="10"/><text x="630.0" y="286.0" text-anchor="middle" font-size="13">enum</text><path class="ln" d="M630 118L630 146"/></svg><figcaption>Figure 1. C++ data types. NIOS Lesson 12 calls integer, floating point and character the basic types; char and bool are integral types (bool is also built in).</figcaption></figure><figure class="wide"><svg viewBox="0 0 760 272" role="img" aria-label="Flowcharts of while, do-while and for loops"><rect class="bx" x="55" y="6" width="80" height="28" rx="10"/><text x="95.0" y="25.0" text-anchor="middle" font-size="13">init</text><path class="al" d="M95 34L95 60"/><path class="al" d="M98.9 51.9L95 60L91.1 51.9"/><polygon class="ab" points="95 60.0 150.0 86 95 112.0 40.0 86"/><text x="95" y="91" text-anchor="middle" font-size="13">cond?</text><path class="al" d="M95 112L95 142"/><path class="al" d="M98.9 133.9L95 142L91.1 133.9"/><text class="m" x="109" y="132" text-anchor="start" font-size="12">Yes</text><rect class="bx" x="35" y="142" width="120" height="30" rx="10"/><text x="95.0" y="162.0" text-anchor="middle" font-size="13">body + update</text><path class="ln" d="M35 157L15 157"/><path class="ln" d="M15 157L15 86"/><path class="al" d="M15 86L40 86"/><path class="al" d="M31.9 82.1L40 86L31.9 89.9"/><path class="al" d="M150 86L173 86"/><path class="al" d="M164.9 82.1L173 86L164.9 89.9"/><text class="m" x="161" y="78" text-anchor="middle" font-size="12">No</text><rect class="bx" x="173" y="72" width="60" height="28" rx="10"/><text x="203.0" y="91.0" text-anchor="middle" font-size="13">exit</text><text x="120" y="254" text-anchor="middle" font-size="13" font-weight="600">while: test first</text><rect class="bx" x="315" y="6" width="80" height="28" rx="10"/><text x="355.0" y="25.0" text-anchor="middle" font-size="13">init</text><path class="al" d="M355 34L355 56"/><path class="al" d="M358.9 47.9L355 56L351.1 47.9"/><rect class="ab" x="295" y="56" width="120" height="30" rx="10"/><text x="355.0" y="76.0" text-anchor="middle" font-size="13">body + update</text><path class="al" d="M355 86L355 120"/><path class="al" d="M358.9 111.9L355 120L351.1 111.9"/><polygon class="ab" points="355 120.0 410.0 146 355 172.0 300.0 146"/><text x="355" y="151" text-anchor="middle" font-size="13">cond?</text><path class="ln" d="M300 146L275 146"/><path class="ln" d="M275 146L275 71"/><path class="al" d="M275 71L295 71"/><path class="al" d="M286.9 67.1L295 71L286.9 74.9"/><text class="m" x="279" y="118" text-anchor="start" font-size="12">Yes</text><path class="al" d="M410 146L433 146"/><path class="al" d="M424.9 142.1L433 146L424.9 149.9"/><text class="m" x="421" y="138" text-anchor="middle" font-size="12">No</text><rect class="bx" x="433" y="132" width="60" height="28" rx="10"/><text x="463.0" y="151.0" text-anchor="middle" font-size="13">exit</text><text x="380" y="254" text-anchor="middle" font-size="13" font-weight="600">do-while: test last, runs at least once</text><rect class="bx" x="575" y="6" width="80" height="28" rx="10"/><text x="615.0" y="25.0" text-anchor="middle" font-size="13">init</text><path class="al" d="M615 34L615 60"/><path class="al" d="M618.9 51.9L615 60L611.1 51.9"/><polygon class="ab" points="615 60.0 670.0 86 615 112.0 560.0 86"/><text x="615" y="91" text-anchor="middle" font-size="13">cond?</text><path class="al" d="M615 112L615 136"/><path class="al" d="M618.9 127.9L615 136L611.1 127.9"/><text class="m" x="629" y="128" text-anchor="start" font-size="12">Yes</text><rect class="bx" x="575" y="136" width="80" height="28" rx="10"/><text x="615.0" y="155.0" text-anchor="middle" font-size="13">body</text><path class="al" d="M615 164L615 186"/><path class="al" d="M618.9 177.9L615 186L611.1 177.9"/><rect class="bx" x="575" y="186" width="80" height="28" rx="10"/><text x="615.0" y="205.0" text-anchor="middle" font-size="13">update</text><path class="ln" d="M575 200L535 200"/><path class="ln" d="M535 200L535 86"/><path class="al" d="M535 86L560 86"/><path class="al" d="M551.9 82.1L560 86L551.9 89.9"/><path class="al" d="M670 86L693 86"/><path class="al" d="M684.9 82.1L693 86L684.9 89.9"/><text class="m" x="681" y="78" text-anchor="middle" font-size="12">No</text><rect class="bx" x="693" y="72" width="60" height="28" rx="10"/><text x="723.0" y="91.0" text-anchor="middle" font-size="13">exit</text><text x="640" y="254" text-anchor="middle" font-size="13" font-weight="600">for: init; test; update</text></svg><figcaption>Figure 2. The three loops. In while and for the test comes before the body, so the body may never run. In do-while the body runs first, so it runs at least once.</figcaption></figure><figure class="wide"><svg viewBox="0 0 760 276" role="img" aria-label="2D array in row-major memory layout"><text class="m" x="150" y="52" text-anchor="end" font-size="12">row 0</text><rect class="bx" x="160" y="34" width="80" height="32" rx="6"/><text x="200.0" y="55.0" text-anchor="middle" font-size="12">A[0][0]</text><rect class="bx" x="244" y="34" width="80" height="32" rx="6"/><text x="284.0" y="55.0" text-anchor="middle" font-size="12">A[0][1]</text><rect class="bx" x="328" y="34" width="80" height="32" rx="6"/><text x="368.0" y="55.0" text-anchor="middle" font-size="12">A[0][2]</text><rect class="bx" x="412" y="34" width="80" height="32" rx="6"/><text x="452.0" y="55.0" text-anchor="middle" font-size="12">A[0][3]</text><text class="m" x="150" y="90" text-anchor="end" font-size="12">row 1</text><rect class="bx" x="160" y="72" width="80" height="32" rx="6"/><text x="200.0" y="93.0" text-anchor="middle" font-size="12">A[1][0]</text><rect class="bx" x="244" y="72" width="80" height="32" rx="6"/><text x="284.0" y="93.0" text-anchor="middle" font-size="12">A[1][1]</text><rect class="bx" x="328" y="72" width="80" height="32" rx="6"/><text x="368.0" y="93.0" text-anchor="middle" font-size="12">A[1][2]</text><rect class="bx" x="412" y="72" width="80" height="32" rx="6"/><text x="452.0" y="93.0" text-anchor="middle" font-size="12">A[1][3]</text><text class="m" x="150" y="128" text-anchor="end" font-size="12">row 2</text><rect class="bx" x="160" y="110" width="80" height="32" rx="6"/><text x="200.0" y="131.0" text-anchor="middle" font-size="12">A[2][0]</text><rect class="ab" x="244" y="110" width="80" height="32" rx="6"/><text x="284.0" y="131.0" text-anchor="middle" font-size="12">A[2][1]</text><rect class="bx" x="328" y="110" width="80" height="32" rx="6"/><text x="368.0" y="131.0" text-anchor="middle" font-size="12">A[2][2]</text><rect class="bx" x="412" y="110" width="80" height="32" rx="6"/><text x="452.0" y="131.0" text-anchor="middle" font-size="12">A[2][3]</text><text class="m" x="380" y="18" text-anchor="middle" font-size="13">How you picture A[3][4]</text><text class="m" x="380" y="170" text-anchor="middle" font-size="13">How it is stored: one line of 12 ints, row 0 first</text><rect class="bx" x="44" y="184" width="54" height="32" rx="5"/><text x="71.0" y="205.0" text-anchor="middle" font-size="13">00</text><text class="m" x="71" y="234" text-anchor="middle" font-size="11">1000</text><rect class="bx" x="100" y="184" width="54" height="32" rx="5"/><text x="127.0" y="205.0" text-anchor="middle" font-size="13">01</text><text class="m" x="127" y="234" text-anchor="middle" font-size="11">1004</text><rect class="bx" x="156" y="184" width="54" height="32" rx="5"/><text x="183.0" y="205.0" text-anchor="middle" font-size="13">02</text><text class="m" x="183" y="234" text-anchor="middle" font-size="11">1008</text><rect class="bx" x="212" y="184" width="54" height="32" rx="5"/><text x="239.0" y="205.0" text-anchor="middle" font-size="13">03</text><text class="m" x="239" y="234" text-anchor="middle" font-size="11">1012</text><rect class="bx" x="268" y="184" width="54" height="32" rx="5"/><text x="295.0" y="205.0" text-anchor="middle" font-size="13">10</text><text class="m" x="295" y="234" text-anchor="middle" font-size="11">1016</text><rect class="bx" x="324" y="184" width="54" height="32" rx="5"/><text x="351.0" y="205.0" text-anchor="middle" font-size="13">11</text><text class="m" x="351" y="234" text-anchor="middle" font-size="11">1020</text><rect class="bx" x="380" y="184" width="54" height="32" rx="5"/><text x="407.0" y="205.0" text-anchor="middle" font-size="13">12</text><text class="m" x="407" y="234" text-anchor="middle" font-size="11">1024</text><rect class="bx" x="436" y="184" width="54" height="32" rx="5"/><text x="463.0" y="205.0" text-anchor="middle" font-size="13">13</text><text class="m" x="463" y="234" text-anchor="middle" font-size="11">1028</text><rect class="bx" x="492" y="184" width="54" height="32" rx="5"/><text x="519.0" y="205.0" text-anchor="middle" font-size="13">20</text><text class="m" x="519" y="234" text-anchor="middle" font-size="11">1032</text><rect class="ab" x="548" y="184" width="54" height="32" rx="5"/><text x="575.0" y="205.0" text-anchor="middle" font-size="13">21</text><text class="m" x="575" y="234" text-anchor="middle" font-size="11">1036</text><rect class="bx" x="604" y="184" width="54" height="32" rx="5"/><text x="631.0" y="205.0" text-anchor="middle" font-size="13">22</text><text class="m" x="631" y="234" text-anchor="middle" font-size="11">1040</text><rect class="bx" x="660" y="184" width="54" height="32" rx="5"/><text x="687.0" y="205.0" text-anchor="middle" font-size="13">23</text><text class="m" x="687" y="234" text-anchor="middle" font-size="11">1044</text><path class="ln" d="M46 244L264 244"/><text class="m" x="155" y="262" text-anchor="middle" font-size="12">row 0</text><path class="ln" d="M270 244L488 244"/><text class="m" x="379" y="262" text-anchor="middle" font-size="12">row 1</text><path class="ln" d="M494 244L712 244"/><text class="m" x="603" y="262" text-anchor="middle" font-size="12">row 2</text></svg><figcaption>Figure 3. int A[3][4], base address 1000, 4 bytes per int. A[2][1] is element number 2 x 4 + 1 = 9 in the line, so its address is 1000 + 9 x 4 = 1036. Labels in the boxes are the row and column index.</figcaption></figure></div>
+<h2>Numericals</h2><p>All 30 below were compiled and run. Start with Q1 to Q12 (operators), then loops, arrays, functions, structures.</p><div class="nqs"><div class="nq"><p class="q">What do <code>sizeof(char)</code>, <code>sizeof(int)</code>, <code>sizeof(double)</code>, <code>sizeof('a')</code> print in C++ on a current compiler?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    cout &lt;&lt; sizeof(char) &lt;&lt; " " &lt;&lt; sizeof(short) &lt;&lt; " " &lt;&lt; sizeof(int) &lt;&lt; " "
+         &lt;&lt; sizeof(long long) &lt;&lt; " " &lt;&lt; sizeof(float) &lt;&lt; " " &lt;&lt; sizeof(double) &lt;&lt; endl;
+    cout &lt;&lt; sizeof('a') &lt;&lt; " " &lt;&lt; sizeof(3.5) &lt;&lt; " " &lt;&lt; sizeof(3.5f) &lt;&lt; endl;
+    int k = 7;
+    cout &lt;&lt; sizeof(k) &lt;&lt; " " &lt;&lt; sizeof k &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+1 2 4 8 4 8
+1 8 4
+4 4</code></pre><ol class="steps"><li><code>sizeof(char)</code> is 1 by definition.</li><li><code>int</code> is 4 bytes, <code>double</code> is 8 bytes on current compilers (NIOS Turbo C++ int: 2).</li><li>A character literal such as <code>'a'</code> has type <code>char</code> in C++, so its size is 1. In C it would be 4.</li></ol><p class="ans">Answer: 1, 4, 8, 1 (the first line of the output also shows short 2, long long 8, float 4)</p></div><div class="nq"><p class="q">Evaluate <code>7 / 2</code>, <code>7 % 2</code>, <code>7 / 2.0</code>, <code>-7 / 2</code> and <code>-7 % 2</code>.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int a = 7, b = 2;
+    cout &lt;&lt; a / b &lt;&lt; " " &lt;&lt; a % b &lt;&lt; endl;
+    cout &lt;&lt; a / 2.0 &lt;&lt; " " &lt;&lt; (float)a / b &lt;&lt; " " &lt;&lt; (float)(a / b) &lt;&lt; endl;
+    cout &lt;&lt; -7 / 2 &lt;&lt; " " &lt;&lt; -7 % 2 &lt;&lt; " " &lt;&lt; 7 / -2 &lt;&lt; " " &lt;&lt; 7 % -2 &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+3 1
+3.5 3.5 3
+-3 -1 -3 1</code></pre><ol class="steps"><li>Both operands are integers, so <code>7 / 2</code> truncates 3.5 to 3, and <code>7 % 2</code> is the remainder 1.</li><li>A real operand makes the division real: <code>7 / 2.0</code> is 3.5, and <code>(float)(a / b)</code> casts after the integer division, so it is 3.</li><li>Division truncates toward zero: -3.5 becomes -3. The remainder takes the sign of the left operand: <code>-7 % 2</code> is -1, and <code>7 % -2</code> is 1.</li></ol><p class="ans">Answer: 3, 1, 3.5, -3, -1</p></div><div class="nq"><p class="q">Evaluate <code>5/3*6</code>, <code>6.0*5/3</code>, <code>6*5/3</code>, and <code>a = b*3/4 + k/4 + 8 - b + 5/8</code> with <code>b = 2, k = 4</code> (NIOS Lesson 12 exercises).</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    cout &lt;&lt; 5/3*6 &lt;&lt; " " &lt;&lt; 6.0*5/3 &lt;&lt; " " &lt;&lt; 6*5/3 &lt;&lt; endl;
+    int a, b = 2, k = 4;
+    a = b * 3/4 + k/4 + 8 - b + 5/8;
+    cout &lt;&lt; a &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+6 10 10
+8</code></pre><ol class="steps"><li><code>5/3*6</code>: left to right, <code>5/3</code> = 1 (integer), then 1 x 6 = 6.</li><li><code>6.0*5/3</code>: 6.0 x 5 = 30.0, then 30.0 / 3 = 10.</li><li><code>6*5/3</code>: 30 / 3 = 10.</li><li><code>b*3/4</code> = 6/4 = 1; <code>k/4</code> = 1; <code>5/8</code> = 0. So a = 1 + 1 + 8 - 2 + 0 = 8.</li></ol><p class="ans">Answer: 6, 10, 10, and a = 8</p></div><div class="nq"><p class="q">Evaluate <code>2 + 3 * 4 % 5</code>, <code>10 - 4 - 3</code>, <code>2*3 + 4/2 - 1</code>, <code>(20+10)*15/5</code>. Then find the value of <code>(3 &lt; x) &lt; 4</code> for x = 5.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    cout &lt;&lt; 2 + 3 * 4 % 5 &lt;&lt; endl;
+    cout &lt;&lt; 10 - 4 - 3 &lt;&lt; endl;
+    cout &lt;&lt; 2 * 3 + 4 / 2 - 1 &lt;&lt; endl;
+    cout &lt;&lt; (20 + 10) * 15 / 5 &lt;&lt; endl;
+    int x = 5;
+    cout &lt;&lt; (x &gt; 3 &amp;&amp; x &lt; 10) &lt;&lt; " " &lt;&lt; ((3 &lt; x) &lt; 4) &lt;&lt; " " &lt;&lt; ((10 &lt; x) &lt; 4) &lt;&lt; endl;
+    int z = 0;
+    cout &lt;&lt; (z != 0 &amp;&amp; 10 / z &gt; 1) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+4
+3
+7
+90
+1 1 1
+0</code></pre><ol class="steps"><li><code>*</code> and <code>%</code> share a level and go left to right: 3*4 = 12, then 12 % 5 = 2, then 2 + 2 = 4.</li><li>Subtraction is left to right: (10 - 4) - 3 = 3.</li><li>2*3 = 6, 4/2 = 2, so 6 + 2 - 1 = 7. Brackets first: 30 * 15 = 450, 450 / 5 = 90.</li><li><code>3 &lt; x &lt; 4</code> is not a range check. It is <code>(3 &lt; x) &lt; 4</code>, a comparison giving 0 or 1, which is always less than 4. So it is always true. Modern clang refuses the unbracketed form (error: chained comparison), but older compilers accept it.</li></ol><p class="ans">Answer: 4, 3, 7, 90, and 1</p></div><div class="nq"><p class="q">What are the values printed, using prefix and postfix operators?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int sum = 12, ctr = 4;
+    sum = sum + (++ctr);
+    cout &lt;&lt; sum &lt;&lt; " " &lt;&lt; ctr &lt;&lt; endl;
+    sum = 12; ctr = 4;
+    sum = sum + (ctr++);
+    cout &lt;&lt; sum &lt;&lt; " " &lt;&lt; ctr &lt;&lt; endl;
+    sum = 12; ctr = 4;
+    sum = sum + (--ctr);
+    cout &lt;&lt; sum &lt;&lt; " " &lt;&lt; ctr &lt;&lt; endl;
+    int i = 5;
+    int j = i++;
+    int k = ++i;
+    cout &lt;&lt; i &lt;&lt; " " &lt;&lt; j &lt;&lt; " " &lt;&lt; k &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+17 5
+16 5
+15 3
+7 5 7</code></pre><ol class="steps"><li><code>sum + (++ctr)</code>: ctr becomes 5 first, so 12 + 5 = 17.</li><li><code>sum + (ctr++)</code>: the old value 4 is used, so 12 + 4 = 16, and then ctr becomes 5.</li><li><code>sum + (--ctr)</code>: ctr becomes 3 first, so 12 + 3 = 15.</li><li><code>j = i++</code> gives j = 5 and i = 6. Then <code>k = ++i</code> makes i = 7 and k = 7. Final i, j, k = 7, 5, 7.</li></ol><p class="ans">Answer: 17 5, 16 5, 15 3, then 7 5 7</p></div><div class="nq"><p class="q">Trace the values of a and b after each <code>if</code> (short-circuit).</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int a = 0, b = 5;
+    if (a++ &amp;&amp; b++) { }
+    cout &lt;&lt; a &lt;&lt; " " &lt;&lt; b &lt;&lt; endl;
+    a = 0; b = 5;
+    if (a++ || b++) { }
+    cout &lt;&lt; a &lt;&lt; " " &lt;&lt; b &lt;&lt; endl;
+    a = 1; b = 5;
+    if (a++ || b++) { }
+    cout &lt;&lt; a &lt;&lt; " " &lt;&lt; b &lt;&lt; endl;
+    a = 0; b = 5;
+    if (++a &amp;&amp; b++) { }
+    cout &lt;&lt; a &lt;&lt; " " &lt;&lt; b &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+1 5
+1 6
+2 5
+1 6</code></pre><ol class="steps"><li>Case 1, a=0: <code>a++</code> yields 0 (false) and a becomes 1. With <code>&amp;&amp;</code> the right side is skipped, so b stays 5: "1 5".</li><li>Case 2, a=0, using <code>||</code>: 0 is false, so the right side runs, <code>b++</code> yields 5 (true), b becomes 6: "1 6".</li><li>Case 3, a=1, using <code>||</code>: <code>a++</code> yields 1 (true), a becomes 2. The right side is skipped: "2 5".</li><li>Case 4, <code>++a &amp;&amp; b++</code> with a=0: <code>++a</code> is 1 (true), so b++ runs: "1 6".</li></ol><p class="ans">Answer: 1 5, 1 6, 2 5, 1 6</p></div><div class="nq"><p class="q">What does this program print? (<code>=</code> versus <code>==</code>)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int x = 5;
+    if (x = 0) cout &lt;&lt; "yes"; else cout &lt;&lt; "no";
+    cout &lt;&lt; " x=" &lt;&lt; x &lt;&lt; endl;
+    int y = 5;
+    if (y == 0) cout &lt;&lt; "yes"; else cout &lt;&lt; "no";
+    cout &lt;&lt; " y=" &lt;&lt; y &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+no x=0
+no y=5</code></pre><ol class="steps"><li><code>if (x = 0)</code> assigns 0 to x. The value of the assignment is 0, which is false, so the else branch prints "no", and x is now 0.</li><li><code>if (y == 0)</code> only compares, so y stays 5; 5 is not 0, so "no".</li></ol><p class="ans">Answer: no x=0 and no y=5</p></div><div class="nq"><p class="q">Track x through the compound assignments.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int x = 10;
+    x += 5; cout &lt;&lt; x &lt;&lt; " ";
+    x *= 2; cout &lt;&lt; x &lt;&lt; " ";
+    x -= 3; cout &lt;&lt; x &lt;&lt; " ";
+    x /= 4; cout &lt;&lt; x &lt;&lt; " ";
+    x %= 5; cout &lt;&lt; x &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+15 30 27 6 1</code></pre><ol class="steps"><li>x = 10. <code>x += 5</code> gives 15. <code>x *= 2</code> gives 30. <code>x -= 3</code> gives 27.</li><li><code>x /= 4</code> is integer division, 27 / 4 = 6. <code>x %= 5</code> is 6 % 5 = 1.</li></ol><p class="ans">Answer: 15 30 27 6 1</p></div><div class="nq"><p class="q">Evaluate the bitwise expressions.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    cout &lt;&lt; (1 &lt;&lt; 3) &lt;&lt; " " &lt;&lt; (16 &gt;&gt; 2) &lt;&lt; " " &lt;&lt; (5 &amp; 3) &lt;&lt; " " &lt;&lt; (5 | 3) &lt;&lt; " " &lt;&lt; (5 ^ 3) &lt;&lt; " " &lt;&lt; (~5) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+8 4 1 7 6 -6</code></pre><ol class="steps"><li><code>1 &lt;&lt; 3</code> = 1 x 2^3 = 8. <code>16 &gt;&gt; 2</code> = 16 / 4 = 4.</li><li>5 = 101 and 3 = 011 in binary. AND gives 001 = 1. OR gives 111 = 7. XOR gives 110 = 6.</li><li><code>~5</code> flips every bit, which for a signed int equals -(5+1) = -6.</li></ol><p class="ans">Answer: 8 4 1 7 6 -6</p></div><div class="nq"><p class="q">Find the output of the type-conversion program.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    float f1 = 5 / 2, f2 = 5 / 2.0, f3 = (float)5 / 2;
+    cout &lt;&lt; f1 &lt;&lt; " " &lt;&lt; f2 &lt;&lt; " " &lt;&lt; f3 &lt;&lt; endl;
+    int n = 3.99;
+    cout &lt;&lt; n &lt;&lt; endl;
+    char c = 'A' + 1;
+    cout &lt;&lt; c &lt;&lt; " " &lt;&lt; 'A' + 1 &lt;&lt; " " &lt;&lt; (char)('A' + 1) &lt;&lt; endl;
+    int i1 = 10, i2 = 4;
+    cout &lt;&lt; i1 / i2 &lt;&lt; " " &lt;&lt; (float)i1 / i2 &lt;&lt; " " &lt;&lt; (float)(i1 / i2) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+2 2.5 2.5
+3
+B 66 B
+2 2.5 2</code></pre><ol class="steps"><li><code>float f1 = 5/2</code>: integer division first, 2, then stored as 2. <code>5/2.0</code> and <code>(float)5/2</code> both give 2.5.</li><li><code>int n = 3.99</code> stores 3 (the fraction is dropped).</li><li><code>'A' + 1</code> is an int, 66, but <code>char c = 'A' + 1</code> stores 66 as a character, which prints as B.</li><li><code>(float)i1 / i2</code> = 10.0 / 4 = 2.5, but <code>(float)(i1 / i2)</code> = (float)2 = 2.</li></ol><p class="ans">Answer: 2 2.5 2.5; 3; B 66 B; 2 2.5 2</p></div><div class="nq"><p class="q">What are i and j, and what is the value of the conditional expression? (NIOS Lesson 12, Example 7)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int i, j;
+    j = 10;
+    i = (j++, j + 100, 999 + j);
+    cout &lt;&lt; i &lt;&lt; " " &lt;&lt; j &lt;&lt; endl;
+    int big, a = 5, b = 6;
+    big = (a &gt; b) ? a : b;
+    cout &lt;&lt; big &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+1010 11
+6</code></pre><ol class="steps"><li>The comma operator evaluates left to right and gives the last value. <code>j++</code> makes j = 11, then <code>j+100</code> is computed and discarded, then <code>999 + j</code> = 999 + 11 = 1010.</li><li>The ternary <code>(a &gt; b) ? a : b</code> with a=5, b=6: the condition is false, so the value is b = 6.</li></ol><p class="ans">Answer: 1010 11, and 6</p></div><div class="nq"><p class="q">How many times is "save trees" printed, and what does the second loop print? (HTET 2022 Q116)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    do {
+        cout &lt;&lt; "save trees";
+    } while (0);
+    cout &lt;&lt; endl;
+    int i = 10;
+    while (i &lt; 5) cout &lt;&lt; "never";
+    cout &lt;&lt; "done" &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+save trees
+done</code></pre><ol class="steps"><li>In a do-while the body runs once before the condition is tested. The test <code>0</code> is false, so the loop ends: once.</li><li>The while loop tests <code>10 &lt; 5</code> first. That is false, so the body never runs.</li></ol><p class="ans">Answer: once; "never" is not printed</p></div><div class="nq"><p class="q">Find count, s and i after the loop. (NIOS Lesson 14, Q1a)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int s = 0, i = 0;
+    int count = 0;
+    while (i++ &lt; 5) { s += i; count++; }
+    cout &lt;&lt; count &lt;&lt; " " &lt;&lt; s &lt;&lt; " " &lt;&lt; i &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+5 15 6</code></pre><ol class="steps"><li>The test <code>i++ &lt; 5</code> compares the old value, then adds 1. i = 0, 1, 2, 3, 4 pass the test (5 times). Inside the body i is already 1, 2, 3, 4, 5.</li><li>s = 1 + 2 + 3 + 4 + 5 = 15.</li><li>At i = 5 the test fails, but the <code>++</code> still ran, so i ends at 6.</li></ol><p class="ans">Answer: 5 times, s = 15, i = 6</p></div><div class="nq"><p class="q">What is the output? (NIOS Lesson 14, Q2a: digits of the number reversed)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    long number = 7866372, result = 0;
+    do {
+        result *= 10;
+        int digit = number % 10;
+        result += digit;
+        number /= 10;
+    } while (number);
+    cout &lt;&lt; "output =" &lt;&lt; result &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+output =2736687</code></pre><ol class="steps"><li>Each round: result = result x 10 + (number % 10), then number /= 10. The last digit is moved to the front each time.</li><li>7866372: digits taken 2, 7, 3, 6, 6, 8, 7 in that order. So result = 2, 27, 273, 2736, 27366, 273668, 2736687.</li></ol><p class="ans">Answer: output =2736687</p></div><div class="nq"><p class="q">Trace the <code>switch</code> inside the loop (NIOS Lesson 14, Q2b). Count how many times each case group runs.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int i = 0, a = 0, b = 0, c = 0, f = 0;
+    while (i &lt;= 5) {
+        switch (i++) {
+            case 1:
+            case 2: ++a; break;
+            case 3:
+            case 4: ++b; break;
+            case 5: ++c; break;
+            default: ++f; break;
+        }
+    }
+    cout &lt;&lt; a &lt;&lt; "\n" &lt;&lt; b &lt;&lt; "\n" &lt;&lt; c &lt;&lt; "\n" &lt;&lt; f &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+2
+2
+1
+1</code></pre><ol class="steps"><li><code>switch (i++)</code> uses the old value of i. The loop runs for i = 0 to 5.</li><li>i = 0: default, f becomes 1. i = 1 and 2: case 1 falls into case 2, so a becomes 2. i = 3 and 4: b becomes 2. i = 5: c becomes 1.</li></ol><p class="ans">Answer: a = 2, b = 2, c = 1, f = 1</p></div><div class="nq"><p class="q">Find counter, and then sum. (NIOS Lesson 14, Q3 and Q4)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int counter = 1, digit = 0;
+    while (digit &lt;= 10) { ++counter; ++digit; }
+    cout &lt;&lt; counter &lt;&lt; endl;
+    int sum = 1, i = 9;
+    do { i = i - 1; sum = 2 * sum; } while (i &gt; 9);
+    cout &lt;&lt; sum &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+12
+2</code></pre><ol class="steps"><li>The first loop runs for digit = 0, 1, ..., 10, which is 11 rounds. counter = 1 + 11 = 12.</li><li>The do-while runs its body once: i becomes 8, sum becomes 2. The test <code>8 &gt; 9</code> is false.</li></ol><p class="ans">Answer: 12 and 2</p></div><div class="nq"><p class="q">Predict each line of output (loops, null statement, nested loop, break and continue).</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    for (int i = 0; i &lt; 5; i++) cout &lt;&lt; i;
+    cout &lt;&lt; endl;
+    for (char c = 'A'; c &lt; 'E'; c++) cout &lt;&lt; c;
+    cout &lt;&lt; endl;
+    int i;
+    for (i = 0; i &lt; 3; i++);
+    cout &lt;&lt; i &lt;&lt; endl;
+    int n = 0;
+    for (int a = 1; a &lt;= 3; a++)
+        for (int b = a; b &lt;= 3; b++) n++;
+    cout &lt;&lt; n &lt;&lt; endl;
+    for (int k = 1; k &lt;= 10; k++) {
+        if (k % 3 == 0) continue;
+        if (k == 8) break;
+        cout &lt;&lt; k &lt;&lt; " ";
+    }
+    cout &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+01234
+ABCD
+3
+6
+1 2 4 5 7 </code></pre><ol class="steps"><li><code>for (i = 0; i &lt; 5; i++) cout &lt;&lt; i;</code> prints 01234 (no spaces). The char loop prints ABCD.</li><li><code>for (i = 0; i &lt; 3; i++);</code> has an empty body because of the semicolon. After the loop i is 3.</li><li>Nested loops: for a = 1, b runs 1 to 3 (3 times); for a = 2, 2 times; for a = 3, 1 time. Total 3 + 2 + 1 = 6.</li><li><code>continue</code> skips 3 and 6. <code>break</code> at 8 stops before printing it. The loop prints 1 2 4 5 7.</li></ol><p class="ans">Answer: 01234, ABCD, 3, 6, 1 2 4 5 7</p></div><div class="nq"><p class="q">What pattern does this nested loop print?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    for (int i = 1; i &lt;= 4; i++) {
+        for (int j = 1; j &lt;= i; j++) cout &lt;&lt; j;
+        cout &lt;&lt; endl;
+    }
+}</code></pre><pre><code>// Real output
+1
+12
+123
+1234</code></pre><ol class="steps"><li>The outer loop gives the row number i. The inner loop prints 1 up to i, so row i has i digits.</li><li>Rows: 1, 12, 123, 1234.</li></ol><p class="ans">Answer: a triangle: 1 / 12 / 123 / 1234</p></div><div class="nq"><p class="q">For <code>int a[5] = {2,4,6,8,10};</code> find <code>a[2]</code>, <code>*(a+3)</code>, <code>sizeof(a)</code> and the number of elements. Then fill <code>int b[5] = {1,2};</code>.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int a[5] = {2, 4, 6, 8, 10};
+    cout &lt;&lt; a[2] &lt;&lt; " " &lt;&lt; *(a + 3) &lt;&lt; " " &lt;&lt; 2[a] &lt;&lt; " " &lt;&lt; sizeof(a) &lt;&lt; " " &lt;&lt; sizeof(a) / sizeof(a[0]) &lt;&lt; endl;
+    int b[5] = {1, 2};
+    for (int i = 0; i &lt; 5; i++) cout &lt;&lt; b[i] &lt;&lt; " ";
+    cout &lt;&lt; endl;
+    int c[] = {7, 8, 9, 10};
+    cout &lt;&lt; sizeof(c) / sizeof(c[0]) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+6 8 6 20 5
+1 2 0 0 0 
+4</code></pre><ol class="steps"><li><code>a[2]</code> is the third element, 6. <code>*(a+3)</code> is the element at index 3, 8. <code>2[a]</code> is also 6 because <code>a[2]</code> means <code>*(a+2)</code>.</li><li><code>sizeof(a)</code> = 5 x 4 = 20, and 20 / 4 = 5 elements.</li><li>Unlisted elements of <code>b</code> become 0.</li></ol><p class="ans">Answer: 6, 8, 20 bytes, 5 elements; b = 1 2 0 0 0</p></div><div class="nq"><p class="q">Address calculation, 1D. An <code>int</code> array starts at address 2000. If an int takes 4 bytes, what is the address of <code>A[7]</code>?</p><dl><dt>Given</dt><dd>base = 2000, size = 4, index = 7</dd><dt>Find</dt><dd>address of A[7]</dd></dl><ol class="steps"><li>Address = base + index x size = 2000 + 7 x 4.</li><li>Check on a real array: the distance from <code>a[0]</code> to <code>a[7]</code> printed as 28 bytes and 7 elements.</li><li>If the question uses the 2-byte int of NIOS, it is 2000 + 7 x 2 = 2014.</li></ol><p class="ans">Answer: 2028 (or 2014 for a 2-byte int)</p></div><div class="nq"><p class="q">Address calculation, 2D, row-major. <code>int A[3][4]</code> starts at address 1000 with 4 bytes per int. Find the address of <code>A[2][1]</code>. What would a column-major layout give?</p><dl><dt>Given</dt><dd>M = 3 rows, N = 4 columns, base = 1000, size = 4, i = 2, j = 1</dd></dl><ol class="steps"><li>Row-major: address = base + (i x N + j) x size = 1000 + (2 x 4 + 1) x 4 = 1000 + 36 = 1036.</li><li>Proof: the program in Figure 3's notes printed the distance from <code>A[0][0]</code> to <code>A[2][1]</code> as 36 bytes. <code>sizeof(A)</code> is 48 = 12 x 4, and each row is 16 bytes.</li><li>Column-major (not C++) would be base + (j x M + i) x size = 1000 + (1 x 3 + 2) x 4 = 1020.</li></ol><p class="ans">Answer: 1036 (row-major, which is what C++ uses)</p></div><div class="nq"><p class="q">Find the sums for the 3 x 3 array <code>{{1,2,3},{4,5,6},{7,8,9}}</code>: both diagonals, each row. Then read <code>B[1][0]</code> in <code>int B[2][3] = {1,2,3,4,5,6};</code>.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int A[3][4];
+    cout &lt;&lt; sizeof(A) &lt;&lt; " " &lt;&lt; sizeof(A[0]) &lt;&lt; " " &lt;&lt; sizeof(A) / sizeof(A[0][0]) &lt;&lt; endl;
+    cout &lt;&lt; (char*)&amp;A[2][1] - (char*)&amp;A[0][0] &lt;&lt; " " &lt;&lt; (char*)&amp;A[1][0] - (char*)&amp;A[0][3] &lt;&lt; endl;
+    int B[2][3] = {1, 2, 3, 4, 5, 6};
+    cout &lt;&lt; B[1][0] &lt;&lt; " " &lt;&lt; *(*B + 4) &lt;&lt; " " &lt;&lt; *(B[1] + 2) &lt;&lt; endl;
+    int m[3][3] = {{1,2,3},{4,5,6},{7,8,9}};
+    int d1 = 0, d2 = 0;
+    for (int i = 0; i &lt; 3; i++) { d1 += m[i][i]; d2 += m[i][2 - i]; }
+    cout &lt;&lt; d1 &lt;&lt; " " &lt;&lt; d2 &lt;&lt; endl;
+    for (int i = 0; i &lt; 3; i++) {
+        int rs = 0;
+        for (int j = 0; j &lt; 3; j++) rs += m[i][j];
+        cout &lt;&lt; rs &lt;&lt; " ";
+    }
+    cout &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+48 16 12
+36 4
+4 5 6
+15 15
+6 15 24 </code></pre><ol class="steps"><li>The main diagonal uses <code>m[i][i]</code>: 1 + 5 + 9 = 15. The other diagonal uses <code>m[i][2-i]</code>: 3 + 5 + 7 = 15.</li><li>Row sums: 1+2+3 = 6, 4+5+6 = 15, 7+8+9 = 24.</li><li>A flat list fills row by row, so B is {{1,2,3},{4,5,6}} and <code>B[1][0]</code> is 4. <code>*(*B + 4)</code> is the element at flat position 4, which is 5.</li></ol><p class="ans">Answer: 15 15; rows 6 15 24; B[1][0] = 4</p></div><div class="nq"><p class="q">Output of NIOS Lesson 16, Intext Q3 (declared properly). What does it print?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int a[5], i;
+    for (i = 0; i &lt; 5; i++) a[i] = 5 * i;
+    for (i = 0; i &lt; 5; i++) cout &lt;&lt; a[i];
+    cout &lt;&lt; endl;
+    char title[] = "Computer";
+    for (int k = 0; title[k]; k++) cout &lt;&lt; (title + k) &lt;&lt; "\n";
+}</code></pre><pre><code>// Real output
+05101520
+Computer
+omputer
+mputer
+puter
+uter
+ter
+er
+r</code></pre><ol class="steps"><li><code>a[i] = 5*i</code> stores 0, 5, 10, 15, 20, and <code>cout &lt;&lt; a[i]</code> adds no spaces, so the digits run together: 05101520.</li><li><code>title + i</code> is a pointer to the i-th letter, and <code>cout</code> prints the string from there to the null. So each line drops one more leading letter.</li><li>The NIOS answer prints capitals; the array holds "Computer", so the real output keeps the case shown here.</li></ol><p class="ans">Answer: 05101520, then Computer / omputer / mputer / puter / uter / ter / er / r</p></div><div class="nq"><p class="q">Bubble sort trace. Sort {5, 1, 4, 2, 8} in ascending order and show the array after each pass.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int a[5] = {5, 1, 4, 2, 8};
+    for (int pass = 1; pass &lt;= 4; pass++) {
+        for (int j = 0; j &lt; 5 - pass; j++)
+            if (a[j] &gt; a[j + 1]) { int t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; }
+        cout &lt;&lt; "after pass " &lt;&lt; pass &lt;&lt; ":";
+        for (int i = 0; i &lt; 5; i++) cout &lt;&lt; " " &lt;&lt; a[i];
+        cout &lt;&lt; endl;
+    }
+}</code></pre><pre><code>// Real output
+after pass 1: 1 4 2 5 8
+after pass 2: 1 2 4 5 8
+after pass 3: 1 2 4 5 8
+after pass 4: 1 2 4 5 8</code></pre><ol class="steps"><li>Pass 1 compares neighbours: 5 &gt; 1 swap, 5 &gt; 4 swap, 5 &gt; 2 swap, 5 &lt; 8 stay. Result 1 4 2 5 8. The largest value has reached the end.</li><li>Pass 2: 4 &gt; 2 swap. Result 1 2 4 5 8. Passes 3 and 4 find nothing to swap.</li><li>Careful with the loop limit: the inner loop must stop at <code>j &lt; N - 1 - i</code>. The NIOS listing uses <code>j &lt; N - i</code> and would read one element past the end (<code>A[j+1]</code> with j = N-1), which is undefined behaviour.</li></ol><p class="ans">Answer: 1 4 2 5 8, then 1 2 4 5 8 (final)</p></div><div class="nq"><p class="q">Array passed to a function. What does this program print, and which array fact does it show? (HTET 2026 Q143)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+void f(int p[]) {
+    cout &lt;&lt; sizeof(p) &lt;&lt; " " &lt;&lt; p[0] &lt;&lt; endl;
+    p[0] = 99;
+}
+int main() {
+    int arr[3] = {10, 20, 30};
+    cout &lt;&lt; sizeof(arr) &lt;&lt; " " &lt;&lt; sizeof(arr) / sizeof(arr[0]) &lt;&lt; endl;
+    f(arr);
+    cout &lt;&lt; arr[0] &lt;&lt; endl;
+    cout &lt;&lt; (arr == &amp;arr[0]) &lt;&lt; " " &lt;&lt; *arr &lt;&lt; " " &lt;&lt; *(arr + 2) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+12 3
+8 10
+99
+1 99 30</code></pre><ol class="steps"><li>In <code>main</code>, <code>sizeof(arr)</code> = 12 and 12 / 4 = 3 elements.</li><li>Inside <code>f</code>, the parameter <code>p</code> is a pointer, so <code>sizeof(p)</code> is 8 (a 64-bit pointer). The compiler even warns about it.</li><li><code>p[0] = 99</code> changed the caller's <code>arr[0]</code>, so the array was NOT copied. Only its address was passed.</li><li><code>arr == &amp;arr[0]</code> is 1: the name stands for the address of the first element.</li></ol><p class="ans">Answer: 12 3, then 8 10, then 99, then 1 99 30</p></div><div class="nq"><p class="q">References. <code>int x; int&amp; y = x; y = 25; x = 2*x + 30;</code> What are x and y? (HTET 2021 Q143)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int main() {
+    int x;
+    int&amp; y = x;
+    y = 25;
+    x = 2 * x + 30;
+    cout &lt;&lt; "x=" &lt;&lt; x &lt;&lt; " y=" &lt;&lt; y &lt;&lt; endl;
+    cout &lt;&lt; (&amp;x == &amp;y) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+x=80 y=80
+1</code></pre><ol class="steps"><li>y is another name for x, so <code>y = 25</code> sets x to 25.</li><li><code>x = 2*x + 30</code> = 2 x 25 + 30 = 80. Since y is the same memory, y is also 80.</li></ol><p class="ans">Answer: x = 80, y = 80</p></div><div class="nq"><p class="q">Call by value and by reference. Find the output.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+void swapv(int c, int d) { int t = c; c = d; d = t; cout &lt;&lt; c &lt;&lt; d &lt;&lt; endl; }
+void swapr(int &amp;c, int &amp;d) { int t = c; c = d; d = t; cout &lt;&lt; c &lt;&lt; d &lt;&lt; endl; }
+int main() {
+    int a = 1, b = 2;
+    swapv(a, b); cout &lt;&lt; a &lt;&lt; b &lt;&lt; endl;
+    swapr(a, b); cout &lt;&lt; a &lt;&lt; b &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+21
+12
+21
+21</code></pre><ol class="steps"><li><code>swapv(1, 2)</code> swaps its copies and prints 21. Back in main, a and b are still 1 and 2, so it prints 12.</li><li><code>swapr</code> works on the real variables: it prints 21, and main now holds a = 2, b = 1, which prints 21.</li></ol><p class="ans">Answer: 21, 12, 21, 21</p></div><div class="nq"><p class="q">Scope resolution. What is printed? (NIOS Lesson 15, Example 4)</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+int m = 2;
+int main() {
+    int m = 15;
+    {
+        int m = 10 * ::m;
+        cout &lt;&lt; "m = " &lt;&lt; m &lt;&lt; "\n";
+        cout &lt;&lt; ":: m = " &lt;&lt; ::m &lt;&lt; "\n";
+    }
+    cout &lt;&lt; "m = " &lt;&lt; m &lt;&lt; "\n";
+    cout &lt;&lt; ":: m = " &lt;&lt; ::m &lt;&lt; "\n";
+}</code></pre><pre><code>// Real output
+m = 20
+:: m = 2
+m = 15
+:: m = 2</code></pre><ol class="steps"><li>The global <code>m</code> is 2. In <code>main</code> the local <code>m</code> is 15.</li><li>In the inner block, <code>int m = 10 * ::m;</code> creates a new m equal to 10 x 2 = 20. <code>::m</code> is still the global, 2.</li><li>After the block ends, the inner m is gone, so <code>m</code> is 15 again.</li></ol><p class="ans">Answer: m = 20, ::m = 2, then m = 15, ::m = 2</p></div><div class="nq"><p class="q">Auto versus static. Both functions add n to s and print s. What does each loop of calls 1 to 5 print?</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+void sumA(int n) { int s = 0; s = s + n; cout &lt;&lt; s &lt;&lt; " "; }
+void sumS(int n) { static int s = 0; s = s + n; cout &lt;&lt; s &lt;&lt; " "; }
+int main() {
+    for (int i = 1; i &lt;= 5; i++) sumA(i);
+    cout &lt;&lt; endl;
+    for (int i = 1; i &lt;= 5; i++) sumS(i);
+    cout &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+1 2 3 4 5 
+1 3 6 10 15 </code></pre><ol class="steps"><li>The automatic <code>s</code> is created and set to 0 on every call, so it prints just n: 1 2 3 4 5.</li><li>The <code>static</code> <code>s</code> is set to 0 once and keeps its value: 1, 3, 6, 10, 15.</li></ol><p class="ans">Answer: 1 2 3 4 5, and 1 3 6 10 15</p></div><div class="nq"><p class="q">Structure sizes. Give <code>sizeof</code> for each type, and for an array of 3 students (name[20], marks).</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+struct student { char name[20]; int marks; };
+struct A { char c; int i; char d; };
+struct B { int i; char c; char d; };
+struct C { char a, b, c; };
+struct D { short s; char c; };
+struct E { char c; double d; };
+struct F { int a; char c; short s; };
+struct today { int month, date, year; };
+struct biodata { char name[20]; today date_of_birth; char add[30]; };
+int main() {
+    cout &lt;&lt; sizeof(student) &lt;&lt; " " &lt;&lt; sizeof(A) &lt;&lt; " " &lt;&lt; sizeof(B) &lt;&lt; " " &lt;&lt; sizeof(C) &lt;&lt; endl;
+    cout &lt;&lt; sizeof(D) &lt;&lt; " " &lt;&lt; sizeof(E) &lt;&lt; " " &lt;&lt; sizeof(F) &lt;&lt; " " &lt;&lt; sizeof(today) &lt;&lt; " " &lt;&lt; sizeof(biodata) &lt;&lt; endl;
+    student cls[3];
+    cout &lt;&lt; sizeof(cls) &lt;&lt; " " &lt;&lt; sizeof(cls) / sizeof(cls[0]) &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+24 12 8 3
+4 16 8 12 64
+72 3</code></pre><ol class="steps"><li><code>student</code>: 20 bytes of name + 4 for int marks = 24, already a multiple of 4. NIOS: 22 with a 2-byte int.</li><li><code>A {char; int; char}</code>: c at 0, 3 bytes padding, i at 4, d at 8, then 3 bytes padding: 12. Re-ordering to <code>B {int; char; char}</code> gives 4 + 1 + 1 + 2 padding = 8.</li><li><code>C {char,char,char}</code> = 3 (no padding is needed). <code>D {short; char}</code> = 2 + 1, rounded to 4. <code>E {char; double}</code>: double must start at 8, so 8 + 8 = 16. <code>F {int; char; short}</code> = 4 + 1 + 1 padding + 2 = 8.</li><li><code>today</code> = 3 ints = 12. <code>biodata</code> = 20 + 12 + 30 = 62, rounded up to a multiple of 4: 64.</li><li>Array of 3 students = 3 x 24 = 72 bytes, holding 72/24 = 3 elements.</li></ol><p class="ans">Answer: 24, 12, 8, 3, 4, 16, 8, 12, 64; array of three = 72 (padding makes sizes compiler-dependent)</p></div><div class="nq"><p class="q">Structure program. Find each output line, then the total and average of the three marks.</p><pre><code>#include &lt;iostream&gt;
+#include &lt;cstring&gt;
+using namespace std;
+struct student { char name[20]; int marks; };
+void showval(student s) { s.marks = 0; cout &lt;&lt; s.name &lt;&lt; " " &lt;&lt; s.marks &lt;&lt; endl; }
+void showref(student &amp;s) { s.marks = 0; cout &lt;&lt; s.name &lt;&lt; " " &lt;&lt; s.marks &lt;&lt; endl; }
+void addbonus(int &amp;m) { m += 5; }
+int main() {
+    student S2 = {"ANKIT", 32};
+    student S3;
+    S3 = S2;
+    cout &lt;&lt; S3.name &lt;&lt; " " &lt;&lt; S3.marks &lt;&lt; endl;
+    student *p = &amp;S2;
+    cout &lt;&lt; p-&gt;marks &lt;&lt; " " &lt;&lt; (*p).name &lt;&lt; endl;
+    showval(S2); cout &lt;&lt; S2.marks &lt;&lt; endl;
+    addbonus(S2.marks); cout &lt;&lt; S2.marks &lt;&lt; endl;
+    showref(S2); cout &lt;&lt; S2.marks &lt;&lt; endl;
+    student cls[3] = {{"Asha", 80}, {"Ravi", 65}, {"Meena", 90}};
+    int total = 0;
+    for (int i = 0; i &lt; 3; i++) total += cls[i].marks;
+    cout &lt;&lt; cls[1].name &lt;&lt; " " &lt;&lt; total &lt;&lt; " " &lt;&lt; total / 3.0 &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+ANKIT 32
+32 ANKIT
+ANKIT 0
+32
+37
+ANKIT 0
+0
+Ravi 235 78.3333</code></pre><ol class="steps"><li><code>S3 = S2</code> copies every member, so "ANKIT 32".</li><li><code>p-&gt;marks</code> and <code>(*p).name</code> are the same as <code>S2.marks</code> and <code>S2.name</code>: "32 ANKIT".</li><li><code>showval</code> works on a copy, so the caller still has 32. <code>addbonus(S2.marks)</code> takes the member by reference, giving 32 + 5 = 37.</li><li><code>showref</code> changes the real structure, so the caller sees 0.</li><li>Marks 80 + 65 + 90 = 235, and 235 / 3.0 = 78.3333. <code>cls[1].name</code> is Ravi.</li></ol><p class="ans">Answer: ANKIT 32 / 32 ANKIT / ANKIT 0 / 32 / 37 / ANKIT 0 / 0 / Ravi 235 78.3333</p></div><div class="nq"><p class="q">Enumeration. Find <code>diff</code>, the values of red, green, blue, and the loop output.</p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+enum months { jan, feb, mar, apr, may };
+enum color { red, green = 5, blue };
+enum days { sun, mon, tue, wed, thu, fri, sat };
+int main() {
+    months m1 = jan, m2 = apr;
+    int diff = m2 - m1;
+    cout &lt;&lt; diff &lt;&lt; " " &lt;&lt; red &lt;&lt; green &lt;&lt; blue &lt;&lt; endl;
+    for (int d = sun; d &lt;= sat; d++) cout &lt;&lt; d;
+    cout &lt;&lt; endl;
+}</code></pre><pre><code>// Real output
+3 056
+0123456</code></pre><ol class="steps"><li><code>jan</code> = 0 and <code>apr</code> = 3 (each name is the previous plus 1), so diff = 3 - 0 = 3.</li><li><code>enum color { red, green = 5, blue };</code>: red = 0, green = 5, blue = 5 + 1 = 6, which prints as 056.</li><li>The loop over days sun to sat prints 0 1 2 3 4 5 6 side by side.</li></ol><p class="ans">Answer: 3, and 056, and 0123456</p></div></div>
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Find the topic word.</b> "Not valid keyword" or "variable cannot start with": a rules question (keyword and identifier rules). "How many times": trace the loop. "Output of": trace line by line, one variable at a time.</li>
+<li><b>Read the question word.</b> "Not", "false", "cannot" reverse the answer. In HTET 2026 Q143 the question asks for the FALSE statement.</li>
+<li><b>Integer or real?</b> Two int operands mean integer division and truncation. Check every <code>/</code>.</li>
+<li><b>Prefix or postfix?</b> <code>i++</code> in a condition tests the old value. <code>&amp;&amp;</code> and <code>||</code> may skip the right side.</li>
+<li><b>Loops:</b> write the variables in a small table and run each round on paper. Look for a stray <code>;</code>, a missing update, a <code>do-while</code> (at least once).</li>
+<li><b>Arrays:</b> the first index is 0, the last is size-1, the name is an address, arrays are passed by address, there is no bounds check, and the last element of a string is <code>'\0'</code>.</li>
+<li><b>Structures:</b> member access uses the dot; the whole structure copied costs <code>sizeof</code> bytes; padding can make the size larger than the sum of the members.</li>
+<li><b>Sizes:</b> pick the convention the options use. The NIOS and Turbo C++ int is 2 bytes; current compilers give 4.</li></ol>
+<h2>Look-alike pairs</h2>
+<table><tr><th>Pair</th><th>Difference</th></tr>
+<tr><td><code>=</code> and <code>==</code></td><td>assign versus compare. <code>if (x = 0)</code> assigns and is always false.</td></tr>
+<tr><td><code>x++</code> and <code>++x</code></td><td>use then change, versus change then use.</td></tr>
+<tr><td><code>&amp;&amp;</code> and <code>&amp;</code></td><td>logical AND (short-circuits) versus bitwise AND. The same for <code>||</code> and <code>|</code>.</td></tr>
+<tr><td><code>/</code> and <code>%</code></td><td>quotient versus remainder. <code>%</code> works only on integers.</td></tr>
+<tr><td><code>'A'</code> and <code>"A"</code></td><td>one char (size 1) versus a string with a null (size 2).</td></tr>
+<tr><td><code>while</code> and <code>do-while</code></td><td>test before the body (0 runs possible) versus after (at least 1 run).</td></tr>
+<tr><td><code>[]</code> and <code>at()</code></td><td>no bounds check versus checked, throws <code>out_of_range</code>.</td></tr>
+<tr><td>by value and by reference</td><td>a copy (cost <code>sizeof</code>, caller unchanged) versus an alias (costs an address, caller changed).</td></tr>
+<tr><td><code>.</code>, <code>-&gt;</code> and <code>::</code></td><td>member of a variable; member through a pointer; scope (global, class, namespace).</td></tr>
+<tr><td>array and structure</td><td>many values of one type versus many values of mixed types.</td></tr>
+<tr><td><code>typedef</code> and <code>enum</code></td><td>a new name for a type versus a new type of named integer constants.</td></tr>
+<tr><td>keyword and identifier</td><td>reserved, fixed meaning versus a name the programmer chooses.</td></tr></table>
+<h2>Past questions solved</h2>
+<div class="ex"><b>HTET 2020 Q111</b> In C, what is the right syntax to access the value of structure variable <code>book {price, page}</code>?<br>A) <code>printf("%d%d", book.price, book.page);</code><br>B) <code>price.book, page.book</code><br>C) <code>price::book, page::book</code><br>D) <code>price-&gt;book, page-&gt;book</code><br><b>Key: A.</b> The format is variable.member, so <code>book.price</code>. B has the names in the wrong order. C uses the scope resolution operator, which is not for structure members. D reverses the order and uses the arrow, which belongs to pointers and goes <code>pointer-&gt;member</code>.</div>
+<div class="ex"><b>HTET 2020 Q134</b> Which is NOT a valid reserved keyword in C++?<br>A) explicit<br>B) public<br>C) implicit<br>D) private<br><b>Key: C.</b> <code>explicit</code> is a keyword (it stops implicit conversion by a constructor). <code>public</code> and <code>private</code> are access-specifier keywords. There is no keyword <code>implicit</code>.</div>
+<div class="ex"><b>HTET 2020 Q146</b> In C, a variable cannot start with:<br>A) an alphabet<br>B) a number<br>C) a special symbol other than underscore<br>D) a number and a special symbol other than underscore<br><b>Key: D.</b> An identifier may start with a letter or underscore. A digit is not allowed, and a symbol such as @ or $ is not allowed. B and C are each true alone, but D says both, so D is the complete answer.</div>
+<div class="ex"><b>HTET 2021 Q108</b> In C file handling, equivalent to <code>scanf("%d",&amp;val);</code> is:<br>A) <code>fscanf(stdin, "%d",&amp;val);</code><br>B) <code>fprintf(stdout, "value=%d\n", val)</code><br>C) <code>scanf(value)</code><br>D) <code>scanf()</code><br><b>Key: A.</b> <code>scanf</code> reads from the standard input, <code>stdin</code>. <code>fscanf</code> with <code>stdin</code> does the same. B is the output form (like printf). C and D are not valid calls.</div>
+<div class="ex"><b>HTET 2021 Q112</b> A variable declared within the block <code>{}</code> has the following scope:<br>A) File scope<br>B) Local scope<br>C) Class scope<br>D) Global scope<br><b>Key: B.</b> A variable declared inside a block is visible only in that block, which is local scope (also called block scope). The blockscope program in the Scope section shows the error when it is used outside.</div>
+<div class="ex"><b>HTET 2021 Q123</b> For <code>float height[50];</code>:<br>A) height[0] refers to first element<br>B) height refers to first element<br>C) height[0+1] refers to first element<br>D) height[1] refers to first element<br><b>Key: A.</b> Index starts at 0, so <code>height[0]</code> is the first. <code>height</code> alone is the address of the first element, not the element. <code>height[0+1]</code> and <code>height[1]</code> are the second element.</div>
+<div class="ex"><b>HTET 2021 Q124</b> <code>cin</code> and <code>cout</code> resolve the necessary conversions at:<br>A) compile time<br>B) execution time<br>C) linking time<br>D) none of these<br><b>Key: A.</b> The stream operators <code>&lt;&lt;</code> and <code>&gt;&gt;</code> are overloaded for each type, and the compiler chooses the version from the static type of the operand, so no run-time format decoding (as with <code>%d</code>) is needed.</div>
+<div class="ex"><b>HTET 2021 Q127</b> In C++, the <code>&lt;&lt;</code> operator used for shifting bits can also be used for:<br>A) displaying values<br>B) addition<br>C) increment<br>D) decrement<br><b>Key: A.</b> <code>cout &lt;&lt; x</code> is the insertion ("put to") operator: the same symbol, overloaded.</div>
+<div class="ex"><b>HTET 2021 Q129</b> The scope resolution operator in C++ is:<br>A) .<br>B) *<br>C) ::<br>D) ~<br><b>Key: C.</b> <code>::</code>. The dot selects a member, <code>*</code> multiplies or dereferences, and <code>~</code> is bitwise NOT (also the destructor prefix).</div>
+<div class="ex"><b>HTET 2021 Q143</b> <code>int x; int&amp; y = x;</code> then <code>y = 25; x = 2*x + 30;</code>. What are x and y?<br>A) y=25, x=25<br>B) y=25, x=80<br>C) y=25, x=30<br>D) y=80, x=80<br><b>Key: D.</b> y is an alias of x. The first statement sets both to 25. The second sets x to 2 x 25 + 30 = 80, so y (the same memory) is also 80. The real output was x=80 y=80 (Numericals Q26). B and C treat y as a separate copy.</div>
+<div class="ex"><b>HTET 2021 Q145</b> The symbol used to pass an object by reference in C++ is:<br>A) &amp;<br>B) @<br>C) $<br>D) none<br><b>Key: A.</b> The parameter is declared <code>Type &amp;name</code>. @ and $ have no such use in C++.</div>
+<div class="ex"><b>HTET 2022 Q116</b> How many times is "save trees" displayed by <code>do { cout &lt;&lt; "save trees"; } while(0);</code>?<br>A) one<br>B) two<br>C) zero<br>D) infinite<br><b>Key: A.</b> A do-while runs its body before testing. The test <code>0</code> is false, so it stops after one run (Numericals Q13).</div>
+<div class="ex"><b>HTET 2022 Q124</b> Match Column-I: i. Private, ii. Sizeof, iii. Static, iv. Long with Column-II: a. data type modifier, b. visibility specifier, c. operator, d. storage class.<br>A) i-d, ii-c, iii-a, iv-b<br>B) i-c, ii-d, iii-b, iv-a<br>C) i-a, ii-d, iii-b, iv-c<br>D) i-b, ii-c, iii-d, iv-a<br><b>Key: D.</b> <code>private</code> is a visibility (access) specifier (b). <code>sizeof</code> is an operator (c). <code>static</code> is a storage class (d). <code>long</code> modifies a data type (a). That is i-b, ii-c, iii-d, iv-a.</div>
+<div class="ex"><b>HTET 2026 Q110</b> C/C++ dynamic memory without bounds checking causes which vulnerability?<br>A) integer overflow<br>B) format string<br>C) buffer overflow leading to arbitrary code execution<br>D) stack overflow only<br><b>Key: C.</b> Writing past the end of a buffer overwrites neighbouring memory, and an attacker can overwrite control data such as a return address. Integer overflow is a value wrapping, a format-string bug misuses <code>printf</code>, and "only" in D makes it wrong.</div>
+<div class="ex"><b>HTET 2026 Q128</b> For <code>std::string s = "HELLO";</code>, which access checks bounds at run time and throws an exception?<br>A) <code>s[i]</code><br>B) <code>*(&amp;s[0]+i)</code><br>C) <code>*(s.data()+i)</code><br>D) <code>s.at(i)</code><br><b>Key: D.</b> <code>at()</code> throws <code>std::out_of_range</code>. The program in the Arrays section caught it. A, B and C are unchecked.</div>
+<div class="trap"><b>HTET 2026 Q143</b> Which C++ array statement is FALSE? A) <code>sizeof(arr)/sizeof(arr)</code> as the size, B) name = base address, C) passed by value to functions, D) contiguous memory. <b>Key: C.</b> Arrays are passed by address (Numericals Q25). B and D are true. As printed, A is also wrong, because dividing by <code>sizeof(arr)</code> always gives 1; it should be <code>sizeof(arr[0])</code>. The printed option A is probably a typing slip, and C is the intended answer (the paper note agrees).</div>
+<div class="trap"><b>HTET 2026 Q144</b> Output of <code>int arr[] (10,20,30); cout &lt;&lt; arr;</code>? <b>Key: mark given to all.</b> The code as printed does not compile (my compiler said: array initializer must be an initializer list). If it was meant to be <code>int arr[] = {10,20,30};</code>, then <code>cout &lt;&lt; arr</code> prints the address of the first element, for example 0x16da62c48, which changes on every run. No option (error, garbage, 40, 0) fits, which is why every candidate gets the mark.</div>
+<div class="ex"><b>HTET 2026 Q145</b> Which operator has higher precedence than <code>*</code> but lower than postfix <code>++</code>?<br>A) &amp;&amp;<br>B) unary &amp;<br>C) ==<br>D) +<br><b>Key: B.</b> In the precedence table, postfix <code>++</code> is level 2, the unary group (prefix ++, !, unary * and &amp;, sizeof) is level 3, and <code>*</code> is level 5. <code>&amp;&amp;</code>, <code>==</code> and <code>+</code> are all below <code>*</code>.</div>
+<div class="ex"><b>HTET 2026 Q149</b> Passing a whole Student structure to a function, by value or by reference: which has more overhead, and why?<br>A) both same<br>B) reference; copies pointer (4/8 bytes)<br>C) value; copies entire struct (sizeof(Student) bytes)<br>D) compiler optimisation<br><b>Key: C.</b> Passing by value copies every member, <code>sizeof(Student)</code> bytes (24 in the example above). Passing by reference passes only an address of 4 or 8 bytes. B swaps the two.</div>
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Standard C++: <code>int main()</code> and <code>&lt;iostream&gt;</code>. Turbo C++: <code>void main()</code> and <code>iostream.h</code>, int of 2 bytes.</li>
+<li>Identifier: letters, digits, underscore; not start with a digit; case sensitive; not a keyword. <code>explicit</code> is a keyword, <code>implicit</code> is not.</li>
+<li><code>sizeof</code> is a compile-time operator. <code>sizeof('a')</code> is 1 in C++.</li>
+<li>Integer / integer truncates. <code>%</code> is integers only. Prefix changes first, postfix uses first. <code>&amp;&amp;</code> and <code>||</code> short-circuit.</li>
+<li>Precedence: <code>::</code>, then postfix, then prefix and unary (<code>&amp;</code>, <code>!</code>, <code>sizeof</code>), then <code>* / %</code>, <code>+ -</code>, <code>&lt;&lt;</code>, relational, <code>== !=</code>, <code>&amp;&amp;</code>, <code>||</code>, <code>?:</code> and assignment, comma.</li>
+<li><code>&lt;&lt;</code> and <code>&gt;&gt;</code> are overloaded for streams, resolved at compile time. <code>::</code> is scope resolution.</li>
+<li>while and for test first; do-while runs at least once. A stray <code>;</code> after <code>for(...)</code> makes an empty body.</li>
+<li>Reference <code>int&amp; y = x</code> is an alias. Pass by reference uses <code>&amp;</code>. Block variables have local scope.</li>
+<li>Array: same type, contiguous, index from 0, name is an address, no bounds check, passed by address. <code>at()</code> checks. Row-major address = base + (i x N + j) x size.</li>
+<li>Structure: members of mixed types, dot operator, pass by value copies <code>sizeof</code> bytes, padding changes the size, no <code>==</code>.</li></ul></div>
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. What is printed by <code>int x = 7; cout &lt;&lt; x / 2;</code>? A) 3.5 B) 3 C) 4 D) 3.0</summary><p>B) 3. Both operands are int, so the result is truncated.</p></details>
+<details class="quiz"><summary>2. Which is NOT a valid identifier? A) total_1 B) _x C) 2nd_total D) Total</summary><p>C) 2nd_total. It starts with a digit.</p></details>
+<details class="quiz"><summary>3. <code>do { cout &lt;&lt; "A"; } while (0);</code> prints "A" how many times? A) 0 B) 1 C) 2 D) infinitely</summary><p>B) 1. A do-while body runs once before the test.</p></details>
+<details class="quiz"><summary>4. In C++, <code>sizeof('a')</code> is: A) 1 B) 2 C) 4 D) 8</summary><p>A) 1. A character literal has type char in C++.</p></details>
+<details class="quiz"><summary>5. <code>int a[5] = {1,2};</code> What is <code>a[4]</code>? A) 2 B) garbage C) 0 D) error</summary><p>C) 0. The elements without a listed value are set to 0.</p></details>
+<details class="quiz"><summary>6. <code>for (char c = 'A'; c &lt; 'E'; c++) cout &lt;&lt; c;</code> prints: A) ABCDE B) ABCD C) BCDE D) A B C D</summary><p>B) ABCD. The loop stops when c is 'E'.</p></details>
+<details class="quiz"><summary>7. For <code>struct { char c; int i; char d; }</code> a typical <code>sizeof</code> is: A) 6 B) 9 C) 12 D) 8</summary><p>C) 12, because of padding (1 + 3 pad + 4 + 1 + 3 pad). Reordered as int, char, char it is 8.</p></details>
+<details class="quiz"><summary>8. Value of <code>5 % 3 * 2</code>? A) 1 B) 4 C) 0 D) 2</summary><p>B) 4. <code>%</code> and <code>*</code> go left to right: 5 % 3 = 2, then 2 x 2 = 4.</p></details>
+<details class="quiz"><summary>9. <code>int A[3][4]</code> starts at address 500, int = 4 bytes. Address of <code>A[1][2]</code>? A) 512 B) 524 C) 520 D) 532</summary><p>B) 524. (1 x 4 + 2) x 4 = 24, so 500 + 24 = 524.</p></details>
+<details class="quiz"><summary>10. <code>int a = 5; int b = a++ + 2;</code> gives: A) a=6, b=7 B) a=5, b=7 C) a=6, b=8 D) a=5, b=8</summary><p>A) a = 6, b = 7. a++ uses the old value 5, so b = 5 + 2 = 7, and a becomes 6.</p></details>

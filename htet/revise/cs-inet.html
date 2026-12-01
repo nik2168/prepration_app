@@ -1,0 +1,273 @@
+<figure class="cover"><img src="revise/img/cs-inet.webp" alt="A computer with a red handwritten notice on its glass door saying do not power down" loading="lazy"><figcaption>A machine with a handwritten "do not power down" notice on its glass door. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AFirst-server-cern-computer-center.jpg" target="_blank" rel="noopener">Zuzanna K. Filutowska, CC BY-SA 3.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 13 questions, 2020 to 2026. They cover ARPANET as the first network, the meaning of "internet", search engines and which programs are not search engines, cookies, web browsers (and MINIX, which is not one), the URL and its full form, the ISP as the entry point to the Internet, video conferencing, and the hardware needed for a public IP. Learn the history, the working of the Internet, the URL, the Web terms, firewalls, email and the internet services.</p>
+
+<h2>Introduction: what is the Internet?</h2>
+<div class="def"><b>Definition</b> The <b>Internet</b> is a global network of networks. Computers, networks and servers around the world are joined using a common set of rules, the <b>TCP/IP protocols</b>. No single organisation runs it. In the NIOS words: "No one but still everyone runs the Internet" (NIOS 330, Lesson 6, section 6.1).</div>
+<p>The Internet is the network. The <b>World Wide Web (WWW)</b> is one service that runs on it: a set of web pages linked by hyperlinks. Email, chat, video calls and file transfer are other services on the same network. A common mistake is to use "Internet" and "web" as the same word. They are not the same.</p>
+<p>To connect a personal computer to the Internet, NIOS lists four things: (i) a <b>web browser</b> on the computer, (ii) a <b>modem</b>, (iii) a <b>telephone connection</b> (or another line), and (iv) a connection from an <b>Internet Service Provider (ISP)</b>, such as the ISPs named in the NIOS text (NIOS 330, Lesson 6, section 6.1). Today, broadband and Wi-Fi often replace the dial-up modem, but the idea is the same: a line to an ISP.</p>
+<p class="src">Source: NIOS 330, Lesson 6 (Internet), sections 6.1 and 6.2; NCERT CS Class 12, Ch 10 (Computer Networks), section 10.7.</p>
+
+<h2>Core idea: history of the Internet</h2>
+<div class="cards">
+<div><h3>ARPANET (first network)</h3><p>The US Department of Defence created ARPANET (Advanced Research Projects Agency Network) to keep government communication working even after a military strike. At first it linked only contractors, military staff and university researchers. ARPANET is treated as the first network that started the Internet (NIOS 330, Lesson 6, section 6.1.1).</p></div>
+<div><h3>NSFNet</h3><p>The National Science Foundation (USA) launched NSFNet, which linked several high-speed computers. Thousands of networks had joined the Internet by the late 1980s, and it grew into the public Internet (NIOS 330, Lesson 6, section 6.1.1).</p></div>
+<div><h3>World Wide Web</h3><p>Tim Berners-Lee led the development of HTTP at CERN in 1989 with the IETF and the W3C (NCERT CS Class 12, Ch 11, section 11.8.2). The Web is a system on the Internet that serves HTML documents linked by hyperlinks (NIOS 330, Lesson 6, section 6.2).</p></div>
+</div>
+<div class="ex"><b>Worked example.</b> "Which network is considered the first that started the Internet?" Steps: (1) The first network was built for defence and research, not for the public. (2) The name of that network is ARPANET. Answer: ARPANET (HTET 2020 Q97).</div>
+<div class="ex"><b>Worked example.</b> "Initially the Internet was used for ..." Steps: (1) ARPANET was built by the US Department of Defence. (2) Its first purpose was military communication and defence research. Answer: military intelligence (HTET 2023 Q107).</div>
+<div class="ex"><b>Worked example.</b> "Which is the best description of the word Internet?" Steps: (1) The Internet connects many networks, not just one network. (2) It is not a personal, corporate or government system. Answer: a large network of networks (HTET 2020 Q129).</div>
+
+<h2>Core idea: how the Internet works</h2>
+<p>NIOS 330, Lesson 6, section 6.4 explains the working. Every computer on the network is a <b>host</b>. Hosts are joined by telephone lines, fibre optic cables, microwaves and satellites. The TCP/IP protocol carries the data.</p>
+<ol class="steps">
+<li>A personal computer connects to its <b>ISP server</b> through a modem or broadband line.</li>
+<li>The LAN of a small organisation or university connects its server to the ISP server through a high-speed line.</li>
+<li>Each ISP connects to a <b>regional ISP</b>, and regional ISPs connect to larger <b>world ISPs</b>, using fibre optics or satellites.</li>
+<li>Data is cut into packets. Each packet carries the <b>IP address</b> of the destination. Routers pass it along until it reaches the right host (NCERT Ch 10, section 10.6.2).</li>
+</ol>
+<p>No single body controls the Internet. Each ISP is a private company or a government agency (NIOS, section 6.2 ISP entry).</p>
+<div class="def"><b>DNS (Domain Name System)</b> is the system that converts a domain name (for example <i>ncert.nic.in</i>) into its IP address. The browser asks a <b>DNS server</b> for the IP address, then sends the request to that IP. NCERT compares DNS to a phone book (NCERT Ch 10, section 10.8 and 10.8.1).</div>
+
+<h2>Diagrams</h2>
+<p>Three figures: the path of a web request, the parts of a URL, and a firewall between the Internet and a local network.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 270" role="img" aria-label="Flow: the browser asks DNS for the IP of the domain name, then sends an HTTP request to the web server and receives the page"><rect class="ab" x="10" y="80" width="150" height="70" rx="6"/><text x="85.0" y="113.0" font-size="15" text-anchor="middle">Client</text><text class="m" x="85.0" y="130.0" font-size="12" text-anchor="middle">web browser</text><rect class="bx" x="300" y="10" width="150" height="60" rx="6"/><text x="375.0" y="38.0" font-size="15" text-anchor="middle">DNS server</text><text class="m" x="375.0" y="55.0" font-size="12" text-anchor="middle">name to IP</text><rect class="bx" x="600" y="80" width="150" height="70" rx="6"/><text x="675.0" y="113.0" font-size="15" text-anchor="middle">Web server</text><text class="m" x="675.0" y="130.0" font-size="12" text-anchor="middle">hosts the site</text><line class="al" x1="160" y1="100" x2="300" y2="50"/><polyline class="al" points="293.3,57.4 300,50 290.1,48.5"/><text class="a" x="168" y="36" font-size="13" text-anchor="start">1. www.example.in</text><line class="al" x1="300" y1="60" x2="160" y2="118"/><polyline class="al" points="166.4,110.3 160,118 170.0,119.0"/><text class="a" x="225" y="132" font-size="13" text-anchor="middle">2. IP address</text><line class="al" x1="160" y1="168" x2="600" y2="168"/><polyline class="al" points="591.2,172.7 600,168 591.2,163.3"/><text class="a" x="380" y="160" font-size="13" text-anchor="middle">3. HTTP request to that IP</text><line class="al" x1="600" y1="200" x2="160" y2="200" stroke-dasharray="6 5"/><polyline class="al" points="168.8,195.3 160,200 168.8,204.7"/><text class="m" x="380" y="224" font-size="13" text-anchor="middle">4. web page (HTML) comes back</text><text class="m" x="10" y="258" font-size="13" text-anchor="start">The browser uses the IP address; the name is only for people.</text></svg><figcaption>Figure 1. What happens when you open a web page: the browser asks DNS for the IP address (steps 1 and 2), then sends an HTTP request to the web server (step 3), and the page comes back (step 4). Source: NCERT Ch 10, section 10.8.1; NIOS 330, Lesson 6, section 6.3.3.</figcaption></figure>
+<figure><svg viewBox="0 0 760 170" role="img" aria-label="Anatomy of a URL: protocol type, server address and path of the file"><text class="a" x="10" y="30" font-size="18" text-anchor="start">http://www.airindia.in/travel-info.htm</text><rect class="bx" x="10" y="60" width="160" height="40" rx="6"/><text x="90.0" y="85.0" font-size="14" text-anchor="middle">http://</text><text class="m" x="90.0" y="124" font-size="13" text-anchor="middle">type: protocol</text><rect class="ab" x="170" y="60" width="290" height="40" rx="6"/><text x="315.0" y="85.0" font-size="14" text-anchor="middle">www.airindia.in</text><text class="m" x="315.0" y="124" font-size="13" text-anchor="middle">address: server name (DNS)</text><rect class="bx" x="460" y="60" width="290" height="40" rx="6"/><text x="605.0" y="85.0" font-size="14" text-anchor="middle">/travel-info.htm</text><text class="m" x="605.0" y="124" font-size="13" text-anchor="middle">path: file on the server</text><text class="m" x="10" y="160" font-size="13" text-anchor="start">NIOS 330, Lesson 6, section 6.2: type://address/path</text></svg><figcaption>Figure 2. Anatomy of a URL: type (protocol), address (server name) and path (file). Example from NIOS 330, Lesson 6, section 6.2.</figcaption></figure>
+<figure><svg viewBox="0 0 760 240" role="img" aria-label="Firewall placed between the Internet and the local network, examining traffic in both directions"><rect class="bx" x="10" y="70" width="170" height="70" rx="6"/><text x="95.0" y="110.0" font-size="15" text-anchor="middle">Internet</text><rect class="ab" x="260" y="40" width="170" height="130" rx="6"/><text x="345.0" y="103.0" font-size="15" text-anchor="middle">Firewall</text><text class="m" x="345.0" y="120.0" font-size="12" text-anchor="middle">hardware or software</text><rect class="bx" x="560" y="70" width="180" height="70" rx="6"/><text x="650.0" y="103.0" font-size="15" text-anchor="middle">Local network</text><text class="m" x="650.0" y="120.0" font-size="12" text-anchor="middle">computers, LAN</text><line class="al" x1="180" y1="105" x2="260" y2="105"/><polyline class="al" points="251.2,109.7 260,105 251.2,100.3"/><line class="al" x1="430" y1="105" x2="560" y2="105"/><polyline class="al" points="551.2,109.7 560,105 551.2,100.3"/><text class="m" x="220" y="96" font-size="12" text-anchor="middle">in</text><text class="m" x="500" y="96" font-size="12" text-anchor="middle">out</text><text class="m" x="10" y="52" font-size="13" text-anchor="start">Checks each packet against rules:</text><text class="m" x="10" y="200" font-size="13" text-anchor="start">Allow permitted traffic; block the rest (outside attacks).</text><text class="m" x="10" y="224" font-size="13" text-anchor="start">NIOS 330, Lesson 5, section 5.8: firewall guards the border of a secured network.</text></svg><figcaption>Figure 3. A firewall checks traffic at the border of a secured network (NIOS 330, Lesson 5, section 5.8).</figcaption></figure>
+</div>
+
+<h2>Web terms: every word you must know</h2>
+<div class="cards">
+<div><h3>Webpage</h3><p>A document that can be viewed in a web browser. It may contain text, graphics, audio, video and hyperlinks (NIOS, section 6.2).</p></div>
+<div><h3>Website</h3><p>A collection of web pages linked to each other by hyperlinks. The first page of a website is its <b>home page</b> (NIOS, section 6.2).</p></div>
+<div><h3>World Wide Web (WWW)</h3><p>A system of Internet servers that support documents written in HTML. Users move from one page to another by following links (NIOS, section 6.2).</p></div>
+<div><h3>Web browser</h3><p>Free software that displays web pages. It converts HTML and XML into a readable document. Examples in NIOS: Internet Explorer, Firefox, Google Chrome, Netscape Navigator, Safari. Opera and Mosaic are browsers too (HTET 2022 Q143 lists Mosaic and Opera as browsers).</p></div>
+<div><h3>Web server</h3><p>A server on the Web that answers the requests sent by web browsers, by sending back the page asked for (NIOS, section 6.2).</p></div>
+<div><h3>Web portal</h3><p>A website that gives one entry point to information and services from many sources, such as news, email, search and shopping, on one page. A portal is a gateway for the user, not a server that stores the pages.</p></div>
+<div><h3>Search engine</h3><p>A program that searches the Web and lists pages that match the words you type. Examples: Google, Yahoo, Bing, Lycos. A browser displays pages; a search engine finds them.</p></div>
+<div><h3>HTML and XML</h3><p>HTML (Hyper Text Markup Language) defines how a page is laid out with tags. XML (Extensible Markup Language) is a meta-language to describe and share structured data. XML is not a markup language itself (NIOS, section 6.2).</p></div>
+</div>
+
+<h3>Inside a web page: the HTML structure</h3>
+<p>A web page is written in HTML. NIOS 330, Lesson 6, section 6.2 gives the basic structure: a document with a head and a body, each inside its own tag. HTML is <b>not</b> a word processor, not desktop publishing software, and not a programming language. It is a markup language: tags tell the browser how to lay out text, pictures, tables and links.</p>
+<pre><code>&lt;HTML&gt;
+&lt;HEAD&gt;
+  ... title and other information about the page ...
+&lt;/HEAD&gt;
+&lt;BODY&gt;
+  ... the text, pictures, tables and links shown on screen ...
+&lt;/BODY&gt;
+&lt;/HTML&gt;</code></pre>
+<div class="trap"><b>Trap: HTML is not a programming language.</b> If a question asks "which of these is not a programming language?" and lists HTML with C++ and Python, the answer is HTML, because it is a markup language that only describes layout and links.</div>
+
+<h3>How a search engine finds pages</h3>
+<ol class="steps">
+<li><b>Crawl.</b> Programs visit web pages and follow the hyperlinks they find.</li>
+<li><b>Index.</b> The words on each page are stored, with the page address, so they can be looked up fast.</li>
+<li><b>Rank and answer.</b> When you type a query, the engine finds matching pages and orders them by relevance.</li>
+</ol>
+<p class="src">Standard textbook description of search engines (not in the local NIOS or NCERT text). NIOS 330 does not describe how search engines work; the HTET questions only test what they are.</p>
+
+<h3>Website, portal, search engine and browser compared</h3>
+<table>
+<tr><th>Term</th><th>What it is</th><th>Example</th></tr>
+<tr><td>Website</td><td>Linked pages owned by one person or organisation</td><td>A school site with home page and notices</td></tr>
+<tr><td>Web portal</td><td>One page that brings together news, mail, search and links from many sources</td><td>Yahoo or MSN start pages</td></tr>
+<tr><td>Search engine</td><td>Finds web pages that match your words</td><td>Google, Yahoo, Bing, Lycos</td></tr>
+<tr><td>Web browser</td><td>Software on your computer that shows web pages</td><td>Chrome, Firefox, Safari, Opera</td></tr>
+<tr><td>Web server</td><td>Computer that stores pages and answers requests</td><td>The computer that hosts a website</td></tr>
+</table>
+
+<h2>URL, domain name and IP address</h2>
+<div class="def"><b>URL (Uniform Resource Locator)</b> is the unique address of a web resource (a page, video, image or song). Format: <b>type://address/path</b>. Example: http://www.airindia.in/travel-info.htm. Here <i>http</i> is the protocol, <i>www.airindia.in</i> is the server name, and <i>travel-info.htm</i> is the file on the server (NIOS, section 6.2).</div>
+<p>A <b>domain name</b> is the name that stands for an IP address. Server names begin with <b>www</b> for World Wide Web. Common endings (NIOS, section 6.2 table):</p>
+<table>
+<tr><th>Ending</th><th>Used by</th></tr>
+<tr><td>.com</td><td>Commercial firms and organisations</td></tr>
+<tr><td>.edu</td><td>Educational organisations</td></tr>
+<tr><td>.gov</td><td>Government organisations</td></tr>
+<tr><td>.mil</td><td>Military bodies</td></tr>
+<tr><td>.net</td><td>Network bodies and organisations</td></tr>
+<tr><td>.org</td><td>Non-profit organisations</td></tr>
+<tr><td>.biz</td><td>Business firms</td></tr>
+<tr><td>Two-letter country code (for example .in)</td><td>Country, for example .in = India (www.yahoo.co.in)</td></tr>
+</table>
+<div class="def"><b>IP address</b> is a unique number for each device on the network. It is a four-part number (IPv4) written with dots, for example 212.30.0.220. Every device that uses the Internet has at least one (NIOS, section 6.2; NCERT Ch 10, section 10.6.2).</div>
+<div class="trap"><b>Trap: URL, domain and IP are different.</b> The URL is the full address of a page. The domain name is the server name inside it (www.airindia.in). The IP address is the number behind the domain name (the browser looks it up with DNS). Questions often ask for one of the three; read the word in the question.</div>
+<p class="src">Source: NIOS 330, Lesson 6, section 6.2 (URL, domain names, IP address); NCERT CS Class 12, Ch 10, sections 10.6.2 and 10.8.</p>
+
+<h2>Firewalls and security</h2>
+<div class="def"><b>Firewall</b> is a hardware device or a software application installed at the border of a secured network. It examines and controls incoming and outgoing network traffic, and protects the network from outside attacks (NIOS 330, Lesson 5, section 5.8).</div>
+<p>A firewall applies rules to each packet: which sources, destinations and ports are allowed. Traffic that matches an allowed rule passes; the rest is blocked. A firewall guards the <b>border</b>. It does not stop malicious files that come in through an allowed route, so it is used together with antivirus software (NIOS, section 5.8 item 2).</p>
+<p>A firewall can be a separate hardware box, or software on a computer. Gateways and routers in a network are also places where filtering can be done (NIOS, section 5.4.1).</p>
+<div class="ex"><b>Worked example.</b> "Which device protects a network from outside attacks by examining traffic at its border?" Steps: (1) Protection from outside attacks is the job of a firewall. (2) A firewall sits at the border of the secured network. Answer: firewall (NIOS 330, Lesson 5, section 5.8).</div>
+
+<h2>Email</h2>
+<div class="def"><b>Electronic mail (email)</b> sends a message from one person to another over the Internet. An email address has two parts joined by @: the <b>user name</b> and the <b>domain</b> (NIOS, Lesson 7, section 7.1.1 uses the example Student_nios@gmail.com; the user name is Student_nios and gmail is the domain).</div>
+<p>Email has these steps in practice, as NIOS 330, Lesson 7 shows:</p>
+<ol class="steps">
+<li><b>Create an account</b> with a mail provider (sections 7.1 and 7.1.1).</li>
+<li><b>Send a mail</b> with a recipient, subject, body and optional attachment (section 7.1.2).</li>
+<li><b>Reply or forward</b> a mail you received (section 7.1.3).</li>
+<li><b>Download an attachment</b>: a paperclip icon shows an attachment; click the download icon (section 7.1.4).</li>
+<li><b>Search</b> the inbox by sender, subject or attachment type (section 7.3).</li>
+<li><b>Filter</b> incoming mail with rules, and edit or delete a filter (section 7.4).</li>
+</ol>
+<p>The protocol that sends email is <b>SMTP</b> (Simple Mail Transfer Protocol). It reads the message header (the envelope), keeps mails in an outgoing queue, and delivers each one to the recipient. It is not concerned with the content of the mail (NCERT CS Class 12, Ch 11, section 11.8.5).</p>
+<p class="src">Source: NIOS 330, Lesson 7 (Electronic Mail), sections 7.1 to 7.4; NIOS 330, Lesson 6, section 6.5.1; NCERT Ch 11, section 11.8.5.</p>
+
+<h2>Internet services: chat, newsgroups, blogs, video conferencing</h2>
+<div class="cards">
+<div><h3>Instant messaging and chat rooms</h3><p>Real-time text messages between users online. A chat room is a place where several people chat at once (NIOS, section 6.5.2).</p></div>
+<div><h3>Newsgroups</h3><p>A newsgroup is a public forum on the Internet. Members post messages to a bulletin board, and any member can read and reply. Unlike a chat room, the messages are not real-time; a member reads and replies when able. One can join a newsgroup at any time (NIOS, section 6.5.3).</p></div>
+<div><h3>Blogs</h3><p>The word <b>blog</b> comes from "Web Log". Peter Merholz coined it in 1999 (NIOS, section 6.5.4). A blog is a website with entries in date order. Writing or editing a blog is <b>blogging</b>. Each article is a <b>blog post</b>. A blog by several authors is a <b>Multi Author Blog (MAB)</b>. Short-message blogging is <b>microblogging</b>, for example on Twitter (NIOS, section 6.5.4).</p></div>
+<div><h3>Video conferencing</h3><p>Two or more people in different places see and hear each other in real time, using a camera, a microphone and the Internet. A group of users around the globe can talk and interact with each other this way (NIOS, section 6.5.5; HTET 2024 Q117).</p></div>
+<div><h3>Social networking</h3><p>Websites where users create profiles, connect with friends and share messages, photos and videos (NIOS, section 6.5.6).</p></div>
+<div><h3>Cloud computing</h3><p>Covered on the Communication page (cs-comm): software and storage delivered over the Internet.</p></div>
+</div>
+
+<h2>Cookies</h2>
+<div class="def"><b>Cookie</b> is a small piece of information sent by a web server to the browser. The browser stores it and sends it back each time it requests a page from the same server. It lets the server recognise a user who returns to a website. The name comes from "magic cookies" in UNIX (NIOS, section 6.6).</div>
+<p>Example: when you enter your name, address or hobbies on a site, the information can be packed into a cookie. The next time you visit, the browser sends the cookie and the site shows you customised pages (NIOS, section 6.6). A cookie is therefore the answer to "which tokens identify a returning user" (HTET 2022 Q100).</p>
+<p class="src">Source: NIOS 330, Lesson 6, section 6.6.</p>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Name the word type.</b> Is it a network, a tool (browser, search engine, portal), a service (email, chat, newsgroup), or an address (URL, IP, domain)?</li>
+<li><b>Match the function.</b> Shows pages: browser. Finds pages: search engine. Serves pages: web server. Gives access: ISP. Filters traffic: firewall.</li>
+<li><b>Expand the abbreviation.</b> URL = Uniform Resource Locator. ARPANET = Advanced Research Projects Agency Network. ISP = Internet Service Provider.</li>
+<li><b>Check the odd one out.</b> Several wrong options are real Internet products. Remove the ones from the same group first.</li>
+<li><b>Look for a date or a first.</b> "First network" = ARPANET. "Word coined in 1999" = blog.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>Web browser vs search engine</h3><p>Browser: software that shows a page (Chrome, Safari). Search engine: a service that finds pages (Google, Yahoo). Internet Explorer is a browser, so it is not a search engine (HTET 2023 Q142).</p></div>
+<div><h3>Webpage vs website vs home page</h3><p>Webpage: one document. Website: a set of linked pages. Home page: the first page of a website.</p></div>
+<div><h3>Internet vs WWW</h3><p>The Internet is the network. The WWW is one service on it, using HTTP and HTML.</p></div>
+<div><h3>ISP vs web server</h3><p>ISP: a company that gives you access to the Internet. Web server: a computer that answers page requests from browsers.</p></div>
+<div><h3>Chat vs newsgroup vs blog</h3><p>Chat: real-time, between people online. Newsgroup: a public forum, read and reply later. Blog: a website written by an author, with dated posts.</p></div>
+<div><h3>Firewall vs antivirus</h3><p>Firewall: controls traffic at the border of a network. Antivirus: checks files for virus signatures and removes them.</p></div>
+<div><h3>Cookie vs IP address</h3><p>A cookie is stored by the browser for a website. An IP address identifies a device on the network.</p></div>
+</div>
+
+<h2>Connecting a home or office to the Internet</h2>
+<p>Put the pieces in order: the computer (with a browser), the line (telephone, cable or wireless), the ISP that gives the connection, and the Internet behind the ISP. In a larger office, a LAN sits behind a router or gateway, and a firewall sits at the border (NIOS 330, Lesson 5, sections 5.4.1 and 5.8; NCERT Ch 10, section 10.4.8).</p>
+<div class="ex"><b>Worked example.</b> "A company wants all its computers to share one Internet line, and wants outside attacks blocked. Which two devices?" Steps: (1) Sharing one line between computers and linking to the outside needs a router or gateway. (2) Blocking outside attacks needs a firewall at the border. Answer: a router (or gateway) and a firewall.</div>
+
+<h2>Numericals</h2>
+<p>IPv4 uses 32 bits, written as four decimal numbers (octets) from 0 to 255 (NCERT Ch 10, section 10.6.2). The <b>class</b> of an address is found from its first octet (RFC 791, the IPv4 specification).</p>
+<table>
+<tr><th>Class</th><th>First octet</th><th>Use</th></tr>
+<tr><td>A</td><td>0 to 127 (1 to 126 usable; 127 is loopback)</td><td>Very large networks</td></tr>
+<tr><td>B</td><td>128 to 191</td><td>Medium networks</td></tr>
+<tr><td>C</td><td>192 to 223</td><td>Small networks</td></tr>
+<tr><td>D</td><td>224 to 239</td><td>Multicast (a group of receivers)</td></tr>
+<tr><td>E</td><td>240 to 255</td><td>Reserved for experimental use</td></tr>
+</table>
+<div class="nqs">
+<div class="nq"><p class="q">Identify the class of 172.16.5.4.</p>
+<dl><dt>Given</dt><dd>172.16.5.4</dd><dt>Find</dt><dd>Class</dd></dl>
+<ol class="steps"><li>First octet = 172.</li><li>172 lies between 128 and 191, so the class is B.</li></ol>
+<p class="ans">Answer: Class B. (172.16.0.0 to 172.31.255.255 is a private range, which is used inside an organisation.)</p></div>
+
+<div class="nq"><p class="q">Identify the class of each address: 10.0.0.1, 192.168.1.1, 224.0.0.1, 240.0.0.1, 127.0.0.1, 8.8.8.8.</p>
+<dl><dt>Given</dt><dd>Six addresses</dd><dt>Find</dt><dd>Class of each</dd></dl>
+<ol class="steps"><li>10 is under 128: class A.</li><li>192 is between 192 and 223: class C.</li><li>224 is between 224 and 239: class D (multicast).</li><li>240 is 240 or above: class E.</li><li>127 is class A, but 127.x.x.x is the loopback address (the computer talking to itself).</li><li>8 is under 128: class A.</li></ol>
+<p class="ans">Answer: A, C, D, E, A (loopback), A.</p></div>
+
+<div class="nq"><p class="q">How many usable hosts are there in a class C network?</p>
+<dl><dt>Given</dt><dd>Class C: 24 bits for the network part, 8 bits for the host part</dd><dt>Find</dt><dd>Usable hosts</dd></dl>
+<ol class="steps"><li>Host bits = 8. Total addresses = 2<sup>8</sup> = 256.</li><li>Remove the network address (all host bits 0) and the broadcast address (all host bits 1): 256 − 2 = 254.</li></ol>
+<p class="ans">Answer: 254 usable hosts. (Class B: 2<sup>16</sup> − 2 = 65,534. Class A: 2<sup>24</sup> − 2 = 16,777,214.)</p></div>
+
+<div class="nq"><p class="q">How many different addresses does IPv4 offer in total?</p>
+<dl><dt>Given</dt><dd>32 bits per address</dd><dt>Find</dt><dd>Total addresses</dd></dl>
+<ol class="steps"><li>2<sup>32</sup> = 4,294,967,296.</li></ol>
+<p class="ans">Answer: 4,294,967,296 (just under 4.3 billion, as NCERT says). This is why IPv6 with 128 bits was proposed (NCERT Ch 10, section 10.6.2).</p></div>
+
+<div class="nq"><p class="q">A class B address is 172.16.5.4. Which part is the network and which is the host, under the default class B split?</p>
+<dl><dt>Given</dt><dd>Class B: first 2 octets are network, last 2 are host</dd><dt>Find</dt><dd>Network part and host part</dd></dl>
+<ol class="steps"><li>Network part: 172.16 (the first two octets).</li><li>Host part: 5.4 (the last two octets).</li></ol>
+<p class="ans">Answer: network 172.16.0.0; host 5.4.</p></div>
+</div>
+
+<h2>Past questions solved (HTET)</h2>
+<p>All 13 HTET questions for this topic. "Key" is the official answer.</p>
+
+<h3>HTET 2020 Q97</h3>
+<div class="ex"><b>Question.</b> Which of the following networks is considered as the first network that initiated the Internet? (A) ARPANET (B) UUCPNET (C) AOL (D) PTRINET. <b>Key: A.</b></div>
+<p>ARPANET, built by the US Department of Defence and later linked by NSFNet, is the first network that led to the Internet (NIOS 330, Lesson 6, section 6.1.1). UUCPNET, AOL and PTRINET are not the first network. Answer: A.</p>
+
+<h3>HTET 2020 Q125</h3>
+<div class="ex"><b>Question.</b> Who is the founder of Facebook social networking website? (A) Bill Gates (B) Mark Zuckerberg (C) Martin Cooper (D) Orkut Buyukkokten. <b>Key: B.</b></div>
+<p>Mark Zuckerberg founded Facebook. Bill Gates founded Microsoft; Martin Cooper made the first handheld mobile phone call; Orkut Buyukkokten created Orkut. This is a general knowledge fact, not from the NIOS or NCERT text. Answer: B.</p>
+
+<h3>HTET 2020 Q129</h3>
+<div class="ex"><b>Question.</b> Which of the following is the best description of the word internet? (A) a personal communication system (B) a corporate communication system (C) Indian Government communication system (D) a large network of networks. <b>Key: D.</b></div>
+<p>The Internet is a network of networks, joined by TCP/IP. Options A to C describe only one owner or one purpose, so they are too narrow. Answer: D (NIOS 330, Lesson 6, section 6.1).</p>
+
+<h3>HTET 2021 Q109</h3>
+<div class="ex"><b>Question.</b> Specialized programs that assist users in locating information on the Web are called ....... (A) Locator engines (B) Web browsers (C) Resource locators (D) Search engines. <b>Key: D.</b></div>
+<p>Search engines are programs that find web pages for you. A browser displays pages (B). "Locator" and "resource locator" are not standard Web terms (URL is the address, not a program). Answer: D.</p>
+
+<h3>HTET 2021 Q121</h3>
+<div class="ex"><b>Question.</b> A URL contains: (A) Protocol identifier (B) www (C) Unique registered domain name (D) All of these. <b>Key: D.</b></div>
+<p>A URL has a protocol (http), a server name that begins with www, and a registered domain name such as airindia.in (NIOS 330, Lesson 6, section 6.2). All three are parts of a URL. Answer: D.</p>
+
+<h3>HTET 2022 Q100</h3>
+<div class="ex"><b>Question.</b> ........ are used to identify a user who returns to a website. (A) Blogs (B) Identifiers (C) Scripts (D) Cookies. <b>Key: D.</b></div>
+<p>Cookies are the information a web server sends to the browser, and the browser returns it on the next visit (NIOS 330, Lesson 6, section 6.6). Blogs are websites for writing, scripts are programs, and "identifiers" is not the standard term. Answer: D.</p>
+
+<h3>HTET 2022 Q143</h3>
+<div class="ex"><b>Question.</b> Which of the following is not a web browser? (A) MOSAIC (B) SAFARI (C) MINIX (D) OPERA. <b>Key: C.</b></div>
+<p>MINIX is an operating system, not a browser. Mosaic, Safari and Opera are browsers. Answer: C.</p>
+
+<h3>HTET 2023 Q107</h3>
+<div class="ex"><b>Question.</b> Initially internet was used for ......... (A) Medicine (B) Military intelligence (C) Communication (D) Education. <b>Key: B.</b></div>
+<p>ARPANET was created by the US Department of Defence to keep military and defence research communication working (NIOS 330, Lesson 6, section 6.1.1). Answer: B. Option C is what the Internet is used for now, not what it was first used for.</p>
+
+<h3>HTET 2023 Q122</h3>
+<div class="ex"><b>Question.</b> .......... is one of the gateway of internet. (A) Intranet (B) Internet protocol (C) Internet service provider (D) Web. <b>Key: C.</b></div>
+<p>An ISP is the company that connects a user to the Internet, so it is the entry point (gateway) for an individual or a local network (NIOS 330, Lesson 6, section 6.2 ISP; NCERT Ch 10, section 10.4.8 uses "gateway" for the entry point). An intranet is a private network; IP is a protocol, not a gateway; the Web is a service. Answer: C.</p>
+
+<h3>HTET 2023 Q142</h3>
+<div class="ex"><b>Question.</b> Which of the following is not a search engine? (A) Yahoo (B) Google (C) Internet explorer (D) Lycos. <b>Key: C.</b></div>
+<p>Internet Explorer is a web browser. Yahoo, Google and Lycos are search engines. Answer: C.</p>
+
+<h3>HTET 2024 Q95</h3>
+<div class="ex"><b>Question.</b> URL stands for: (A) Universal Reference Locator (B) Universal Resource Locator (C) Uniform Resource Locator (D) Uniform Reference Locator. <b>Key: C.</b></div>
+<p>URL is the <b>Uniform Resource Locator</b> (NIOS 330, Lesson 6, section 6.2). Options A, B and D change one word from the correct name. Answer: C.</p>
+
+<h3>HTET 2024 Q117</h3>
+<div class="ex"><b>Question.</b> Which technique allows a group of users located around the globe to talk and interact with other? (A) Video Conferencing (B) Web Hosting (C) Customer Support Service (D) Website Exploration. <b>Key: A.</b></div>
+<p>Video conferencing lets people in different places see and hear each other in real time (NIOS 330, Lesson 6, section 6.5.5). Web hosting stores websites; support service and exploration are not the technique described. Answer: A.</p>
+
+<h3>HTET 2026 Q135</h3>
+<div class="ex"><b>Question.</b> Hardware for direct Internet without NAT? (A) 8GB RAM (B) Public IP from ISP (C) SSD drive (D) DirectX 12 GPU. <b>Key: B.</b></div>
+<p>NAT (Network Address Translation) lets many private devices share one public IP. A device that reaches the Internet <b>directly, without NAT</b>, needs a public IP address from its ISP, so it can be reached on the Internet. RAM, SSD and GPU are hardware but have nothing to do with addressing. Answer: B.</p>
+<div class="trap"><b>Note.</b> The question is worded loosely ("hardware" for an address). Only option B is a networking item, so B is the answer. The NAT idea is standard textbook knowledge, not from the local NIOS or NCERT text.</div>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>ARPANET was the first network (US Defence, then NSFNet). The Internet is a network of networks. WWW runs on it, using HTTP and HTML.</li>
+<li>Browser shows pages. Search engine finds pages. Web server answers requests. Web portal is a single entry point. ISP connects users to the Internet.</li>
+<li>URL = Uniform Resource Locator = type://address/path. Domain names end in .com, .edu, .gov, .mil, .net, .org, .biz, or a country code.</li>
+<li>IP address: 32-bit IPv4; class from the first octet: A 0 to 127, B 128 to 191, C 192 to 223, D 224 to 239 (multicast), E 240 to 255.</li>
+<li>Firewall: hardware or software at the border of a network; controls traffic; protects from outside attacks.</li>
+<li>Email: user@domain; SMTP sends. Blog coined in 1999 by Peter Merholz. Newsgroups are public forums. Cookies identify returning users.</li>
+</ul>
+</div>
+
+<h2>Practice MCQs (10)</h2>
+<details class="quiz"><summary>1. The first network that started the Internet was: (A) NSFNet (B) ARPANET (C) Ethernet (D) AOL</summary><p><b>Answer: (B)</b> ARPANET, built by the US Department of Defence.</p></details>
+<details class="quiz"><summary>2. Which is the full form of URL? (A) Universal Resource Locator (B) Uniform Resource Locator (C) Universal Reference Link (D) Uniform Reference Locator</summary><p><b>Answer: (B)</b> Uniform Resource Locator.</p></details>
+<details class="quiz"><summary>3. The software that displays web pages is called a: (A) Search engine (B) Web browser (C) Web server (D) Portal</summary><p><b>Answer: (B)</b> Web browser.</p></details>
+<details class="quiz"><summary>4. Which is not a search engine? (A) Google (B) Yahoo (C) Lycos (D) Firefox</summary><p><b>Answer: (D)</b> Firefox is a browser.</p></details>
+<details class="quiz"><summary>5. A small text sent by a web server and stored by the browser is a: (A) Cookie (B) Blog (C) Newsgroup (D) Portal</summary><p><b>Answer: (A)</b> Cookie, used to recognise a returning user.</p></details>
+<details class="quiz"><summary>6. A firewall is used to: (A) speed up the Internet (B) protect a network from outside attacks (C) store web pages (D) send email</summary><p><b>Answer: (B)</b> Firewall examines and controls traffic at the border.</p></details>
+<details class="quiz"><summary>7. The word blog comes from: (A) Big Log (B) Web Log (C) Blog Link (D) Board Log</summary><p><b>Answer: (B)</b> "Web Log", coined in 1999 (NIOS section 6.5.4).</p></details>
+<details class="quiz"><summary>8. A computer that answers page requests from browsers is a: (A) Web server (B) ISP (C) Portal (D) Browser</summary><p><b>Answer: (A)</b> Web server.</p></details>
+<details class="quiz"><summary>9. The IP address 192.168.1.1 belongs to which class? (A) A (B) B (C) C (D) D</summary><p><b>Answer: (C)</b> First octet 192 is in the range 192 to 223.</p></details>
+<details class="quiz"><summary>10. How many usable hosts does a class C network have? (A) 254 (B) 256 (C) 65,534 (D) 128</summary><p><b>Answer: (A)</b> 2<sup>8</sup> − 2 = 254.</p></details>

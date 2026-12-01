@@ -1,0 +1,212 @@
+<figure class="cover"><img src="revise/img/cs-net.webp" alt="Blue Ethernet patch cables plugged into the ports of a network switch" loading="lazy"><figcaption>Ethernet cables plugged into a network switch, the device that links the computers of a local network. Photo: <a href="https://commons.wikimedia.org/wiki/File%3ANetwork_cables_and_switch.jpg" target="_blank" rel="noopener">ProjectManhattan, CC BY-SA 3.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 7 questions, 2020 to 2024. They cover the device that joins two networks with different protocols (gateway), the LAN and MAN meanings, the topology that needs the most cabling (mesh), the "not a topology" trick (stack), the NIC and the guided media example (fibre). Learn the four network types, the five topologies, the device-to-layer map, and the OSI and TCP/IP layers.</p>
+
+<h2>Introduction: what is a computer network?</h2>
+<div class="def"><b>Definition</b> A <b>computer network</b> is two or more computers and devices joined by communication channels, so that they can share resources (files, printers, Internet) and information (NIOS 330, Lesson 5, section 5.4).</div>
+<p>Networks are needed for four main reasons. (1) <b>Resource sharing</b>: many users share one printer, one storage server or one Internet connection. (2) <b>Communication</b>: people send email, chat and make video calls. (3) <b>Central data</b>: important files are kept on a server and backed up in one place. (4) <b>Cost</b>: one shared device costs less than one device for each user (NCERT CS Class 12, Ch 10, section 10.1).</p>
+<p>A network can be described by its <b>size</b>, its <b>topology</b> (shape of the links), its <b>medium</b> (wired or wireless), and its <b>protocols</b> (the rules). The HTET questions mostly ask about size and topology.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 10 (Computer Networks), sections 10.1 and 10.3; NIOS 330, Lesson 5, section 5.4.</p>
+
+<h2>Core idea: types of network by size</h2>
+<p>The network types are named by how far they reach. Each step up is larger, slower to set up and often run by more than one organisation.</p>
+<div class="cards">
+<div><h3>PAN (Personal Area Network)</h3><p>A few personal devices (computer, phone, printer, headset) within about <b>10 m</b>. It can be wired (a phone connected to a laptop by USB) or wireless, called WPAN (two phones linked by Bluetooth) (NCERT Ch 10, section 10.3.1).</p></div>
+<div><h3>LAN (Local Area Network)</h3><p>Confined to one building or a small group of buildings, one organisation. Data rates are high, usually 10 Mbps (Ethernet) to 1000 Mbps (Gigabit Ethernet) (NCERT Ch 10, section 10.3.2). A LAN with no cables is a WLAN. Wi-Fi is a WLAN (NIOS 330, Lesson 5, section 5.4.2, item 1).</p></div>
+<div><h3>MAN (Metropolitan Area Network)</h3><p>Spread across a <b>city</b>, a college campus or a small region. Bigger than a LAN. Used by schools, campuses, hospitals, large universities and companies (NCERT Ch 10, section 10.3.3; NIOS 330, Lesson 5, section 5.4.2, item 2).</p></div>
+<div><h3>WAN (Wide Area Network)</h3><p>Covers a large area: a whole <b>country</b> or the <b>world</b>. It uses public telephone lines, leased lines and optical fibre. NIOS calls it very fast but expensive, because it uses leased and long-distance links. The Internet is the best-known public WAN (NCERT Ch 10, section 10.3.4; NIOS 330, Lesson 5, section 5.4.2, item 3).</p></div>
+</div>
+<div class="ex"><b>Worked example.</b> A question: "A network that connects computers within one building is called ..." Steps: (1) "one building" is a small area. (2) Small area, one organisation: LAN. Answer: LAN (HTET 2020 Q130). Now: "MAN stands for ..." Steps: (1) "M" is for a city or metro area. (2) The full name is Metropolitan Area Network (HTET 2024 Q115).</div>
+
+<h3>Network devices (what each one does)</h3>
+<table>
+<tr><th>Device</th><th>What it does</th><th>Layer (standard view)</th></tr>
+<tr><td>NIC (Network Interface Card)</td><td>Adapter in a computer that connects it to the network. Also called an Ethernet card. Each NIC has its own MAC address.</td><td>Data link (physical connection)</td></tr>
+<tr><td>Modem</td><td>Modulates digital data into an analog signal and demodulates back. Gives the link to the Internet service provider (NIOS, section 5.4.1, item 1).</td><td>Physical</td></tr>
+<tr><td>RJ45 connector</td><td>The plug at each end of an Ethernet cable. RJ stands for "registered jack" (NIOS, section 5.4.1, item 2).</td><td>Physical</td></tr>
+<tr><td>Repeater</td><td>Regenerates a weak signal so it can travel further.</td><td>Physical</td></tr>
+<tr><td>Hub</td><td>Joins computers in a star. Sends data out of every port (no intelligence). Passive hubs only give ports; active hubs also regenerate (NIOS, section 5.4.1, item 5).</td><td>Physical</td></tr>
+<tr><td>Switch</td><td>Learns the MAC address of each device and sends a frame only to the port that needs it (NIOS, section 5.4.1, item 6).</td><td>Data link</td></tr>
+<tr><td>Bridge</td><td>Joins or divides network segments. Passes a packet to the other side only if needed (NIOS, section 5.4.1, item 8).</td><td>Data link</td></tr>
+<tr><td>Router</td><td>Forwards packets between different networks, using IP addresses. Sits at the gateways between networks (NIOS, section 5.4.1, item 4; NCERT Ch 10, section 10.4.7).</td><td>Network</td></tr>
+<tr><td>Gateway</td><td>Joins networks that use <b>different protocols</b>; a protocol converter (NIOS, section 5.4.1, item 7). NCERT calls it the entry and exit point of a network to the Internet (NCERT Ch 10, section 10.4.8).</td><td>Not fixed (see trap below)</td></tr>
+</table>
+<div class="trap"><b>Trap: which layer is a gateway?</b> The NIOS text (Lesson 5, item 7) places the gateway at the <b>network layer</b>. Other standard texts place it at the upper layers, because it may convert protocols at every layer. For HTET, you do not need the layer. The question will ask "which device joins two networks that use different protocols?" The answer is <b>gateway</b> (HTET 2020 Q127).</div>
+
+<h2>Diagrams</h2>
+<p>Three figures: the five topologies, the nested network sizes, and the OSI and TCP/IP layer stacks with the devices mapped to layers.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 770 210" role="img" aria-label="Five network topologies: bus, star, ring, mesh and tree, each drawn with its nodes and links"><line class="ln" x1="20" y1="60" x2="150" y2="60"/><line class="ln" x1="35" y1="60" x2="35" y2="82"/><rect class="bx" x="26" y="82" width="18" height="16" rx="3"/><line class="ln" x1="70" y1="60" x2="70" y2="82"/><rect class="bx" x="61" y="82" width="18" height="16" rx="3"/><line class="ln" x1="105" y1="60" x2="105" y2="82"/><rect class="bx" x="96" y="82" width="18" height="16" rx="3"/><line class="ln" x1="140" y1="60" x2="140" y2="82"/><rect class="bx" x="131" y="82" width="18" height="16" rx="3"/><text class="a" x="81" y="160" font-size="15" text-anchor="middle">Bus</text><line class="ln" x1="237" y1="60" x2="187" y2="42"/><line class="ln" x1="237" y1="60" x2="287" y2="42"/><line class="ln" x1="237" y1="60" x2="187" y2="98"/><line class="ln" x1="237" y1="60" x2="287" y2="98"/><line class="ln" x1="237" y1="60" x2="237" y2="118"/><circle class="ab" cx="237" cy="60" r="11"/><circle class="bx" cx="187" cy="42" r="8"/><circle class="bx" cx="287" cy="42" r="8"/><circle class="bx" cx="187" cy="98" r="8"/><circle class="bx" cx="287" cy="98" r="8"/><circle class="bx" cx="237" cy="118" r="8"/><text class="a" x="233" y="160" font-size="15" text-anchor="middle">Star</text><line class="ln" x1="389.0" y1="36.0" x2="423.23803458662553" y2="60.875388202501895"/><line class="ln" x1="423.23803458662553" y1="60.875388202501895" x2="410.16026908252906" y2="101.1246117974981"/><line class="ln" x1="410.16026908252906" y1="101.1246117974981" x2="367.83973091747094" y2="101.1246117974981"/><line class="ln" x1="367.83973091747094" y1="101.1246117974981" x2="354.76196541337447" y2="60.875388202501895"/><line class="ln" x1="354.76196541337447" y1="60.875388202501895" x2="389.0" y2="36.0"/><circle class="bx" cx="389.0" cy="36.0" r="8"/><circle class="bx" cx="423.2" cy="60.9" r="8"/><circle class="bx" cx="410.2" cy="101.1" r="8"/><circle class="bx" cx="367.8" cy="101.1" r="8"/><circle class="bx" cx="354.8" cy="60.9" r="8"/><text class="a" x="385" y="160" font-size="15" text-anchor="middle">Ring</text><line class="ln" x1="491" y1="45" x2="591" y2="45"/><line class="ln" x1="491" y1="45" x2="491" y2="105"/><line class="ln" x1="491" y1="45" x2="591" y2="105"/><line class="ln" x1="491" y1="45" x2="541" y2="75"/><line class="ln" x1="591" y1="45" x2="491" y2="105"/><line class="ln" x1="591" y1="45" x2="591" y2="105"/><line class="ln" x1="591" y1="45" x2="541" y2="75"/><line class="ln" x1="491" y1="105" x2="591" y2="105"/><line class="ln" x1="491" y1="105" x2="541" y2="75"/><line class="ln" x1="591" y1="105" x2="541" y2="75"/><circle class="bx" cx="491" cy="45" r="8"/><circle class="bx" cx="591" cy="45" r="8"/><circle class="bx" cx="491" cy="105" r="8"/><circle class="bx" cx="591" cy="105" r="8"/><circle class="bx" cx="541" cy="75" r="8"/><text class="a" x="537" y="160" font-size="15" text-anchor="middle">Mesh</text><line class="ln" x1="693" y1="38" x2="653" y2="75"/><line class="ln" x1="653" y1="75" x2="635" y2="116"/><circle class="bx" cx="635" cy="116" r="7"/><line class="ln" x1="653" y1="75" x2="671" y2="116"/><circle class="bx" cx="671" cy="116" r="7"/><circle class="bx" cx="653" cy="75" r="9"/><line class="ln" x1="693" y1="38" x2="733" y2="75"/><line class="ln" x1="733" y1="75" x2="715" y2="116"/><circle class="bx" cx="715" cy="116" r="7"/><line class="ln" x1="733" y1="75" x2="751" y2="116"/><circle class="bx" cx="751" cy="116" r="7"/><circle class="bx" cx="733" cy="75" r="9"/><circle class="ab" cx="693" cy="38" r="10"/><text class="a" x="689" y="160" font-size="15" text-anchor="middle">Tree</text><text class="m" x="10" y="200" font-size="13" text-anchor="start">Mesh needs n(n-1)/2 links: 6 nodes need 15 links. Bus uses one shared cable.</text></svg><figcaption>Figure 1. The five main topologies. Bus: one shared cable. Star: every node to a central hub or switch. Ring: each node has two neighbours. Mesh: every node to every other. Tree: a hierarchy of stars.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 310" role="img" aria-label="Nested boxes showing PAN inside LAN inside MAN inside WAN, from smallest to largest"><rect class="bx" x="10" y="10" width="740" height="290" rx="14"/><text x="24" y="34" font-size="14" text-anchor="start">WAN: country or the world (leased lines, public networks, Internet)</text><rect class="bx" x="60" y="60" width="640" height="210" rx="12"/><text x="74" y="84" font-size="14" text-anchor="start">MAN: a city, campus or town (spread across the city)</text><rect class="bx" x="120" y="110" width="520" height="130" rx="10"/><text x="134" y="134" font-size="14" text-anchor="start">LAN: one building or a group of buildings</text><rect class="ab" x="200" y="160" width="360" height="62" rx="8"/><text class="a" x="380" y="188" font-size="14" text-anchor="middle">PAN: a few personal devices, about 10 m</text></svg><figcaption>Figure 2. Nested network sizes, smallest to largest: PAN inside LAN inside MAN inside WAN (NCERT Ch 10, section 10.3).</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 368" role="img" aria-label="OSI seven layers beside TCP/IP four layers, with example protocols and the devices that work at each layer"><text class="a" x="95.0" y="20" font-size="14" text-anchor="middle">OSI model (7 layers)</text><rect class="bx" x="10" y="36" width="170" height="36" rx="6"/><text x="95.0" y="59.0" font-size="14" text-anchor="middle">7 Application</text><text class="m" x="192" y="51" font-size="12" text-anchor="start">HTTP, FTP, SMTP, DNS</text><rect class="bx" x="10" y="78" width="170" height="36" rx="6"/><text x="95.0" y="101.0" font-size="14" text-anchor="middle">6 Presentation</text><text class="m" x="192" y="93" font-size="12" text-anchor="start">encoding, encryption</text><rect class="bx" x="10" y="120" width="170" height="36" rx="6"/><text x="95.0" y="143.0" font-size="14" text-anchor="middle">5 Session</text><text class="m" x="192" y="135" font-size="12" text-anchor="start">session control</text><rect class="bx" x="10" y="162" width="170" height="36" rx="6"/><text x="95.0" y="185.0" font-size="14" text-anchor="middle">4 Transport</text><text class="m" x="192" y="177" font-size="12" text-anchor="start">TCP, UDP</text><rect class="bx" x="10" y="204" width="170" height="36" rx="6"/><text x="95.0" y="227.0" font-size="14" text-anchor="middle">3 Network</text><text class="m" x="192" y="219" font-size="12" text-anchor="start">IP</text><text class="a" x="192" y="234" font-size="12" text-anchor="start">device: router</text><rect class="bx" x="10" y="246" width="170" height="36" rx="6"/><text x="95.0" y="269.0" font-size="14" text-anchor="middle">2 Data link</text><text class="m" x="192" y="261" font-size="12" text-anchor="start">Ethernet, MAC</text><text class="a" x="192" y="276" font-size="12" text-anchor="start">devices: switch, bridge</text><rect class="bx" x="10" y="288" width="170" height="36" rx="6"/><text x="95.0" y="311.0" font-size="14" text-anchor="middle">1 Physical</text><text class="m" x="192" y="303" font-size="12" text-anchor="start">cables, signals, bits</text><text class="a" x="192" y="318" font-size="12" text-anchor="start">devices: hub, repeater, modem</text><text class="a" x="605" y="20" font-size="14" text-anchor="middle">TCP/IP (4 layers)</text><rect class="bx" x="540" y="36" width="130" height="120" rx="6"/><text x="605.0" y="101.0" font-size="13" text-anchor="middle">Application</text><text class="m" x="680" y="101.0" font-size="12" text-anchor="start">OSI 7, 6, 5</text><rect class="bx" x="540" y="162" width="130" height="36" rx="6"/><text x="605.0" y="185.0" font-size="13" text-anchor="middle">Transport</text><text class="m" x="680" y="185.0" font-size="12" text-anchor="start">OSI 4</text><rect class="ab" x="540" y="204" width="130" height="36" rx="6"/><text x="605.0" y="227.0" font-size="13" text-anchor="middle">Internet</text><text class="m" x="680" y="227.0" font-size="12" text-anchor="start">OSI 3</text><rect class="bx" x="540" y="246" width="130" height="78" rx="6"/><text x="605.0" y="290.0" font-size="13" text-anchor="middle">Network access</text><text class="m" x="680" y="290.0" font-size="12" text-anchor="start">OSI 2, 1</text><text class="m" x="10" y="352" font-size="13" text-anchor="start">Gateway joins networks that use different protocols; its layer is not fixed (see the trap box).</text></svg><figcaption>Figure 3. OSI model (7 layers) beside the TCP/IP model (4 layers), with example protocols and the devices that work at each layer. Gateways are shown separately, because their layer is not fixed.</figcaption></figure>
+</div>
+
+<h2>Topologies in detail</h2>
+<div class="cards">
+<div><h3>Bus</h3><p>All nodes share one backbone cable with a terminator at each end. Cheapest, and uses the least cable. Only one node can send at a time. If the main cable fails, the whole network fails (NIOS 330, Lesson 5, section 5.5, item 1; NCERT Ch 10, section 10.5.3).</p></div>
+<div><h3>Star</h3><p>Each node has its own cable to a central hub or switch. Fast when there are few nodes, and easy to troubleshoot. A fault on one cable affects only that node, but if the central device fails, the whole network fails. Costs more cable (NIOS section 5.5, item 2; NCERT section 10.5.4).</p></div>
+<div><h3>Ring</h3><p>Each node is joined to exactly two neighbours, forming a circle. Data goes round the ring. A ring can work without a server. Token ring passes a token to control who sends (NIOS section 5.5, items 3 and 4; NCERT section 10.5.2 says the links are unidirectional).</p></div>
+<div><h3>Mesh</h3><p>Every node is connected to every other node (full mesh), or to some of them (partial mesh). Most reliable and most secure, because a failed link has another path. It needs the most cabling and ports. Full mesh with n nodes needs <b>n(n-1)/2</b> links (NCERT section 10.5.1; NIOS section 5.5, item 5).</p></div>
+<div><h3>Tree (hierarchical or hybrid)</h3><p>A root node, then branches of stars (or a mix of bus and star). Good when computers sit in groups, for example a campus where each building has its own star (NIOS section 5.5, item 6; NCERT section 10.5.5).</p></div>
+</div>
+<div class="ex"><b>Worked example: the topology with the most cabling.</b> Question: "Which topology needs the most ports and cabling?" Steps: (1) Bus needs one backbone cable. (2) Star and ring need about one link per node. (3) Mesh needs n(n-1)/2 links, which grows fast. Answer: mesh (HTET 2022 Q147).</div>
+<div class="ex"><b>Worked example: the odd one out.</b> Question: "Which is not a network topology? Ring, Bus, Stack, Star." Steps: (1) Ring, bus and star are topologies. (2) Stack is a data structure (last in, first out), not a network shape. Answer: stack (HTET 2024 Q101).</div>
+
+<h2>Network models: OSI and TCP/IP</h2>
+<p>A <b>network model</b> splits communication into layers. Each layer does one job and talks only to the layers above and below it. Protocols are the rules each layer uses. The <b>OSI model</b> has 7 layers and is a reference model. The <b>TCP/IP model</b> has 4 layers and is the model the Internet really uses (NIOS 330, Lesson 5, section 5.6; NCERT Ch 10).</p>
+<table>
+<tr><th>OSI layer</th><th>Job</th><th>Example protocols or items</th></tr>
+<tr><td>7. Application</td><td>Services the user sees</td><td>HTTP, FTP, SMTP, DNS</td></tr>
+<tr><td>6. Presentation</td><td>Format, translate, encrypt and compress data</td><td>Encryption and data formats (no single protocol)</td></tr>
+<tr><td>5. Session</td><td>Open, manage and close a session between two applications</td><td>Session control</td></tr>
+<tr><td>4. Transport</td><td>End-to-end delivery, error recovery, segments</td><td>TCP (reliable), UDP (fast, no check)</td></tr>
+<tr><td>3. Network</td><td>Logical addressing and routing packets</td><td>IP, routers</td></tr>
+<tr><td>2. Data link</td><td>Frames, MAC addresses, link-level error check</td><td>Ethernet, switch, bridge</td></tr>
+<tr><td>1. Physical</td><td>Bits on the medium: voltages, light, radio</td><td>Cables, hubs, repeaters</td></tr>
+</table>
+<table>
+<tr><th>TCP/IP layer</th><th>Covers OSI layers</th><th>Protocols</th></tr>
+<tr><td>Application</td><td>7, 6, 5</td><td>HTTP, FTP, SMTP, DNS</td></tr>
+<tr><td>Transport</td><td>4</td><td>TCP, UDP</td></tr>
+<tr><td>Internet</td><td>3</td><td>IP</td></tr>
+<tr><td>Network access (link)</td><td>2 and 1</td><td>Ethernet, PPP, SLIP</td></tr>
+</table>
+<p>NIOS, Lesson 5, section 5.6 lists these protocols: FTP, PPP, TCP/IP, HTTP, HTTPS and SLIP. SLIP has no address or error control, so it is becoming obsolete compared with PPP.</p>
+<div class="def"><b>Protocol</b> A set of rules that two devices follow to communicate. It covers identification, format, flow control, access control and error handling (NCERT Ch 11, section 11.8.1).</div>
+
+<h2>How data moves through the layers</h2>
+<p>When you send a web page request, the data does not go straight to the other computer. At each layer on the sending side, a <b>header</b> is added to the data from the layer above. This is called <b>encapsulation</b>. The receiver removes the headers in reverse order, layer by layer. This is why each layer can work on its own without knowing the other layers' details.</p>
+<ol class="steps">
+<li><b>Application layer.</b> The browser creates an HTTP request, for example "GET the page".</li>
+<li><b>Transport layer.</b> TCP splits the request into segments and adds a TCP header (port numbers, sequence numbers). UDP would add a simpler header.</li>
+<li><b>Network layer.</b> IP adds a header with the source and destination IP addresses. The packet is routed hop by hop by routers.</li>
+<li><b>Data link layer.</b> The frame gets a header with source and destination MAC addresses for the next hop, for example the next switch or router.</li>
+<li><b>Physical layer.</b> The frame is turned into bits and sent over the cable, optical fibre or radio.</li>
+</ol>
+<div class="ex"><b>Worked example: which layer sees which address?</b> A question: "Which address changes at every router, and which stays the same from sender to receiver?" Steps: (1) The IP address is the logical address that is kept end to end, so it stays the same from sender to receiver. (2) The MAC address is for one link only. A router replaces the MAC addresses at each hop. Answer: the IP address stays the same; the MAC address changes at each hop.</div>
+<p class="src">Source: encapsulation and the layer roles follow NCERT CS Class 12, Ch 10 (sections 10.6 and 10.8) and the OSI description in NIOS 330, Lesson 5, section 5.6. Port numbers and sequence numbers are standard textbook knowledge.</p>
+
+<h2>Protocols in brief</h2>
+<p>NIOS 330, Lesson 5, section 5.6 lists the common protocols. Learn the full name and the job of each one.</p>
+<table>
+<tr><th>Protocol</th><th>Full name</th><th>Job</th></tr>
+<tr><td>FTP</td><td>File Transfer Protocol</td><td>Most widely used protocol for file transfer; uses TCP/IP</td></tr>
+<tr><td>PPP</td><td>Point to Point Protocol</td><td>Link protocol that carries more data than SLIP; better for Internet dial-up and links</td></tr>
+<tr><td>TCP/IP</td><td>Transmission Control Protocol / Internet Protocol</td><td>TCP splits and checks data; IP addresses and routes it. Often used together.</td></tr>
+<tr><td>HTTP</td><td>Hypertext Transfer Protocol</td><td>Works on the client-server model; the language of web pages</td></tr>
+<tr><td>HTTPS</td><td>Hypertext Transfer Protocol Secure</td><td>HTTP with encryption, for secure communication</td></tr>
+<tr><td>SLIP</td><td>Serial Line Internet Protocol</td><td>Simple link protocol with no address or error control; now obsolete compared with PPP</td></tr>
+</table>
+<p class="src">Source: NIOS 330, Lesson 5, section 5.6. The full name of each protocol is standard textbook knowledge; NCERT section 11.8 covers HTTP, FTP, PPP, SMTP and TCP/IP in more depth.</p>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Name the question type.</b> Size (LAN, MAN, WAN), device (hub, switch, router, gateway), topology (bus, star, mesh), or model (OSI, TCP/IP).</li>
+<li><b>Recall the key clue.</b> "Building" means LAN. "City" means MAN. "Country or world" means WAN. "Different protocols" means gateway. "Most cabling" means mesh.</li>
+<li><b>Expand the abbreviation.</b> Many wrong options swap one word. Check each word: NIC is Network Interface Card (not Controller), URL is Uniform Resource Locator.</li>
+<li><b>Use the odd-one-out rule.</b> In "which is not", list the three that belong to one group first.</li>
+<li><b>Check the layer.</b> Hub = physical. Switch and bridge = data link. Router = network. OSI has 7 layers; TCP/IP has 4.</li>
+</ol>
+
+<h2>Scenario questions</h2>
+<p>HTET often describes a situation and asks for the network type or device. Use this table to decide.</p>
+<table>
+<tr><th>Situation</th><th>Answer</th><th>Why</th></tr>
+<tr><td>30 PCs and a printer share files in one office building</td><td>LAN, star with a switch</td><td>One building; a switch joins the PCs to a central point</td></tr>
+<tr><td>A bank with branches spread across one city</td><td>MAN</td><td>Spread across a city</td></tr>
+<tr><td>A company with offices in three countries</td><td>WAN</td><td>Across countries; uses public lines and leased lines</td></tr>
+<tr><td>Two PCs use different protocols and must talk</td><td>Gateway</td><td>Protocol converter between different protocols</td></tr>
+<tr><td>A LAN must reach the Internet through an ISP</td><td>Router (or gateway at the border)</td><td>Forwards packets between networks</td></tr>
+<tr><td>Phone, headset and laptop within a few metres</td><td>PAN (Bluetooth)</td><td>Personal devices, about 10 m</td></tr>
+</table>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>Hub vs switch</h3><p>A hub sends every packet out of every port. A switch learns MAC addresses and sends each frame only to the right port. A switch is more efficient.</p></div>
+<div><h3>Hub vs repeater</h3><p>A repeater joins two segments and only regenerates the signal. A hub is a repeater with many ports, joined in a star.</p></div>
+<div><h3>Bridge vs switch</h3><p>A bridge joins two segments and filters traffic. A switch is a bridge with many ports.</p></div>
+<div><h3>Router vs gateway</h3><p>A router forwards packets between networks that use the same protocol (IP). A gateway joins networks with different protocols.</p></div>
+<div><h3>LAN vs MAN vs WAN</h3><p>LAN: one building. MAN: one city. WAN: country or world. Size is the only real difference.</p></div>
+<div><h3>Bus vs ring vs star</h3><p>Bus: one shared cable, the cheapest. Ring: each node has two neighbours. Star: each node to one central device, which fails the whole network if it stops.</p></div>
+<div><h3>Mesh vs star</h3><p>Mesh: many links, most reliable, most cabling. Star: one link per node, cheaper, central point of failure.</p></div>
+<div><h3>OSI vs TCP/IP</h3><p>OSI: 7 layers, a reference model. TCP/IP: 4 layers, the model the Internet uses.</p></div>
+<div><h3>NIC vs modem</h3><p>NIC: connects a computer to a LAN with a cable. Modem: converts digital data to analog (and back) for a telephone or cable line to the Internet.</p></div>
+</div>
+
+<h2>Numericals</h2>
+<div class="nqs">
+<div class="nq"><p class="q">How many links does a full mesh of 6 nodes need? How many ports does each node need?</p>
+<dl><dt>Given</dt><dd>n = 6 nodes, full mesh</dd><dt>Find</dt><dd>Links; ports per node</dd></dl>
+<ol class="steps"><li>Links = n(n-1)/2 = 6 × 5 ÷ 2 = 15.</li><li>Each node links to the other n-1 = 5 nodes, so 5 ports per node.</li><li>Total ports = 6 × 5 = 30 (each link uses two ports, 15 × 2 = 30).</li></ol>
+<p class="ans">Answer: 15 links; 5 ports per node; 30 ports in total.</p></div>
+
+<div class="nq"><p class="q">A full mesh network has 21 links. How many nodes does it have?</p>
+<dl><dt>Given</dt><dd>Links = 21</dd><dt>Find</dt><dd>n</dd></dl>
+<ol class="steps"><li>n(n-1)/2 = 21, so n(n-1) = 42.</li><li>Try n = 7: 7 × 6 = 42. Yes.</li></ol>
+<p class="ans">Answer: 7 nodes.</p></div>
+
+<div class="nq"><p class="q">A full mesh has 8 nodes. How many links? A star with 8 nodes? A ring with 8 nodes?</p>
+<dl><dt>Given</dt><dd>n = 8</dd><dt>Find</dt><dd>Links for mesh, star, ring</dd></dl>
+<ol class="steps"><li>Mesh: 8 × 7 ÷ 2 = 28 links.</li><li>Star: each node has one cable to the central hub, so 8 links.</li><li>Ring: each node joins two neighbours, so 8 links.</li></ol>
+<p class="ans">Answer: mesh 28; star 8; ring 8. Fast method: mesh = n(n-1)/2, star and ring = n.</p></div>
+
+<div class="nq"><p class="q">Which topology needs one cable for the whole network, plus a drop cable for each node?</p>
+<dl><dt>Given</dt><dd>Shared cable for all nodes</dd><dt>Find</dt><dd>Topology</dd></dl>
+<ol class="steps"><li>One shared backbone cable with a drop to each node is the bus.</li></ol>
+<p class="ans">Answer: bus topology (NCERT Ch 10, section 10.5.3).</p></div>
+</div>
+
+<h2>Past questions solved (HTET)</h2>
+<p>All seven HTET questions for this topic. "Key" is the official answer.</p>
+
+<h3>HTET 2020 Q127</h3>
+<div class="ex"><b>Question.</b> Which device is needed to connect two computer systems, if the systems use different protocols? (A) Repeater (B) Gateway (C) Bridge (D) Hub. <b>Key: B.</b></div>
+<p>A <b>gateway</b> is a protocol converter, so it joins networks that use different protocols (NIOS 330, Lesson 5, section 5.4.1, item 7). A repeater only regenerates a signal; a bridge joins two segments of the same network type; a hub only copies data to all ports. Answer: B.</p>
+<p class="src">Source: NIOS 330, Lesson 5, section 5.4.1; NCERT CS Class 12, Ch 10, section 10.4.8.</p>
+
+<h3>HTET 2020 Q130</h3>
+<div class="ex"><b>Question.</b> Which term is used for a computer network that typically connects personal computers within a limited geographical area, usually within a single building? (A) LAN (B) WAN (C) MAN (D) BAN. <b>Key: A.</b></div>
+<p>"Single building" is a LAN (NIOS 330, Lesson 5, section 5.4.2, item 1; NCERT Ch 10, section 10.3.2). WAN covers countries, MAN covers a city. BAN is not a standard network type. Answer: A.</p>
+
+<h3>HTET 2022 Q147</h3>
+<div class="ex"><b>Question.</b> .......... topology requires the highest number of ports and the largest amount of cabling in computer networks. (A) Star (B) Ring (C) Mesh (D) Bus. <b>Key: C.</b></div>
+<p>In a mesh, every node links to every other node, so the number of links is n(n-1)/2 and every node needs n-1 ports. Star and ring need about one link per node, and bus needs one shared cable. Answer: C (NCERT Ch 10, section 10.5.1).</p>
+
+<h3>HTET 2024 Q100</h3>
+<div class="ex"><b>Question.</b> Fibre optics is an example of ...... (A) Guided media (B) Unguided media (C) Wireless media (D) All options are wrong. <b>Key: A.</b></div>
+<p>Fibre carries light through a physical glass or plastic core, so it is <b>guided</b> media (NIOS 330, Lesson 5, section 5.3; NCERT Ch 11, section 11.6.1 (C)). Wireless and unguided are the same category here, so B and C are wrong. Answer: A.</p>
+
+<h3>HTET 2024 Q101</h3>
+<div class="ex"><b>Question.</b> Which one of the following is not a network topology? (A) Ring (B) Bus (C) Stack (D) Star. <b>Key: C.</b></div>
+<p>Ring, bus and star are topologies (NIOS section 5.5). Stack is a data structure (a last-in, first-out list), so it is not a topology. Answer: C.</p>
+
+<h3>HTET 2024 Q114</h3>
+<div class="ex"><b>Question.</b> NIC stands for: (A) Network Interface Card (B) Network Interface Controller (C) New Interface Controller (D) New Interface Card. <b>Key: A.</b></div>
+<p>NIC is the <b>Network Interface Card</b>. Option B uses "Controller", which is a common alternative name, but the key in HTET is A. Options C and D use "New", which is wrong. NIOS 330, Lesson 5, section 5.4.1, item 3 gives the same name. Answer: A.</p>
+<div class="trap"><b>Note.</b> Some texts call a NIC a "network interface controller". The key asks for the "Card" form, which is the one NIOS uses. Answer as the key says.</div>
+
+<h3>HTET 2024 Q115</h3>
+<div class="ex"><b>Question.</b> MAN stands for: (A) Mobile Area Network (B) MAN Area Network (C) Metro Area Network (D) Metropolitan Area Network. <b>Key: D.</b></div>
+<p>MAN is the <b>Metropolitan Area Network</b> (NCERT Ch 10, section 10.3.3). Option C, "Metro Area Network", is close but not the usual full form, and the key is D. Answer: D.</p>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Sizes: PAN (about 10 m), LAN (building), MAN (city), WAN (country or world; the Internet).</li>
+<li>Devices: hub and repeater (physical); switch and bridge (data link, MAC address); router (network, IP); gateway (joins different protocols).</li>
+<li>Topologies: bus (one shared cable), star (central hub), ring (two neighbours), mesh (n(n-1)/2 links, most reliable), tree (hierarchy).</li>
+<li>OSI: 7 layers (Physical, Data link, Network, Transport, Session, Presentation, Application). TCP/IP: 4 layers (Network access, Internet, Transport, Application).</li>
+<li>Stack is not a topology. NIC = Network Interface Card. MAN = Metropolitan Area Network.</li>
+</ul>
+</div>
+
+<h2>Practice MCQs (10)</h2>
+<details class="quiz"><summary>1. A network that covers a whole country is a: (A) LAN (B) MAN (C) WAN (D) PAN</summary><p><b>Answer: (C)</b> WAN covers a large geographic area, like a country (NCERT Ch 10, section 10.3.4).</p></details>
+<details class="quiz"><summary>2. Which device connects two networks that use different protocols? (A) Hub (B) Repeater (C) Gateway (D) Switch</summary><p><b>Answer: (C)</b> A gateway is a protocol converter.</p></details>
+<details class="quiz"><summary>3. In which topology does every node have a link to a central device? (A) Ring (B) Mesh (C) Star (D) Bus</summary><p><b>Answer: (C)</b> Star: every device connects to a central hub or switch.</p></details>
+<details class="quiz"><summary>4. A full mesh of 5 nodes needs how many links? (A) 5 (B) 10 (C) 15 (D) 20</summary><p><b>Answer: (B)</b> 5 × 4 ÷ 2 = 10.</p></details>
+<details class="quiz"><summary>5. Which device learns MAC addresses and forwards a frame only to the right port? (A) Hub (B) Repeater (C) Switch (D) Modem</summary><p><b>Answer: (C)</b> A switch reads the MAC address of each frame.</p></details>
+<details class="quiz"><summary>6. Which layer of the OSI model handles logical addressing and routing? (A) Data link (B) Transport (C) Network (D) Session</summary><p><b>Answer: (C)</b> The network layer, where IP and routers work.</p></details>
+<details class="quiz"><summary>7. How many layers does the TCP/IP model have? (A) 3 (B) 4 (C) 5 (D) 7</summary><p><b>Answer: (B)</b> Four: Network access, Internet, Transport, Application.</p></details>
+<details class="quiz"><summary>8. In a ring topology, each node is connected to how many other nodes directly? (A) 1 (B) 2 (C) 3 (D) All of them</summary><p><b>Answer: (B)</b> Each node has one neighbour on each side (NCERT section 10.5.2).</p></details>
+<details class="quiz"><summary>9. The short form PAN stands for: (A) Personal Area Network (B) Public Area Network (C) Primary Access Node (D) Personal Access Network</summary><p><b>Answer: (A)</b> Personal Area Network, about 10 m (NCERT section 10.3.1).</p></details>
+<details class="quiz"><summary>10. Which is a bus topology's main weakness? (A) It needs the most cable (B) If the main cable fails, the whole network fails (C) It has no nodes (D) It cannot carry data</summary><p><b>Answer: (B)</b> A single backbone cable is a single point of failure (NIOS section 5.5, item 1).</p></details>

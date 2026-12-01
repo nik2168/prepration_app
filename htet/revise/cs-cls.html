@@ -1,0 +1,832 @@
+<figure class="cover"><img src="revise/img/cs-cls.webp" alt="Dark code editor showing Java source code with a greeting method" loading="lazy"><figcaption>Java source code of a greeting application. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AJava-greeting-app-source-code.png" target="_blank" rel="noopener">Віталій Крутько, CC0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 9 questions from 2020 to 2026, all on C++ classes and constructors. They asked which statement about classes is valid (friend functions, static data, access labels), what a copy constructor is, which constructor idea is not relevant (a virtual constructor), which access specifier works for the class and its derived classes (protected), when a local object is destroyed (scope exit), what the compiler generates as a destructor when you write none, how to call a function with no object (a public static member), and why a destructor must not be static. Most are one-line facts. This page also gives numericals that trace constructor and destructor order and find the line that fails to compile, because the exam often shows code in the Turbo C++ style.</p>
+
+<h2>Introduction: what a class is</h2>
+<div class="def"><b>Class</b> A class is a way to bind data and the functions that work on that data into one unit. The variables declared in a class are its <b>data members</b>. The functions are its <b>member functions</b>. An <b>object</b> is an instance of a class, created with the class name. Data can be hidden from code outside the class. (NIOS Computer Science 330, Lesson 18, section 18.1.)</div>
+
+<p>A class is a blueprint, and an object is a thing built from it. Each object has its own copy of the data members. All objects of one class share one copy of each member function, because the code of a function is stored once. In C++ a class has two parts: the <b>class declaration</b>, which lists the members, and the <b>definitions</b> of the member functions, which can be written inside or outside the class.</p>
+
+<p>The first program below is the basic pattern. The data member <code>length</code> is private, so main() cannot change it directly. It uses a public member function instead. Notice that <code>setLength</code> is declared in the class and defined outside it, with the scope resolution operator <code>::</code>.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Box {
+    int length;                          // private by default
+public:
+    void setLength(int l);               // declared here, defined outside
+    int getLength() { return length; }   // defined inside: treated as inline
+};
+void Box::setLength(int l) { length = l; }   // :: ties the function to Box
+int main() {
+    Box b;
+    b.setLength(12);
+    cout &lt;&lt; "length = " &lt;&lt; b.getLength() &lt;&lt; "\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>length = 12</code></pre>
+
+<p class="src">Source: NIOS Computer Science 330, Lesson 18 (Classes and Objects with Constructors/Destructors), section 18.1, pp. 355-358. Programs in this page are compiled with clang++ 21 on macOS. No GCC was installed on this machine, so GCC was not tested.</p>
+
+<h2>Class declaration and access specifiers</h2>
+<p>The general form of a class declaration is <code>class name { ... };</code>, and the closing brace must be followed by a semicolon. Inside the braces there are three access specifiers (visibility modes):</p>
+<ol class="steps">
+<li><b>private</b>: only the members of the same class can use these. This is the default in a <code>class</code>, so a label is not needed for the first members.</li>
+<li><b>protected</b>: the same class and classes derived from it can use these. Outside code cannot. Derived classes are covered in the inheritance page.</li>
+<li><b>public</b>: any code can use these, including main() and other classes in the same program.</li>
+</ol>
+<p>The access specifiers can appear in any order and can repeat. The program below uses that freedom and shows that a static data member is shared by all objects. It also shows that a static member function needs no object. This is the proof for the HTET 2020 Q98 statement D.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Counter {
+public:
+    static int count;                        // static data member: one copy for the whole class
+    static void bump() { count++; }          // static member function: needs no object
+    int getCount() const { return count; }   // non-static function reads the static data
+};
+int Counter::count = 0;                      // defined outside the class
+class Mixed {                                 // access labels may repeat, in any order
+private:   int a;
+public:    int b;
+private:   int c;
+protected: int d;
+public:    void show() const { cout &lt;&lt; "labels may repeat\n"; }
+};
+int main() {
+    Counter c1, c2;
+    c1.bump();                               // static function through an object
+    Counter::bump();                         // static function through the class name
+    Counter::count = 10;                     // the static value is changed by hand
+    c2.bump();
+    cout &lt;&lt; "class name:  Counter::count = " &lt;&lt; Counter::count &lt;&lt; "\n";
+    cout &lt;&lt; "object c1:   c1.count       = " &lt;&lt; c1.count &lt;&lt; "\n";
+    cout &lt;&lt; "member fn:   c2.getCount()   = " &lt;&lt; c2.getCount() &lt;&lt; "\n";
+    Mixed m;
+    m.show();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>class name:  Counter::count = 11
+object c1:   c1.count       = 11
+member fn:   c2.getCount()   = 11
+labels may repeat</code></pre>
+
+<h2>Functions inside and outside the class, and nesting</h2>
+<p>A member function can be defined <b>inside</b> the class, which makes it inline by default. It is good for very small functions. A larger function is defined <b>outside</b> the class. The prototype must still be in the class, and the definition uses <code>return_type ClassName::function_name(...)</code>. The <code>::</code> operator is the <b>scope resolution operator</b>, and it tells the compiler which class the function belongs to.</p>
+<p>A member function can call another member function of the same class by its name. This is called <b>nesting of member functions</b>. In the next program, display() calls largest() without any object name.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class greatest {
+    int x, y, z;
+public:
+    void setValues(int a, int b, int c) { x = a; y = b; z = c; }
+    int largest();
+    void display();
+};
+int greatest::largest() {
+    int T = (x &gt; y) ? x : y;
+    return (T &gt; z) ? T : z;
+}
+void greatest::display() {
+    cout &lt;&lt; "largest value " &lt;&lt; largest() &lt;&lt; "\n";   // nested call of a member function
+}
+int main() {
+    greatest A;
+    A.setValues(4, 19, 7);
+    A.display();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>largest value 19</code></pre>
+
+<h2>Objects, arrays of objects, and data inside a class</h2>
+<p>An object is created like a variable: <code>Box b;</code>. You can also put object names after the closing brace, as in <code>class Box { ... } x, y, z;</code>, which creates three objects. Members are used through the <b>dot operator</b>, as in <code>b.setLength(12)</code>.</p>
+<p>An array of objects is created like any array. The statement <code>e[i].putdata()</code> works on element i. Every element gets its own copy of the data members.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class emp {
+    int empno;
+public:
+    void set(int n) { empno = n; }
+    void putdata() const { cout &lt;&lt; "emp " &lt;&lt; empno &lt;&lt; "\n"; }
+};
+int main() {
+    emp e[3];                       // three objects: e[0], e[1], e[2]
+    for (int i = 0; i &lt; 3; i++) e[i].set(100 + i);
+    for (int i = 0; i &lt; 3; i++) e[i].putdata();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>emp 100
+emp 101
+emp 102</code></pre>
+
+<p>A class can also have an array as a data member, which the syllabus lists as "arrays in a class". The array belongs to each object, so two objects have two separate arrays.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Marks {
+    int m[3];                       // an array as a data member
+public:
+    void set(int i, int v) { m[i] = v; }
+    int get(int i) const { return m[i]; }
+};
+int main() {
+    Marks s;
+    s.set(0, 40);
+    s.set(1, 55);
+    s.set(2, 61);
+    int total = 0;
+    for (int i = 0; i &lt; 3; i++) total += s.get(i);
+    cout &lt;&lt; "total = " &lt;&lt; total &lt;&lt; "\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>total = 156</code></pre>
+
+<h2>Constructors</h2>
+<div class="def"><b>Constructor</b> A constructor is a special member function. Its name is the same as the class name. It runs automatically when an object is created, to set the initial values. It has <b>no return type</b>, not even void. It must be declared in the public section, because the object is created from outside. (NIOS Lesson 18, section 18.2, p. 362.)</div>
+
+<p>There are four kinds to know for the exam:</p>
+<div class="cards">
+<div><h3>Default constructor</h3><p>Takes no argument. If you write no constructor at all, the compiler supplies an empty one.</p></div>
+<div><h3>Parameterized constructor</h3><p>Takes arguments, for example <code>student(int r, int t)</code>. The values are given when the object is created: <code>student s1(1, 75);</code>.</p></div>
+<div><h3>Copy constructor</h3><p>Takes a reference to an object of the same class, for example <code>student(const student &amp;s)</code>. It creates a new object as a copy of an old one.</p></div>
+<div><h3>Constructor with default arguments</h3><p>For example <code>student(int r, int t = 0)</code>. If the second argument is left out, it is 0. Default values must be on the right side of the list.</p></div>
+</div>
+
+<p>The program below has all four. The output shows which constructor ran for each line. The line <code>s2 = s1;</code> is an <b>assignment</b>. Because s2 already exists, no constructor runs.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class student {
+    int rn, total;
+public:
+    student() : rn(0), total(0) { cout &lt;&lt; "default ctor\n"; }
+    student(int r, int t = 0) : rn(r), total(t) {          // default argument
+        cout &lt;&lt; "parameterised ctor rn=" &lt;&lt; rn &lt;&lt; " total=" &lt;&lt; total &lt;&lt; "\n";
+    }
+    student(const student &amp;s) : rn(s.rn), total(s.total) { // copy constructor
+        cout &lt;&lt; "copy ctor\n";
+    }
+    void show() const { cout &lt;&lt; "rn=" &lt;&lt; rn &lt;&lt; " total=" &lt;&lt; total &lt;&lt; "\n"; }
+};
+int main() {
+    student s0;                 // default constructor
+    student s1(1, 75);          // parameterised
+    student s2(2);              // total takes its default, 0
+    student s3 = s1;            // copy initialisation: copy constructor runs
+    student s4(s1);             // direct form: copy constructor runs
+    s3.show();
+    s4.show();
+    s2 = s1;                    // assignment: no constructor runs
+    s2.show();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>default ctor
+parameterised ctor rn=1 total=75
+parameterised ctor rn=2 total=0
+copy ctor
+copy ctor
+rn=1 total=75
+rn=1 total=75
+rn=1 total=75</code></pre>
+
+<p>With -Wextra, clang warns that the class has a user-declared copy constructor but uses the implicit copy assignment operator. The warning does not change the output. The NIOS text (section 18.2.3) writes the copy constructor as <code>student (Student &amp;i)</code>. Standard C++ uses <code>const student &amp;</code>, which also accepts a constant object.</p>
+
+<p>Two constructors that can be called with no argument cause a <b>compile error</b> when both are present. This is the NIOS case from section 18.2.4. The statement <code>student s2;</code> matches both, so the call is ambiguous.</p>
+
+<p><b>Program</b></p><pre><code>class student {
+    int rn;
+public:
+    student() : rn(0) {}
+    student(int = 0) : rn(0) {}     // NIOS 18.2.4: this makes "student s;" ambiguous
+};
+int main() {
+    student s1(5);     // OK: only student(int) matches
+    student s2;        // error: both constructors match
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>c2_ambiguous_default.cpp:9:13: error: call to constructor of 'student' is ambiguous
+    9 |     student s2;        // error: both constructors match</code></pre>
+
+<p>A constructor cannot be given a return type, even void. The next error is the classic mistake:</p>
+
+<p><b>Program</b></p><pre><code>class A {
+public:
+    void A() {}                // line 3: error, constructor cannot have a return type
+};
+int main() { return 0; }</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e10_ret_ctor.cpp:3:10: error: constructor cannot have a return type
+    3 |     void A() {}                // line 3: error, constructor cannot have a return type</code></pre>
+
+<h2>Destructors</h2>
+<div class="def"><b>Destructor</b> A destructor has the class name with a tilde in front, for example <code>~student()</code>. It takes <b>no argument</b>, returns <b>nothing</b>, and a class can have only <b>one</b>. The compiler calls it automatically when an object goes out of scope (end of the block, end of the function, or end of the program). It is used to release resources. (NIOS Lesson 18, section 18.3, p. 365.)</div>
+
+<p>Objects are destroyed in the <b>reverse order</b> of creation. Local objects are destroyed when their block or function ends. A static local object lives until the program ends. A global object is destroyed after main() returns. The storage numerical below traces all these cases in one program. HTET 2026 Q146 asks exactly this, and the answer is "function scope exit".</p>
+
+<p>A destructor cannot be static, and it cannot be given a return type. Both are compile errors. A destructor can be virtual, and in a base class it should be. That rule is in the inheritance page.</p>
+
+<p><b>Program</b></p><pre><code>class A {
+public:
+    static ~A() {}             // line 3: error
+};
+int main() { return 0; }</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e6_static_dtor.cpp:3:12: error: destructor cannot be declared 'static'
+    3 |     static ~A() {}             // line 3: error</code></pre>
+
+<h2>Friend functions</h2>
+<div class="def"><b>Friend function</b> A friend function is declared inside a class with the keyword <code>friend</code>. It is <b>not a member</b> of the class, so it has no <code>this</code> pointer and is called without an object. It can read and write the private data of the class, because the class has granted it that right. Friendship is not inherited and is not transitive.</div>
+
+<p>The friend function below prints private data of Account. It is an ordinary function, called as <code>audit(acc)</code>.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Account {
+    int balance;                          // private
+public:
+    Account(int b) : balance(b) {}
+    friend void audit(const Account &amp;a);  // friend: not a member of Account
+};
+void audit(const Account &amp;a) {            // ordinary function, outside the class
+    cout &lt;&lt; "audit: balance = " &lt;&lt; a.balance &lt;&lt; "\n";
+}
+int main() {
+    Account acc(500);
+    audit(acc);                           // called without an object
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>audit: balance = 500</code></pre>
+
+<p>Because a friend is not a member, calling it with an object name fails. The statement <code>acc.audit(acc)</code> is an error:</p>
+
+<p><b>Program</b></p><pre><code>class Account {
+    int balance;
+public:
+    Account(int b) : balance(b) {}
+    friend void audit(const Account &amp;a);
+};
+void audit(const Account &amp;a) { }
+int main() {
+    Account acc(500);
+    acc.audit(acc);        // line 9: error, a friend is not a member, so no object call
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>f2_friend_not_member.cpp:10:9: error: no member named 'audit' in 'Account'
+   10 |     acc.audit(acc);        // line 9: error, a friend is not a member, so no object call</code></pre>
+
+<p>A friend declaration can name a member function of another class, and that member may be virtual. The reverse is not allowed: a friend declaration itself cannot be virtual. This matters for HTET 2022 Q129 statement III, which is discussed in the inheritance page. The two checks below prove both facts.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class A {
+public:
+    virtual void show() const { cout &lt;&lt; "A::show\n"; }
+};
+class B {
+public:
+    friend void A::show() const;    // a virtual member of A named as a friend of B: allowed
+};
+int main() { A().show(); return 0; }</code></pre><p><b>Output (compiled and run)</b></p><pre><code>A::show</code></pre>
+
+<p><b>Program</b></p><pre><code>class B {
+public:
+    friend virtual void f();     // error: a friend declaration cannot be virtual
+};
+int main() { return 0; }</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>v1_friend_virtual.cpp:3:12: error: 'virtual' is invalid in friend declarations
+    3 |     friend virtual void f();     // error: a friend declaration cannot be virtual</code></pre>
+
+<h2>Static data members and static member functions</h2>
+<p>A <b>static data member</b> is declared inside the class but has only one copy, shared by all objects of the class. It must be defined outside the class with a line such as <code>int Counter::count = 0;</code>. A <b>static member function</b> belongs to the class and not to any object. It has no <code>this</code> pointer, so it can use only static data. It is called as <code>Counter::bump()</code>, or through an object, though the class-name form is the clear one.</p>
+<p>A static member cannot be virtual, because a virtual function needs an object to choose the right version at run time.</p>
+
+<p><b>Program</b></p><pre><code>class A { public: static virtual void f(); };   // error: virtual only on non-static members
+int main() { return 0; }</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>s2_static_virtual.cpp:1:26: error: 'virtual' can only appear on non-static member functions
+    1 | class A { public: static virtual void f(); };   // error: virtual only on non-static members</code></pre>
+
+<h2>Constructor and destructor order</h2>
+<p>When a derived object is created, the <b>base part is built first</b>, then the derived part. Member objects are built after the base and before the body of the constructor, <b>in the order they are declared in the class</b>, not in the order of the initialiser list. Destruction is the exact reverse: the body of the destructor runs first, then the members are destroyed in reverse declaration order, then the base destructor runs last. Figure 2 in the Diagrams section draws this.</p>
+<p>The program below shows both rules. Its initialiser list writes b before a, yet a is built first because it is declared first. With -Wall, clang also warns about that order (-Wreorder-ctor).</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+#include &lt;string&gt;
+using namespace std;
+
+class Base {
+public:
+    Base()  { cout &lt;&lt; "Base ctor\n"; }
+    ~Base() { cout &lt;&lt; "Base dtor\n"; }
+};
+
+class Derived : public Base {
+public:
+    Derived()  { cout &lt;&lt; "Derived ctor\n"; }
+    ~Derived() { cout &lt;&lt; "Derived dtor\n"; }
+};
+
+class Member {
+    string name;
+public:
+    Member(const string&amp; s) : name(s) { cout &lt;&lt; "  Member " &lt;&lt; name &lt;&lt; " ctor\n"; }
+    ~Member() { cout &lt;&lt; "  Member " &lt;&lt; name &lt;&lt; " dtor\n"; }
+};
+
+class Holder : public Base {
+    Member a, b;               // declared in this order: a, then b
+public:
+    Holder() : Base(), b("b"), a("a") {   // initialiser list written as b, then a
+        cout &lt;&lt; "Holder ctor body\n";
+    }
+    ~Holder() { cout &lt;&lt; "Holder dtor body\n"; }
+};
+
+int main() {
+    cout &lt;&lt; "start\n";
+    {
+        Derived d;
+        cout &lt;&lt; "in block\n";
+    }
+    cout &lt;&lt; "after derived block\n";
+    {
+        Holder h;
+    }
+    cout &lt;&lt; "end\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>start
+Base ctor
+Derived ctor
+in block
+Derived dtor
+Base dtor
+after derived block
+Base ctor
+  Member a ctor
+  Member b ctor
+Holder ctor body
+Holder dtor body
+  Member b dtor
+  Member a dtor
+Base dtor
+end</code></pre>
+
+<p class="src">Order with inheritance is standard C++ behaviour. The NIOS lessons do not state the inheritance order explicitly; they describe the base class and the derived class separately (Lesson 19, section 19.3).</p>
+
+<h2>Turbo C++ style and standard C++</h2>
+<p>Many HTET questions and many older books use the <b>Turbo C++</b> style. The program is the same idea, but three things differ from standard C++. NIOS Lesson 18 uses all three in its Example 1.</p>
+<table>
+<tr><th>Turbo C++ style</th><th>Standard C++ (what compilers accept)</th></tr>
+<tr><td><code>#include &lt;iostream.h&gt;</code></td><td><code>#include &lt;iostream&gt;</code> and <code>using namespace std;</code></td></tr>
+<tr><td><code>void main()</code></td><td><code>int main()</code> with <code>return 0;</code></td></tr>
+<tr><td><code>clrscr()</code>, <code>getch()</code> from conio.h</td><td>Not standard. Leave them out, or use <code>cin.get()</code>.</td></tr>
+</table>
+<p>The first two lines below are the error messages from a modern compiler. The rest of the Turbo style, such as the class syntax, compiles.</p>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream.h&gt;          // line 1: error in standard C++
+void main()                    // line 2: error in standard C++
+{
+    cout &lt;&lt; "hello";
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e9_turbo.cpp:1:10: fatal error: 'iostream.h' file not found
+    1 | #include &lt;iostream.h&gt;          // line 1: error in standard C++</code></pre>
+
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+void main()
+{
+    cout &lt;&lt; "hello\n";
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e9b_voidmain.cpp:3:1: error: 'main' must return 'int'</code></pre>
+
+<h2>MCQ method for class questions</h2>
+<ol class="steps">
+<li><b>Read the verb.</b> "Valid", "not relevant", "cannot be", "accessible without an object" each point to one rule.</li>
+<li><b>Check each option against the rule.</b> A friend is not a member. A destructor has no argument and no return type. A static function has no object.</li>
+<li><b>Treat "only", "always" and "cannot" as red flags.</b> Test them with one counter-example. The static data counter-example in section 3 kills "only".</li>
+<li><b>For a code question, check the access labels first, then the constructors.</b> Most compile errors are private access or a missing constructor.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>How to tell them apart</th></tr>
+<tr><td>Constructor and destructor</td><td>A constructor can take arguments and can be overloaded. A destructor takes no argument, has one per class, and carries a tilde.</td></tr>
+<tr><td><code>student S2 = S1;</code> and <code>S2 = S1;</code></td><td>The first creates S2 and calls the copy constructor. The second assigns to an existing S2 and calls no constructor (NIOS 18.2.3).</td></tr>
+<tr><td>Friend function and member function</td><td>A friend is not a member: no object call, no <code>this</code>, and not inherited. A member function is called through an object and sees the class members directly.</td></tr>
+<tr><td>Static and non-static member function</td><td>A static function needs no object and cannot use non-static data. A non-static function needs an object.</td></tr>
+<tr><td>Default constructor and constructor with default argument</td><td><code>student()</code> and <code>student(int = 0)</code> together make <code>student s;</code> ambiguous.</td></tr>
+<tr><td>Private and protected</td><td>Both are hidden from main(). Protected members can be used by derived classes; private members cannot (see the inheritance page).</td></tr>
+<tr><td>Virtual destructor and virtual constructor</td><td>A destructor may be virtual. A constructor may not be virtual at all. HTET 2022 Q93 asks for the non-relevant one.</td></tr>
+<tr><td><code>class</code> and <code>struct</code> in C++</td><td>Members of a class are private by default. Members of a struct are public by default. Otherwise they are the same.</td></tr>
+<tr><td>Declaring and defining a static data member</td><td>Declared inside the class with <code>static</code>. Defined once outside the class, as <code>int Counter::count = 0;</code>.</td></tr>
+</table>
+
+<h2>HTET past questions, solved</h2>
+<p>All 9 questions tagged for this topic are solved below. Each key is the key printed in the question bank. Where the key is doubtful, a trap note gives the reasoning.</p>
+
+<div class="ex"><b>HTET 2020 Q98</b> (key D). Which statement is valid? A: a friend function is always a member function. B: a static data member cannot be changed once assigned. C: a static data member can be accessed only by a static member function. D: private, protected and public may appear in any order and any number of times in a class.<br>
+<b>Why D is right.</b> Access labels can repeat and be ordered freely (checked in the program in the access section). <br>
+<b>Why the others are wrong.</b> A: a friend is not a member (program in the friend section). B: the program in the static section changes the value by hand. C: a static data member is used through an object or the class name, in any function that can see it.</div>
+
+<div class="ex"><b>HTET 2021 Q120</b> (key B). What is a copy constructor? A: moves data from one object to another. B: initialises an object with the values of another object. C: checks whether objects are equal. D: deletes copies of an object.<br>
+<b>Why B is right.</b> The copy constructor creates a new object from an existing one: <code>student s4(s1);</code> (program in the constructor section).<br>
+<b>Why the others are wrong.</b> A describes a move constructor from C++11, which is a different thing. C describes an equality operator, not a constructor. D is not a constructor concept.</div>
+
+<div class="ex"><b>HTET 2022 Q93</b> (key D). Which constructor-related concept is not relevant in C++? A: copy constructor. B: conversion constructor. C: overloaded constructor. D: virtual constructor.<br>
+<b>Why D is right.</b> C++ has no virtual constructor. The compiler rejects it with the message below.<br>
+<b>Why the others are wrong.</b> A, B and C are all valid: the copy constructor is in the program above; a constructor with one argument is a conversion constructor; a class can have several constructors, which is overloading.
+<p><b>Program</b></p><pre><code>class A {
+public:
+    virtual A() {}             // line 3: error
+};
+int main() { return 0; }</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e8_virtual_ctor.cpp:3:13: error: constructor cannot be declared 'virtual'
+    3 |     virtual A() {}             // line 3: error</code></pre></div>
+
+<div class="ex"><b>HTET 2022 Q141</b> (key C). Which statement is valid? A: a friend is always a member. B: a static data member cannot be changed once assigned. C: private, protected and public may appear in any order and any number of times. D: a static data member can be accessed only by a static member function.<br>
+<b>Why C is right.</b> Same statement as HTET 2020 Q98 D, with the options in a different order. Checked by the program in the access section.<br>
+<b>Why the others are wrong.</b> A, B and D are the same wrong statements as in 2020 Q98 (see the note there).</div>
+
+<div class="ex"><b>HTET 2026 Q138</b> (key A). Which access specifier lets the same class and its derived classes use a member, but not code outside the inheritance? A: protected. B: public. C: static. D: private.<br>
+<b>Why A is right.</b> A protected member is visible in its own class and in derived classes, and not to outside code. Figure 1 in the Diagrams section shows the grid.<br>
+<b>Why the others are wrong.</b> B is open to everyone. C is not an access specifier; it is a storage keyword. D is private, so derived classes cannot use it.</div>
+
+<div class="ex"><b>HTET 2026 Q146</b> (key A). When is the destructor of a local class object called? A: at function scope exit. B: at program end. C: at object creation. D: at the constructor call.<br>
+<b>Why A is right.</b> A local (automatic) object is destroyed when its block or function ends. In the storage program in the numerical section, <code>dtor 3</code> and <code>dtor 1</code> print at the end of f(), before "main end".<br>
+<b>Why the others are wrong.</b> B is the rule for static and global objects, not for locals. C and D are the constructor, which runs at creation.</div>
+
+<div class="ex"><b>HTET 2026 Q147</b> (key B). When a destructor is not defined in a class, the compiler generates a ______ destructor. A: private. B: default public. C: virtual. D: inline public.<br>
+<b>Why B is right.</b> The compiler supplies a public destructor. Standard C++ calls it an implicitly declared destructor, which is inline and public. The term "default" is the usual exam word for it.<br>
+<div class="trap"><b>Trap: two keys fit.</b> Option D ("inline public") describes the same implicit destructor as B, in standard-C++ words. The printed key is B and it stays. A and C are wrong: a private or virtual destructor is not what the compiler generates by default.</div></div>
+
+<div class="ex"><b>HTET 2026 Q148</b> (key B). Which declaration inside a class makes a member function usable without creating an object? A: friend void func(). B: public: static void func(). C: private: static void func(). D: virtual void func().<br>
+<b>Why B is right.</b> A public static member function is called as <code>Tool::hello()</code> with no object (program in the static section prints "static member called with no object").<br>
+<b>Why the others are wrong.</b> A is a friend, not a member, so the friend rule does not make it a member. C is private, so it cannot be called from outside the class. D is virtual, and a virtual call needs an object.</div>
+
+<div class="ex"><b>HTET 2026 Q150</b> (key printed as "A or C"). The statement is <code>~Class() {}</code> and the question asks what a destructor cannot be for proper inheritance cleanup. Options: A virtual, B inline, C static, D private.<br>
+<b>Why C is right.</b> A destructor cannot be static. The compiler rejects it: the error is shown in the destructor section.<br>
+<b>Why D also breaks cleanup.</b> A private base destructor stops a derived object from being destroyed. With <code>class A { ~A() {} }; class B : public A {}; ... B b;</code>, the compiler reports "base class 'A' has an inaccessible destructor" (checked with clang++).</div>
+<div class="trap"><b>Trap: key A is wrong.</b> For proper cleanup through a base pointer, the base destructor <b>must be virtual</b>. A virtual destructor is what the exam wants, so "cannot be virtual" is false. The key says "A or C", so the choice C is right and A should not be marked. The question data was not changed; this note only explains the reasoning. Source: NIOS Lesson 18, section 18.3, and the destructor programs in the inheritance page.</div>
+
+<h2>Numericals</h2>
+<p>Each numerical gives the code, the expected output or error, and the fast method. The output shown is the real output of the compiler or the program.</p>
+
+<div class="nqs">
+<div class="nq"><p class="q">Which line fails to compile, and why?</p>
+<dl><dt>Given</dt><dd>class Account with a private int balance and a public constructor.</dd><dt>Find</dt><dd>The line that breaks the access rule.</dd></dl>
+<ol class="steps"><li>Look at the access label of <code>balance</code>. It is in the default section, so it is private.</li><li>main() is outside the class. It cannot use a private member through an object.</li></ol>
+<p><b>Program</b></p><pre><code>class Account {
+    int balance;              // private by default
+public:
+    Account(int b) : balance(b) {}
+};
+int main() {
+    Account a(100);
+    a.balance = 5000;         // line 8: error
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e1_private.cpp:8:7: error: 'balance' is a private member of 'Account'
+    8 |     a.balance = 5000;         // line 8: error</code></pre>
+<p class="ans">Answer: line 8, <code>a.balance = 5000;</code>, because balance is private. Fast method: private members fail outside the class, always.</p></div>
+
+<div class="nq"><p class="q">Which object creation fails?</p>
+<dl><dt>Given</dt><dd>Student has one constructor that takes an int.</dd><dt>Find</dt><dd>Does <code>Student s1(1);</code> compile? Does <code>Student s2;</code>?</dd></dl>
+<p><b>Program</b></p><pre><code>class Student {
+    int rn;
+public:
+    Student(int r) : rn(r) {}   // only a one-argument constructor
+};
+int main() {
+    Student s1(1);              // OK
+    Student s2;                 // line 8: error, no default constructor
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e2_noctor.cpp:8:13: error: no matching constructor for initialization of 'Student'
+    8 |     Student s2;                 // line 8: error, no default constructor</code></pre>
+<p class="ans">Answer: <code>s1</code> is fine. <code>s2</code> fails, because no constructor takes zero arguments. Fast method: if a class has any constructor, the compiler does not supply a default one.</p></div>
+
+<div class="nq"><p class="q">Why does this default-argument constructor fail?</p>
+<dl><dt>Given</dt><dd>Two constructors: <code>student()</code> and <code>student(int = 0)</code>.</dd><dt>Find</dt><dd>The call <code>student s2;</code>.</dd></dl>
+<ol class="steps"><li>The call with no arguments matches <code>student()</code>.</li><li>It also matches <code>student(int = 0)</code>, because the argument has a default.</li><li>Two matches, neither better: the call is ambiguous.</li></ol>
+<p><b>Program</b></p><pre><code>class student {
+    int rn;
+public:
+    student() : rn(0) {}
+    student(int = 0) : rn(0) {}     // NIOS 18.2.4: this makes "student s;" ambiguous
+};
+int main() {
+    student s1(5);     // OK: only student(int) matches
+    student s2;        // error: both constructors match
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>c2_ambiguous_default.cpp:9:13: error: call to constructor of 'student' is ambiguous
+    9 |     student s2;        // error: both constructors match</code></pre>
+<p class="ans">Answer: the call is ambiguous. Fast method: never give a constructor a default for every argument if a no-argument constructor also exists.</p></div>
+
+<div class="nq"><p class="q">Trace the output. How many copy constructor calls happen, and what is the value of live at each line?</p>
+<dl><dt>Given</dt><dd>The Count class: the constructor, the copy constructor and the destructor each change a shared static counter <code>live</code>.</dd><dt>Find</dt><dd>Every printed line, in order.</dd></dl>
+<ol class="steps"><li><code>Count a;</code> is a default constructor. live = 1.</li><li><code>Count b = a;</code> is copy initialisation. Copy constructor. live = 2.</li><li><code>Count c(b);</code> is a copy constructor inside the block. live = 3.</li><li>The block ends, so c is destroyed. live = 2.</li><li><code>Count d;</code>. live = 3. End of main: d, b and a are destroyed in reverse order, live goes 2, 1, 0.</li></ol>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Count {
+    static int live;
+public:
+    Count()              { ++live; cout &lt;&lt; "default ctor, live=" &lt;&lt; live &lt;&lt; "\n"; }
+    Count(const Count &amp;) { ++live; cout &lt;&lt; "copy ctor,    live=" &lt;&lt; live &lt;&lt; "\n"; }
+    ~Count()             { --live; cout &lt;&lt; "dtor,         live=" &lt;&lt; live &lt;&lt; "\n"; }
+    static int get()     { return live; }
+};
+int Count::live = 0;
+int main() {
+    Count a;
+    Count b = a;          // copy initialisation: copy constructor
+    {
+        Count c(b);       // direct initialisation: copy constructor
+        cout &lt;&lt; "inside block, get()=" &lt;&lt; Count::get() &lt;&lt; "\n";
+    }
+    Count d;
+    cout &lt;&lt; "end of main, get()=" &lt;&lt; Count::get() &lt;&lt; "\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>default ctor, live=1
+copy ctor,    live=2
+copy ctor,    live=3
+inside block, get()=3
+dtor,         live=2
+default ctor, live=3
+end of main, get()=3
+dtor,         live=2
+dtor,         live=1
+dtor,         live=0</code></pre>
+<p class="ans">Answer: 2 copy constructor calls in the whole program (lines 2 and 3 of the output). Fast method: a line with <code>T x = y;</code> or <code>T x(y);</code> on a new object is a copy.</p></div>
+
+<div class="nq"><p class="q">In what order are the constructors and destructors called? Give the full output.</p>
+<dl><dt>Given</dt><dd>Base and Derived; then Holder, which has Base as its base and members a and b declared in that order.</dd><dt>Find</dt><dd>The order of every line printed.</dd></dl>
+<ol class="steps"><li>Derived d; calls Base ctor, then Derived ctor. The block ends: Derived dtor, then Base dtor.</li><li>Holder h; calls Base ctor, then member a (declared first), then member b, then the Holder body.</li><li>At the end of the block, the Holder body destructor runs, then b, then a, then Base.</li></ol>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+#include &lt;string&gt;
+using namespace std;
+
+class Base {
+public:
+    Base()  { cout &lt;&lt; "Base ctor\n"; }
+    ~Base() { cout &lt;&lt; "Base dtor\n"; }
+};
+
+class Derived : public Base {
+public:
+    Derived()  { cout &lt;&lt; "Derived ctor\n"; }
+    ~Derived() { cout &lt;&lt; "Derived dtor\n"; }
+};
+
+class Member {
+    string name;
+public:
+    Member(const string&amp; s) : name(s) { cout &lt;&lt; "  Member " &lt;&lt; name &lt;&lt; " ctor\n"; }
+    ~Member() { cout &lt;&lt; "  Member " &lt;&lt; name &lt;&lt; " dtor\n"; }
+};
+
+class Holder : public Base {
+    Member a, b;               // declared in this order: a, then b
+public:
+    Holder() : Base(), b("b"), a("a") {   // initialiser list written as b, then a
+        cout &lt;&lt; "Holder ctor body\n";
+    }
+    ~Holder() { cout &lt;&lt; "Holder dtor body\n"; }
+};
+
+int main() {
+    cout &lt;&lt; "start\n";
+    {
+        Derived d;
+        cout &lt;&lt; "in block\n";
+    }
+    cout &lt;&lt; "after derived block\n";
+    {
+        Holder h;
+    }
+    cout &lt;&lt; "end\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>start
+Base ctor
+Derived ctor
+in block
+Derived dtor
+Base dtor
+after derived block
+Base ctor
+  Member a ctor
+  Member b ctor
+Holder ctor body
+Holder dtor body
+  Member b dtor
+  Member a dtor
+Base dtor
+end</code></pre>
+<p class="ans">Answer: the lines in the output above. Fast method: build order is base, members in declaration order, body. Destroy order is the reverse.</p></div>
+
+<div class="nq"><p class="q">Trace the storage program. In what order are the objects created and destroyed?</p>
+<dl><dt>Given</dt><dd>A global object, a function with a local object, a static local object, a local object after it, and an array of two objects in main().</dd><dt>Find</dt><dd>The full output.</dd></dl>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class T {
+    int id;
+public:
+    T(int i) : id(i) { cout &lt;&lt; "ctor " &lt;&lt; id &lt;&lt; "\n"; }
+    ~T()             { cout &lt;&lt; "dtor " &lt;&lt; id &lt;&lt; "\n"; }
+};
+T global(0);
+void f() {
+    T a(1);
+    static T s(2);
+    T b(3);
+    cout &lt;&lt; "in f\n";
+}
+int main() {
+    cout &lt;&lt; "main start\n";
+    T arr[2] = {T(4), T(5)};
+    f();
+    cout &lt;&lt; "main end\n";
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>ctor 0
+main start
+ctor 4
+ctor 5
+ctor 1
+ctor 2
+ctor 3
+in f
+dtor 3
+dtor 1
+main end
+dtor 5
+dtor 4
+dtor 2
+dtor 0</code></pre>
+<p class="ans">Answer: the printed order. The global object is built before main(), and the static local object is built the first time f() runs. Locals are destroyed at the end of f() in reverse order (3 then 1). The array is destroyed in reverse (5 then 4). Static objects are destroyed last (2 then 0). Fast method: static and global objects die after main ends, last built first destroyed.</p></div>
+
+<div class="nq"><p class="q">Why does the Square destructor not run here?</p>
+<dl><dt>Given</dt><dd>Shape has a non-virtual destructor. Square derives from Shape and has its own destructor. The object is created with new and destroyed with delete through a Shape pointer.</dd><dt>Find</dt><dd>The output.</dd></dl>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Shape {
+public:
+    Shape()  { cout &lt;&lt; "Shape ctor\n"; }
+    ~Shape() { cout &lt;&lt; "Shape dtor\n"; }        // NOT virtual
+};
+class Square : public Shape {
+public:
+    Square()  { cout &lt;&lt; "Square ctor\n"; }
+    ~Square() { cout &lt;&lt; "Square dtor\n"; }
+};
+int main() {
+    Shape *p = new Square();
+    delete p;                                   // only ~Shape runs: undefined behaviour
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>Shape ctor
+Square ctor
+Shape dtor</code></pre>
+<p class="ans">Answer: only the Shape destructor runs. The call goes through the Shape pointer, and a non-virtual destructor is not chosen at run time, so the Square part is not cleaned up. This is undefined behaviour in standard C++. The fix is <code>virtual ~Shape()</code>, shown in the inheritance page.</p></div>
+
+<div class="nq"><p class="q">Why does this destructor call fail?</p>
+<dl><dt>Given</dt><dd>A has a private destructor and a public function that returns new A.</dd><dt>Find</dt><dd>The line that deletes the object.</dd></dl>
+<p><b>Program</b></p><pre><code>class A { ~A() {} public: static A* make() { return new A(); } };   // private destructor
+class B : public A { };
+int main() {
+    A* p = A::make();
+    delete p;                  // line 5: error, ~A is private
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e16_private_dtor.cpp:5:12: error: calling a private destructor of class 'A'
+    5 |     delete p;                  // line 5: error, ~A is private</code></pre>
+<p class="ans">Answer: <code>delete p;</code> fails, because the destructor is private. Fast method: a private destructor means the class can be destroyed only by its own members or friends.</p></div>
+
+<div class="nq"><p class="q">The NIOS Example 1 program is written as in the text. Why does it not compile, and what is the fix?</p>
+<dl><dt>Given</dt><dd>class student with data members, then a second <code>private:</code> label with getdata() and putdata(). main() calls st.getdata() and st.putdata().</dd><dt>Find</dt><dd>The errors, and a fixed version that runs.</dd></dl>
+<ol class="steps"><li>getdata() and putdata() sit under the private label, so main() cannot call them.</li><li>Change the second label to <code>public:</code>, which is the fix.</li></ol>
+<p><b>Program</b></p><pre><code>// NIOS L18 Example 1, with iostream.h replaced by &lt;iostream&gt; and void main by int main
+#include &lt;iostream&gt;
+using namespace std;
+class student {
+private:
+    char name[80];
+    int rn;
+    float marks;
+private:
+    void getdata();
+    void putdata();
+};
+void student::getdata() { cin &gt;&gt; name &gt;&gt; rn &gt;&gt; marks; }
+void student::putdata() { cout &lt;&lt; name &lt;&lt; rn &lt;&lt; marks; }
+int main() {
+    student st;
+    st.getdata();
+    st.putdata();
+    return 0;
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>n5_nios_example1.cpp:17:8: error: 'getdata' is a private member of 'student'
+n5_nios_example1.cpp:18:8: error: 'putdata' is a private member of 'student'</code></pre>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class student {
+    char name[80];
+    int rn;
+    float marks;
+public:
+    void getdata();
+    void putdata();
+};
+void student::getdata() { cin &gt;&gt; name &gt;&gt; rn &gt;&gt; marks; }
+void student::putdata() { cout &lt;&lt; name &lt;&lt; " " &lt;&lt; rn &lt;&lt; " " &lt;&lt; marks &lt;&lt; "\n"; }
+int main() {
+    student st;
+    st.getdata();
+    st.putdata();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>Ravi 12 56.5</code></pre>
+<p class="ans">Answer: two private access errors (lines 17 and 18 of the file). The fixed version prints "Ravi 12 56.5" with that input. Fast method: a function called from main() must be public.</p></div>
+
+<div class="nq"><p class="q">Trace the nesting program with the input 4 19 7. What is printed?</p>
+<dl><dt>Given</dt><dd>greatest with x, y, z; display() calls largest(); largest() returns the biggest of the three.</dd><dt>Find</dt><dd>The output.</dd></dl>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class greatest {
+    int x, y, z;
+public:
+    void getdata();
+    void display();
+    int largest();
+};
+int greatest::largest() {
+    int T;
+    if (x &gt; y) T = x; else T = y;
+    if (T &gt; z) return T; else return z;
+}
+void greatest::getdata() { cout &lt;&lt; "Enter values of x, y, z\n"; cin &gt;&gt; x &gt;&gt; y &gt;&gt; z; }
+void greatest::display() { cout &lt;&lt; "largest value " &lt;&lt; largest() &lt;&lt; "\n"; }
+int main() {
+    greatest A;
+    A.getdata();
+    A.display();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>Enter values of x, y, z
+largest value 19</code></pre>
+<p class="ans">Answer: <code>largest value 19</code>. Fast method: nested calls are just calls by name, with no object needed inside the class.</p></div>
+
+<div class="nq"><p class="q">Trace the static counter program. What value does Counter::count have at each print?</p>
+<dl><dt>Given</dt><dd>Two Counter objects. Two bump() calls, then the value is set to 10, then one more bump().</dd><dt>Find</dt><dd>The three printed values.</dd></dl>
+<ol class="steps"><li>The first two bump() calls make count = 2. Nothing is printed yet.</li><li>count is set to 10, then c2.bump() makes it 11.</li><li>All three reads see the same single copy, so all print 11.</li></ol>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+class Counter {
+public:
+    static int count;                        // static data member: one copy for the whole class
+    static void bump() { count++; }          // static member function: needs no object
+    int getCount() const { return count; }   // non-static function reads the static data
+};
+int Counter::count = 0;                      // defined outside the class
+class Mixed {                                 // access labels may repeat, in any order
+private:   int a;
+public:    int b;
+private:   int c;
+protected: int d;
+public:    void show() const { cout &lt;&lt; "labels may repeat\n"; }
+};
+int main() {
+    Counter c1, c2;
+    c1.bump();                               // static function through an object
+    Counter::bump();                         // static function through the class name
+    Counter::count = 10;                     // the static value is changed by hand
+    c2.bump();
+    cout &lt;&lt; "class name:  Counter::count = " &lt;&lt; Counter::count &lt;&lt; "\n";
+    cout &lt;&lt; "object c1:   c1.count       = " &lt;&lt; c1.count &lt;&lt; "\n";
+    cout &lt;&lt; "member fn:   c2.getCount()   = " &lt;&lt; c2.getCount() &lt;&lt; "\n";
+    Mixed m;
+    m.show();
+    return 0;
+}</code></pre><p><b>Output (compiled and run)</b></p><pre><code>class name:  Counter::count = 11
+object c1:   c1.count       = 11
+member fn:   c2.getCount()   = 11
+labels may repeat</code></pre>
+<p class="ans">Answer: 11 in all three lines. Fast method: a static data member has one copy for the class, so every object and the class name read the same value.</p></div>
+
+<div class="nq"><p class="q">Turbo style: why does this exact program fail?</p>
+<dl><dt>Given</dt><dd><code>void main()</code> with the standard header.</dd><dt>Find</dt><dd>The error.</dd></dl>
+<p><b>Program</b></p><pre><code>#include &lt;iostream&gt;
+using namespace std;
+void main()
+{
+    cout &lt;&lt; "hello\n";
+}</code></pre><p><b>Compiler output (clang++)</b></p><pre><code>e9b_voidmain.cpp:3:1: error: 'main' must return 'int'</code></pre>
+<p class="ans">Answer: main must return int. Fast method: write <code>int main()</code> and <code>return 0;</code>.</p></div>
+</div>
+
+<h2>Diagrams</h2>
+<p>Three diagrams: who may use each access specifier, the order of constructor and destructor calls, and how a friend function reaches private data.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 232" role="img" aria-label="Access grid: who can use private, protected and public members"><rect class="ab" x="20" y="8" width="200" height="56" rx="8"/><text x="120.0" y="41.0" text-anchor="middle">Access specifier</text><rect class="bx" x="220" y="8" width="170" height="56" rx="8"/><text x="305.0" y="32.5" text-anchor="middle">Own class</text><text x="305.0" y="49.5" text-anchor="middle">member functions</text><rect class="bx" x="390" y="8" width="170" height="56" rx="8"/><text x="475.0" y="32.5" text-anchor="middle">Derived class</text><text x="475.0" y="49.5" text-anchor="middle">member functions</text><rect class="bx" x="560" y="8" width="170" height="56" rx="8"/><text x="645.0" y="32.5" text-anchor="middle">Outside: main(),</text><text x="645.0" y="49.5" text-anchor="middle">objects of the class</text><rect class="bx" x="20" y="72" width="200" height="44" rx="8"/><text x="120.0" y="90.5" text-anchor="middle">private</text><text x="120.0" y="107.5" text-anchor="middle">(default in a class)</text><rect class="ab" x="220" y="72" width="170" height="44" rx="8"/><text x="305.0" y="99.0" text-anchor="middle">Yes</text><rect class="bx" x="390" y="72" width="170" height="44" rx="8"/><text x="475.0" y="99.0" text-anchor="middle" class="m">No</text><rect class="bx" x="560" y="72" width="170" height="44" rx="8"/><text x="645.0" y="99.0" text-anchor="middle" class="m">No</text><rect class="bx" x="20" y="124" width="200" height="44" rx="8"/><text x="120.0" y="142.5" text-anchor="middle">protected</text><text x="120.0" y="159.5" text-anchor="middle">(for derived classes)</text><rect class="ab" x="220" y="124" width="170" height="44" rx="8"/><text x="305.0" y="151.0" text-anchor="middle">Yes</text><rect class="ab" x="390" y="124" width="170" height="44" rx="8"/><text x="475.0" y="151.0" text-anchor="middle">Yes</text><rect class="bx" x="560" y="124" width="170" height="44" rx="8"/><text x="645.0" y="151.0" text-anchor="middle" class="m">No</text><rect class="bx" x="20" y="176" width="200" height="44" rx="8"/><text x="120.0" y="194.5" text-anchor="middle">public</text><text x="120.0" y="211.5" text-anchor="middle">(anywhere)</text><rect class="ab" x="220" y="176" width="170" height="44" rx="8"/><text x="305.0" y="203.0" text-anchor="middle">Yes</text><rect class="ab" x="390" y="176" width="170" height="44" rx="8"/><text x="475.0" y="203.0" text-anchor="middle">Yes</text><rect class="ab" x="560" y="176" width="170" height="44" rx="8"/><text x="645.0" y="203.0" text-anchor="middle">Yes</text></svg><figcaption>Figure 1. Who may use a member, by its access specifier. Read across a row. Private members are used only by the class itself; protected members also by derived classes; public members by everyone.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 330" role="img" aria-label="Constructor and destructor order arrows for one derived object and for a class with member objects"><text x="18" y="26" text-anchor="start" class="m">A. Derived d;   (Derived is derived from Base)</text><rect class="bx" x="18" y="36" width="124" height="46" rx="8"/><text x="80.0" y="64.0" text-anchor="middle">1 Base ctor</text><line class="al" x1="142" y1="59" x2="168" y2="59"/><polyline class="al" points="159.9,62.9 168,59 159.9,55.1"/><rect class="bx" x="168" y="36" width="124" height="46" rx="8"/><text x="230.0" y="64.0" text-anchor="middle">2 Derived ctor</text><line class="al" x1="292" y1="59" x2="318" y2="59"/><polyline class="al" points="309.9,62.9 318,59 309.9,55.1"/><rect class="ab" x="318" y="36" width="124" height="46" rx="8"/><text x="380.0" y="64.0" text-anchor="middle">3 object used</text><line class="al" x1="442" y1="59" x2="468" y2="59"/><polyline class="al" points="459.9,62.9 468,59 459.9,55.1"/><rect class="bx" x="468" y="36" width="124" height="46" rx="8"/><text x="530.0" y="64.0" text-anchor="middle">4 Derived dtor</text><line class="al" x1="592" y1="59" x2="618" y2="59"/><polyline class="al" points="609.9,62.9 618,59 609.9,55.1"/><rect class="bx" x="618" y="36" width="124" height="46" rx="8"/><text x="680.0" y="64.0" text-anchor="middle">5 Base dtor</text><text x="18" y="116" text-anchor="start" class="m">B. Holder h;   (members a, then b; base Base)</text><rect class="bx" x="18" y="124" width="124" height="46" rx="8"/><text x="80.0" y="152.0" text-anchor="middle">1 Base ctor</text><line class="al" x1="142" y1="147" x2="168" y2="147"/><polyline class="al" points="159.9,150.9 168,147 159.9,143.1"/><rect class="bx" x="168" y="124" width="124" height="46" rx="8"/><text x="230.0" y="152.0" text-anchor="middle">2 member a ctor</text><line class="al" x1="292" y1="147" x2="318" y2="147"/><polyline class="al" points="309.9,150.9 318,147 309.9,143.1"/><rect class="bx" x="318" y="124" width="124" height="46" rx="8"/><text x="380.0" y="152.0" text-anchor="middle">3 member b ctor</text><line class="al" x1="442" y1="147" x2="468" y2="147"/><polyline class="al" points="459.9,150.9 468,147 459.9,143.1"/><rect class="bx" x="468" y="124" width="124" height="46" rx="8"/><text x="530.0" y="152.0" text-anchor="middle">4 Holder body</text><polyline class="al" points="530,170 530,190 80,190 80,204"/><line class="al" x1="80" y1="190" x2="80" y2="204"/><polyline class="al" points="76.1,195.9 80,204 83.9,195.9"/><rect class="bx" x="18" y="204" width="124" height="46" rx="8"/><text x="80.0" y="232.0" text-anchor="middle">5 Holder dtor</text><line class="al" x1="142" y1="227" x2="168" y2="227"/><polyline class="al" points="159.9,230.9 168,227 159.9,223.1"/><rect class="bx" x="168" y="204" width="124" height="46" rx="8"/><text x="230.0" y="232.0" text-anchor="middle">6 member b dtor</text><line class="al" x1="292" y1="227" x2="318" y2="227"/><polyline class="al" points="309.9,230.9 318,227 309.9,223.1"/><rect class="bx" x="318" y="204" width="124" height="46" rx="8"/><text x="380.0" y="232.0" text-anchor="middle">7 member a dtor</text><line class="al" x1="442" y1="227" x2="468" y2="227"/><polyline class="al" points="459.9,230.9 468,227 459.9,223.1"/><rect class="bx" x="468" y="204" width="124" height="46" rx="8"/><text x="530.0" y="232.0" text-anchor="middle">8 Base dtor</text><text x="18" y="292" text-anchor="start" class="m">Construction goes base first, then members in declaration order.</text><text x="18" y="312" text-anchor="start" class="m">Destruction is the exact reverse: the derived part first, the base last.</text></svg><figcaption>Figure 2. Order of constructor and destructor calls. Row A is the single-inheritance order. Row B is the member-object order, which follows the declaration in the class, not the order of the initialiser list.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 250" role="img" aria-label="A friend function and a member function reach private data, main() is blocked"><rect class="bx" x="200" y="20" width="300" height="200" rx="10"/><text x="350" y="44" text-anchor="middle" class="a">class Account</text><rect class="ab" x="230" y="62" width="240" height="44" rx="8"/><text x="350.0" y="89.0" text-anchor="middle">balance  (private data)</text><rect class="bx" x="230" y="130" width="240" height="44" rx="8"/><text x="350.0" y="157.0" text-anchor="middle">deposit()  (member function)</text><line class="al" x1="350" y1="130" x2="350" y2="108"/><polyline class="al" points="353.9,116.1 350,108 346.1,116.1"/><rect class="bx" x="10" y="62" width="130" height="44" rx="8"/><text x="75.0" y="80.5" text-anchor="middle">audit()</text><text x="75.0" y="97.5" text-anchor="middle">(friend)</text><line class="al" x1="140" y1="84" x2="228" y2="84"/><polyline class="al" points="219.9,87.9 228,84 219.9,80.1"/><text x="186" y="76" text-anchor="middle" class="a">allowed</text><rect class="bx" x="560" y="62" width="170" height="44" rx="8"/><text x="645.0" y="80.5" text-anchor="middle">main()</text><text x="645.0" y="97.5" text-anchor="middle">(outside)</text><line class="ln" x1="560" y1="84" x2="476" y2="84"/><text x="518" y="76" text-anchor="middle" class="m">blocked</text><text x="10" y="150" text-anchor="start" class="m">Friend and members</text><text x="10" y="168" text-anchor="start" class="m">read the private data.</text><text x="560" y="150" text-anchor="start" class="m">Ordinary code outside</text><text x="560" y="168" text-anchor="start" class="m">cannot touch balance.</text></svg><figcaption>Figure 3. A friend function is not a member, but a friend declaration lets it use private data. Ordinary code outside the class is still blocked.</figcaption></figure>
+</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A class binds data and functions together. Members are private by default in a class. Labels can repeat and can be in any order.</li>
+<li>Define a member outside the class with <code>ReturnType ClassName::name(...)</code>. Nested calls are plain calls by name.</li>
+<li>A constructor has the class name, no return type, and runs when an object is created. Types: default, parameterized, copy, and with default arguments. Two no-argument constructors make the call ambiguous.</li>
+<li>A destructor has a tilde, no argument, no return value, and only one per class. It runs at scope exit, in reverse order of creation.</li>
+<li>A friend function is not a member. It is called without an object, and it can use private data.</li>
+<li>A static data member has one copy for the whole class. A static member function needs no object. A static member cannot be virtual, and a destructor cannot be static.</li>
+<li>Base constructor first, then members in declaration order, then the body. Destruction runs in reverse.</li>
+<li>Turbo style has iostream.h and void main. Standard C++ uses &lt;iostream&gt; and int main().</li>
+</ul></div>
+
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>Q1. The default access of a member declared in a class with no label is: (A) public (B) private (C) protected (D) friend</summary><p><b>Answer: (B) private.</b> NIOS 18.1: the members of a class are private by default. A struct is the one that defaults to public.</p></details>
+<details class="quiz"><summary>Q2. Which access specifier lets derived classes use a member but keeps it hidden from main()? (A) private (B) protected (C) public (D) static</summary><p><b>Answer: (B) protected.</b> Protected members are visible in their own class and in derived classes.</p></details>
+<details class="quiz"><summary>Q3. A friend function of a class: (A) is a member and gets this (B) needs an object to be called (C) can access private data (D) is inherited by derived classes</summary><p><b>Answer: (C).</b> A friend is not a member, so it has no this and is not called with an object. It can access private data. Friendship is not inherited.</p></details>
+<details class="quiz"><summary>Q4. Which is true of a destructor? (A) it takes one argument (B) it returns int (C) a class can have only one (D) it can be overloaded</summary><p><b>Answer: (C).</b> A destructor takes no argument, returns nothing, and a class has only one.</p></details>
+<details class="quiz"><summary>Q5. In Derived d; with Base as its base class, which prints first? (A) Derived ctor (B) Base ctor (C) Derived dtor (D) Base dtor</summary><p><b>Answer: (B) Base ctor.</b> The base part is built first. The output of the program above shows it.</p></details>
+<details class="quiz"><summary>Q6. Which statement calls the copy constructor? (A) S2 = S1; with S2 already existing (B) student S2 = S1; (C) S1.show(); (D) delete S1;</summary><p><b>Answer: (B).</b> A new object initialised from another object calls the copy constructor. S2 = S1 on an existing object is an assignment.</p></details>
+<details class="quiz"><summary>Q7. Which one cannot be declared static? (A) data member (B) member function (C) destructor (D) local variable of a function</summary><p><b>Answer: (C) destructor.</b> The compiler rejects "static ~A()". Static data, static member functions and static local variables are all allowed.</p></details>
+<details class="quiz"><summary>Q8. Class A has only the constructor A(int). Which statement FAILS? (A) A x(1); (B) A z; (C) A *p = new A(4); (D) A w = 5;</summary><p><b>Answer: (B) A z;</b>, because no constructor takes zero arguments. Options A, C and D call A(int), so they compile.</p></details>
+<details class="quiz"><summary>Q9. When is the destructor of a local object called? (A) at the constructor call (B) at program end (C) at scope exit (D) never</summary><p><b>Answer: (C).</b> A local object is destroyed at scope exit, as HTET 2026 Q146 asks.</p></details>
+<details class="quiz"><summary>Q10. A static member function is called as: (A) Tool.hello() (B) Tool::hello() (C) hello(Tool) (D) new Tool::hello()</summary><p><b>Answer: (B) Tool::hello().</b> The class name and the scope resolution operator call a static member with no object. Tested in the static section.</p></details>
+
+<p class="src">Sources: NIOS Computer Science 330 (Programming in C++), Lesson 18 "Classes and Objects with Constructors/Destructors": class and access modes pp. 355-357; member functions and nesting pp. 358-360; objects and arrays pp. 358-361; constructors pp. 362-364; default arguments and ambiguity pp. 364-365; destructor p. 365. Figures and programs are checked by compiling. Past questions and keys are from the question bank (HTET 2020 to 2026).</p>

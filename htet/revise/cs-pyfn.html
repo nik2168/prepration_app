@@ -1,0 +1,211 @@
+<figure class="cover"><img src="revise/img/cs-pyfn.webp" alt="A Python script in a code editor on the left, and a plotted graph of its output on the right" loading="lazy"><figcaption>Python code in an editor, with a plotted graph of its output. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AScreen-python-code-matplotlib-physics-simulation.jpg" target="_blank" rel="noopener">MikeRun, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 2 questions on this topic in 2023 and 2026. One asked which name an instance method uses for its first parameter (answer: <code>self</code>). The other asked the main reason for functions (answer: code reusability and modularity). The string part of the syllabus is tested through <code>find()</code> and similar methods. The 2026 <code>find()</code> question is solved on the Python basics page, because the question bank files it there. Here you learn the full set of string rules, so any string question can be worked out.</p>
+
+<h2>Introduction: why functions are needed</h2>
+<div class="def"><b>Function</b> A named block of statements that does one task. It can take inputs (parameters), and it can give back a result with <code>return</code>. It runs only when it is called.</div>
+<p><b>Core idea.</b> As a program grows, the same steps appear again and again, and the code becomes long and hard to fix. A function lets you write the steps once, give them a name, and call the name wherever they are needed. This gives four main benefits:</p>
+<ul>
+<li><b>Code reusability:</b> one definition, many calls.</li>
+<li><b>Modularity:</b> a large program is split into small named parts, each with one job.</li>
+<li><b>Easier debugging:</b> a bug is found inside one function, not across the whole program.</li>
+<li><b>Readability:</b> the call <code>area(r)</code> says what it does.</li>
+</ul>
+<p class="src">Source: NCERT Computer Science Class 11, Ch 7 Functions, Section 7.1 Introduction, and Section 7.2 Functions.</p>
+
+<h2>User-defined functions</h2>
+<p><b>Syntax.</b> A function is defined with the keyword <code>def</code>, a name, brackets with the parameters, a colon, and an indented body. <code>return</code> sends a value back to the caller and ends the function. A function with no <code>return</code> gives <code>None</code>.</p>
+<pre><code>def area(r, pi=3.14):
+    return pi * r * r
+
+def divide(a, b):
+    return a // b, a % b
+
+print(area(2), area(2, pi=3))
+q, r = divide(17, 5)
+print('q =', q, 'r =', r, divide(17, 5))</code></pre>
+<p class="src">Output: <code>12.56 12</code>, then <code>q = 3 r = 2 (3, 2)</code>. The function <code>divide</code> returns two values as a tuple; the line <code>q, r = divide(17, 5)</code> unpacks them.</p>
+
+<div class="cards">
+<div><h3>Parameters and arguments</h3><p>Parameters are the names in the <code>def</code> line. Arguments are the values passed in the call. Positional arguments match by order.</p></div>
+<div><h3>Default parameter</h3><p><code>pi=3.14</code> is used when the call does not pass a value. <code>area(2)</code> uses 3.14.</p></div>
+<div><h3>Keyword argument</h3><p>The call names the parameter, so order does not matter: <code>greet(msg='Hello', name='Ravi')</code>.</p></div>
+<div><h3>Return value</h3><p><code>return</code> gives a value to the caller. Without it the caller gets <code>None</code>.</p></div>
+</div>
+
+<pre><code>def greet(name, msg='Hi'):
+    return msg + ', ' + name
+print(greet('Asha'), greet(msg='Hello', name='Ravi'))</code></pre>
+<p class="src">Output: <code>Hi, Asha Hello, Ravi</code>.</p>
+
+<h3>Return and print are different</h3>
+<pre><code>def noret(x):
+    print('inside', x)
+r = noret(4)
+print('returned', r)</code></pre>
+<p class="src">Output: <code>inside 4</code>, then <code>returned None</code>. <code>print</code> shows text on screen but sends nothing back. A function that needs its result later must use <code>return</code>.</p>
+
+<h3>Scope: local and global names</h3>
+<p>A name assigned inside a function is <b>local</b> to that function. A name assigned outside any function is <b>global</b>. A local name with the same name as a global one hides it only inside the function.</p>
+<pre><code>x = 10
+def show():
+    x = 20
+    print('local x', x)
+show()
+print('global x', x)</code></pre>
+<p class="src">Output: <code>local x 20</code>, then <code>global x 10</code>. The global <code>x</code> is not changed by the function.</p>
+
+<h2>Built-in functions and modules</h2>
+<p><b>Built-in functions</b> are always available and need no import. <b>Modules</b> such as <code>math</code> must be imported first with <code>import math</code>.</p>
+<table>
+<tr><th>Function</th><th>What it does</th><th>Example and output</th></tr>
+<tr><td><code>abs(x)</code></td><td>absolute value</td><td><code>abs(-7)</code> gives 7</td></tr>
+<tr><td><code>max(a, b, ...)</code>, <code>min(...)</code></td><td>largest and smallest value</td><td><code>max(3, 9, 4)</code> gives 9; <code>min([3, 9, 4])</code> gives 3</td></tr>
+<tr><td><code>sum(seq)</code></td><td>total of numbers</td><td><code>sum(range(1, 6))</code> gives 15</td></tr>
+<tr><td><code>pow(x, y)</code></td><td>x to the power y</td><td><code>pow(2, 5)</code> gives 32</td></tr>
+<tr><td><code>round(x, n)</code></td><td>round to n decimals</td><td><code>round(3.14159, 2)</code> gives 3.14</td></tr>
+<tr><td><code>len(seq)</code></td><td>number of items or characters</td><td><code>len("hello")</code> gives 5</td></tr>
+<tr><td><code>type(x)</code></td><td>the type of x</td><td><code>type(5)</code> is int</td></tr>
+</table>
+<pre><code>import math
+print(math.sqrt(16), math.floor(-2.5), math.ceil(2.1))</code></pre>
+<p class="src">Output: <code>4.0 -3 3</code>. <code>math.floor</code> rounds down, so -2.5 becomes -3. Verified in Python 3.9.</p>
+<div class="trap"><b>Rounding trap.</b> <code>round()</code> rounds halves to the even number. <code>round(2.5)</code> gives 2, <code>round(3.5)</code> gives 4, and <code>round(-2.5)</code> gives -2. Verified output: <code>4 2 -2 2.5</code> for <code>round(3.5), round(2.5), round(-2.5), abs(-2.5)</code>. Do not expect 3 from <code>round(2.5)</code>.</div>
+
+<h2>Strings: creating and accessing</h2>
+<div class="def"><b>String</b> A sequence of characters, written inside single quotes, double quotes or triple quotes. The empty string <code>""</code> has length 0.</div>
+<p><b>Creating.</b> Single and double quotes are the same. Triple quotes allow a string to run over several lines. A backslash starts an escape sequence: <code>\n</code> is a new line, <code>\t</code> is a tab, and <code>\'</code> is a quote character inside single quotes.</p>
+<pre><code>s = 'it\'s'
+print(repr('it\'s'), repr("tab\there"))</code></pre>
+<p class="src">Output: <code>"it's"</code> and <code>'tab\there'</code>. <code>repr()</code> shows the string as Python would write it, so the tab appears as <code>\t</code>.</p>
+
+<p><b>Accessing characters.</b> Each character has an index. Counting from the left, the first character is at index 0. Counting from the right, the last character is at index -1. See Figure 1.</p>
+<pre><code>s = "PYTHON"
+print(s[0], s[-1], s[1:4], s[::-1], s[-3:], s[:2], len(s))
+print(s[::2], s[1::2], s[-1:-4:-1])
+print(s[1:100], repr(s[4:1]))
+s[6]</code></pre>
+<p class="src">Output: <code>P N YTH NOHTYP HON PY 6</code>, then <code>PTO YHN NOH</code>, then <code>YTHON ''</code>. The last line <code>s[6]</code> stops the program with <code>IndexError: string index out of range</code>, because the valid indices are 0 to 5.</p>
+
+<h3>Slicing rules</h3>
+<ol class="steps">
+<li><code>s[start:stop]</code> includes <code>start</code> and stops <em>before</em> <code>stop</code>. So <code>s[1:4]</code> is <code>YTH</code>, which is three characters.</li>
+<li>If <code>start</code> is left out, it is 0. If <code>stop</code> is left out, it runs to the end.</li>
+<li>A third number is the step: <code>s[::2]</code> takes every second character.</li>
+<li>A negative step runs from right to left: <code>s[::-1]</code> reverses the string.</li>
+<li>A slice that is out of range does not fail. <code>s[1:100]</code> gives <code>YTHON</code>. A slice that runs the wrong way gives an empty string, so <code>s[4:1]</code> is <code>''</code>.</li>
+</ol>
+
+<h2>String operations</h2>
+<table>
+<tr><th>Operation</th><th>Meaning</th><th>Example (verified output)</th></tr>
+<tr><td><code>+</code></td><td>join two strings</td><td><code>'3' + '4'</code> gives <code>34</code></td></tr>
+<tr><td><code>*</code></td><td>repeat a string</td><td><code>"ab" * 3</code> gives <code>ababab</code></td></tr>
+<tr><td><code>in</code>, <code>not in</code></td><td>is a piece of text present</td><td><code>'YT' in "PYTHON"</code> gives True</td></tr>
+<tr><td><code>len()</code></td><td>number of characters</td><td><code>len("a\tb")</code> gives 3, because a tab is one character</td></tr>
+<tr><td><code>&lt;</code>, <code>&gt;</code>, <code>==</code></td><td>compare by character code, left to right</td><td><code>'a' &lt; 'b'</code> is True; <code>'Z' &lt; 'a'</code> is True</td></tr>
+</table>
+
+<h3>Common methods</h3>
+<pre><code>print("Happy Python Learning".find('py', 2), "Happy Python Learning".find('zz'))
+print("a,b,c".split(','), '-'.join(['x', 'y', 'z']), '  pad  '.strip() + '|')
+print("Python is fun".title(), "python".capitalize(), "ab cd".replace(" ", ""))
+print('abc'.replace('b', 'X'), '42'.isdigit(), 'ab'.upper().center(6, '*'))
+print('{} scored {:.1f}%'.format('Asha', 87.456), f"{3*4} items")
+print("Python".index('z'))</code></pre>
+<p class="src">Output: <code>3 -1</code>, then <code>['a', 'b', 'c'] x-y-z pad|</code>, then <code>Python Is Fun Python abcd</code>, then <code>aXc True **AB**</code>, then <code>Asha scored 87.5% 12 items</code>. The last line raises <code>ValueError: substring not found</code>.</p>
+<ul>
+<li><code>find(x)</code> gives the first index of x, or -1 if x is not present. <code>index(x)</code> gives the same index but raises ValueError when x is absent.</li>
+<li><code>split()</code> returns a list; <code>join()</code> puts a list of strings together with a given separator.</li>
+<li><code>strip()</code> removes spaces at both ends; <code>isdigit()</code> is True when every character is a digit.</li>
+</ul>
+
+<h3>Strings cannot be changed in place</h3>
+<pre><code>s = "PYTHON"
+try:
+    s[0] = 'J'
+except TypeError as e:
+    print('TypeError:', e)
+print('J' + s[1:])</code></pre>
+<p class="src">Output: <code>TypeError: 'str' object does not support item assignment</code>, then <code>JYTHON</code>. To change a string, build a new one. The original is not changed.</p>
+
+<h2>Diagrams</h2>
+<p>Figure 1 maps each character of "PYTHON" to its positive and negative index. Figure 1 also shows the slice <code>s[1:4]</code>.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 270" role="img" aria-label="Index map of the string PYTHON with indices 0 to 5 and negative indices -6 to -1"><text x="380" y="24" text-anchor="middle" font-size="15" class="a">s = "PYTHON": positive and negative indices</text><text x="130.0" y="70" text-anchor="middle" font-size="13" class="m">0</text><rect x="80" y="80" width="100" height="50" rx="6" class="bx"/><text x="130.0" y="112" text-anchor="middle" font-size="20">P</text><text x="130.0" y="160" text-anchor="middle" font-size="13" class="m">-6</text><text x="235.0" y="70" text-anchor="middle" font-size="13" class="m">1</text><rect x="185" y="80" width="100" height="50" rx="6" class="ab"/><text x="235.0" y="112" text-anchor="middle" font-size="20">Y</text><text x="235.0" y="160" text-anchor="middle" font-size="13" class="m">-5</text><text x="340.0" y="70" text-anchor="middle" font-size="13" class="m">2</text><rect x="290" y="80" width="100" height="50" rx="6" class="ab"/><text x="340.0" y="112" text-anchor="middle" font-size="20">T</text><text x="340.0" y="160" text-anchor="middle" font-size="13" class="m">-4</text><text x="445.0" y="70" text-anchor="middle" font-size="13" class="m">3</text><rect x="395" y="80" width="100" height="50" rx="6" class="ab"/><text x="445.0" y="112" text-anchor="middle" font-size="20">H</text><text x="445.0" y="160" text-anchor="middle" font-size="13" class="m">-3</text><text x="550.0" y="70" text-anchor="middle" font-size="13" class="m">4</text><rect x="500" y="80" width="100" height="50" rx="6" class="bx"/><text x="550.0" y="112" text-anchor="middle" font-size="20">O</text><text x="550.0" y="160" text-anchor="middle" font-size="13" class="m">-2</text><text x="655.0" y="70" text-anchor="middle" font-size="13" class="m">5</text><rect x="605" y="80" width="100" height="50" rx="6" class="bx"/><text x="655.0" y="112" text-anchor="middle" font-size="20">N</text><text x="655.0" y="160" text-anchor="middle" font-size="13" class="m">-1</text><text x="74" y="70" text-anchor="end" font-size="12" class="m">index</text><text x="74" y="160" text-anchor="end" font-size="12" class="m">index</text><text x="380" y="190" text-anchor="middle" font-size="13" class="m">Top row: positive index, counted from the left starting at 0</text><text x="380" y="208" text-anchor="middle" font-size="13" class="m">Bottom row: negative index, counted from the right starting at -1</text><line x1="185" y1="232" x2="495" y2="232" class="al"/><text x="380" y="252" text-anchor="middle" font-size="14" class="a">s[1:4] = "YTH": start 1 is included, stop 4 is not (highlighted)</text></svg><figcaption>Figure 1. The string PYTHON: positive indices 0 to 5 from the left, negative indices -6 to -1 from the right. The highlighted cells are s[1:4], which is YTH.</figcaption></figure>
+</div>
+
+<h2>Numericals</h2>
+<div class="nqs">
+<div class="nq"><p class="q">For <code>s = "PYTHON"</code>, find <code>s[1:4]</code>, <code>s[::-1]</code>, <code>s[::2]</code> and <code>len(s) * 2</code>.</p>
+<dl><dt>Given</dt><dd>indices 0 to 5: P Y T H O N</dd><dt>Find</dt><dd>four results</dd></dl>
+<ol class="steps"><li><code>s[1:4]</code> takes indices 1, 2 and 3: Y, T, H.</li><li><code>s[::-1]</code> reverses all six characters.</li><li><code>s[::2]</code> takes indices 0, 2, 4: P, T, O.</li><li><code>len(s) * 2 = 12</code>.</li></ol>
+<p class="ans">Answer: YTH, NOHTYP, PTO, 12 (verified).</p></div>
+
+<div class="nq"><p class="q">For <code>t = "Happy Python Learning"</code>, find <code>t.find('Py')</code>, <code>t.find('py')</code> and <code>t.count('n')</code>.</p>
+<dl><dt>Given</dt><dd>the string t</dd><dt>Find</dt><dd>position or count</dd></dl>
+<ol class="steps"><li>The capital <code>P</code> of "Python" is at index 6. So <code>find('Py')</code> gives 6.</li><li>Lowercase <code>py</code> is at index 3, inside "Happy".</li><li>Lowercase <code>n</code> appears once in "Python" and twice in "Learning".</li></ol>
+<p class="ans">Answer: 6, 3 and 3 (verified output <code>6 3 3</code>).</p></div>
+
+<div class="nq"><p class="q">What does <code>f(3)</code>, <code>f(3, 4)</code> and <code>f(b=5, a=1)</code> give, for <code>def f(a, b=2): return a * b + 1</code>?</p>
+<dl><dt>Given</dt><dd>default b = 2</dd><dt>Find</dt><dd>three return values</dd></dl>
+<ol class="steps"><li><code>f(3)</code>: b is 2, so <code>3 * 2 + 1 = 7</code>.</li><li><code>f(3, 4)</code>: <code>3 * 4 + 1 = 13</code>.</li><li><code>f(b=5, a=1)</code>: <code>1 * 5 + 1 = 6</code>.</li></ol>
+<p class="ans">Answer: 7, 13 and 6 (verified output <code>7 13 6</code>).</p></div>
+
+<div class="nq"><p class="q">Evaluate <code>round(3.5)</code>, <code>round(2.5)</code> and <code>round(-2.5)</code>.</p>
+<dl><dt>Given</dt><dd>three halves</dd><dt>Find</dt><dd>rounded values</dd></dl>
+<ol class="steps"><li>Halves go to the nearest even whole number.</li><li>3.5 goes to 4; 2.5 goes to 2; -2.5 goes to -2.</li></ol>
+<p class="ans">Answer: 4, 2 and -2 (verified).</p></div>
+
+<div class="nq"><p class="q">Find <code>"data"[-2]</code> and <code>len("a\tb")</code>.</p>
+<dl><dt>Given</dt><dd>the string data, and a string with a tab</dd><dt>Find</dt><dd>one character and a length</dd></dl>
+<ol class="steps"><li>From the right, index -1 is a and -2 is t.</li><li>The tab is one character, so the string has three characters.</li></ol>
+<p class="ans">Answer: t and 3 (verified).</p></div>
+</div>
+
+<h2>Method for MCQs on this topic</h2>
+<ol class="steps">
+<li>For a function question, find what the call passes in and what <code>return</code> sends back. Output from <code>print</code> inside the function is not a return value.</li>
+<li>For a string slice, write the indices 0 to n-1 under the characters first, then apply the rule: start included, stop excluded.</li>
+<li>For a method question, check the result when the text is missing. <code>find</code> gives -1, <code>index</code> raises an error.</li>
+<li>Remember that strings cannot be changed in place. If an option says "change s[0]", it is wrong.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>Difference</th></tr>
+<tr><td><code>return</code> and <code>print</code></td><td><code>return</code> gives a value to the caller; <code>print</code> only shows it.</td></tr>
+<tr><td><code>find</code> and <code>index</code></td><td><code>find</code> gives -1 when absent; <code>index</code> raises ValueError.</td></tr>
+<tr><td><code>s[1:4]</code> and <code>s[1:5]</code></td><td>Stop is excluded: <code>s[1:4]</code> has 3 characters, <code>s[1:5]</code> has 4.</td></tr>
+<tr><td>Local and global <code>x</code></td><td>Assigning inside a function creates a local name; the global one is unchanged.</td></tr>
+<tr><td><code>round</code> and <code>math.floor</code></td><td><code>round</code> goes to the nearest even on a half; <code>math.floor</code> always goes down.</td></tr>
+</table>
+
+<h2>Past questions solved</h2>
+<p><b>HTET 2023 Q134 (key C).</b> In an instance method, the first parameter is conventionally named <code>self</code>. It refers to the object that calls the method. "primary" and "secondary" are not Python words, and "selfie" is not the name used by Python (any name works in Python, but the convention and the key is <code>self</code>).</p>
+
+<p><b>HTET 2026 Q127 (key B).</b> The primary need for functions is code reusability and modularity: write once, call many times, and split a program into parts. More variables (A) does not follow from functions. Complex syntax (C) is not a benefit. Faster execution speed (D) is not the reason functions exist: a function call does not speed up code.</p>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>A function is defined with <code>def</code>, runs only when called, and gives a value with <code>return</code>.</li>
+<li>Default and keyword arguments make calls flexible. A function with no <code>return</code> gives <code>None</code>.</li>
+<li>Names assigned inside a function are local. <code>math</code> must be imported; <code>len</code>, <code>max</code>, <code>round</code> are built in.</li>
+<li>Strings are sequences: index 0 is the first character, -1 is the last. Slice <code>[start:stop]</code> excludes stop.</li>
+<li><code>find</code> returns -1 when absent; <code>index</code> raises an error. Strings are immutable.</li>
+</ul>
+</div>
+
+<h2>Quiz</h2>
+<details class="quiz"><summary>Q1. Which keyword starts a function definition?<br>A) func &nbsp; B) define &nbsp; C) def &nbsp; D) function</summary><p>Answer: C. <code>def</code> is the Python keyword.</p></details>
+<details class="quiz"><summary>Q2. What does <code>return</code> do?<br>A) prints a value &nbsp; B) ends the function and sends a value back &nbsp; C) starts a loop &nbsp; D) imports a module</summary><p>Answer: B. The caller receives the value.</p></details>
+<details class="quiz"><summary>Q3. For <code>def f(a, b=2): return a + b</code>, what is <code>f(5)</code>?<br>A) 5 &nbsp; B) 7 &nbsp; C) 2 &nbsp; D) error</summary><p>Answer: B (7). b takes its default value 2.</p></details>
+<details class="quiz"><summary>Q4. What is <code>"PYTHON"[::-1]</code>?<br>A) PYTHON &nbsp; B) NOHTYP &nbsp; C) NOHTY &nbsp; D) PTO</summary><p>Answer: B (NOHTYP). A step of -1 reverses the string.</p></details>
+<details class="quiz"><summary>Q5. What is <code>"data"[-2]</code>?<br>A) d &nbsp; B) a &nbsp; C) t &nbsp; D) error</summary><p>Answer: C (t). From the right, -1 is a and -2 is t.</p></details>
+<details class="quiz"><summary>Q6. What is <code>round(2.5)</code>?<br>A) 3 &nbsp; B) 2 &nbsp; C) 2.0 &nbsp; D) 2.5</summary><p>Answer: B (2). round goes to the nearest even number on a half. Verified.</p></details>
+<details class="quiz"><summary>Q7. What does <code>"Python".find('z')</code> give?<br>A) 0 &nbsp; B) -1 &nbsp; C) 6 &nbsp; D) an error</summary><p>Answer: B (-1). find returns -1 for text that is absent. index would raise an error.</p></details>
+<details class="quiz"><summary>Q8. What is <code>"ab" * 3</code>?<br>A) ab3 &nbsp; B) ababab &nbsp; C) a b a b a b &nbsp; D) error</summary><p>Answer: B. Multiplying a string repeats it.</p></details>
+<details class="quiz"><summary>Q9. Strings cannot be changed in place. Which code gives a new string that starts with J, for <code>s = "PYTHON"</code>?<br>A) <code>s[0] = 'J'</code> &nbsp; B) <code>'J' + s[1:]</code> &nbsp; C) <code>s.append('J')</code> &nbsp; D) <code>s.set(0, 'J')</code></summary><p>Answer: B (JYTHON). Option A raises TypeError, and C and D are not string methods.</p></details>
+<details class="quiz"><summary>Q10. What does <code>"hello world".split()</code> give?<br>A) "hello world" &nbsp; B) ['hello', 'world'] &nbsp; C) ['h', 'e', 'l'] &nbsp; D) error</summary><p>Answer: B. split with no argument splits at spaces. Verified.</p></details>
+
+<p class="src">Sources: NCERT Computer Science Class 11, Ch 7 Functions (Sections 7.1 to 7.3, user-defined and built-in functions) and Ch 8 Strings (Sections 8.2 Strings and 8.3 String operations). Examples were run in Python 3.9.6.</p>

@@ -1,0 +1,181 @@
+<figure class="cover"><img src="revise/img/cs-comm.webp" alt="A multi-core network cable with coloured twisted pairs, shown against a centimetre ruler" loading="lazy"><figcaption>A multi-core network cable with twisted, coloured pairs, shown against a ruler. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AOptical_fiber_cable-01ASD.jpg" target="_blank" rel="noopener">Asurnipal, CC BY-SA 4.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What HTET asked:</b> 6 questions, 2022 to 2024. They cover datagram (connectionless) networks, the Nyquist sampling rule, a checksum for header errors, elastic traffic, a bit-rate calculation from page size, and circuit switching. Be sure you know which media are guided and which are unguided, and what Wi-Fi and Bluetooth each do.</p>
+
+<h2>Introduction: what is data communication?</h2>
+<div class="def"><b>Definition</b> <b>Data communication</b> is the transfer of digital data between two or more computers over a <b>channel</b> (the path the signal travels). The channel can be a copper wire, an optical fibre, or air and space (wireless). A <b>transmission medium</b> is the physical or wireless material that carries the signal.</div>
+<p>A communication system has five parts: the <b>sender</b>, the <b>message</b>, the <b>transmission medium (channel)</b>, the <b>receiver</b>, and the <b>protocol</b> (the rules both sides follow). NCERT CS Class 12, Ch 11, section 11.2 lists these components. NIOS 330, Lesson 5, section 5.1.1 gives the same basic elements.</p>
+<p>The speed and quality of a channel depend on two things: its <b>bandwidth</b> and its <b>data transfer rate</b>. Bandwidth is the range of frequencies a channel can carry, measured in <b>hertz (Hz)</b>. The data transfer rate (bit rate) is the number of bits sent per second, measured in <b>bps</b>. Higher bandwidth gives a higher data rate (NCERT Ch 11, section 11.3). Do not mix the two: bandwidth is in Hz, the data rate is in bps.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 11 (Data Communication), sections 11.1 to 11.3; NIOS 330, Lesson 5 (Data Communication and Networking), sections 5.1 and 5.2.</p>
+
+<h2>Core idea: guided and unguided media</h2>
+<p>Every transmission medium is either <b>guided</b> or <b>unguided</b>. This split is the key to most questions on this topic.</p>
+<ul>
+<li><b>Guided (wired) media</b>: the signal is carried inside a physical cable along a fixed path. Examples: twisted pair, coaxial cable, optical fibre.</li>
+<li><b>Unguided (wireless) media</b>: the signal travels through air, vacuum or space, with an antenna at each end. Examples: radio, microwave, infrared, satellite.</li>
+</ul>
+<p>Fibre optics is guided media, not unguided or wireless. (HTET 2024 Q100 is a computer-networks question, solved on the Computer networks page.)</p>
+
+<h2>Types of media, with worked steps</h2>
+<div class="cards">
+<div><h3>Twisted pair (guided)</h3><p>Two insulated copper wires twisted together in a helix. The twist reduces interference between the pairs. It is cheap and common in telephone lines and LAN (Ethernet) cables. Two kinds: <b>UTP</b> (unshielded) and <b>STP</b> (shielded). It is the slowest of the three guided media (NIOS 330, Lesson 5, section 5.3).</p></div>
+<div><h3>Coaxial cable (guided)</h3><p>A stiff copper core, surrounded by insulation, a metal shield (braid) and an outer jacket. The shield gives better protection from noise, so coaxial cable carries more bandwidth than twisted pair. Used in cable TV and older Ethernet networks (NCERT Ch 11, section 11.6.1 (B)).</p></div>
+<div><h3>Optical fibre (guided)</h3><p>A thin glass or plastic core that carries <b>light</b>. It has very high bandwidth, low signal loss over long distances, and it is not affected by electromagnetic interference. It is the most secure of the guided media and the best choice for long-distance links (NIOS 330, Lesson 5, section 5.3; NCERT Ch 11, section 11.6.1 (C)).</p></div>
+<div><h3>Radio (unguided)</h3><p>Radio waves spread in all directions. They are used for broadcast (AM, FM) and for Wi-Fi and Bluetooth, which use radio frequencies. Radio waves can pass through walls.</p></div>
+<div><h3>Microwave (unguided)</h3><p>Highly directional. The sending and receiving antennas must face each other, with a clear line of sight. Used by terrestrial microwave towers and for satellite links. Microwave signals need repeaters or towers along a long route.</p></div>
+<div><h3>Infrared (unguided)</h3><p>Short-range signals that cannot pass through walls. Used in TV remote controls and short data links between devices in one room (NIOS 330, Lesson 5, section 5.3, item 3).</p></div>
+<div><h3>Satellite (unguided)</h3><p>Ground stations send a microwave signal up to a communication satellite, which relays it back down to another ground station. The signal travels through space (NIOS 330, Lesson 5, section 5.3, item 4).</p></div>
+</div>
+
+<div class="ex"><b>Worked example.</b> A question asks: "Which medium is <i>unguided</i> and needs a line of sight between antennas?" Steps: (1) Unguided means wireless, so drop twisted pair, coaxial and fibre. (2) Among radio, microwave, infrared and satellite, "line of sight between antennas" describes <b>microwave</b>. Answer: microwave.</div>
+
+<h3>Wireless technologies</h3>
+<div class="def"><b>Bluetooth</b> is a short-range wireless technology (WPAN) that works in the unlicensed 2.4 GHz band. NCERT says it reaches about <b>10 m</b> at a speed of 1 to 2 Mbps. Devices within 10 m form a <b>piconet</b>: one master and up to 7 active slaves (NCERT CS Class 12, Ch 11, section 11.6.3 (A)).</div>
+<p><b>Wi-Fi</b> is a wireless LAN defined by the IEEE standard <b>802.11</b>. Devices such as laptops and phones connect to an <b>access point (AP)</b>, and the AP connects to a wired router, switch or hub. Wi-Fi covers a building or floor, much wider than Bluetooth. It is faster than Bluetooth and is used for large file transfer and Internet access (NCERT Ch 11, section 11.6.3 (B); NIOS 330, Lesson 5, section 5.3, item 6).</p>
+<div class="ex"><b>Worked example: Wi-Fi or Bluetooth?</b> A question: "A headset connects to a phone 2 m away. Which technology?" Steps: (1) Distance is short, under 10 m. (2) This is a personal device link, not a building network. (3) Bluetooth is the WPAN technology for this. Answer: Bluetooth. Now: "A laptop downloads a large file from a router 20 m away through a wall." Steps: (1) Long range, a network connection, and a fast speed. (2) That is a LAN link. Answer: Wi-Fi.</div>
+
+<h3>Cloud computing (public and private)</h3>
+<div class="def"><b>Cloud computing</b> means data and software are stored and run on servers on the Internet ("the cloud"), and users reach them through a web browser. Users pay for what they use and do not need to install the software on their own machine (NIOS 330, Lesson 6, section 6.7).</div>
+<div class="cards">
+<div><h3>Public cloud</h3><p>Services are offered to the general public over the Internet by a provider. Many customers share the same servers. Cheapest to start, and the provider manages the hardware.</p></div>
+<div><h3>Private cloud</h3><p>Cloud services used by one organisation only. The servers can be inside the organisation or hosted for it. More control over security and data, usually at higher cost.</p></div>
+</div>
+<p class="src">Source: NIOS 330, Lesson 6 (Internet), section 6.7 (cloud computing); public and private cloud definitions are standard textbook knowledge (NIST cloud definition), not from the local NCERT or NIOS text.</p>
+
+<h3>Comparison table: guided media</h3>
+<table>
+<tr><th>Medium</th><th>Carries</th><th>Bandwidth and speed</th><th>Interference</th><th>Typical use</th></tr>
+<tr><td>Twisted pair</td><td>Electrical signal</td><td>Lowest of the three</td><td>Most (twist reduces it)</td><td>Telephone, LAN (Ethernet) cables</td></tr>
+<tr><td>Coaxial cable</td><td>Electrical signal</td><td>More than twisted pair</td><td>Less (metal shield)</td><td>Cable TV, older Ethernet</td></tr>
+<tr><td>Optical fibre</td><td>Light pulses</td><td>Highest</td><td>Not affected by electrical noise</td><td>Long distance, backbone links</td></tr>
+</table>
+
+<h3>Comparison table: Bluetooth and Wi-Fi</h3>
+<table>
+<tr><th>Feature</th><th>Bluetooth</th><th>Wi-Fi</th></tr>
+<tr><td>Type</td><td>WPAN (personal area)</td><td>WLAN (local area), IEEE 802.11</td></tr>
+<tr><td>Range (NCERT)</td><td>About 10 m</td><td>Covers a building or floor</td></tr>
+<tr><td>Speed (NCERT and NIOS)</td><td>1 to 2 Mbps (NCERT)</td><td>Faster than Bluetooth (NIOS)</td></tr>
+<tr><td>Needs</td><td>Two paired devices (master and slaves)</td><td>An access point and a wired network link</td></tr>
+<tr><td>Typical use</td><td>Headset, keyboard, mouse, printer</td><td>Internet access, large file transfer</td></tr>
+</table>
+
+<h3>Mobile generations (NCERT Ch 11, section 11.7)</h3>
+<table>
+<tr><th>Generation</th><th>Approximate start (NCERT)</th><th>What it carries</th></tr>
+<tr><td>1G</td><td>Around 1982</td><td>Analog voice calls only</td></tr>
+<tr><td>2G</td><td>Around 1991</td><td>Digital voice, better security, SMS and MMS</td></tr>
+<tr><td>3G</td><td>Introduced around 2001</td><td>Digital voice and data, Internet access, faster</td></tr>
+<tr><td>4G</td><td>Developed later (NCERT)</td><td>Interactive multimedia, video, broadband Internet</td></tr>
+<tr><td>5G</td><td>Newer (NCERT)</td><td>Expected to allow data in Gbps</td></tr>
+</table>
+<p>WiMAX (Worldwide Interoperability for Microwave Access) is also a wireless network technology. It spans a larger area than Wi-Fi with a higher data rate, so NCERT says it is used in MAN applications (NCERT Ch 11, section 11.7 box).</p>
+<p class="src">Source: NCERT CS Class 12, Ch 11, sections 11.6.3 and 11.7; NIOS 330, Lesson 5, section 5.3.</p>
+
+<h2>Diagrams</h2>
+<p>Three figures: the tree of transmission media, a Bluetooth piconet, and the unit ladder for bit rates.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 690 382" role="img" aria-label="Tree of transmission media: guided media (twisted pair, coaxial, optical fibre) and unguided media (radio, microwave, infrared, satellite)"><rect class="ab" x="20" y="140" width="150" height="50" rx="6"/><text x="95.0" y="170.0" font-size="14" text-anchor="middle">Transmission media</text><line class="al" x1="170" y1="165" x2="230" y2="100"/><polyline class="al" points="227.5,109.7 230,100 220.6,103.3"/><line class="al" x1="170" y1="165" x2="230" y2="240"/><polyline class="al" points="220.8,236.0 230,240 228.2,230.2"/><rect class="bx" x="230" y="75" width="150" height="50" rx="6"/><text x="305.0" y="105.0" font-size="14" text-anchor="middle">Guided (wired)</text><rect class="bx" x="230" y="215" width="150" height="50" rx="6"/><text x="305.0" y="245.0" font-size="14" text-anchor="middle">Unguided (wireless)</text><line class="al" x1="380" y1="100" x2="440" y2="47"/><polyline class="al" points="436.5,56.4 440,47 430.3,49.3"/><rect class="bx" x="440" y="30" width="230" height="34" rx="6"/><text x="555.0" y="45.0" font-size="14" text-anchor="middle">Twisted pair</text><text class="m" x="555.0" y="62.0" font-size="12" text-anchor="middle">copper pairs, telephone, LAN</text><line class="al" x1="380" y1="100" x2="440" y2="93"/><polyline class="al" points="431.8,98.7 440,93 430.7,89.4"/><rect class="bx" x="440" y="76" width="230" height="34" rx="6"/><text x="555.0" y="91.0" font-size="14" text-anchor="middle">Coaxial cable</text><text class="m" x="555.0" y="108.0" font-size="12" text-anchor="middle">copper core, shield, cable TV</text><line class="al" x1="380" y1="100" x2="440" y2="139"/><polyline class="al" points="430.0,138.1 440,139 435.2,130.3"/><rect class="bx" x="440" y="122" width="230" height="34" rx="6"/><text x="555.0" y="137.0" font-size="14" text-anchor="middle">Optical fibre</text><text class="m" x="555.0" y="154.0" font-size="12" text-anchor="middle">light in glass or plastic</text><line class="al" x1="380" y1="240" x2="440" y2="197"/><polyline class="al" points="435.6,206.0 440,197 430.1,198.3"/><rect class="bx" x="440" y="180" width="230" height="34" rx="6"/><text x="555.0" y="195.0" font-size="14" text-anchor="middle">Radio</text><text class="m" x="555.0" y="212.0" font-size="12" text-anchor="middle">broadcast, all directions</text><line class="al" x1="380" y1="240" x2="440" y2="243"/><polyline class="al" points="430.9,247.2 440,243 431.4,237.9"/><rect class="bx" x="440" y="226" width="230" height="34" rx="6"/><text x="555.0" y="241.0" font-size="14" text-anchor="middle">Microwave</text><text class="m" x="555.0" y="258.0" font-size="12" text-anchor="middle">line of sight, towers</text><line class="al" x1="380" y1="240" x2="440" y2="289"/><polyline class="al" points="430.2,287.1 440,289 436.1,279.8"/><rect class="bx" x="440" y="272" width="230" height="34" rx="6"/><text x="555.0" y="287.0" font-size="14" text-anchor="middle">Infrared</text><text class="m" x="555.0" y="304.0" font-size="12" text-anchor="middle">short range, TV remote</text><line class="al" x1="380" y1="240" x2="440" y2="335"/><polyline class="al" points="431.3,330.0 440,335 439.3,325.0"/><rect class="bx" x="440" y="318" width="230" height="34" rx="6"/><text x="555.0" y="333.0" font-size="14" text-anchor="middle">Satellite</text><text class="m" x="555.0" y="350.0" font-size="12" text-anchor="middle">signal relayed from space</text><text class="m" x="10" y="22" font-size="13" text-anchor="start">Wired: signal travels along a physical path</text><text class="m" x="10" y="368" font-size="13" text-anchor="start">Wireless: signal goes through air or space</text></svg><figcaption>Figure 1. Transmission media. Guided media are wired; unguided media are wireless. Use this tree to answer every "guided or unguided" question.</figcaption></figure>
+<figure><svg viewBox="0 0 500 380" role="img" aria-label="Bluetooth piconet: one master device and up to seven active slave devices within about 10 metres"><circle class="ln" cx="250" cy="185" r="155" stroke-dasharray="6 5"/><text class="a" x="250" y="18" font-size="14" text-anchor="middle">Piconet: range about 10 m</text><line class="ln" x1="250" y1="185" x2="250.0" y2="70.0"/><circle class="bx" cx="250.0" cy="70.0" r="27"/><text x="250.0" y="75.0" font-size="12" text-anchor="middle">Slave 1</text><line class="ln" x1="250" y1="185" x2="339.91062048382344" y2="113.29867278624565"/><circle class="bx" cx="339.9" cy="113.3" r="27"/><text x="339.9" y="118.3" font-size="12" text-anchor="middle">Slave 2</text><line class="ln" x1="250" y1="185" x2="362.1167099009097" y2="210.58990740497615"/><circle class="bx" cx="362.1" cy="210.6" r="27"/><text x="362.1" y="215.6" font-size="12" text-anchor="middle">Slave 3</text><line class="ln" x1="250" y1="185" x2="299.8966299985192" y2="288.61141980877824"/><circle class="bx" cx="299.9" cy="288.6" r="27"/><text x="299.9" y="293.6" font-size="12" text-anchor="middle">Slave 4</text><line class="ln" x1="250" y1="185" x2="200.1033700014808" y2="288.61141980877824"/><circle class="bx" cx="200.1" cy="288.6" r="27"/><text x="200.1" y="293.6" font-size="12" text-anchor="middle">Slave 5</text><line class="ln" x1="250" y1="185" x2="137.8832900990903" y2="210.58990740497617"/><circle class="bx" cx="137.9" cy="210.6" r="27"/><text x="137.9" y="215.6" font-size="12" text-anchor="middle">Slave 6</text><line class="ln" x1="250" y1="185" x2="160.08937951617656" y2="113.29867278624566"/><circle class="bx" cx="160.1" cy="113.3" r="27"/><text x="160.1" y="118.3" font-size="12" text-anchor="middle">Slave 7</text><circle class="ab" cx="250" cy="185" r="34"/><text x="250" y="183" font-size="14" text-anchor="middle">Master</text><text class="m" x="10" y="368" font-size="13" text-anchor="start">Up to 7 active slaves talk to the master at a time.</text></svg><figcaption>Figure 2. A Bluetooth piconet: one master and up to seven active slaves, within about 10 m (NCERT Ch 11, section 11.6.3 (A)).</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 200" role="img" aria-label="Bit-rate units from bps to Tbps, each step multiplied by 1024 in NCERT binary convention"><rect class="ab" x="10" y="40" width="100" height="56" rx="6"/><text x="60.0" y="73.0" font-size="16" text-anchor="middle">bps</text><rect class="bx" x="150" y="40" width="100" height="56" rx="6"/><text x="200.0" y="73.0" font-size="16" text-anchor="middle">Kbps</text><rect class="bx" x="290" y="40" width="100" height="56" rx="6"/><text x="340.0" y="73.0" font-size="16" text-anchor="middle">Mbps</text><rect class="bx" x="430" y="40" width="100" height="56" rx="6"/><text x="480.0" y="73.0" font-size="16" text-anchor="middle">Gbps</text><rect class="bx" x="570" y="40" width="100" height="56" rx="6"/><text x="620.0" y="73.0" font-size="16" text-anchor="middle">Tbps</text><line class="al" x1="112" y1="68" x2="148" y2="68"/><polyline class="al" points="139.2,72.7 148,68 139.2,63.3"/><text class="a" x="130.0" y="122" font-size="13" text-anchor="middle">×1024</text><line class="al" x1="252" y1="68" x2="288" y2="68"/><polyline class="al" points="279.2,72.7 288,68 279.2,63.3"/><text class="a" x="270.0" y="122" font-size="13" text-anchor="middle">×1024</text><line class="al" x1="392" y1="68" x2="428" y2="68"/><polyline class="al" points="419.2,72.7 428,68 419.2,63.3"/><text class="a" x="410.0" y="122" font-size="13" text-anchor="middle">×1024</text><line class="al" x1="532" y1="68" x2="568" y2="68"/><polyline class="al" points="559.2,72.7 568,68 559.2,63.3"/><text class="a" x="550.0" y="122" font-size="13" text-anchor="middle">×1024</text><text class="m" x="10" y="160" font-size="13" text-anchor="start">NCERT CS Class 12, Ch 11: 1 Kbps = 2^10 bps = 1024 bps, and so on up the ladder.</text><text class="m" x="10" y="182" font-size="13" text-anchor="start">Decimal (SI) convention: each step is x1000. Read the question to see which one it uses.</text></svg><figcaption>Figure 3. Units of data transfer rate. NCERT uses the binary step (x1024). Other books use x1000. Learn which one your question uses.</figcaption></figure>
+</div>
+
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Find the key word.</b> Words like "wired", "fibre", "wireless", "switching", "bandwidth", "bit rate" tell you the topic.</li>
+<li><b>Sort by category first.</b> If the question says "unguided", drop all three cable types at once.</li>
+<li><b>Use the distance and range clue.</b> Under 10 m: Bluetooth. Building: Wi-Fi/LAN. City: MAN. Country: WAN (see the network-type topic).</li>
+<li><b>For a calculation, write units first.</b> Convert to bits before you divide by time. Check the key again after the answer.</li>
+<li><b>Mark the odd one out.</b> In "which is not", find the three that belong to one group and pick the fourth.</li>
+</ol>
+
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>Bandwidth vs data transfer rate</h3><p>Bandwidth is a <b>range of frequencies</b> in hertz (Hz). Data transfer rate is <b>bits per second</b> (bps). Higher bandwidth gives a higher rate. They are not the same unit.</p></div>
+<div><h3>MBps vs Mbps</h3><p>MBps is megabytes per second. Mbps is megabits per second. <b>1 byte = 8 bits</b>, so 1 MBps = 8 Mbps.</p></div>
+<div><h3>Twisted pair vs coaxial vs fibre</h3><p>Twisted pair is cheapest and slowest. Coaxial is better shielded with more bandwidth. Fibre carries light, with the highest bandwidth and least interference.</p></div>
+<div><h3>Bluetooth vs Wi-Fi</h3><p>Bluetooth: personal range about 10 m, 1 to 2 Mbps (NCERT), a WPAN. Wi-Fi: building range, IEEE 802.11, a WLAN with faster speed.</p></div>
+<div><h3>Radio vs microwave vs infrared</h3><p>Radio: all directions, passes walls. Microwave: directional, line of sight. Infrared: short range, blocked by walls.</p></div>
+<div><h3>Public vs private cloud</h3><p>Public: shared by the general public, owned by a provider. Private: one organisation only.</p></div>
+</div>
+
+<h2>Numericals</h2>
+<div class="nqs">
+<div class="nq"><p class="q">A channel carries 100 pages per minute. Each page has 24 lines, 80 characters per line, and each character is 8 bits. What bit rate is needed? (HTET 2022 Q111)</p>
+<dl><dt>Given</dt><dd>100 pages per minute; 24 lines; 80 characters per line; 8 bits per character.</dd><dt>Find</dt><dd>Bit rate in bps.</dd></dl>
+<ol class="steps"><li>Bits per page = 24 × 80 × 8 = 15,360 bits.</li><li>Bits per minute = 15,360 × 100 = 1,536,000 bits.</li><li>Bits per second = 1,536,000 ÷ 60 = 25,600 bps.</li><li>In NCERT binary units: 25,600 ÷ 1024 = 25 Kbps. In decimal: 25.6 Kbps.</li></ol>
+<p class="ans">Answer: 25.6 Kbps (decimal) or 25 Kbps (binary). None of the options A to D gives this. The key says "mark given to all" (bonus). See the trap note in the past questions section.</p></div>
+
+<div class="nq"><p class="q">Convert 18 Gbps to bits per second (NCERT binary convention).</p>
+<dl><dt>Given</dt><dd>18 Gbps</dd><dt>Find</dt><dd>bps</dd></dl>
+<ol class="steps"><li>NCERT: 1 Gbps = 2<sup>30</sup> bps.</li><li>18 × 2<sup>30</sup> = 18 × 1,073,741,824 = 19,327,352,832 bps.</li><li>Decimal convention would give 18 × 10<sup>9</sup> = 18,000,000,000 bps.</li></ol>
+<p class="ans">Answer: 19,327,352,832 bps (binary); 18,000,000,000 bps (decimal).</p></div>
+
+<div class="nq"><p class="q">Convert 2 MBps to Mbps.</p>
+<dl><dt>Given</dt><dd>2 MBps (megabytes per second)</dd><dt>Find</dt><dd>Mbps (megabits per second)</dd></dl>
+<ol class="steps"><li>1 byte = 8 bits.</li><li>2 MBps = 2 × 8 = 16 Mbps.</li></ol>
+<p class="ans">Answer: 16 Mbps.</p></div>
+
+<div class="nq"><p class="q">A 5 MB file is sent over a 2 Mbps link. How long does it take, ignoring delay?</p>
+<dl><dt>Given</dt><dd>File 5 MB; rate 2 Mbps</dd><dt>Find</dt><dd>Time in seconds</dd></dl>
+<ol class="steps"><li>File size in bits = 5 × 8 = 40 Mb (megabits).</li><li>Time = size ÷ rate = 40 Mb ÷ 2 Mbps = 20 s.</li></ol>
+<p class="ans">Answer: 20 seconds. Fast method: multiply the MB size by 8, then divide by the Mbps rate.</p></div>
+
+<div class="nq"><p class="q">How many Kbps is 512 Mbps? (NCERT binary convention)</p>
+<dl><dt>Given</dt><dd>512 Mbps</dd><dt>Find</dt><dd>Kbps</dd></dl>
+<ol class="steps"><li>1 Mbps = 1024 Kbps (NCERT).</li><li>512 × 1024 = 524,288 Kbps.</li></ol>
+<p class="ans">Answer: 524,288 Kbps (binary); 512,000 Kbps (decimal).</p></div>
+</div>
+
+<h2>Past questions solved (HTET)</h2>
+<p>All six HTET questions for this topic, as they appear in the question bank. "Key" means the official answer.</p>
+
+<h3>HTET 2022 Q96</h3>
+<div class="ex"><b>Question.</b> Datagram networks are also referred to as ......... networks. (A) Connection oriented (B) Bluetooth (C) Connectionless (D) Wi-Fi. <b>Key: C.</b></div>
+<p>In a datagram network each packet travels on its own. It carries the full address and there is no call setup. So the network does not keep a connection. This is <b>connectionless</b>. Connection-oriented networks set up a path first (virtual circuit). A and B and D are not network types. Answer: C.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 11, section 11.5.2 (packet switching).</p>
+
+<h3>HTET 2022 Q101</h3>
+<div class="ex"><b>Question.</b> As per Nyquist theorem, to reproduce the original analog signal, the sampling rate must be at least ........ the highest frequency present in the original signal. (A) twice (B) equal to (C) half of (D) four times. <b>Key: A.</b></div>
+<p>The Nyquist rule: the sampling rate must be at least <b>twice</b> the highest frequency in the signal (the Nyquist rate). Lower sampling loses information. This is the sampling theorem, a standard textbook rule. It is not in the local NCERT Ch 10–11 text, so it is cited from standard textbooks. Answer: A.</p>
+
+<h3>HTET 2022 Q111</h3>
+<div class="ex"><b>Question.</b> Calculate the required bit rate of a channel to download a text document at the rate of 100 pages per minute. A page has 24 lines with 80 characters each, and one character uses 8 bits. (A) 1.53 Kbps (B) 240 Kbps (C) 2.1 Mbps (D) 1.636 Mbps. <b>Key: mark given to all.</b></div>
+<div class="trap"><b>Trap: the key is not a usable answer.</b> The correct working is 24 × 80 × 8 = 15,360 bits per page. 15,360 × 100 = 1,536,000 bits per minute. Divide by 60: 25,600 bps, which is 25.6 Kbps (decimal) or 25 Kbps (NCERT binary). None of A to D is 25.6 or 25 Kbps. Option A has digits close to the per-minute total but the wrong unit. The key says "mark given to all", so the official answer gives everyone the mark. Do not pick A on the exam unless the paper's key says so. The working above is the reasoning to check.</div>
+<p class="src">Source: working with NCERT CS Class 12, Ch 11, section 11.3.2 (data transfer rate, binary units).</p>
+
+<h3>HTET 2023 Q106</h3>
+<div class="ex"><b>Question.</b> ............. is used to detect the errors in the header to avoid misdelivery. (A) Checksum (B) Fault (C) Error (D) Padding. <b>Key: A.</b></div>
+<p>A <b>checksum</b> is a value computed from the bits of a header or message. The receiver recomputes it. If the values do not match, an error is detected, so a packet is not delivered to the wrong place. "Fault" and "Error" are not detection tools. "Padding" adds extra bits to fill a field. Answer: A.</p>
+
+<h3>HTET 2023 Q121</h3>
+<div class="ex"><b>Question.</b> The traffic which can adjust over wide ranges, to changes in delay and throughput across an internet and still meets the needs of an application, is called: (A) Non-elastic traffic (B) Elastic traffic (C) Semi-elastic traffic (D) Hybrid traffic. <b>Key: B.</b></div>
+<p><b>Elastic traffic</b> can stretch or shrink with network conditions and still work, for example email, web pages and file transfer. <b>Inelastic</b> traffic, such as real-time voice or video, needs a steady delay and cannot adapt the same way. Answer: B.</p>
+<p class="src">Standard textbook definition (not in the local NCERT or NIOS text).</p>
+
+<h3>HTET 2024 Q105</h3>
+<div class="ex"><b>Question.</b> Which switching technique establishes a dedicated physical path between source and destination nodes through intermediate nodes of a communication network? (A) Packet switching (B) Message switching (C) Physical switching (D) Circuit switching. <b>Key: D.</b></div>
+<p>In <b>circuit switching</b>, a dedicated path is set up before the communication starts and is kept until it ends, as in a telephone call (NCERT Ch 11, section 11.5.1). Packet switching does not reserve a path; message switching sends whole messages stored at each node. "Physical switching" is not a standard term. Answer: D.</p>
+
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>Guided (wired): twisted pair, coaxial, optical fibre. Unguided (wireless): radio, microwave, infrared, satellite.</li>
+<li>Bluetooth: WPAN, about 10 m, 2.4 GHz, piconet = 1 master + up to 7 active slaves.</li>
+<li>Wi-Fi: WLAN, IEEE 802.11, access point connects to a wired network.</li>
+<li>Cloud: services over the Internet; public (shared, provider) vs private (one organisation).</li>
+<li>Bandwidth (Hz) is not the data rate (bps). 1 byte = 8 bits. Use x1024 (NCERT) or x1000 (decimal) and check which the question uses.</li>
+<li>Datagram = connectionless. Circuit switching = dedicated path. Nyquist sampling rate = 2 × highest frequency.</li>
+</ul>
+</div>
+
+<h2>Practice MCQs (10)</h2>
+<details class="quiz"><summary>1. Which medium carries signals as light pulses inside a glass or plastic core? (A) Twisted pair (B) Coaxial (C) Optical fibre (D) Microwave</summary><p><b>Answer: (C)</b> Optical fibre is guided media that carries light.</p></details>
+<details class="quiz"><summary>2. Which is an unguided medium that needs a line of sight between antennas? (A) Infrared (B) Microwave (C) Coaxial (D) Twisted pair</summary><p><b>Answer: (B)</b> Microwave is directional. Infrared is short range; the others are guided.</p></details>
+<details class="quiz"><summary>3. Bluetooth works within about how many metres? (A) 2 (B) 10 (C) 100 (D) 1000</summary><p><b>Answer: (B)</b> NCERT gives about 10 m for a piconet.</p></details>
+<details class="quiz"><summary>4. In a Bluetooth piconet, how many active slaves can one master have? (A) 3 (B) 5 (C) 7 (D) 255</summary><p><b>Answer: (C)</b> Up to 7 active slaves. (255 is the total number of devices in the wider network, not active slaves.)</p></details>
+<details class="quiz"><summary>5. 1 MBps equals how many Mbps? (A) 1 (B) 8 (C) 1000 (D) 1024</summary><p><b>Answer: (B)</b> 1 byte = 8 bits, so 1 MBps = 8 Mbps.</p></details>
+<details class="quiz"><summary>6. Which term is the range of frequencies a channel can carry? (A) Data transfer rate (B) Bandwidth (C) Throughput (D) Latency</summary><p><b>Answer: (B)</b> Bandwidth is measured in hertz.</p></details>
+<details class="quiz"><summary>7. A 4 MB file is sent over a 1 Mbps link. How many seconds? (A) 4 (B) 8 (C) 32 (D) 40</summary><p><b>Answer: (C)</b> 4 MB = 32 Mb; 32 ÷ 1 = 32 s.</p></details>
+<details class="quiz"><summary>8. Which switching technique reserves a dedicated path for the whole call? (A) Packet switching (B) Circuit switching (C) Datagram switching (D) Message switching</summary><p><b>Answer: (B)</b> Circuit switching, as in a telephone call.</p></details>
+<details class="quiz"><summary>9. A cloud that is shared by the general public and owned by a provider is a: (A) Private cloud (B) Public cloud (C) Hybrid cloud (D) Local cloud</summary><p><b>Answer: (B)</b> Public cloud.</p></details>
+<details class="quiz"><summary>10. Which technology uses the IEEE 802.11 standard? (A) Bluetooth (B) Wi-Fi (C) Infrared (D) Satellite</summary><p><b>Answer: (B)</b> Wi-Fi is the popular name for 802.11 wireless LAN.</p></details>
