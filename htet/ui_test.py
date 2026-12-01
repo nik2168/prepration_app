@@ -46,6 +46,10 @@ with sync_playwright() as p:
     open(S+'/ui2/bad.json','w').write('{"attempts":[{"ids":["__proto__"],"ans":{},"date":1,"id":1,"label":"x","time":1}]}');g.set_input_files('#imp',S+'/ui2/bad.json');g.wait_for_selector('text=not a valid backup');g.click('dialog .p')
     g.set_input_files('#imp',S+'/ui2/b.json');g.wait_for_selector('text=Replace current');g.click('dialog .p');g.wait_for_timeout(200);assert g.evaluate('S.attempts.length')==n
     g.evaluate("SEL.theme('dark')");g.evaluate("go('rep')");g.click('[data-act=rg][data-v=all]');g.click('[data-act=rtab][data-v=years]');g.screenshot(path=S+'/ui2/d10dark.png');g.evaluate("SEL.theme('light')")
+    # explain panel: offline text, links to Revise and practice
+    g.evaluate("act.view(2024)");g.click('#vq2024_63 [data-act=ai]');assert g.is_visible('#side') and 'Practise similar' in g.inner_text('#side') and g.evaluate('vshow(Qm["2024_63"])')
+    g.wait_for_timeout(300);g.screenshot(path=S+'/ui2/d11explain.png');g.keyboard.press('Escape');assert g.is_hidden('#side')
+    g.click('#vq2024_63 [data-act=ai]');g.click('#side [data-act=topen]');assert g.evaluate('view')=='revt' and g.is_hidden('#side')
     # widths
     bad=[]
     for w in(320,390,768,1024,1440):
@@ -63,5 +67,6 @@ with sync_playwright() as p:
         m.click('[data-go=home]');m.click('[data-act=start][data-v="2024"]');ck('mock')
         if w==390:m.screenshot(path=S+'/ui2/m4.png');m.click('[data-act=pal]');m.wait_for_timeout(350);m.screenshot(path=S+'/ui2/m5.png');m.click('[data-close]')
         sm=m.evaluate("[...document.querySelectorAll('#app button,#app select')].filter(e=>e.offsetParent&&!e.classList.contains('lnk')&&e.getBoundingClientRect().height<38).map(e=>e.textContent.slice(0,20))");sm and w==390 and print('small',sm[:5])
+        m.evaluate("act.view(2024)");m.click('#vq2024_63 [data-act=ai]');ck('explain');w==390 and m.screenshot(path=S+'/ui2/m6explain.png')
         m.evaluate('S.cur=null;save()');m.close()
     print('overflow',bad);print('errors',errs);b.close()

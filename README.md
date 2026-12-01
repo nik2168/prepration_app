@@ -15,6 +15,19 @@ Offline-first exam prep pages. Deployed on Vercel as static files from `public/`
 - Re-cropping questions (`seg.py`, `crop.py`) needs the source PDFs in `~/Downloads/HTET/Question_Papers/`.
 - Deploy: import the repo in Vercel, framework "Other", no build command, output directory `public` (already in `vercel.json`).
 
+## Explanations
+Every question has an **Explain** button (View, practice answers, result review) that opens a side panel: a checked offline explanation, links to its Revise topic and to practise the same topic, and, when AI is on, "Explain in detail with AI" (full solution, fast exam method, why the others are wrong).
+- Text: `htet/explain/<year>.json`, `{"<year>_<n>": "**Answer: C) ...**\n...\n**Fast way:** ...\n**Trap:** ..."}` (Hindi: `**उत्तर: C) ...**`, `**शीघ्र विधि:**`, `**सावधानी:**`). `**bold**`, `- ` bullets and line breaks are allowed.
+- The build checks that each first line names the keyed answer, and prints how many questions still need one. Add one for every new question.
+- Written from the official key, maths recomputed, and facts checked (Haryana GK: government sites; MS Office: support.microsoft.com; Hindi: the Revise notes / Kamta Prasad Guru). A `Note:`/`टिप्पणी:` marks a doubtful BSEH key.
+
+## AI study tools (need AI on)
+- **Why I lost marks** (result screen): AI reads the wrong answers and gives 5 fixes; the Revise links are worked out in the app from the topics lost.
+- **Quiz me** (Revise topic): 5 new HTET-style questions as JSON, answered in the panel. AI-written, so check odd ones against the notes.
+- **Today's plan** (Home): from mock accuracy, weak topics and unticked Revise topics; saved for the day (Make a new plan to redo).
+- **Doubtful keys** (Progress): every `Note:`/`टिप्पणी:` in the explanations, the 2026 answer notes, and questions where "Explain in detail with AI" wrote `Doubtful key:` (saved in this browser).
+- Server modes in `api/ai.js`: `explain`, `review`, `quiz` (JSON), `plan`; no mode = short answers and follow-ups. Check: `htet/ai_test.py` (stubbed API).
+
 ## Cloud sync
 `api/sync.js` is a Vercel Function that merges finished mocks into MongoDB Atlas (database `htet`, collection `state`).
 - Variables, in `.env` locally and in Vercel (Settings -> Environment Variables): `MONGOURL`, `SYNC_KEY` (long random string).
