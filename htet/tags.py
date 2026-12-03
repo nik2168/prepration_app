@@ -5,22 +5,24 @@ CDP={2018:"lrn psy ado lrn ado lrn cog lrn lrn lrn lrn inc mem cog tch dev ado a
 2021:"int psyc mot ado lrn per mh cog psy cog per per per ado mot int dev lrn lrn lrn psyc mot cog lrn int mem cre mh psy psyc",
 2022:"int tch per mh mh cog int ass lrn tch soc mot soc mot cre ind per tch int psy ado per lrn psy lrn mot int cre dev mot",
 2023:"inc psy cre soc cog ass inc dev mot psy lrn mot ass int int tch lrn lrn int inc psy lrn cog inc inc ind inc dev inc soc",
-2024:"int dev soc dev soc ass dev ind ass inc inc int mot psy tch tch inc inc tch ass lrn inc psy cre cog ado lrn inc lrn mot"}
+2024:"int dev soc dev soc ass dev ind ass inc inc int mot psy tch tch inc inc tch ass lrn inc psy cre cog ado lrn inc lrn mot",
+2026:"lrn mot int inc int soc psy int psy cog lrn lrn ado mh mh mot psy lrn int int int mot per ass ass tch mot mot mot lrn"}
 HIN={2018:"spe san upa sam noun sam pron adj san adj noun noun var verb voc",2019:"spe san upa sam adj upa noun upa san noun adj verb spe noun var",
 2020:"pron spe voc upa voc noun san sent sam voc adj verb sam upa upa",2021:"verb voc idi san var upa upa voc sam noun idi verb verb sent voc",
 2022:"voc pron verb voc noun sent upa sam san voc voc upa var adj voc",2023:"adj voc voc san sam upa upa voc spe noun idi verb pron voc voc",
-2024:"ped verb pas pas pas pas upa adj san upa sam spe ped var voc"}
+2024:"ped verb pas pas pas pas upa adj san upa sam spe ped var voc",2026:"spe voc sent voc voc voc sam voc voc san voc voc spe voc verb"}
 ENG={2018:"voc tense art pos voc voice voc voc art pos tense idi tense tense voc",2019:"pos voice art tense tense pos pos idi pos art pos voc pos voice voc",
 2020:"err pos voice sent tense tense sent sent voice sent sent sent idi err voc",2021:"voice voice art voc voice voice voice err art idi tense idi art voice tense",
 2022:"voice voice tense voc sent tense err err tense tense voice art idi tense tense",2023:"art idi art voice voice voice tense tense err err voc tense tense tense sent",
-2024:"ped ped ped ped ped com com com com com com com com com com"}
+2024:"ped ped ped ped ped com com com com com com com com com com",2026:"voc voc err voc voc voc idi com com com com com sent err voice"}
 GS={2018:"Q.num R.blo R.cod R.wor R.blo R.wor Q.alg Q.rat Q.rat R.ser Q.num Q.tim Q.geo Q.rat Q.geo Q.tim R.cod R.dir Q.num R.ana G.spo G.geo G.his G.geo G.geo G.his G.sch G.sch G.his G.sch",
 2019:"Q.rat Q.pct R.ran R.ana R.blo R.wor R.ser R.ana R.wor R.wor R.wor R.dir Q.pct Q.rat Q.pct Q.alg Q.geo Q.int Q.int Q.tim G.his G.pol G.geo G.pol G.his G.sch G.geo G.geo G.his G.geo",
 2020:"R.cod R.dir Q.pct R.ser Q.geo R.blo R.wor Q.pct R.ser Q.tim R.ana R.ran R.ran Q.num Q.rat R.dir Q.tim Q.int Q.num Q.pct G.pol G.pol G.his G.spo G.his G.geo G.geo G.pol G.spo G.his",
 2021:"R.cod R.ana R.cal R.dir R.ran R.ran Q.num R.ser R.ana R.ser Q.geo Q.num R.ana Q.tim Q.tim Q.pct Q.num Q.int Q.pct Q.rat G.his G.spo G.his G.geo G.pol G.sch G.pol G.sch G.pol G.spo",
 2022:"R.dir Q.tim Q.geo Q.int R.ana Q.pct Q.num R.ser Q.num R.cod Q.tim Q.alg R.ran Q.pct Q.pct R.ran R.blo R.dir R.ser Q.rat G.geo G.pol G.his G.his G.sch G.pol G.pol G.sch G.pol G.pol",
 2023:"R.dir Q.tim R.ana R.ran R.cod R.wor Q.geo R.ser Q.tim R.ana R.cal R.ser R.ser Q.geo Q.num Q.rat Q.int Q.rat Q.pct Q.alg G.his G.spo G.pol G.his G.his G.pol G.his G.geo G.sch G.sch",
-2024:"R.cal R.cod Q.geo Q.num Q.rat Q.rat Q.tim Q.int Q.geo R.ser Q.geo Q.geo R.ser Q.geo R.ana R.ran R.ser R.blo R.ran R.dir G.pol G.geo G.pol G.his G.sch G.geo G.his G.spo G.his G.his"}
+2024:"R.cal R.cod Q.geo Q.num Q.rat Q.rat Q.tim Q.int Q.geo R.ser Q.geo Q.geo R.ser Q.geo R.ana R.ran R.ser R.blo R.ran R.dir G.pol G.geo G.pol G.his G.sch G.geo G.his G.spo G.his G.his",
+2026:"Q.num R.wor R.ser R.dir R.ana Q.tim R.ran R.ana R.cal R.ran R.blo Q.tim Q.rat Q.pct Q.pct Q.pct Q.alg Q.geo Q.geo R.cod G.geo G.sch G.sch G.pol G.spo G.his G.pol G.his G.spo G.his"}
 CS={2018:"MO.word OS.proc FU.mem DL.num OS.win MO.xl MO.ppt MO.xl OS.win FU.hw SE.mgt FU.gen MO.ppt DL.bool OS.proc SE.test MO.word MO.ppt DL.bool FU.hw OS.win SE.req OS.mem DL.num MO.xl DL.num FU.gen MO.word FU.mem DL.bool NW.sig CP.oop DB.sql CP.bas NW.net DB.sql WB.html NW.pro DB.sql DS.tree DS.stk DB.nf WB.html CP.inh CP.ctor CP.arr DB.er WB.html WB.html DB.nf NW.sig CP.cls DB.er NW.net DS.srt WB.html FU.sw CP.bas SC.sec NW.pro",
 2019:"DS.tree WB.html NW.net FU.sw DB.er CP.cls NW.pro CP.cls DB.sql DB.sql DB.sql CP.oop DS.srt CP.ctor NW.sig WB.html SC.sec WB.html WB.html CP.bas CP.cls WB.html DS.tree NW.sig NW.pro CP.cls NW.sig DB.txn DB.er DB.nf DL.bool DL.bool MO.ppt FU.hw DB.txn MO.word MO.xl FU.hw MO.ppt MO.word OS.proc SE.proc MO.xl DL.bool OS.win DL.num MO.word FU.mem OS.mem OS.proc FU.mem DL.num MO.ppt FU.hw SE.req SC.sec DL.num FU.hw MO.xl SE.test",
 2020:"DB.sql WB.html WB.html PD.cs WB.html MO.ppt NW.net CP.cls MO.ppt MO.xl FU.hw DB.er NW.pro NW.pro DB.txn DB.nf WB.html DB.sql DB.er FU.hw CP.arr NW.pro DS.tree ET.ai OS.win SC.sec MO.word OS.win SE.test FU.lang FU.gen MO.xl OS.win DB.sql NW.net DB.sql NW.top DB.txn NW.net NW.top OS.proc DL.num DL.bool CP.bas PD.cs SC.eth MO.word MO.word MO.xl SE.req OS.proc MO.ppt SE.proc OS.mem DL.num CP.bas DL.num FU.hw DL.bool OS.mem",
@@ -52,10 +54,9 @@ TOP={}
 for x in T.replace('\n','|').split('|'):
     k,n=x.strip().split(' ',1); TOP[k]=(n.rstrip('+'),n.endswith('+'))
 def tags(y):
-    if y==2026: return dict(zip(range(91,151),CS[y].split()))
     L=['CDP.'+t for t in CDP[y].split()]+['HIN.'+t for t in HIN[y].split()]+['ENG.'+t for t in ENG[y].split()]+GS[y].split()+CS[y].split()
     assert [len(CDP[y].split()),len(HIN[y].split()),len(ENG[y].split()),len(GS[y].split()),len(CS[y].split())]==[30,15,15,30,60],y
     return dict(zip(range(1,151),L))
-for y in list(CDP)+[2026]:
-    tg=tags(y); assert len(tg) in(150,60)
+for y in CDP:
+    tg=tags(y); assert len(tg)==150
     for q,t in tg.items(): assert t in TOP,(y,q,t)

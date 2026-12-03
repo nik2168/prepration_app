@@ -30,6 +30,10 @@ All colours come from tokens in `src/theme.css`, so a theme change never touches
 | `<div class="cards"><div><h3>…</h3><p>…</p></div>…</div>` | side-by-side types |
 | `<p class="eq"><span>a</span> + <span>b</span> = <b>c</b></p>` | formula chips |
 | `<ol class="steps">` | numbered method |
+| `<div class="easy"><b>In simple words</b> …</div>` | plain-language why plus a warm-up example, before an exam-level example |
+| `<figure class="inl"><svg …>…</svg><figcaption>…</figcaption></figure>` | a figure inside the explanation it illustrates (same SVG classes as Diagrams) |
+| `<figure class="photo">…</figure>` (from `commons.py pic`), `<div class="pics">` of 2 to 3 of them | a real photo of what a fact is about, beside that fact; the caption starts with the fact in bold |
+| `sqrt(x)`, `√(a + b)`, `√3`, `x^2`, `2^(1/2)` in text | drawn as a root bar over exactly the radicand and as superscripts (`C.mth` in `src/core.js`); not inside `<svg>` |
 | `<div class="recap">` | summary |
 | `<details class="quiz"><summary>Q</summary><p>Answer…</p></details>` | practice MCQ |
 | `<table>`, `<pre><code>` | tables, code |

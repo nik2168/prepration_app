@@ -16,7 +16,7 @@ V.revs=()=>{const m=D.mods.find(x=>x.id===arg),L=mtop(m),d=L.filter(t=>isDone(t.
 return `<div class="topic"><div>${btn(icon('back')+'Revise','rev','','l s')}</div>${mcover(m)}<h1>${esc(m.name)}</h1>
 <div class="kpis">${kpi('grid','Topics',L.length)}${kpi('ok','Done',d+' of '+L.length)}${kpi('prog','Marks',m.marks)}${kpi('mock','Past questions',nq)}</div><hr class="dash">
 <div class="secs">${m.units.map((u,i)=>`<details class="sec" open><summary>${icon('dn')}<span class="no">${two(i)}</span><h2 class="grow">${esc(u.name)}</h2><span class="sm mut num">${u.topics.filter(t=>isDone(t.id)).length}/${u.topics.length}</span></summary><div class="body">${u.topics.map(t=>{const n=tq(t).length,im=thumb(t.id);return `<div class="trow">${im?`<img class="th" src="${im}" alt="" loading="lazy">`:`<span class="th">${icon('book')}</span>`}<div class="grow"><button type="button" class="lnk" data-act="topen" data-v="${t.id}">${esc(t.name)}</button><p class="sm mut">${n?n+' past question'+(n===1?'':'s'):'Not asked yet'}${D.notes[t.id]?'':', notes coming'}</p></div>${tick_(t.id,t.name)}</div>`}).join('')}</div></details>`).join('')}</div></div>`};
-V.revt=()=>{const t=TM[arg],Q=tq(t),G=D.rep.map((g,i)=>[g,i]).filter(([g])=>t.tags.includes(Qm[g[0]].t)),has=!!D.notes[t.id],[cov,n]=splitCover(D.notes[t.id]),
+V.revt=()=>{const t=TM[arg],Q=tq(t),G=D.rep.map((g,i)=>[g,i]).filter(([g])=>t.tags.includes(Qm[g[0]].t)),has=!!D.notes[t.id],[cov,n]=splitCover(C.mth(D.notes[t.id]||'')),
  secs=(n.match(/<h2[\s>]/g)||[]).length,min=Math.max(1,Math.round(n.replace(/<[^>]+>/g,' ').split(/\s+/).filter(Boolean).length/180));
 return `<div class="topic"><div>${btn(icon('back')+esc(t.m.name),'mod',t.m.id,'l s')}</div>${cov}
 <div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><h1 class="grow">${esc(t.name)}</h1>${tick_(t.id,t.name)}</div>
@@ -43,7 +43,12 @@ function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChi
  const W=x=>x.replace(/<[^>]+>/g,' ').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[],QW=new Set(W(q.x+' '+q.o.join(' ')));
  while(st.length){const w=W(st[0]);if(w.length&&w.filter(x=>QW.has(x)).length/w.length>=.8)st.shift();else break}
  e.className='ex exq';
- e.innerHTML=`<div class="row bet"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span><span class="tag ans">${q.a==='*'?'Mark to all':'Answer: '+q.a.map(x=>'ABCD'[x-1]).join(' or ')}</span></div>${qhtml(q)}${optsHtml(q)}${st.length||tail?`<p class="sol">Solution</p>${st.length>2?`<ol class="steps">${st.map(x=>`<li>${x}</li>`).join('')}</ol>`:st.length?`<p>${st.join(' ')}</p>`:''}${tail}`:''}`}
+ const sol=st.length||tail?`<p class="sol">Solution</p>${st.length>2?`<ol class="steps">${st.map(x=>`<li>${x}</li>`).join('')}</ol>`:st.length?`<p>${st.join(' ')}</p>`:''}${tail}`:'';
+ // answer and solution hidden until asked for; shown ones are remembered while the page is open (ticking done re-renders)
+ const draw=()=>{const on=SHOWN.has(q.i);e.innerHTML=`<div class="row bet"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span><button type="button" class="btn s ${on?'p':'l'} eye" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for ${q.y} question ${q.n}">${icon(on?'eye':'eyeoff')}<span>${on?'Hide answer':'Show answer'}</span></button></div>${qhtml(q)}${optsHtml(q,on)}${on?(q.a==='*'?'<p class="sm mut">Mark given to everyone.</p>':'')+sol:''}`;
+  e.querySelector('.eye').onclick=()=>{on?SHOWN.delete(q.i):SHOWN.add(q.i);draw();e.querySelector('.eye').focus({preventScroll:true})}};
+ draw()}
+const SHOWN=new Set();
 A.revt=()=>{const a=$('.notes'),hs=[...a.querySelectorAll(':scope>h2')],o=OPEN[arg]||=new Set([0]);
  a.querySelectorAll('.ex').forEach(exq);
  if(hs.length<2){$('[data-act=secall]')?.parentElement.remove();return}

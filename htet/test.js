@@ -10,3 +10,15 @@ assert.strictEqual(C.focus(4,undefined),2);console.log('core ok');
 assert.strictEqual(C.score(qs,{a:1,b:4,d:1},0.25).m,2.75);
 assert.strictEqual(C.score(qs,{a:1,b:4,d:1}).m,3);
 assert.strictEqual(C.score(qs,{a:2},1).m,0);
+// maths rendering: the root bar covers exactly the radicand
+const R=x=>`<span class="rt">√<span>${x}</span></span>`;
+assert.strictEqual(C.mth('sqrt(2) = 1.414'),R('2')+' = 1.414');
+assert.strictEqual(C.mth('√3/2'),R('3')+'/2');
+assert.strictEqual(C.mth('a/sqrt2'),'a/'+R('2'));
+assert.strictEqual(C.mth('√(2√(2√2))'),R('2'+R('2'+R('2'))));
+assert.strictEqual(C.mth('sqrt(3 + 2 sqrt(2))'),R('3 + 2 '+R('2')));
+assert.strictEqual(C.mth('2^(31/32) and a^½ and x^2'),'2<sup>31/32</sup> and a<sup>½</sup> and x<sup>2</sup>');
+assert.strictEqual(C.mth('<td title="sqrt(2)">√a.</td>'),'<td title="sqrt(2)">'+R('a')+'.</td>');
+assert.strictEqual(C.mth('<svg><text>√3</text></svg> squarely'),'<svg><text>√3</text></svg> squarely');
+assert.strictEqual(C.mth('√(1 + <b>x</b>)'),'√(1 + <b>x</b>)');
+console.log('mth ok');

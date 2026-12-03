@@ -1,7 +1,7 @@
 // Explain panel (right side): checked offline explanation (htet/explain/*.json), links to Revise and practice, and AI (api/ai.js) when on.
 // AI needs the sync key and the hosted page; answers are shown, not saved.
 const aiOn=()=>!!U.key&&location.protocol.startsWith('http');
-const md=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^\s*[*-] /gm,'• ').replace(/^#{1,3} (.+)$/gm,'<b class="h">$1</b>');
+const md=s=>C.mth(esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^\s*[*-] /gm,'• ').replace(/^#{1,3} (.+)$/gm,'<b class="h">$1</b>'));
 let aiCtx='',aiQid='',QZ=[];
 function panel(title,body){const p=$('#side');p.innerHTML=`<div class="stack"><div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><h2 class="grow">${esc(title)}</h2><button type="button" class="btn s" data-act="sclose">Close</button></div>${body}<div id="aiout" class="ai-out" role="status" aria-live="polite"></div></div>`;p.hidden=false;document.body.classList.add('side-open');p.scrollTop=0;p.querySelector('[data-act=sclose]').focus({preventScroll:true})}
 async function aiCall(q,mode){const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+U.key},body:JSON.stringify({q,mode})}),j=await r.json().catch(()=>({}));

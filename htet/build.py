@@ -21,13 +21,16 @@ for y in range(2018,2025):
         o=dict(i=i,y=y,n=q,t=t,a=a,x=x,o=op)
         QS.append(o)
 tg=tags(2026)
+for q in range(1,91):  # Q1-90: common part, typed from the PGT Hindi Set B booklet of the same shift (fixed/2026.json); keys self-solved
+    i=f'2026_{q}';x,op=txt(i);a=K['2026'][str(q)]
+    QS.append(dict(i=i,y=2026,n=q,t=tg[q],a=a,x=x,o=op)); T[i]=x+' '+' '.join(op)
 for l in open('2026_questions.txt'):
     r=l.rstrip('\n').split('|'); q=int(r[0])
     a='*' if q==144 else [1,3] if q==150 else ['ABCD'.index(r[6])+1]
     o=dict(i=f'2026_{q}',y=2026,n=q,t=tg[q],a=a,x=r[1],o=r[2:6])
     if q in notes26:o['note']=notes26[q]
     QS.append(o); T[o['i']]=' '.join(r[1:6])
-assert len(QS)==1110 and len({q['i'] for q in QS})==1110
+assert len(QS)==1200 and len({q['i'] for q in QS})==1200
 def repeats(QS,T,MAN='',DROP=()):
     def stem(i):
         s=re.sub(r'^\d+\.\s*','',T[i]); s=re.split(r'[\(\[]?1[\)\]]',s)[0]+' '+s
@@ -57,7 +60,7 @@ DROP_CS=[{'2018_142','2019_116'},{'2019_98','2020_134'}]
 QS=[q for q in QS if q['y'] not in (2018,2019)]  # papers dropped from the page
 REP=repeats(QS,T,MAN_CS,DROP_CS)
 json.dump(dict(qs=QS,rep=REP),open('questions.json','w'),ensure_ascii=False)
-ABOUT_CS="2021 to 2024 use BSEH final keys. 2020 uses BSEH draft keys. July 2026 uses a video instructor's answers, and doubtful ones carry a note. All papers are Set A."
+ABOUT_CS="2021 to 2024 use BSEH final keys. 2020 uses BSEH draft keys. July 2026 is unofficial: Q1-90 are typed from the Set B booklet of the same shift (the common part every PGT subject shares) and keyed by our own checked solutions; Q91-150 are from the CS Set A booklet with a video instructor's answers. Doubtful keys carry a note. Other papers are Set A."
 D_CS=dict(qs=QS,subj=SUBJ,top=TOP,rep=REP,papers=[[2020,'9221','draft'],[2021,'321','final'],[2022,'921','final'],[2023,'1321','final'],[2024,'5321','final'],[2026,'7319','unofficial']])
 SY=json.load(open('syllabus.json'));TS=[t for m in SY['mods'] for u in m['units'] for t in u['topics']]
 used=[g for t in TS for g in t['tags']];ids=[t['id'] for t in TS]
@@ -78,7 +81,7 @@ for q in QS:
 assert not miss,'questions with no explanation (add them to explain/<year>.json): '+str(miss)
 print('explained',len(EX),'of',len(QS))
 D_CS.update(ex=EX)
-D_CS.update(name='PGT Computer Science',lvl='PGT',mp='CS: ',ml='Computer Science',ms='CS',mn=60,part=2026,syl=True,date=[2026,11,26,15],when='Level 3 is on 26 December 2026, 3:00 to 5:30 pm.',about=ABOUT_CS)
+D_CS.update(name='PGT Computer Science',lvl='PGT',mp='CS: ',ml='Computer Science',ms='CS',syl=True,date=[2026,11,26,15],when='Level 3 is on 26 December 2026, 3:00 to 5:30 pm.',about=ABOUT_CS)
 js=lambda o:json.dumps(o,ensure_ascii=False,separators=(',',':')).replace('</','<\\/')
 if os.path.exists('page.html'):
     rd=lambda n:open('src/'+n,encoding='utf8').read()
