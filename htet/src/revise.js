@@ -28,7 +28,24 @@ ${has?`<div class="row bet"><span class="sm mut">Tap a section to open it</span>
 ${G.length?`<section class="card"><h2>Asked again</h2>${G.map(([g,i])=>`<div class="li"><span class="b y" style="width:40px;height:40px">${g.length}×</span><p class="grow sm num">${g.map(x=>Qm[x].y+' Q'+Qm[x].n).join(', ')}</p>${btn('Try','grp',i,'s')}</div>`).join('')}</section>`:''}</div>`};
 // wrap each top-level h2 and what follows it in a numbered <details>; open ones are remembered per topic, since ticking done re-renders
 const OPEN={},secLbl=()=>{const b=$('[data-act=secall]');if(b)b.textContent=[...document.querySelectorAll('.notes .sec')].every(d=>d.open)?'Collapse all':'Expand all'};
+// "HTET 2020 Q74 ..." example blocks -> question card: stem, options with the key ticked, solution as steps
+function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChild:f,m=b?.tagName==='B'&&b.textContent.match(/^HTET (20\d\d) Q(\d+)/),q=m&&Qm[m[1]+'_'+m[2]];if(!q)return;
+ let s=e.innerHTML,k=s.indexOf(b.outerHTML);s=s.slice(k+b.outerHTML.length).replace(/<\/?p>/g,'<br>');
+ // drop the restated question and key line: everything up to the bold key ("<b>Key: C</b>", "Key: <b>B ...</b>", "<b>C, ...</b>")
+ if(k=s.match(/^[^]*?(<b>\s*(Key|Answer|उत्तर)\b[^]*?<\/b>|(Key|Answer|उत्तर)\s*:?\s*<b>[^]*?<\/b>)/i))s=s.slice(k[0].length);
+ else if((k=s.match(/^[^]*?<b>\s*[A-D][,.)\s][^]*?<\/b>/))&&k[0].length<400)s=s.slice(k[0].length);
+ s=s.replace(/^([\s.:;,]|<br>|\(key [^)]*\))*/i,'').trim();
+ // block elements (trap box, list, table) stay whole after the steps
+ const bi=s.search(/<(div|ul|ol|table|pre|figure)\b/),tail=bi<0?'':s.slice(bi);if(bi>=0)s=s.slice(0,bi);
+ // ponytail: sentence split is a heuristic (". " + capital); a bad split is fixed by editing that note
+ let st=s.split(/<br\s*\/?>/).flatMap(p=>p.split(/(?<=[.?!।])\s+(?=[A-Z(<ऀ-ॿ])/)).map(x=>x.trim()).filter(x=>x.replace(/<[^>]+>/g,'').trim());
+ // drop leading steps that only restate the question or options (already shown above)
+ const W=x=>x.replace(/<[^>]+>/g,' ').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[],QW=new Set(W(q.x+' '+q.o.join(' ')));
+ while(st.length){const w=W(st[0]);if(w.length&&w.filter(x=>QW.has(x)).length/w.length>=.8)st.shift();else break}
+ e.className='ex exq';
+ e.innerHTML=`<div class="row bet"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span><span class="tag ans">${q.a==='*'?'Mark to all':'Answer: '+q.a.map(x=>'ABCD'[x-1]).join(' or ')}</span></div>${qhtml(q)}${optsHtml(q)}${st.length||tail?`<p class="sol">Solution</p>${st.length>2?`<ol class="steps">${st.map(x=>`<li>${x}</li>`).join('')}</ol>`:st.length?`<p>${st.join(' ')}</p>`:''}${tail}`:''}`}
 A.revt=()=>{const a=$('.notes'),hs=[...a.querySelectorAll(':scope>h2')],o=OPEN[arg]||=new Set([0]);
+ a.querySelectorAll('.ex').forEach(exq);
  if(hs.length<2){$('[data-act=secall]')?.parentElement.remove();return}
  hs.forEach((h,i)=>{const d=document.createElement('details'),s=document.createElement('summary'),b=document.createElement('div');d.className='sec';d.id='s'+i;b.className='body';
   for(let x=h.nextSibling;x&&x.nodeName!=='H2';x=h.nextSibling)b.append(x);
