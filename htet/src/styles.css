@@ -271,3 +271,12 @@ mark.hi{padding:0 4px;border-radius:4px;background:var(--acc-bg);color:var(--ink
 .sres:hover{box-shadow:inset 0 0 0 1px var(--acc)}.sres .grow{display:flex;flex-direction:column;gap:2px;min-width:0}.sres .i{flex:none;color:var(--mut)}
 .sq{padding:12px 14px;border-radius:var(--r);box-shadow:inset 0 0 0 1px var(--line);border:0}.sq>summary{cursor:pointer;line-height:1.5}.card .sq{box-shadow:none;border-top:1px solid var(--line);border-radius:0;padding:14px 0}
 @media(hover:none){kbd{display:none}}
+/* search field at the top of every tab (opens find()) */
+.sbar{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-bottom:18px;padding:0 14px;border-radius:var(--rb);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);color:var(--mut);text-align:left}.sbar .i{width:19px;height:19px}.sbar:hover{box-shadow:inset 0 0 0 1px var(--sky2)}
+.mixrow .cnt{width:150px}
+/* phones: even spacing, wrapping toolbars, section headings get the full line */
+@media(max-width:767px){main.wide{padding-left:16px;padding-right:16px}.card{padding:16px}.sec>.body{padding:14px 16px 16px}
+ .sec>summary{gap:8px 10px;padding:12px 14px}.sec>summary h2{font-size:17px}.sec>summary:has(>.heat){flex-wrap:wrap}.sec>summary:has(>.heat)>h2.grow{flex:1 1 calc(100% - 70px)}.sec>summary>.heat{margin-left:58px}.sec>summary>.sa{margin-left:auto}
+ .kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+ .tools>.seg{flex:1 1 100%}.tools>.seg button{flex:1}.tools>.row{flex:1;flex-wrap:nowrap}.tools>.row>.btn,.tools>.btn{flex:1}.tools>.btn.p{flex:1 1 100%}
+ .mixrow{flex-wrap:wrap}.mixrow>.grow{flex:1 1 100%}.mixrow .cnt{width:auto;flex:1}.mixrow>.btn{flex:1;align-self:flex-end}}
