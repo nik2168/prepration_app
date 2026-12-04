@@ -11,20 +11,26 @@ const kpi=(ic,l,v)=>`<div class="kpi"><span class="ico">${icon(ic)}</span><span>
 const mcover=m=>m.img?`<figure class="cover"><img src="${m.img}" alt="" loading="lazy">${m.credit?`<figcaption>${m.credit}</figcaption>`:''}</figure>`:'';
 V.rev=()=>`<div class="stack"><div><h1>Learn</h1><p class="mut" style="margin-top:4px">${esc(D.sylsrc)}</p></div>${contCard()}
 <div class="mods">${D.mods.map(m=>{const L=mtop(m),d=L.filter(t=>isDone(t.id)).length;return `<button type="button" class="mod" data-act="mod" data-v="${m.id}">${m.img?`<img src="${m.img}" alt="" loading="lazy">`:`<span class="ph">${icon('book')}</span>`}<span class="mb"><b>${esc(m.name)}</b><span class="sm mut">${m.marks} marks, ${L.length} topics</span>${bar(100*d/L.length)}<span class="sm mut num">${d} of ${L.length} done</span></span></button>`}).join('')}</div>
-<div class="grid"><button type="button" class="card paper tint" data-go="guide"><b>Exam guide</b><span class="sm">Dates, pass marks, cutoffs and the 30-day plan.</span></button><button type="button" class="card paper tint" data-go="rep"><b>What repeats</b><span class="sm">Which topics gave the most marks in past papers.</span></button></div></div>`;
-V.revs=()=>{const m=D.mods.find(x=>x.id===arg),L=mtop(m),d=L.filter(t=>isDone(t.id)).length,nq=L.reduce((s,t)=>s+tq(t).length,0);
+<div class="grid"><button type="button" class="card paper tint" data-act="glance" data-v="${D.mods[0].id}"><b>Quick glance</b><span class="sm">Most asked topics with answers, plus formulas and key facts.</span></button><button type="button" class="card paper tint" data-go="guide"><b>Exam guide</b><span class="sm">Dates, pass marks, cutoffs and the 30-day plan.</span></button><button type="button" class="card paper tint" data-go="rep"><b>What repeats</b><span class="sm">Which topics gave the most marks in past papers.</span></button></div></div>`;
+// heat level of a share of past questions: chips and bars in Learn and Quick glance
+// level is against the average share, so a 32-topic subject still shows its hot topics
+const heat=(n,avg)=>n>=2*avg?3:n>=1.2*avg?2:n?1:0,hchip=(p,n,avg)=>`<span class="heat h${heat(n,avg)} num" title="${n} past question${n===1?'':'s'}, ${Math.round(p)}%">${Math.round(p)}% · ${n}Q</span>`;
+V.revs=()=>{const m=D.mods.find(x=>x.id===arg),L=mtop(m),d=L.filter(t=>isDone(t.id)).length,nq=L.reduce((s,t)=>s+tq(t).length,0),mx=Math.max(1,...L.map(t=>tq(t).length)),most=U.rsort==='most';
+ const row=t=>{const n=tq(t).length,im=thumb(t.id);return `<div class="trow">${im?`<img class="th" src="${im}" alt="" loading="lazy">`:`<span class="th">${icon('book')}</span>`}<div class="grow"><button type="button" class="lnk" data-act="topen" data-v="${t.id}">${esc(t.name)}</button><p class="sm mut">${n?`${hchip(nq?100*n/nq:0,n,nq/L.length)} of this subject`:'Not asked yet'}${D.notes[t.id]?'':', notes coming'}</p>${n?bar(100*n/mx):''}</div>${tick_(t.id,t.name)}</div>`};
 return `<div class="topic"><div>${btn(icon('back')+'Learn','rev','','l s')}</div>${mcover(m)}<h1>${esc(m.name)}</h1>
-<div class="kpis">${kpi('grid','Topics',L.length)}${kpi('ok','Done',d+' of '+L.length)}${kpi('prog','Marks',m.marks)}${kpi('mock','Past questions',nq)}</div><hr class="dash">
-<div class="secs">${m.units.map((u,i)=>`<details class="sec" open><summary>${icon('dn')}<span class="no">${two(i)}</span><h2 class="grow">${esc(u.name)}</h2><span class="sm mut num">${u.topics.filter(t=>isDone(t.id)).length}/${u.topics.length}</span></summary><div class="body">${u.topics.map(t=>{const n=tq(t).length,im=thumb(t.id);return `<div class="trow">${im?`<img class="th" src="${im}" alt="" loading="lazy">`:`<span class="th">${icon('book')}</span>`}<div class="grow"><button type="button" class="lnk" data-act="topen" data-v="${t.id}">${esc(t.name)}</button><p class="sm mut">${n?n+' past question'+(n===1?'':'s'):'Not asked yet'}${D.notes[t.id]?'':', notes coming'}</p></div>${tick_(t.id,t.name)}</div>`}).join('')}</div></details>`).join('')}</div></div>`};
+<div class="kpis">${kpi('grid','Topics',L.length)}${kpi('ok','Done',d+' of '+L.length)}${kpi('prog','Marks',m.marks)}${kpi('mock','Past questions',nq)}</div>
+<div class="row bet">${pick('seg','rsort',[['syl','Syllabus order'],['most','Most asked']],most?'most':'syl','Order')}<div class="row">${btn(icon('grid')+'Quick glance','glance',m.id,'l s')}${btn('Flashcards','cards',m.id,'l s')}</div></div><hr class="dash">
+${most?`<div class="card body">${[...L].sort((a,b)=>tq(b).length-tq(a).length).map(row).join('')}</div>`:`<div class="secs">${m.units.map((u,i)=>`<details class="sec" open><summary>${icon('dn')}<span class="no">${two(i)}</span><h2 class="grow">${esc(u.name)}</h2><span class="sm mut num">${u.topics.filter(t=>isDone(t.id)).length}/${u.topics.length}</span></summary><div class="body">${u.topics.map(row).join('')}</div></details>`).join('')}</div>`}</div>`};
 V.revt=()=>{const t=TM[arg],Q=tq(t),G=D.rep.map((g,i)=>[g,i]).filter(([g])=>t.tags.includes(Qm[g[0]].t)),has=!!D.notes[t.id],[cov,n]=splitCover(C.mth(D.notes[t.id]||'')),
  secs=(n.match(/<h2[\s>]/g)||[]).length,min=Math.max(1,Math.round(n.replace(/<[^>]+>/g,' ').split(/\s+/).filter(Boolean).length/180));
 return `<div class="topic"><div>${btn(icon('back')+esc(t.m.name),'mod',t.m.id,'l s')}</div>${cov}
 <div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><h1 class="grow">${esc(t.name)}</h1>${tick_(t.id,t.name)}</div>
 <div class="kpis">${kpi('mock','Past questions',Q.length)}${has?kpi('grid','Sections',secs)+kpi('clock','Read time',min+' min'):''}${kpi('prog','Subject marks',t.m.marks)}</div>
 <p class="sm syl"><b>Syllabus:</b> ${esc(t.syl)}</p><hr class="dash">
-<div class="row">${btn(icon('spark')+'Explain simply with AI','tai','','p s')}${btn(icon('copy')+'Copy topic','tcopy','','l s')}</div>
+<div class="row">${btn(icon('spark')+'Explain simply with AI','tai','','p s')}${cardsOf(t.id).length?btn(icon('grid')+`Flashcards (${cardsOf(t.id).length})`,'cards',t.id,'l s'):''}${btn(icon('copy')+'Copy topic','tcopy','','l s')}</div>
 ${has?`<div class="row bet"><span class="sm mut">Tap a section to open it</span>${btn('Expand all','secall','','l s')}</div>`:''}
 <article class="notes">${has?n:'<p class="mut">Notes for this topic are coming. Practise its past questions meanwhile.</p>'}</article>
+<p class="sm mut" id="unc" hidden></p>
 <div class="row">${btn(`Practise ${Q.length} past question${Q.length===1?'':'s'}`,'tprac',t.id,'p',!Q.length)}${btn(icon('back')+'Back to '+esc(t.m.name),'mod',t.m.id,'l')}</div>
 ${G.length?`<section class="card"><h2>Asked again</h2>${G.map(([g,i])=>`<div class="li"><span class="b y" style="width:40px;height:40px">${g.length}×</span><p class="grow sm num">${g.map(x=>Qm[x].y+' Q'+Qm[x].n).join(', ')}</p>${btn('Try','grp',i,'s')}</div>`).join('')}</section>`:''}</div>`};
 // wrap each top-level h2 and what follows it in a numbered <details>; open ones are remembered per topic, since ticking done re-renders
@@ -46,7 +52,7 @@ function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChi
  e.className='ex exq';
  const sol=st.length||tail?`<p class="sol">Solution</p>${st.length>2?`<ol class="steps">${st.map(x=>`<li>${x}</li>`).join('')}</ol>`:st.length?`<p>${st.join(' ')}</p>`:''}${tail}`:'';
  // answer and solution hidden until asked for; shown ones are remembered while the page is open (ticking done re-renders)
- const draw=()=>{const on=SHOWN.has(q.i);e.innerHTML=`<div class="row bet"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span><button type="button" class="btn s ${on?'p':'l'} eye" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for ${q.y} question ${q.n}">${icon(on?'eye':'eyeoff')}<span>${on?'Hide answer':'Show answer'}</span></button></div>${qhtml(q)}${optsHtml(q,on)}${on?(q.a==='*'?'<p class="sm mut">Mark given to everyone.</p>':'')+sol:''}`;
+ const draw=()=>{const on=SHOWN.has(q.i);e.innerHTML=`<div class="row bet"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span><span class="row" style="gap:6px">${starBtn('q:'+q.i)}<button type="button" class="btn s ${on?'p':'l'} eye" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for ${q.y} question ${q.n}">${icon(on?'eye':'eyeoff')}<span>${on?'Hide answer':'Show answer'}</span></button></span></div>${qhtml(q)}${optsHtml(q,on)}${on?(q.a==='*'?'<p class="sm mut">Mark given to everyone.</p>':'')+sol:''}`;
   e.querySelector('.eye').onclick=()=>{on?SHOWN.delete(q.i):SHOWN.add(q.i);draw();e.querySelector('.eye').focus({preventScroll:true})}};
  draw()}
 const SHOWN=new Set();
@@ -55,15 +61,42 @@ let jump=null;
 const contCard=()=>{const l=U.last,t=l&&TM[l.t];return t?`<button type="button" class="next cont" data-act="cont"><div><p class="sm mut">Continue reading, ${esc(t.m.name)}</p><h3>${esc(t.name)}</h3><p class="sm mut">${l.h?`Section ${two(l.s)}: ${esc(l.h)}`:'Pick up where you left off.'}</p></div><span class="go">${icon('go')}</span></button>`:''};
 A.revt=()=>{const a=$('.notes'),hs=[...a.querySelectorAll(':scope>h2')],o=OPEN[arg]||=new Set([0]),j=jump;jump=null;
  if(j!=null)o.add(j);if(U.last?.t!==arg){U.last={t:arg,s:0,h:hs[0]?.textContent||''};saveUI()}
- a.querySelectorAll('.ex').forEach(exq);
- if(hs.length<2){$('[data-act=secall]')?.parentElement.remove();return}
+ a.querySelectorAll('.ex').forEach(exq);mountViz(a);
+ if(hs.length<2){$('[data-act=secall]')?.parentElement.remove();return secs_(a,arg)}
  hs.forEach((h,i)=>{const d=document.createElement('details'),s=document.createElement('summary'),b=document.createElement('div');d.className='sec';d.id='s'+i;b.className='body';
   for(let x=h.nextSibling;x&&x.nodeName!=='H2';x=h.nextSibling)b.append(x);
-  h.before(d);h.className='grow';s.innerHTML=icon('dn')+`<span class="no">${two(i)}</span>`;s.append(h);s.insertAdjacentHTML('beforeend',`<span class="sa"><button type="button" class="ib" data-act="tcopy" data-v="${i}" aria-label="Copy this section" title="Copy">${icon('copy')}</button><button type="button" class="ib" data-act="tai" data-v="${i}" aria-label="Ask AI about this section" title="Ask AI">${icon('spark')}</button></span>`);d.append(s,b);d.open=o.has(i);
-  d.ontoggle=()=>{d.open?o.add(i):o.delete(i);secLbl()};s.onclick=e=>{if(e.target.closest('.sa'))return e.preventDefault(); // copy / ask buttons: no toggle
+  h.before(d);h.className='grow';s.innerHTML=icon('dn')+`<span class="no">${two(i)}</span>`;s.append(h);s.insertAdjacentHTML('beforeend',`<span class="sa">${starBtn('s:'+arg+':'+i)}<button type="button" class="ib" data-act="tcopy" data-v="${i}" aria-label="Copy this section" title="Copy">${icon('copy')}</button><button type="button" class="ib" data-act="tai" data-v="${i}" aria-label="Ask AI about this section" title="Ask AI">${icon('spark')}</button></span>`);d.append(s,b);d.open=o.has(i);
+  d.ontoggle=()=>{d.open?o.add(i):o.delete(i);secLbl()};s.onclick=e=>{if(e.target.closest('.sa,.heat'))return e.preventDefault(); // copy / ask buttons: no toggle
   if(!d.open){U.last={t:arg,s:i,h:h.textContent};saveUI()}}}); // only a real tap counts as reading: setting .open in code fires toggle too
- secLbl();if(j!=null)setTimeout(()=>$('#s'+j)?.scrollIntoView({block:'start'}))}; // after go() has scrolled to the top
+ secs_(a,arg);secLbl();if(j!=null)setTimeout(()=>$('#s'+j)?.scrollIntoView({block:'start'}))}; // after go() has scrolled to the top
 Object.assign(act,{cont(){jump=U.last.s;go('revt',U.last.t)},rev(){go('rev')},mod(v){go('revs',v)},topen(v){go('revt',v)},
 tdone(v){S.done[v]=isDone(v)?-Date.now():Date.now();save();render();sync()},
 secall(){const ds=[...document.querySelectorAll('.notes .sec')],o=ds.some(d=>!d.open);ds.forEach(d=>d.open=o)},
 tprac(v){const t=TM[v];prac(shuf(tq(t)).map(q=>q.i),'Practice: '+t.name)}});
+// repeat % per section: each past question of the topic goes to the content section that shares most of its words (rarer words count more, long sections do not win by size)
+// ponytail: word-overlap guess, not a hand mapping; a wrong pick only moves a question between sibling sections
+const META=/past questions|questions, solved|recap|^practice|^quiz|^diagrams|^numericals|mcq|look-alike|^start here/i,WD=x=>new Set(x.replace(/<[^>]+>/g,' ').toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu)||[]);let SQ=[];
+// best group for each question; groups: [{w:wordSet,q:[]}]
+function match_(Q,G){const df={};G.forEach(c=>c.w.forEach(k=>df[k]=(df[k]||0)+1));let other=0;
+ for(const q of Q){let b=null,bs=0;for(const c of G){let sc=0;WD(q.x+' '+q.o.join(' ')).forEach(k=>{if(c.w.has(k))sc+=1/df[k]});sc/=Math.sqrt(c.w.size||1);if(sc>bs){bs=sc;b=c}}b?b.q.push(q):other++}return other}
+const chip_=(q,n,avg,h)=>hchip(100*q.length/n,q.length,avg).replace('<span','<button type="button" data-act="sprac" data-v="'+(SQ.push([q.map(x=>x.i),h])-1)+'"').replace('</span>','</button>');
+function secs_(a,id){const Q=tq(TM[id]),C_=[...a.querySelectorAll(':scope>.sec')].filter(d=>!META.test(d.querySelector('h2').textContent)).map(d=>({d,w:WD(d.querySelector('.body').textContent),q:[]}));SQ=[];
+ if(!Q.length||!C_.length)return;const other=match_(Q,C_);
+ C_.forEach(c=>{if(!c.q.length)return;c.d.querySelector('.sa').insertAdjacentHTML('beforebegin',chip_(c.q,Q.length,Q.length/C_.length,c.d.querySelector('h2').textContent));
+  // one level deeper: the section's h3 parts, text from each h3 to the next
+  const hs=[...c.d.querySelectorAll(':scope>.body>h3')];if(hs.length<2||c.q.length<2)return;
+  const G=hs.map(h=>{let t=h.textContent;for(let x=h.nextElementSibling;x&&x.tagName!=='H3';x=x.nextElementSibling)t+=' '+x.textContent;return{h,w:WD(t),q:[]}});match_(c.q,G);
+  G.forEach(g=>{if(g.q.length)g.h.insertAdjacentHTML('beforeend',' '+chip_(g.q,Q.length,Q.length/C_.length,g.h.textContent))})});
+ const p=$('#unc');if(other&&p){p.hidden=false;p.textContent=`${other} of ${Q.length} past questions did not match one section. Practise them below.`}}
+// Quick glance: one subject's topics by how often they were asked, each with its past questions and answers, and the subject's formulas and key facts
+const FX={},RP={};D.rep.forEach(g=>g.forEach(i=>RP[i]=g.length));
+const facts=m=>FX[m.id]??=mtop(m).flatMap(t=>{const d=document.createElement('template'),seen=new Set();d.innerHTML=C.mth(D.notes[t.id]||'');
+ return [...d.content.querySelectorAll('.eq,.fx,mark.hi')].map(e=>e.classList.contains('eq')?e:e.closest('li,p,td,dd')||e).filter(e=>!seen.has(e)&&seen.add(e)).map(e=>({t,h:e.innerHTML}))});
+V.glance=()=>{const m=D.mods.find(x=>x.id===arg)||D.mods[0],L=mtop(m).map(t=>[t,tq(t)]).filter(x=>x[1].length).sort((a,b)=>b[1].length-a[1].length),nq=L.reduce((s,x)=>s+x[1].length,0),F=facts(m);
+return `<div class="topic"><div>${btn(icon('back')+esc(m.name),'mod',m.id,'l s')}</div><h1>Quick glance</h1>${pick('chips','glance',D.mods.map(x=>[x.id,x.name]),m.id,'Subject')}
+${F.length?`<details class="card gl" open><summary><h2 class="grow">Formulas and key facts</h2><span class="sm mut num">${F.length}</span>${icon('dn')}</summary><div class="facts">${F.map(f=>`<div class="fact"><div>${f.h}</div><button type="button" class="lnk sm" data-act="topen" data-v="${f.t.id}">${esc(f.t.name)}</button></div>`).join('')}</div></details>`:''}
+<h2>Most asked topics</h2><p class="sm mut" style="margin-top:-8px">${nq} past questions. Open a topic for its questions with answers.</p>
+${L.map(([t,Q])=>`<details class="card gl"><summary><div class="grow"><b>${esc(t.name)}</b>${bar(100*Q.length/L[0][1].length)}</div>${hchip(100*Q.length/nq,Q.length,nq/L.length)}${icon('dn')}</summary><div class="stack" data-t="${t.id}"></div></details>`).join('')||'<p class="mut">No past questions in this subject.</p>'}</div>`};
+A.glance=()=>document.querySelectorAll('.gl [data-t]').forEach(b=>{const d=b.parentElement;d.ontoggle=()=>{if(!d.open||b.childElementCount)return;
+ b.innerHTML=tq(TM[b.dataset.t]).sort((x,y)=>y.y-x.y||x.n-y.n).map(q=>`<div class="gq"><div class="row"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span>${RP[q.i]?`<span class="tag bad">Asked ${RP[q.i]}×</span>`:''}<span class="grow"></span>${starBtn('q:'+q.i)}</div>${qhtml(q)}${optsHtml(q,1)}</div>`).join('')+btn('Open notes','topen',b.dataset.t,'l s')}});
+Object.assign(act,{sprac(v){const[ids,h]=SQ[+v];prac(ids,'Practice: '+h)},rsort(v){U.rsort=v;saveUI();render()},glance(v){go('glance',v)}});

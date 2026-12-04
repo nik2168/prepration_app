@@ -61,6 +61,8 @@ push(10); push(20); push(30); push(40)   # 4th push: Overflow
 print(pop(), pop(), pop(), pop())          # 30 20 10 Underflow None</code></pre>
 <div class="ex"><b>Where stacks are used:</b> the undo button, the browser back button, the function call stack in a program, and checking brackets and evaluating expressions.</div>
 
+<div class="viz" data-viz="stack"></div>
+
 <h2>Queue: insertion and deletion</h2>
 <div class="def"><b>Queue</b> A linear data structure in which insertion happens at one end, called the <b>rear</b>, and deletion happens at the other end, called the <b>front</b>. It follows the <b>FIFO</b> (First In, First Out) principle: the first element added is the first one removed.</div>
 <div class="cards">
@@ -77,6 +79,8 @@ q.append('A'); q.append('B')   # enqueue at rear
 print(q.popleft())             # dequeue from front: A</code></pre>
 <p class="src">Source: NCERT CS Class 12, Ch 4 (Queue), Section 4.1 "Introduction to Queue" (4.1.1 First In First Out, p. 4) and Section 4.2 "Operations on Queue" (pp. 5-7). The Front and Rear terms and the insertion and deletion operations are from the same chapter.</p>
 <div class="ex"><b>Where queues are used:</b> printer jobs, a toll plaza, a call-centre line, and a CPU waiting for processes. The toll plaza is the standard example in past papers (2023 Q111, 2024 Q112).</div>
+
+<div class="viz" data-viz="queue"></div>
 
 <h2>Sorting: bubble, selection and insertion</h2>
 <p>Sorting arranges elements in ascending or descending order. HTET asks the three simple methods, and how a sort looks after each pass. A <b>pass</b> is one run of the outer loop. Each method below is shown in the Numericals section as a table.</p>
@@ -107,6 +111,8 @@ print(bubble_sort([5, 1, 4, 2, 8]))
 # pass 3 [1, 2, 4, 5, 8]
 # [1, 2, 4, 5, 8]</code></pre>
 <p class="src">Source: NCERT CS Class 12, Ch 5 (Sorting), Section 5.1 Introduction, 5.2 Bubble Sort (Algorithm 5.1, pp. 4-5), 5.3 Selection Sort (Algorithm 5.2, p. 7), 5.4 Insertion Sort (Algorithm 5.3, p. 10), and 5.5 "Time Complexity of Algorithms" for the complexity statements.</p>
+
+<div class="viz" data-viz="sort"></div>
 
 <h2>Searching: linear and binary</h2>
 <div class="cards">
@@ -162,6 +168,8 @@ print(binary_search(data, 23), binary_search(data, 40))   # 5 -1</code></pre>
 </div>
 <div class="def"><b>Dijkstra's algorithm</b> Finds the shortest path from one source vertex to all others. At each step it picks the unvisited vertex with the smallest distance. The most commonly used data structure for this is a <b>min priority queue</b>.</div>
 <div class="trap"><b>Common mistake:</b> in a directed graph, the sum of degrees (in plus out) is 2 x |E|, but the sum of in-degrees alone is only |E|. Read the question to see which one it asks for.</div>
+
+<div class="viz" data-viz="tree"></div>
 
 <h2>Diagrams</h2>
 <p>The four figures show the stack with its TOP pointer, the linear queue with FRONT and REAR, linear versus non-linear structures, and binary search halving the range.</p>

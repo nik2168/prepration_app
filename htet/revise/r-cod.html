@@ -76,28 +76,28 @@
 <p class="src">Source: the method follows standard reasoning textbooks. No NCERT or NIOS chapter covers coding. The syllabus line is the BSEH item printed by the app data.</p>
 
 <h2>Core idea: the A to Z table first</h2>
-<p>Every letter code is built from the alphabet positions. Write the position of each letter (A = 1 to Z = 26). The reverse position is 27 minus the forward position. Anchors E, J, O, T, Y are 5, 10, 15, 20, 25 forward. Once you can say the number for a letter in one second, most codes become simple arithmetic.</p>
+<p>Every letter code is built from the alphabet positions. Write the position of each letter (A = 1 to Z = 26). The reverse position is 27 minus the forward position. <span class="fx">Anchors E, J, O, T, Y are 5, 10, 15, 20, 25 forward</span>. Once you can say the number for a letter in one second, most codes become simple arithmetic.</p>
 <div class="easy"><b>In simple words</b> Codes are made with letter numbers because numbers are easy to add, subtract and compare. So the first job is always to change letters into numbers.<br>Warm-up: find the number of M.<ol class="steps"><li>Long way: count A 1, B 2, C 3 ... L 12, M 13.</li><li>Short way: the anchor O = 15, and M is 2 letters before O.</li><li>15 − 2 = 13. Both ways give 13.</li></ol></div>
 <div class="ex"><b>Method.</b> Take the first sample. Write each letter with its number. Test the simplest rule (shift, mirror, reverse, swap). If none works, look for blocks (groups of 2, 3 or 4) or for a rule that depends on the position in the word. Then check the rule on the second sample.</div>
 
 <h2>Letter coding types</h2>
 <h3>1. Shift (move each letter by a fixed amount)</h3>
 <p>Each letter moves k places forward (+k) or back (−k). Wrap from Z to A if needed.</p>
-<div class="easy"><b>In simple words</b> A shift keeps the gaps between letters the same, because every letter moves by the same amount. So if you know how one letter moved, you know how all of them moved.<br>Warm-up: code BED with shift +2.<ol class="steps"><li>B = 2, and 2 + 2 = 4, D.</li><li>E = 5, and 5 + 2 = 7, G.</li><li>D = 4, and 4 + 2 = 6, F.</li><li>Answer: DGF.</li></ol>To decode, do the opposite: shift −2.</div>
+<div class="easy"><b>In simple words</b> <span class="fx">A shift keeps the gaps between letters the same</span>, because every letter moves by the same amount. So if you know how one letter moved, you know how all of them moved.<br>Warm-up: code BED with shift +2.<ol class="steps"><li>B = 2, and 2 + 2 = 4, D.</li><li>E = 5, and 5 + 2 = 7, G.</li><li>D = 4, and 4 + 2 = 6, F.</li><li>Answer: DGF.</li></ol>To decode, do the opposite: shift −2.</div>
 <div class="ex"><b>Worked example.</b> Code CAT with shift +2.<ol class="steps"><li>C (3) + 2 = 5, E.</li><li>A (1) + 2 = 3, C.</li><li>T (20) + 2 = 22, V.</li><li>Answer: ECV.</li></ol></div>
 
 <h3>2. Mirror (opposite letter)</h3>
 <p>The opposite of the letter at position n is the letter at position 27 − n. A is opposite Z, B is opposite Y, and so on. Figure 1 shows the pairs.</p>
-<div class="easy"><b>In simple words</b> The mirror pairs the 1st letter with the 26th, the 2nd with the 25th, and so on. As one number goes up by 1, the other goes down by 1, so their sum never changes: 1 + 26 = 2 + 25 = 27. That is why the mirror of n is 27 − n.<br>Warm-up: mirror of B. Long way: A ↔ Z, B ↔ Y. Short way: 27 − 2 = 25, Y.</div>
+<div class="easy"><b>In simple words</b> The mirror pairs the 1st letter with the 26th, the 2nd with the 25th, and so on. As one number goes up by 1, the other goes down by 1, so their sum never changes: 1 + 26 = 2 + 25 = 27. That is why <span class="fx">the mirror of n is 27 − n</span>.<br>Warm-up: mirror of B. Long way: A ↔ Z, B ↔ Y. Short way: 27 − 2 = 25, Y.</div>
 <div class="ex"><b>Worked example.</b> Decode GSV.<ol class="steps"><li>G (7) gives 27 − 7 = 20, T.</li><li>S (19) gives 27 − 19 = 8, H.</li><li>V (22) gives 27 − 22 = 5, E.</li><li>Answer: THE.</li></ol></div>
 
 <h3>3. Reverse, then shift</h3>
-<p>Write the word backwards, then shift each letter. This was the rule in HTET 2021 Q61.</p>
+<p><span class="fx">Write the word backwards, then shift each letter</span>. This was the rule in HTET 2021 Q61.</p>
 <div class="easy"><b>In simple words</b> This rule has two separate jobs. Do them one at a time, in the order given: first change the order of the letters, then change each letter.<br>Warm-up: reverse then shift +1 on CAB.<ol class="steps"><li>Reverse CAB: BAC.</li><li>Shift each letter +1: B → C, A → B, C → D.</li><li>Answer: CBD.</li></ol></div>
 <div class="ex"><b>Worked example.</b> Code PEN.<ol class="steps"><li>Reverse PEN to NEP.</li><li>Shift −1: N to M, E to D, P to O.</li><li>Answer: MDO.</li></ol></div>
 
 <h3>4. Block rules</h3>
-<p>Split the word into blocks, then change each block the same way. Two block rules appeared in HTET:</p>
+<p><span class="fx">Split the word into blocks, then change each block the same way</span>. Two block rules appeared in HTET:</p>
 <div class="cards">
  <div><h3>Blocks of three (2020 Q61)</h3><p>Swap the first two letters of each block. Move the third letter one place forward. A leftover pair only swaps.</p></div>
  <div><h3>Blocks of four (2022 Q70)</h3><p>Reverse each block of four. Then move every letter one place forward.</p></div>
@@ -116,7 +116,7 @@
 
 <h3>6. Sentence (word-by-word) codes (HTET 2024 Q62)</h3>
 <p>Each word has one code. To find the code of a word, find a sentence that contains it, and then find the only code common to both sentences. Two sentences that share a word share its code.</p>
-<div class="easy"><b>In simple words</b> The same word always gets the same code. So a word that is in two sentences brings its code into both code lists, and that code is the only one the two lists share.<br>Warm-up: 'big dog' is 'pa ru', 'big cat' is 'ru zo'.<ol class="steps"><li>Common word: big. Common code: ru. So big = ru.</li><li>Left over in sentence 1: dog = pa.</li><li>Left over in sentence 2: cat = zo.</li></ol></div>
+<div class="easy"><b>In simple words</b> <span class="fx">The same word always gets the same code</span>. So a word that is in two sentences brings its code into both code lists, and that code is the only one the two lists share.<br>Warm-up: 'big dog' is 'pa ru', 'big cat' is 'ru zo'.<ol class="steps"><li>Common word: big. Common code: ru. So big = ru.</li><li>Left over in sentence 1: dog = pa.</li><li>Left over in sentence 2: cat = zo.</li></ol></div>
 <ol class="steps"><li>Put the codes of each sentence in a list.</li><li>Find the word shared by two sentences.</li><li>The code common to both sentences is the code of the shared word.</li></ol>
 
 <h2>Number coding, sums and indexing</h2>
@@ -146,7 +146,7 @@
 <ol class="steps">
 <li>Write the position of each letter in the first sample, then test the mirror and shift rules first.</li>
 <li>If the word is long, test the block rules: blocks of 2, 3 and 4.</li>
-<li>Check the rule on the second sample. A rule that fails once is wrong.</li>
+<li>Check the rule on the second sample. <span class="fx">A rule that fails once is wrong.</span></li>
 <li>Apply the rule to the question word. Check the first and last letter of your answer against the options.</li>
 <li>For word building, count letters first, then build the words.</li>
 </ol>
@@ -184,7 +184,7 @@
 <div class="recap">
 <ul>
 <li>Write the alphabet positions, forward and reverse (27 − n). Anchors E, J, O, T, Y are 5, 10, 15, 20, 25.</li>
-<li>Test shift, mirror, reverse-then-shift, then block rules (blocks of 3 and 4), then position rules.</li>
+<li><span class="fx">Test shift, mirror, reverse-then-shift, then block rules (blocks of 3 and 4), then position rules</span>.</li>
 <li>Always check the rule on every sample before you apply it.</li>
 <li>Sentence codes: the common word between two sentences gives the common code.</li>
 <li>Word building: count letters, then build 2-letter, 3-letter and full-length words without repeating a letter.</li>

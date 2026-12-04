@@ -100,7 +100,7 @@ Object.assign(act,{keys(){kf='all';go('keys')},kf(v){kf=v;render()},
 const qzCard=(x,i,p)=>`<div class="card flat stack" id="qz${i}" style="gap:10px"><p><b>${i+1}.</b> ${esc(x.q)}</p><div class="opts t">${x.o.map((o,k)=>`<button type="button" data-act="qz" data-v="${i}:${k+1}" class="${p?(k+1===+x.a?'ok':k+1===p?'bad':''):''}" ${p?'disabled':''}><span class="omr">${p&&k+1===+x.a?'✓':p&&k+1===p?'✗':'ABCD'[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>${p?`<p class="sm">${p===+x.a?'<b>Correct.</b>':`<b>Answer: ${'ABCD'[x.a-1]}.</b>`} ${esc(x.why||'')}</p>`:''}</div>`;
 
 // Learn page text for the AI and the copy button: section (or whole notes) as plain lines, x² kept as x^2
-const plain=e=>{const c=e.cloneNode(true);c.querySelectorAll('figure,svg,button,.no').forEach(x=>x.remove());c.querySelectorAll('sup').forEach(x=>x.textContent='^'+x.textContent);
+const plain=e=>{const c=e.cloneNode(true);c.querySelectorAll('figure,svg,button,.no,.viz,.heat').forEach(x=>x.remove());c.querySelectorAll('sup').forEach(x=>x.textContent='^'+x.textContent);
  return [...c.querySelectorAll('h2,h3,h4,p,li,pre,tr')].filter(x=>!x.parentElement.closest('p,li,pre,tr')).map(x=>(x.tagName==='TR'?[...x.cells].map(y=>y.textContent.trim()).join(' | '):x.textContent).replace(/\s+/g,' ').trim()).filter(Boolean).join('\n')};
 const lsec=v=>{const t=TM[arg],d=v===''||v==null?null:$('#s'+v);return{t,h:d?d.querySelector('summary h2').textContent:'',x:(d?plain(d):D.notes[t.id]?plain($('.notes')):'')||t.syl}};
 const easy=({h})=>`Explain this ${h?'section of a topic':'topic'} from the HTET PGT (Haryana) syllabus in the simplest way possible, with simple everyday examples. Then give 3 quick points to remember for the exam.`;

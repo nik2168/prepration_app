@@ -80,3 +80,10 @@ Questions are numbered Q1, Q2 and so on automatically. Go from easy to exam leve
 - There are no Devanagari digits.
 - The cover file exists and is ≤130 KB.
 - Each SVG uses only the classes above.
+
+## Highlights and widgets (added 4 Dec 2026)
+- `<span class="fx">formula</span>`: a key formula, rule or shortcut a student must memorise. It is styled as an accent chip and collected, with its paragraph, into Learn > Quick glance > "Formulas and key facts". Existing `.eq` lines are collected too.
+- `<mark class="hi">fact</mark>`: a key GK fact (date, first, name, place, count). Mark the short fact phrase, not the sentence. Same collection.
+- Neither goes inside svg, headings, `.ex` past-question blocks or quizzes.
+- `<div class="viz" data-viz="sort|stack|queue|tree|base|gates|pytrace"></div>`: an interactive widget from `src/viz.js`, put at the end of the section it illustrates.
+- Flashcards are built from each topic's `.quiz` items and `.def` terms, so new quizzes and definitions become cards automatically.

@@ -6,6 +6,10 @@ const C={
  latest(attempts){const m={};for(const t of [...attempts].sort((a,b)=>a.date-b.date))for(const i in t.ans)m[i]=t.ans[i];return m},
  // accuracy on each question's latest answer; unanswered questions are not counted
  acc(qs,latest,key){const m={};for(const q of qs){const a=latest[q.i];if(!a||q.a==='*')continue;const k=key(q);(m[k]=m[k]||{n:0,c:0}).n++;if(C.ok(q,a))m[k].c++}for(const k in m)m[k].pct=100*m[k].c/m[k].n;return m},
+ // spaced review: each question's answers in time order; wrong -> box 1, due a day later; right while in review -> next box (due in 3, then 7 days), right in box 3 -> leaves
+ srs(attempts,ok){const I=[0,1,3,7],m={};for(const t of [...attempts].sort((a,b)=>a.date-b.date))for(const i in t.ans){const a=t.ans[i];if(!a)continue;const r=m[i];if(!ok(i,a))m[i]={b:1,due:t.date+864e5};else if(r){if(r.b<3)m[i]={b:r.b+1,due:t.date+I[r.b+1]*864e5};else delete m[i]}}return m},
+ // run of days with any activity, ending today (or yesterday, so the streak is not lost before today's study)
+ streak(days,today){let n=0,d=new Date(today);if(!days.has(d.toDateString()))d.setDate(d.getDate()-1);while(days.has(d.toDateString())){n++;d.setDate(d.getDate()-1)}return n},
  weak:(acc,min=5,cut=60)=>Object.entries(acc).filter(([k,v])=>v.n>=min&&v.pct<cut).sort((a,b)=>a[1].pct-b[1].pct).map(x=>x[0]),
  focus:(perPaper,acc)=>perPaper*(1-(acc&&acc.n>=3?acc.pct/100:.5)),
  // maths text -> HTML: sqrt(x) / √(x) / √3 get a bar over exactly what is under the root, ^(x) / ^2 become superscripts.

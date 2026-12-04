@@ -2,30 +2,32 @@
 let U={theme:'auto'};
 try{U=Object.assign(U,JSON.parse(localStorage.getItem('htetmock-ui')||'{}'))}catch(e){}
 const SK='htetmock',Qm=Object.fromEntries(D.qs.map(q=>[q.i,q]));
-let S={attempts:[],cur:null,pass:60,cleared:0,done:{}},warned=false;
+let S={attempts:[],cur:null,pass:60,cleared:0,done:{},fc:{},star:{}},warned=false;
 try{S=Object.assign(S,JSON.parse(localStorage.getItem(SK)||'{}'))}catch(e){}
-if(!Array.isArray(S.attempts))S.attempts=[];if(!S.done||typeof S.done!=='object')S.done={};
+if(!Array.isArray(S.attempts))S.attempts=[];for(const k of['done','fc','star'])if(!S[k]||typeof S[k]!=='object'||Array.isArray(S[k]))S[k]={};
 // results or an unfinished mock that use a removed paper (CS 2018, 2019) cannot be shown, so they are dropped
 S.attempts=S.attempts.filter(t=>t.ids.every(i=>Qm[i]));if(S.cur&&!S.cur.ids.every(i=>Qm[i]))S.cur=null;
 function save(){try{localStorage.setItem(SK,JSON.stringify(S))}catch(e){if(!warned){warned=true;ask('This browser is not saving your progress. Export a backup before closing.',[['OK','p']])}}}
 // Cloud sync (api/sync.js). Does nothing without a key or when opened as a local file; a failure leaves local results as they are.
 let syncMsg='';
 async function sync(){if(!U.key||!location.protocol.startsWith('http'))return;
- const sent=new Set(S.attempts.map(t=>t.id)),was=JSON.stringify([S.attempts,S.done]);
- try{const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+U.key},body:JSON.stringify({attempts:S.attempts,cleared:S.cleared,done:S.done})}),o=await r.json().catch(()=>({}));
+ const sent=new Set(S.attempts.map(t=>t.id)),was=JSON.stringify([S.attempts,S.done,S.fc,S.star]);
+ try{const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+U.key},body:JSON.stringify({attempts:S.attempts,cleared:S.cleared,done:S.done,fc:S.fc,star:S.star})}),o=await r.json().catch(()=>({}));
   if(!r.ok||!Array.isArray(o.attempts))throw Error(o.error||'Server error '+r.status);
-  S.cleared=Math.max(S.cleared,o.cleared);S.done=mergeDone(S.done,o.done||{});
+  S.cleared=Math.max(S.cleared,o.cleared);S.done=mergeDone(S.done,o.done||{});S.fc=mergeFc(S.fc,o.fc||{});S.star=mergeDone(S.star,o.star||{});
   // keep anything finished while the request was in flight
   S.attempts=[...o.attempts,...S.attempts.filter(t=>!sent.has(t.id))].filter(t=>(t.at||t.date)>S.cleared&&t.ids.every(i=>Qm[i])).sort((a,b)=>a.date-b.date);
   save();syncMsg='Last synced '+new Date().toLocaleTimeString()}
  catch(e){syncMsg='Not synced: '+e.message}
- if(view==='data'||(view!=='mock'&&view!=='view'&&was!==JSON.stringify([S.attempts,S.done])))render()}
+ if(view==='data'||(view!=='mock'&&view!=='view'&&was!==JSON.stringify([S.attempts,S.done,S.fc,S.star])))render()}
 // also sync on returning to an open app or reconnecting; focus and visibilitychange often fire together
 let autoAt=0;
 function autoSync(){if(document.visibilityState==='visible'&&Date.now()-autoAt>5000){autoAt=Date.now();sync()}}
 addEventListener('focus',autoSync);addEventListener('online',autoSync);document.addEventListener('visibilitychange',autoSync);
 // newest tick or untick per topic wins (same rule as api/sync.js)
 function mergeDone(a,b){const o={...a};for(const k in b)if(Math.abs(b[k])>Math.abs(o[k]||0))o[k]=b[k];return o}
+// flashcard grades [time,box,due]: newest time wins (same rule as api/sync.js)
+function mergeFc(a,b){const o={...a};for(const k in b)if(b[k][0]>(o[k]?.[0]||0))o[k]=b[k];return o}
 // setup link #setup=<sync key>: saves the key on this device, so syncing starts by itself
 if(location.hash.startsWith('#setup=')){U.key=decodeURIComponent(location.hash.slice(7)).trim();history.replaceState(null,'',location.pathname+location.search);try{localStorage.setItem('htetmock-ui',JSON.stringify(U))}catch(e){}}
 function saveUI(){try{localStorage.setItem('htetmock-ui',JSON.stringify(U))}catch(e){}}
