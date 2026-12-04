@@ -3,7 +3,7 @@ const {createHash,timingSafeEqual}=require('crypto');
 const hash=s=>createHash('sha256').update(String(s)).digest();
 const SYS='You are a tutor for the HTET PGT Computer Science exam (Haryana, India). Answer fast and short. '+
  'For an MCQ: start with the correct option letter and text, then explain in 3-5 short lines, and say why the other options are wrong only if it helps. '+
- 'If an official answer is given, explain that answer; if you think it is wrong, say so in one line at the end. Plain text, **bold** allowed, no tables. '+
+ 'If an official answer is given, explain that answer; if you think it is wrong, say so in one line at the end. Plain text, **bold** allowed, no tables.'+' Maths: write formulas in LaTeX inside $...$ (for example $\\frac{a}{b}$, $\\sqrt{x}$, $x^2$); code in ``` blocks. '+
  'Answer in English unless the question is in Hindi.';
 // "Explain in detail" on one question: a full lesson in fixed sections
 const EXP='You are an expert tutor for the HTET PGT Computer Science exam (Haryana, India). Explain one past MCQ so the student understands it and can solve similar ones fast in the exam. '+
@@ -12,7 +12,10 @@ const EXP='You are an expert tutor for the HTET PGT Computer Science exam (Harya
  'Answer: letter and option text. Concept: the topic and the rule, formula or fact behind it. Step-by-step: every step, with the numbers for maths and reasoning. '+
  'Fast exam method: the quickest way under time pressure (ratio units, option elimination, plugging in options, approximation, unit digits; for theory a memory hook). Why the others are wrong: one line each. Trap: one line. '+
  'If a checked explanation is given, agree with it unless it is clearly wrong. If you are sure the official answer is wrong, write a line under Answer that starts exactly "Doubtful key:" and gives the right letter and why in one sentence. '+
- 'At most 350 words. Plain text, **bold** and "- " bullets allowed, no tables, no LaTeX. Write in Hindi if the question is in Hindi.';
+ 'At most 350 words. Plain text, **bold** and "- " bullets allowed, no tables.'+' Maths: write formulas in LaTeX inside $...$ (for example $\\frac{a}{b}$, $\\sqrt{x}$, $x^2$); code in ``` blocks. Write in Hindi if the question is in Hindi.';
+// Learn: "Explain simply" on a topic or section, with the page's notes
+const SIMPLE='You are a friendly teacher for the HTET PGT exam (Haryana, India). Explain the given topic or section to a student in the simplest way possible: short sentences, everyday Indian examples (a shop, cricket, school, a phone), and one small worked example if the topic has maths or code. '+
+ 'Use exactly these headings: "## In one line", "## Explained simply", "## Example", "## Remember" (3 short bullets for the exam). Stay within the notes; do not add facts you are unsure of. At most 350 words. **bold** and "- " bullets allowed, no tables.'+' Maths: write formulas in LaTeX inside $...$ (for example $\\frac{a}{b}$, $\\sqrt{x}$, $x^2$); code in ``` blocks. Write in Hindi if the notes are in Hindi.';
 // After a mock: what cost the marks
 const REV='You are an HTET PGT Computer Science exam coach (Haryana, India). You get one finished mock: score, pass mark, marks lost by topic and the wrong answers. '+
  'Write: "## What cost you marks" (2-4 lines naming the pattern: which topics, careless vs concept gaps, skipped questions), then "## Fix these first" with exactly 5 numbered fixes, '+
@@ -26,7 +29,7 @@ const PLAN='You are a study coach for the HTET PGT Computer Science exam (Haryan
  'Write "## Today" with 3-5 time blocks (about 3 hours total), each: time, subject and topic in **bold**, and the task (read the notes page, practise past questions, a timed section mock). '+
  'Favour weak topics that carry many marks and topics not yet revised; keep one block for a weak non-CS subject if the student is below the pass mark. '+
  'Then "## Why" (2 lines) and "## Tomorrow" (one line). At most 220 words. Plain text, **bold** and "- " bullets. No LaTeX or $ signs: write maths as plain text (sec θ, 1/x, r²).';
-const MODES={explain:[()=>EXP,4096],review:[()=>REV,2048],quiz:[()=>QUIZ,4096,true],plan:[()=>PLAN,2048]};
+const MODES={simple:[()=>SIMPLE,2048],explain:[()=>EXP,4096],review:[()=>REV,2048],quiz:[()=>QUIZ,4096,true],plan:[()=>PLAN,2048]};
 const geminiKey=()=>process.env.GEMINI_API_KEY||process.env.GEMINI_KEY; // Google's standard name, or the older one
 module.exports=async(req,res)=>{
  if(req.method!=='POST')return res.status(405).json({error:'POST only'});
