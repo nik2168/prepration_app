@@ -35,6 +35,18 @@ ${has?`<div class="row bet"><span class="sm mut">Tap a section to open it</span>
 ${G.length?`<section class="card"><h2>Asked again</h2>${G.map(([g,i])=>`<div class="li"><span class="b y" style="width:40px;height:40px">${g.length}×</span><p class="grow sm num">${g.map(x=>Qm[x].y+' Q'+Qm[x].n).join(', ')}</p>${btn('Try','grp',i,'s')}</div>`).join('')}</section>`:''}</div>`};
 // wrap each top-level h2 and what follows it in a numbered <details>; open ones are remembered per topic, since ticking done re-renders
 const OPEN={},secLbl=()=>{const b=$('[data-act=secall]');if(b)b.textContent=[...document.querySelectorAll('.notes .sec')].every(d=>d.open)?'Collapse all':'Expand all'};
+function wrapNoteTables(root){
+ for(const table of root.querySelectorAll('table')){
+  if(table.parentElement.classList.contains('note-table'))continue;
+  const scroll=document.createElement('div');
+  scroll.className='note-table';
+  scroll.tabIndex=0;
+  scroll.setAttribute('role','region');
+  scroll.setAttribute('aria-label',table.caption?.textContent.trim()||'Study table');
+  table.before(scroll);
+  scroll.append(table);
+ }
+}
 // "HTET 2020 Q74 ..." example blocks -> question card: stem, options with the key ticked, solution as steps
 function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChild:f,m=b?.tagName==='B'&&b.textContent.match(/^HTET (20\d\d) Q(\d+)/),q=m&&Qm[m[1]+'_'+m[2]];if(!q)return;
  let s=e.innerHTML,k=s.indexOf(b.outerHTML);s=s.slice(k+b.outerHTML.length).replace(/<\/?p>/g,'<br>');
@@ -53,6 +65,7 @@ function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChi
  const sol=st.length||tail?`<p class="sol">Solution</p>${st.length>2?`<ol class="steps">${st.map(x=>`<li>${x}</li>`).join('')}</ol>`:st.length?`<p>${st.join(' ')}</p>`:''}${tail}`:'';
  // answer and solution hidden until asked for; shown ones are remembered while the page is open (ticking done re-renders)
  const draw=()=>{const on=SHOWN.has(q.i);e.innerHTML=`<div class="row bet"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span><span class="row" style="gap:6px">${starBtn('q:'+q.i)}<button type="button" class="btn s ${on?'p':'l'} eye" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for ${q.y} question ${q.n}">${icon(on?'eye':'eyeoff')}<span>${on?'Hide answer':'Show answer'}</span></button></span></div>${qhtml(q)}${optsHtml(q,on)}${on?(q.a==='*'?'<p class="sm mut">Mark given to everyone.</p>':'')+sol:''}`;
+  wrapNoteTables(e);
   e.querySelector('.eye').onclick=()=>{on?SHOWN.delete(q.i):SHOWN.add(q.i);draw();e.querySelector('.eye').focus({preventScroll:true})}};
  draw()}
 const SHOWN=new Set();
@@ -61,7 +74,7 @@ let jump=null;
 const contCard=()=>{const l=U.last,t=l&&TM[l.t];return t?`<button type="button" class="next cont" data-act="cont"><div><p class="sm mut">Continue reading, ${esc(t.m.name)}</p><h3>${esc(t.name)}</h3><p class="sm mut">${l.h?`Section ${two(l.s)}: ${esc(l.h)}`:'Pick up where you left off.'}</p></div><span class="go">${icon('go')}</span></button>`:''};
 A.revt=()=>{const a=$('.notes'),hs=[...a.querySelectorAll(':scope>h2')],o=OPEN[arg]||=new Set([0]),j=jump;jump=null;
  if(j!=null)o.add(j);if(U.last?.t!==arg){U.last={t:arg,s:0,h:hs[0]?.textContent||''};saveUI()}
- a.querySelectorAll('.ex').forEach(exq);mountViz(a);
+ a.querySelectorAll('.ex').forEach(exq);mountViz(a);wrapNoteTables(a);
  if(hs.length<2){$('[data-act=secall]')?.parentElement.remove();return secs_(a,arg)}
  hs.forEach((h,i)=>{const d=document.createElement('details'),s=document.createElement('summary'),b=document.createElement('div');d.className='sec';d.id='s'+i;b.className='body';
   for(let x=h.nextSibling;x&&x.nodeName!=='H2';x=h.nextSibling)b.append(x);
