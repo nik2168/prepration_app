@@ -1,0 +1,10 @@
+<h2>In one minute</h2>
+<p>Readiness controls when a pod should serve. Liveness can restart a stuck container. Scaling depends on metrics and capacity. Deployment settings control rolling replacement.</p>
+<div class="ex"><b>Example</b> A new pod warms a model before passing readiness. During rollout traffic stays on existing ready pods while the new pods start.</div>
+<figure class="dg" data-type="flow"><pre>Pod starts -&gt; Startup probe passes
+Startup probe passes -&gt; Remove pod from Service endpoints: Readiness fails
+Remove pod from Service endpoints -&gt; Process keeps running
+Startup probe passes -&gt; Restart the container: Liveness fails repeatedly
+Restart the container -&gt; Startup checks begin again</pre><figcaption>Readiness and liveness affect different actions</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Making liveness fail whenever a shared downstream dependency is slow.</div>

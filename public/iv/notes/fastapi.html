@@ -1,0 +1,22 @@
+<h2>In one minute</h2>
+<p>A web framework maps requests to handlers, validates or parses data, and turns results into responses. FastAPI uses ASGI and commonly uses Pydantic schemas. Django and Flask offer different defaults for the application&#x27;s structure.</p>
+<div class="ex"><b>Example</b> Define a POST payload with a positive quantity. A request with a negative quantity fails validation before domain logic reserves inventory.</div>
+<figure class="dg" data-type="flow"><pre>HTTP POST -&gt; Parse and validate payload
+Parse and validate payload -&gt; Run domain rules: Valid payload
+Run domain rules -&gt; Serialize response
+Parse and validate payload -&gt; Skip domain handler: Invalid payload
+Skip domain handler -&gt; Return validation error</pre><figcaption>What happens to each incoming payload?</figcaption></figure>
+<h2>Hands-on</h2>
+<pre><code class="py">from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+app = FastAPI()
+
+class OrderInput(BaseModel):
+    quantity: int = Field(gt=0)
+
+@app.post(&quot;/orders&quot;)
+def create_order(item: OrderInput):
+    return {&quot;requested_quantity&quot;: item.quantity}</code></pre>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Returning internal database objects directly can expose extra fields.</div>

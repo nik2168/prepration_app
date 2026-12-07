@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>NumPy handles array computation. pandas handles labeled tables. Stable preprocessing makes training and inference interpret input in the same way.</p>
+<div class="ex"><b>Example</b> Group events by customer for features. Split by customer or time as required, then fit imputers and encoders only on training data.</div>
+<figure class="dg" data-type="flow"><pre>Raw events -&gt; Split data -&gt; Fit preprocessing on training -&gt; Transform every split</pre><figcaption>How numPy, pandas, and data pipelines works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Letting future events or duplicated customers leak into validation.</div>

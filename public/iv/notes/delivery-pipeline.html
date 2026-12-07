@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>CI verifies changes and creates a versioned artifact. CD promotes that artifact through environments with checks. Rollback and schema compatibility are deployment concerns.</p>
+<div class="ex"><b>Example</b> Build and tag an image once, run checks, push by digest, deploy to staging, then roll out the same artifact under production health gates.</div>
+<figure class="dg" data-type="flow"><pre>Commit -&gt; Test and build -&gt; Registry -&gt; Staging verification -&gt; Progressive release</pre><figcaption>How cI/CD and deployment safety works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Rebuilding an unpinned artifact for each environment and assuming it is identical.</div>

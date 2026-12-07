@@ -1,0 +1,14 @@
+<h2>In one minute</h2>
+<p>Evaluate on data representative of future use. Choose metrics that match the costs of errors and inspect behavior across cohorts.</p>
+<div class="ex"><b>Example</b> For 10 real defects, 8 found, and 4 false alarms, recall is 8/10 and precision is 8/12. A threshold can trade one for the other.</div>
+<figure class="dg" data-type="flow"><pre>Model scores -&gt; Choose a threshold
+Choose a threshold -&gt; Predicted positive: Above threshold
+Predicted positive -&gt; True or false positive
+Choose a threshold -&gt; Predicted negative: Below threshold
+Predicted negative -&gt; True or false negative</pre><figcaption>How the threshold changes the outcome</figcaption></figure>
+<h2>Hands-on</h2>
+<pre><code class="py">tp, fp, fn = 8, 4, 2
+precision = tp / (tp + fp)  # 0.667
+recall = tp / (tp + fn)     # 0.8</code></pre>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Using overall accuracy to judge performance on a rare class.</div>

@@ -1,0 +1,10 @@
+<h2>In one minute</h2>
+<p>Kafka stores records in partition logs. Consumers track offsets and use groups to divide work. Ordering applies within a partition.</p>
+<div class="ex"><b>Example</b> Key order events by order ID. Different orders can run in parallel while events for one order share a partition. A consumer commits after handling an event safely.</div>
+<figure class="dg" data-type="flow"><pre>Publish order event -&gt; Choose partition from order key
+Choose partition from order key -&gt; Consumer A reads in order: Partition 0 log
+Consumer A reads in order -&gt; Store outcome before committing offset
+Choose partition from order key -&gt; Consumer B reads in order: Partition 1 log
+Consumer B reads in order -&gt; Store outcome before committing offset</pre><figcaption>Keyed events and parallel consumers</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Assuming more consumers than partitions increases work for one group.</div>

@@ -1,0 +1,9 @@
+<h2>In one minute</h2>
+<p>Retrieval collects supporting passages. Generation uses them to answer. Evaluate retrieval and answer quality separately so failures point to the right layer.</p>
+<div class="ex"><b>Example</b> For policy Q&amp;A, split by heading, retain document IDs, retrieve candidates, rerank, and let the answer cite the policy section or say evidence is missing.</div>
+<figure class="dg" data-type="flow"><pre>Source documents
+Source documents -&gt; Chunks and metadata -&gt; Embeddings in a search index
+Retrieve from index
+Retrieve from index -&gt; Rerank candidates -&gt; Answer with evidence or abstain</pre><figcaption>Offline indexing and online retrieval</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Increasing top-k without checking added noise, latency, or context budget.</div>

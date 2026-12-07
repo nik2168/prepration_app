@@ -1,0 +1,19 @@
+<h2>In one minute</h2>
+<p>TypeScript checks source types before execution. External data still needs runtime parsing. Unions can model states explicitly.</p>
+<div class="ex"><b>Example</b> Represent fetching as loading, success with data, or error with a message. Switch on status and handle every case before reading fields.</div>
+<figure class="dg" data-type="flow"><pre>Unknown JSON -&gt; Runtime validation -&gt; Typed result -&gt; Exhaustive rendering</pre><figcaption>How typeScript and frontend contracts works</figcaption></figure>
+<h2>Hands-on</h2>
+<pre><code class="ts">type LoadState =
+  | { status: &quot;loading&quot; }
+  | { status: &quot;success&quot;; value: string }
+  | { status: &quot;error&quot;; message: string };
+
+function label(state: LoadState): string {
+  switch (state.status) {
+    case &quot;loading&quot;: return &quot;Loading&quot;;
+    case &quot;success&quot;: return state.value;
+    case &quot;error&quot;: return state.message;
+  }
+}</code></pre>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Casting untrusted JSON with as does not validate it.</div>

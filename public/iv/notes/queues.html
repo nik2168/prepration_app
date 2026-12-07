@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>A queue decouples work admission from execution. Workers acknowledge successful jobs. Retries need bounded attempts and methods for handling duplicates.</p>
+<div class="ex"><b>Example</b> When a document arrives, enqueue its ID. A worker processes it and records completion under a unique key. Repeated failures are sent for inspection.</div>
+<figure class="dg" data-type="flow"><pre>Producer -&gt; Queue -&gt; Worker -&gt; Acknowledge on success or retry -&gt; Dead-letter queue</pre><figcaption>How queues, retries, and dead letters works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Retrying permanent validation errors indefinitely.</div>

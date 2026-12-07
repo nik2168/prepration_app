@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>Unit tests exercise isolated behavior. Integration tests verify real boundaries. Versioned packages make internal tools reusable with defined dependencies.</p>
+<div class="ex"><b>Example</b> For an order service, unit-test price calculations and integration-test that order creation and inventory updates roll back together.</div>
+<figure class="dg" data-type="flow"><pre>Reproduce -&gt; Isolate by boundary -&gt; Fix the cause -&gt; Keep a regression test</pre><figcaption>How tests, packaging, and debugging works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Mocking the database in the only test for transaction behavior.</div>

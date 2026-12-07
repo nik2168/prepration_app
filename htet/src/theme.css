@@ -23,3 +23,11 @@
  --bad:#FF8A7A;--badb:#3A1E1B;--bad-ink:#FFB4A8;--good:#5FD49A;--good-bg:#14301F;
  --chart-dot:#4F67C9;
  --sh:none;--sh-float:0 12px 32px -12px rgba(0,0,0,.7);--sh-pop:0 24px 56px -20px rgba(0,0,0,.8);--scrim:rgba(0,0,0,.6)}
+/* Interview workspace (html[data-ws=iv]): same components, its own accent, so the two workspaces are told apart at a glance. Contrast checked as above. */
+:root[data-ws=iv]{--pri:#5B3BD6;--acc:#5B3BD6;--acc-bg:#EEEAFE;--sky2:#CFC4F7;--chart-dot:#B7A6F2}
+:root[data-ws=iv][data-theme=dark]{--pri:#6A4CE6;--acc:#B5A3FF;--acc-bg:#241D45;--sky2:#43397A;--chart-dot:#6B58C9}
+/* spacing and type scale for new screens (interview); older HTET screens keep their literal sizes */
+:root{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--fs-xs:12px;--fs-sm:13.5px;--fs-md:15px;--fs-lg:17px;--fs-h3:15px;--fs-h2:19px}
+/* chart series (chart.js), the dataviz reference order: blue, orange, aqua, yellow. Validated for colour-blind separation in both modes; light orange, aqua and yellow sit under 3:1 on the surface, so every chart also has a legend and a table view. */
+:root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600}
+:root[data-theme=dark]{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05}

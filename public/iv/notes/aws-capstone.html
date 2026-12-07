@@ -1,0 +1,10 @@
+<h2>In one minute</h2>
+<p>Map each component to identity, network, state, scalability, and failure recovery. Use an observable API and background processing where appropriate.</p>
+<div class="ex"><b>Example</b> For document Q&amp;A, put the frontend on CloudFront, the API on ECS, documents in S3, ingestion on SQS workers, and metadata and vectors in PostgreSQL. Track cost per answer and retrieval quality.</div>
+<figure class="dg" data-type="flow"><pre>Browser -&gt; CloudFront and load balancer -&gt; ECS API
+ECS API -&gt; S3 document: Upload and index
+S3 document -&gt; SQS ingestion job -&gt; Worker validates and stores vectors
+ECS API -&gt; Check document access: Search and answer
+Check document access -&gt; Retrieve permitted vectors -&gt; Generate a cited answer</pre><figcaption>AWS document Q&amp;A architecture</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Leaving indexing failures or stale document versions invisible to users.</div>

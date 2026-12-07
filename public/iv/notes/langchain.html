@@ -1,0 +1,10 @@
+<h2>In one minute</h2>
+<p>Tools are application capabilities the model can request. LangChain provides building blocks. LangGraph gives explicit state and control flow for more involved workflows.</p>
+<div class="ex"><b>Example</b> An intake graph classifies a request, retrieves policy, then routes to a department or pauses for a reviewer when evidence is weak.</div>
+<figure class="dg" data-type="flow"><pre>Classify message -&gt; Retrieve policy and compare evidence
+Retrieve policy and compare evidence -&gt; Propose and validate route: Enough evidence
+Propose and validate route -&gt; Update ticket
+Retrieve policy and compare evidence -&gt; Pause with state saved: Uncertain or conflicting
+Pause with state saved -&gt; Human reviews proposed route</pre><figcaption>Route automatically or ask a reviewer?</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Letting a retry execute a side effect twice.</div>

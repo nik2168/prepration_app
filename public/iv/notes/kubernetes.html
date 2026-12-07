@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>A Deployment reconciles replicas of stateless workloads. A Service targets pods by labels. Stateful workloads can need stable identity and persistent storage.</p>
+<div class="ex"><b>Example</b> An Ingress routes HTTPS to an API Service. The Service uses ready pods matching its selector while a Deployment rolls out new pods.</div>
+<figure class="dg" data-type="flow"><pre>Ingress controller -&gt; Service -&gt; Ready pods -&gt; External database or persistent volume</pre><figcaption>How kubernetes workloads, Services, and storage works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Expecting Ingress resources to work without an appropriate controller.</div>

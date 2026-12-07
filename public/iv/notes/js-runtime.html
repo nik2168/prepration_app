@@ -1,0 +1,12 @@
+<h2>In one minute</h2>
+<p>A closure retains access to bindings where it was created. The event loop schedules work, with promise callbacks handled as microtasks between tasks.</p>
+<div class="ex"><b>Example</b> With logs A, setTimeout logging B, Promise.resolve().then logging C, and then log D, the browser logs A, D, C, B.</div>
+<figure class="dg" data-type="flow"><pre>Run synchronous stack -&gt; Drain promise microtasks -&gt; Run next timer task</pre><figcaption>How closures, promises, and the event loop works</figcaption></figure>
+<h2>Hands-on</h2>
+<pre><code class="js">console.log(&quot;A&quot;);
+setTimeout(() =&gt; console.log(&quot;B&quot;), 0);
+Promise.resolve().then(() =&gt; console.log(&quot;C&quot;));
+console.log(&quot;D&quot;);
+// A, D, C, B</code></pre>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Treating await as a browser-thread-wide pause.</div>

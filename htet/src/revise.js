@@ -76,11 +76,8 @@ A.revt=()=>{const a=$('.notes'),hs=[...a.querySelectorAll(':scope>h2')],o=OPEN[a
  if(j!=null)o.add(j);if(U.last?.t!==arg){U.last={t:arg,s:0,h:hs[0]?.textContent||''};saveUI()}
  a.querySelectorAll('.ex').forEach(exq);mountViz(a);wrapNoteTables(a);
  if(hs.length<2){$('[data-act=secall]')?.parentElement.remove();return secs_(a,arg)}
- hs.forEach((h,i)=>{const d=document.createElement('details'),s=document.createElement('summary'),b=document.createElement('div');d.className='sec';d.id='s'+i;b.className='body';
-  for(let x=h.nextSibling;x&&x.nodeName!=='H2';x=h.nextSibling)b.append(x);
-  h.before(d);h.className='grow';s.innerHTML=icon('dn')+`<span class="no">${two(i)}</span>`;s.append(h);s.insertAdjacentHTML('beforeend',`<span class="sa">${starBtn('s:'+arg+':'+i)}<button type="button" class="ib" data-act="tcopy" data-v="${i}" aria-label="Copy this section" title="Copy">${icon('copy')}</button><button type="button" class="ib" data-act="tai" data-v="${i}" aria-label="Ask AI about this section" title="Ask AI">${icon('spark')}</button></span>`);d.append(s,b);d.open=o.has(i);
-  d.ontoggle=()=>{d.open?o.add(i):o.delete(i);secLbl()};s.onclick=e=>{if(e.target.closest('.sa,.heat'))return e.preventDefault(); // copy / ask buttons: no toggle
-  if(!d.open){U.last={t:arg,s:i,h:h.textContent};saveUI()}}}); // only a real tap counts as reading: setting .open in code fires toggle too
+ noteSecs(a,{open:o,toggled:secLbl,read:(i,h)=>{U.last={t:arg,s:i,h:h.textContent};saveUI()},
+  tools:i=>`${starBtn('s:'+arg+':'+i)}<button type="button" class="ib" data-act="tcopy" data-v="${i}" aria-label="Copy this section" title="Copy">${icon('copy')}</button><button type="button" class="ib" data-act="tai" data-v="${i}" aria-label="Ask AI about this section" title="Ask AI">${icon('spark')}</button>`});
  secs_(a,arg);secLbl();if(j!=null)setTimeout(()=>$('#s'+j)?.scrollIntoView({block:'start'}))}; // after go() has scrolled to the top
 Object.assign(act,{cont(){jump=U.last.s;go('revt',U.last.t)},rev(){go('rev')},mod(v){go('revs',v)},topen(v){go('revt',v)},
 tdone(v){S.done[v]=isDone(v)?-Date.now():Date.now();save();render();sync()},

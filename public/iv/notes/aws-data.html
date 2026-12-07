@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>S3 stores objects. RDS and Aurora handle relational databases. DynamoDB suits key-based access patterns. ElastiCache supplies managed in-memory caching.</p>
+<div class="ex"><b>Example</b> Store uploaded files in S3, transactional metadata in PostgreSQL on RDS or Aurora, and derived dashboard responses in ElastiCache.</div>
+<figure class="dg" data-type="flow"><pre>Upload -&gt; S3 object -&gt; Relational metadata -&gt; Query and optional cache</pre><figcaption>How s3, RDS, Aurora, DynamoDB, and ElastiCache works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Assuming DynamoDB works best with arbitrary joins or filters chosen after schema design.</div>

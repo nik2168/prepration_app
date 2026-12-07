@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>A VPC supplies network boundaries and routing. Route 53 resolves names. CloudFront can cache edge content. A load balancer routes requests to healthy targets.</p>
+<div class="ex"><b>Example</b> Use Route 53 and CloudFront for a public app, an application load balancer for dynamic routes, and private subnets for application tasks and database.</div>
+<figure class="dg" data-type="flow"><pre>DNS -&gt; CloudFront edge -&gt; Public load balancer -&gt; Private application -&gt; Private database</pre><figcaption>How vPC, load balancing, DNS, and CDN works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Calling a subnet public solely because an instance has a public IP. Verify routing and policy.</div>

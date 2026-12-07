@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>An image contains filesystem layers and startup settings. A container runs an isolated process using an image, runtime config, networking, and optional persistent storage.</p>
+<div class="ex"><b>Example</b> Use a build stage to compile dependencies and a smaller runtime stage to run the app as a non-root user. Pass configuration when starting containers.</div>
+<figure class="dg" data-type="flow"><pre>Dockerfile -&gt; Build layers -&gt; Registry -&gt; Container process with runtime configuration</pre><figcaption>How docker images, builds, and runtime works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Baking secrets into image layers or persisting business data in an ephemeral writable layer.</div>

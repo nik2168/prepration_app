@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>Serving wraps a model in a production interface. Track the model, preprocessing and data contracts together, and verify new versions before full rollout.</p>
+<div class="ex"><b>Example</b> Deploy a candidate ranking model to a small traffic slice. Compare latency and quality indicators to a baseline, then roll back if guardrails fail.</div>
+<figure class="dg" data-type="flow"><pre>Train and validate -&gt; Register version -&gt; Canary -&gt; Monitor -&gt; Expand or roll back</pre><figcaption>How model serving and MLOps works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Interpreting drift as proof of a quality drop without checking outcomes.</div>

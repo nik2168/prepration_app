@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>Render derives UI from props and state. Effects synchronize with systems outside React. State belongs near the components that need it.</p>
+<div class="ex"><b>Example</b> For a search form, derive filtered items from saved state. Use an effect with cleanup only when synchronizing remote requests.</div>
+<figure class="dg" data-type="flow"><pre>Event -&gt; State update -&gt; React render -&gt; Commit -&gt; External synchronization</pre><figcaption>How react state, effects, and performance works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Mirroring data in effects when it can be derived during render.</div>

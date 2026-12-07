@@ -22,7 +22,7 @@ async function sync(){if(!U.key||!location.protocol.startsWith('http'))return;
  if(!isInterviewView()&&(view==='data'||(view!=='mock'&&view!=='view'&&was!==JSON.stringify([S.attempts,S.done,S.fc,S.star]))))render()}
 // also sync on returning to an open app or reconnecting; focus and visibilitychange often fire together
 let autoAt=0;
-function autoSync(){if(!isInterviewView()&&document.visibilityState==='visible'&&Date.now()-autoAt>5000){autoAt=Date.now();sync()}}
+function autoSync(){if(document.visibilityState==='visible'&&Date.now()-autoAt>5000){autoAt=Date.now();isInterviewView()?ivSync():sync()}}
 addEventListener('focus',autoSync);addEventListener('online',autoSync);document.addEventListener('visibilitychange',autoSync);
 // newest tick or untick per topic wins (same rule as api/sync.js)
 function mergeDone(a,b){const o={...a};for(const k in b)if(Math.abs(b[k])>Math.abs(o[k]||0))o[k]=b[k];return o}

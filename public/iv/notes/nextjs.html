@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>Server rendering can prepare HTML and data near the server. Browser code handles interactions. Pick the rendering and caching policy based on freshness, identity, and cost.</p>
+<div class="ex"><b>Example</b> Render public catalog data on the server with caching. Keep the cart interactive in the browser and authorize checkout on the server.</div>
+<figure class="dg" data-type="flow"><pre>Request -&gt; Render server content -&gt; Stream HTML -&gt; Interactive client component</pre><figcaption>How next.js rendering and client boundaries works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Caching personalized data as if it were identical for everyone.</div>

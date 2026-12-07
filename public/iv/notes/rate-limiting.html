@@ -1,0 +1,19 @@
+<h2>In one minute</h2>
+<p>Rate limiting controls admission. Backpressure reduces work sent to a saturated component. Token buckets allow bursts while bounding the long-term rate.</p>
+<div class="ex"><b>Example</b> A tenant can start with 20 tokens and regain 10 per second. Each request spends one. Reject or defer when empty and make the shared update atomic.</div>
+<figure class="dg" data-type="flow"><pre>Request arrives -&gt; Refill bucket and check balance atomically
+Refill bucket and check balance atomically -&gt; Spend one token: Token available
+Spend one token -&gt; Forward request
+Refill bucket and check balance atomically -&gt; Return 429: Bucket empty
+Return 429 -&gt; Client backs off</pre><figcaption>What happens when a tenant runs out of tokens?</figcaption></figure>
+<h2>Hands-on</h2>
+<pre><code class="txt">atomically for each tenant bucket:
+  elapsed = max(0, now - last_update)
+  tokens = min(capacity, tokens + elapsed * refill_rate)
+  last_update = now
+  if tokens &lt; 1:
+    return 429
+  tokens -= 1
+  allow request</code></pre>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Enforcing only per-instance counters while expecting a global limit.</div>

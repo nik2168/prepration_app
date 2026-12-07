@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>SQS buffers jobs. SNS broadcasts messages. EventBridge routes events by rules. MSK provides managed Kafka for durable partitioned event streams and replay-oriented systems.</p>
+<div class="ex"><b>Example</b> A file-upload event is routed to an SQS processing queue; a worker retries transient failures and routes repeated failures to a dead-letter queue.</div>
+<figure class="dg" data-type="flow"><pre>Event source -&gt; Route or fan-out -&gt; Queue or Kafka topic -&gt; Process and acknowledge</pre><figcaption>How sQS, SNS, EventBridge, and MSK works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Assuming managed delivery makes every consumer side effect exactly once.</div>

@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>REST endpoints define resource operations and response semantics. WebSockets keep a two-way connection. Identity tells you who the caller is; authorization checks what they may access.</p>
+<div class="ex"><b>Example</b> A chat app uses a REST endpoint for message history and a WebSocket for updates. Both enforce conversation membership. On reconnect, use a cursor to fetch missed messages.</div>
+<figure class="dg" data-type="flow"><pre>Client -&gt; Authenticate -&gt; Check resource permission -&gt; Read history or subscribe to events</pre><figcaption>How rEST, WebSockets, and authentication works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Checking that a token is valid while skipping permission for the requested resource.</div>

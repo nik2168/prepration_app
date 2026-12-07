@@ -1,0 +1,19 @@
+<h2>In one minute</h2>
+<p>A decorator wraps or replaces a callable. A generator yields values while retaining its state. Type hints communicate contracts to tools and readers.</p>
+<div class="ex"><b>Example</b> A generator can yield UTF-8 log lines one at a time. A timing decorator wraps the parser and reports elapsed time even when the parser raises.</div>
+<figure class="dg" data-type="flow"><pre>Caller -&gt; Decorator wrapper -&gt; Original function -&gt; Result or exception</pre><figcaption>How functions, typing, and generators works</figcaption></figure>
+<h2>Hands-on</h2>
+<pre><code class="py">from functools import wraps
+from time import perf_counter
+
+def timed(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        start = perf_counter()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            print(perf_counter() - start)
+    return wrapper</code></pre>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Computing a list before yielding defeats streaming. Static type hints alone do not validate network payloads.</div>

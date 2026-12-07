@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>Choose compute by execution model and operational needs. EC2 gives VM control. Lambda fits short-lived functions. ECS and EKS orchestrate containers, while ECR stores container images.</p>
+<div class="ex"><b>Example</b> Run a FastAPI API in ECS behind an ALB, store images in ECR, and use Lambda with API Gateway for a small event-driven endpoint if its constraints fit.</div>
+<figure class="dg" data-type="flow"><pre>Code or container -&gt; Lambda or container registry -&gt; Compute and scaling -&gt; Network entry point</pre><figcaption>How eC2, Lambda, ECS, EKS, and ECR works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Choosing Kubernetes solely for a workload that needs an ordinary managed container service.</div>

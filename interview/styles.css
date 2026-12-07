@@ -1,46 +1,98 @@
-.int-main{width:100%;align-content:start;gap:20px}
-.int-heading{display:grid;gap:9px;padding:10px 0 2px}
-.int-heading h1{font-size:clamp(29px,5vw,48px);letter-spacing:-.045em;line-height:1.05}
-.int-heading h1:focus{outline:none}
-.int-heading p{max-width:65ch}
-.int-chooser{width:min(100%,650px);margin:0 auto;padding-top:max(48px,14dvh)}
-.int-chooser .btn{width:100%;min-height:52px}
-.int-app .int-card{width:100%;text-align:left;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-height:106px}
-.int-card .stack{gap:6px}
-.int-card strong{font-size:17px;line-height:1.25}
-.int-card .i{flex:none;color:var(--acc)}
-.int-card:hover,.int-card:focus-visible{border-color:var(--acc)}
-.int-main .card p,.int-diagram figcaption{max-width:74ch}
-.int-actions .btn svg,.int-chooser .btn svg{width:18px}
-.int-diagram{display:grid;gap:16px;padding:20px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
-.int-diagram ol{display:flex;align-items:stretch;gap:26px;list-style:none;margin:0;padding:0}
-.int-diagram li{display:grid;place-items:center;flex:1;min-width:0;text-align:center;overflow-wrap:anywhere;font-weight:600;font-size:14px;position:relative;padding:12px 10px;min-height:64px;border:1px solid var(--sky2);background:var(--acc-bg);border-radius:var(--rb)}
-.int-diagram li+li::before{content:'→';position:absolute;left:-22px;top:50%;transform:translateY(-50%);color:var(--acc)}
-.int-diagram figcaption{color:var(--mut);font-size:14px}
-.int-diagram-branches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.int-diagram-branches>div{border:1px solid var(--line);border-radius:var(--rb);padding:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
-.int-diagram-branches h3{font-size:14px}
-.int-diagram-branches ol{flex-direction:column;gap:22px}
-.int-diagram-branches li{min-height:46px}
-.int-diagram-branches li+li::before{content:'↓';left:50%;top:-21px;transform:translateX(-50%)}
-.int-question{display:block}
-.int-question summary{font-weight:600;cursor:pointer;min-height:26px}
-.int-question[open] summary{margin-bottom:12px}
-.int-question p+div,.int-question .ai-txt+div{margin-top:12px}
-.int-question ul,.int-main section>ul{padding-left:20px}
-.int-question a{color:var(--acc);text-decoration:underline}
-.int-label{font-size:12px;color:var(--mut);background:var(--ice);padding:3px 8px;border-radius:8px}
-.int-code{max-width:100%;overflow:auto;border-radius:var(--rb);padding:14px;background:var(--ice);font:13px/1.6 var(--mono)}
-.int-notice{padding:12px;background:var(--acc-bg);border-radius:var(--rb)}
-.int-transcript{max-height:42dvh;min-height:100px;overflow:auto;overscroll-behavior:contain;padding:12px;display:grid;gap:12px;align-content:start;background:var(--bg);border-radius:var(--rb);overflow-wrap:anywhere}
-.int-transcript b{display:block;font-size:12px;color:var(--acc)}
-.int-transcript p{white-space:pre-wrap}
-.int-interview-card{max-width:820px;width:100%}
-.int-interview-card textarea{min-height:88px;resize:vertical}
-.int-interview-card [hidden]{display:none}
-@media(max-width:650px){
-  .int-diagram ol{flex-direction:column;gap:22px}
-  .int-diagram li{min-height:46px}
-  .int-diagram li+li::before{content:'↓';left:50%;top:-21px;transform:translateX(-50%)}
-  .int-diagram-branches{grid-template-columns:1fr}
-}
+/* Interview Prep: only what the shared kit (htet/src/styles.css) lacks. Colours come from theme tokens only; the workspace accent is set by html[data-ws=iv] in theme.css. */
+/* workspace chooser and switch sheet */
+.chooser{width:min(100%,620px);margin:0 auto;padding:max(48px,12dvh) 16px 32px}
+.chooser h1{font-size:clamp(28px,5vw,40px)}
+.wsgrid{display:grid;gap:12px}
+.wscard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;padding:18px}
+.wscard .logo{width:44px;height:44px;border-radius:12px;font-size:18px}
+.wscard.iv .logo{background:var(--acc);color:var(--on)}
+.wscard b{font-size:17px}
+.wscard>.i{color:var(--mut)}
+.wscard:hover{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.chk{gap:8px;font-size:14.5px;cursor:pointer}.chk input{width:18px;height:18px;accent-color:var(--acc)}
+/* page parts */
+.ivhead h1:focus,.topic h1:focus,.lvstart h1:focus{outline:none}
+.ivhead p{max-width:68ch;margin-top:6px}
+.ivnote{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--rb);background:var(--ice);color:var(--ink)}.ivnote .i{width:18px;height:18px;color:var(--acc);margin-top:1px}
+.ivempty{text-align:left}
+.ivmock{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:16px}
+.tag.g{background:var(--good-bg);color:var(--good)}
+.tag.b{background:var(--acc);color:var(--on)}
+[data-ws=iv] .mod .ph .i{width:30px;height:30px}
+/* question cards */
+.ivq{padding:0}
+.ivq>summary{list-style:none;display:flex;gap:12px;align-items:flex-start;padding:16px;cursor:pointer}
+.ivq>summary::-webkit-details-marker{display:none}
+.ivq>summary>.i{color:var(--mut);margin-top:2px;transition:transform .2s}.ivq[open]>summary>.i{transform:rotate(180deg)}
+.ivqq{font-weight:600;font-size:15.5px;line-height:1.45}
+.ivqt{gap:6px}
+.ivqb{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px;border-top:1px solid var(--line);padding-top:14px}
+.ivans{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ivans h4,.ivgrade h4{font-size:14px;font-weight:600;margin-top:4px}
+.ivans ul,.ivans ol,.ivgrade ul,.ivlong ul,.ivlong ol{padding-left:20px}
+.ivans li+li,.ivgrade li+li{margin-top:4px}
+.ivsay{border-radius:14px;padding:12px 14px;background:var(--acc-bg);box-shadow:inset 3px 0 var(--acc)}
+.ivsay b{display:block;font-size:12.5px;letter-spacing:.03em;color:var(--acc);margin-bottom:2px}
+.ivlong{display:flex;flex-direction:column;gap:10px;min-width:0;overflow-wrap:anywhere}
+.ivlong code,.ivans code{font-family:var(--mono);font-size:.9em;background:var(--ice);padding:1px 5px;border-radius:6px}
+.ivlong table{border-collapse:collapse;font-size:14px}.ivlong th,.ivlong td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.ivlong figure.dg{margin:0;padding:12px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);overflow-x:auto}
+.ivsrc{font-size:13px;color:var(--mut);padding-left:18px}.ivsrc a{color:var(--acc)}.ivsrc li+li{margin-top:4px}
+.ivrate{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.ivrate .btn{flex-direction:column;gap:0;line-height:1.2;min-height:48px}.ivrate .btn small{font-size:11.5px;opacity:.8}
+.ivgf textarea,.lvform textarea{resize:vertical;min-height:110px;font:inherit;line-height:1.5}
+.ivgrade{display:flex;flex-direction:column;gap:10px}
+.ivscore{display:grid;place-items:center;flex:none;min-width:38px;height:38px;padding:0 8px;border-radius:12px;background:var(--acc-bg);color:var(--acc);font-weight:700;font-size:16px}
+.ivscore.big{min-width:64px;height:64px;font-size:26px;border-radius:18px}
+/* code blocks in lessons and answers: copy button */
+.ivcode{position:relative;white-space:pre;padding-right:44px!important;line-height:1.5}
+.ivcp{position:absolute;top:6px;right:6px;background:var(--surface)}.ivcp.on{color:var(--good)}
+/* lesson components only Interview pages use */
+.notes .mine{border-radius:14px;padding:14px 16px;background:var(--good-bg);color:var(--ink);box-shadow:inset 3px 0 var(--good)}
+.notes .mine>b:first-child{display:block;font-size:13px;letter-spacing:.03em;color:var(--good);margin-bottom:4px}
+.notes .mine a{font-weight:500}
+.notes ul.src{padding-left:20px}.notes ul.src a{color:var(--acc)}
+.notes a.lnk{cursor:pointer}
+.notes figure.dg,.notes figure.ch{margin:0;padding:16px;border-radius:16px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);overflow-x:auto}
+.notes>figure.dg+*,.notes .body>figure.dg+*{margin-top:4px}
+/* progress */
+.ivstack{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--ice);gap:2px}
+.ivstack i,.dot{display:block}.dot{width:10px;height:10px;border-radius:50%}
+.ivb0{background:var(--line)}.ivb1{background:var(--bad)}.ivb2{background:var(--chart-dot)}.ivb3{background:var(--good)}
+.ivsrow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 44px;gap:12px;align-items:center;padding:6px 0}
+.ivmk{padding:0}.ivmk>summary{list-style:none;display:flex;gap:12px;align-items:center;padding:14px 16px;cursor:pointer}.ivmk>summary::-webkit-details-marker{display:none}
+.ivmk>.body{padding:0 16px 16px;border-top:1px solid var(--line);padding-top:14px}
+.ivdhead{gap:14px}
+.ivdims{display:grid;gap:8px}.ivdims>div{display:grid;grid-template-columns:120px minmax(0,1fr) 24px;gap:10px;align-items:center}
+.ivdq{border-top:1px solid var(--line);padding:10px 0}.ivdq summary{display:flex;gap:10px;align-items:center;cursor:pointer;font-weight:500}
+.ivtr{white-space:pre-wrap;font:13px/1.5 var(--mono);background:var(--ice);padding:12px;border-radius:var(--rb);max-height:50dvh;overflow:auto}
+/* projects */
+.ivprojs{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.ivproj{display:flex;flex-direction:column;gap:12px}.ivproj h3{font-size:17px;margin:2px 0 8px}
+.ivaiq{gap:6px}
+/* live interview: full screen while it runs */
+.live{min-height:100dvh;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 20px)}
+.lvclock{font-weight:600;min-width:52px;text-align:right}
+.lvorb{--lv:0;position:relative;width:132px;height:132px;margin:12px auto 0;display:grid;place-items:center}
+.lvorb .ring{position:absolute;inset:0;border-radius:50%;background:var(--acc-bg);transform:scale(calc(.82 + var(--lv)*.3));transition:transform .08s linear}
+.lvorb .core{position:relative;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:var(--pri);color:var(--on);box-shadow:var(--sh-float)}
+.lvorb .core .i{width:32px;height:32px}
+.live[data-st=speaking] .lvorb .ring{animation:lvp 1.2s ease-in-out infinite}
+.live[data-st=connecting] .lvorb .core,.live[data-st=thinking] .lvorb .core{opacity:.6}
+.live[data-st=dropped] .lvorb .core{background:var(--mut)}
+@keyframes lvp{50%{transform:scale(1.06)}}
+@media(prefers-reduced-motion:reduce){.live .lvorb .ring{animation:none;transition:none}}
+.lvst{text-align:center;color:var(--mut);min-height:1.55em}
+.lvq h2{font-size:18px;line-height:1.4}
+.lvcap{display:flex;flex-direction:column;gap:8px;font-size:15px;min-height:48px}.lvcap p{color:var(--mut)}.lvcap p.you{color:var(--ink)}.lvcap b{font-size:12px;letter-spacing:.03em;margin-right:6px;color:var(--acc)}
+.lvctl{justify-content:center}.lvctl .btn{min-width:84px}
+.lvptl{justify-content:center}
+.lvptt{width:100%;min-height:72px;font-size:17px;user-select:none;-webkit-user-select:none;touch-action:none}
+.lvtr{margin-top:auto}.lvtr summary{cursor:pointer;color:var(--mut)}.lvtr #lvtr{display:flex;flex-direction:column;gap:8px;margin-top:10px;font-size:14px;max-height:40dvh;overflow:auto}
+@media(max-width:560px){.ivsrow{grid-template-columns:minmax(0,1fr) 44px}.ivsrow .bar{grid-column:1/-1;grid-row:2}.ivdims>div{grid-template-columns:100px minmax(0,1fr) 24px}.lvctl .btn{min-width:0;flex:1}}
+/* phone tab bar: five tabs in one row; subject cards as compact rows */
+[data-ws=iv] .nav{grid-template-columns:repeat(5,1fr)}
+[data-ws=iv] .mod{flex-direction:row;align-items:stretch}
+[data-ws=iv] .mod>.ph{width:76px;aspect-ratio:auto;flex:none}
+[data-ws=iv] .mod .mb{flex:1;min-width:0;align-items:stretch;text-align:left}
+.ivmock>.grow{flex:1 1 240px}

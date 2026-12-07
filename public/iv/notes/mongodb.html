@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>Design documents around access patterns. Embed data when it is read together and bounded. Reference independently growing or independently updated entities.</p>
+<div class="ex"><b>Example</b> Embed shipping address snapshots on orders. Keep unbounded order activity in a separate collection queried by order ID and time.</div>
+<figure class="dg" data-type="flow"><pre>Access patterns -&gt; Embed bounded related data or reference growing data -&gt; Index common queries</pre><figcaption>How mongoDB modeling and indexes works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Putting an unbounded event array inside one document.</div>

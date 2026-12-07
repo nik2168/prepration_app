@@ -1,0 +1,11 @@
+<h2>In one minute</h2>
+<p>Variables refer to objects. Assignment can give two names to one mutable value. Hashable keys let dictionaries and sets find entries efficiently on average.</p>
+<div class="ex"><b>Example</b> With a = [1], b = a gives two names for one list. b.append(2) changes a too. b = a.copy() copies the outer list, but nested lists remain shared.</div>
+<figure class="dg" data-type="flow"><pre>Names a and b -&gt; Shared list -&gt; Mutation visible through both names</pre><figcaption>How python objects and collections works</figcaption></figure>
+<h2>Hands-on</h2>
+<pre><code class="py">original = [[1]]
+shallow = original.copy()
+shallow[0].append(2)
+print(original)  # [[1, 2]]</code></pre>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Confusing a shallow copy with a recursive copy.</div>

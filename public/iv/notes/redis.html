@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>A cache avoids repeating expensive reads. The key, expiry, and invalidation rules define consistency. Redis can also provide atomic operations for counters and coordination.</p>
+<div class="ex"><b>Example</b> Use a tenant-specific cache key for dashboard results. On miss, compute once under coalescing and set an expiry with jitter.</div>
+<figure class="dg" data-type="flow"><pre>Read cache -&gt; Hit or miss -&gt; Compute from source -&gt; Cache with expiry</pre><figcaption>How redis and caching works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Using shared cache keys for access-controlled data.</div>

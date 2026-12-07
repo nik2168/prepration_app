@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>Transactions group writes so invariants can be preserved under failure and concurrency. Isolation determines which concurrent behavior may be observed. Replication does not automatically make follower reads fresh.</p>
+<div class="ex"><b>Example</b> An order reserves stock with a conditional update and inserts the order in one transaction. A failed update aborts creation; a retry uses the same idempotency key.</div>
+<figure class="dg" data-type="flow"><pre>Check invariant -&gt; Apply writes in transaction -&gt; Commit on primary -&gt; Replicate</pre><figcaption>How schema design, transactions, and replication works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Reading stock and subtracting it in separate unguarded operations.</div>

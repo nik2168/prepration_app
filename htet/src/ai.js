@@ -50,7 +50,7 @@ ${aiOn()?`<div class="stack" style="gap:10px"><div>${btn(icon('spark')+'Explain 
  // follow-ups carry the last two answers, trimmed so the request stays under the server's 8000 characters
  aiask(){if(isInterviewView())return interviewAiFollowup();const v=$('#aiq').value.trim();if(!v)return;$('#aiq').value='';const t=(aiHist.length?'\nEarlier in this chat:\n'+aiHist.slice(-2).map(([q,a])=>`${q?'Q: '+q+'\n':''}A: ${a.slice(0,1400)}`).join('\n'):'')+'\nStudent asks: '+v;askAI(aiCtx.slice(0,7800-t.length)+t,undefined,v)},
  // floating AI button: on a Learn topic the AI gets that topic's notes, elsewhere a general tutor
- aiopen(){if(!$('#side').hidden)return closeSide();if(view==='revt')return act.tai('');
+ aiopen(){if(!$('#side').hidden)return closeSide();if(isInterviewView())return act.ivai(ivCurScope());if(view==='revt')return act.tai('');
   aiCtx='Student preparing for the HTET PGT Computer Science exam (Haryana, India).\n';
   panel('Ask AI',aiOn()?'<p class="sm mut">Ask anything from the syllabus. Open a Learn topic first and the AI also reads its notes.</p>':aiOff(),'For example: explain normalisation simply');$('#aiq')?.focus()},
  // Learn: copy or ask about a topic (v '') or one section (v = its number)

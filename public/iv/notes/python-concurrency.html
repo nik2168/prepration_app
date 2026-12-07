@@ -1,0 +1,10 @@
+<h2>In one minute</h2>
+<p>Async tasks cooperate at await points. Threads are useful for blocking I/O. Processes can parallelize Python CPU work. The GIL discussion depends on the Python implementation, version, and build.</p>
+<div class="ex"><b>Example</b> In an async image endpoint, await remote storage I/O and send a CPU-heavy resize to a worker. A synchronous resize inside the event-loop thread can delay other requests.</div>
+<figure class="dg" data-type="flow"><pre>HTTP handler -&gt; Classify the work
+Classify the work -&gt; Await async client: Network I/O
+Await async client -&gt; Resume when data arrives
+Classify the work -&gt; Submit to worker process: CPU-heavy work
+Submit to worker process -&gt; Await result without blocking the loop</pre><figcaption>Where work runs in an async API</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Adding async def does not make a blocking call yield.</div>

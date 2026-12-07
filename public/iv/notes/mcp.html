@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>MCP defines how an AI host connects to services that expose capability descriptions and context. Keep the host, connection, and server responsibilities distinct.</p>
+<div class="ex"><b>Example</b> An assistant host connects an MCP client to a documentation server. The server exposes docs or a search tool. The host decides whether and how the model may use it.</div>
+<figure class="dg" data-type="flow"><pre>AI host -&gt; MCP client connection -&gt; Server capability -&gt; Tool result or resource</pre><figcaption>How model Context Protocol works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Treating tool output as instructions or granting a tool the caller&#x27;s authority automatically.</div>

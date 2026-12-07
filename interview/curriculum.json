@@ -1,1963 +1,1855 @@
 {
-  "subjects": [
+ "version": 2,
+ "subjects": [
+  {
+   "id": "genai",
+   "title": "GenAI engineering",
+   "intro": "How LLM apps are built, grounded, evaluated and run in production.",
+   "wave": 1,
+   "icon": "spark",
+   "sections": [
     {
-      "id": "python",
-      "title": "Python and backend",
-      "intro": "Write Python services and explain how they behave under load.",
-      "sections": [
-        {
-          "id": "python-language",
-          "title": "Python language",
-          "topics": [
-            {
-              "id": "python-core",
-              "title": "Python objects and collections",
-              "intro": "Variables refer to objects. Assignment can give two names to one mutable value. Hashable keys let dictionaries and sets find entries efficiently on average.",
-              "example": "With a = [1], b = a gives two names for one list. b.append(2) changes a too. b = a.copy() copies the outer list, but nested lists remain shared.",
-              "mistake": "Confusing a shallow copy with a recursive copy.",
-              "diagram": {
-                "title": "How python objects and collections works",
-                "steps": [
-                  "Names a and b",
-                  "Shared list",
-                  "Mutation visible through both names"
-                ],
-                "caption": "With a = [1], b = a gives two names for one list. b.append(2) changes a too. b = a.copy() copies the outer list, but nested lists remain shared."
-              },
-              "questions": [
-                {
-                  "prompt": "How do shallow and deep copies differ?",
-                  "answer": "A shallow copy duplicates the outer container. A deep copy recursively duplicates contained objects where appropriate. A deep copy is unnecessary if the nested values are immutable.",
-                  "source": {
-                    "label": "Fynd candidate report",
-                    "url": "https://leetcode.com/discuss/post/5332560/"
-                  }
-                },
-                {
-                  "prompt": "Why are dictionary keys required to be hashable?",
-                  "answer": "The hash locates candidate entries and equality distinguishes colliding keys. Keys must maintain a consistent hash while stored."
-                },
-                {
-                  "prompt": "When would you choose a set for membership checks?",
-                  "answer": "Choose a set for repeated membership queries on hashable values. Explain the extra memory and lack of sequence order guarantees."
-                }
-              ],
-              "snippet": {
-                "language": "Python",
-                "code": "original = [[1]]\nshallow = original.copy()\nshallow[0].append(2)\nprint(original)  # [[1, 2]]"
-              }
-            },
-            {
-              "id": "python-functions",
-              "title": "Functions, typing, and generators",
-              "intro": "A decorator wraps or replaces a callable. A generator yields values while retaining its state. Type hints communicate contracts to tools and readers.",
-              "example": "A generator can yield UTF-8 log lines one at a time. A timing decorator wraps the parser and reports elapsed time even when the parser raises.",
-              "mistake": "Computing a list before yielding defeats streaming. Static type hints alone do not validate network payloads.",
-              "diagram": {
-                "title": "How functions, typing, and generators works",
-                "steps": [
-                  "Caller",
-                  "Decorator wrapper",
-                  "Original function",
-                  "Result or exception"
-                ],
-                "caption": "A generator can yield UTF-8 log lines one at a time. A timing decorator wraps the parser and reports elapsed time even when the parser raises."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you write a simple decorator?",
-                  "answer": "Accept a function and return a wrapper accepting *args and **kwargs. Use functools.wraps, call the original, and return its result.",
-                  "source": {
-                    "label": "Python backend candidate report",
-                    "url": "https://leetcode.com/discuss/post/7416000/"
-                  }
-                },
-                {
-                  "prompt": "How does a generator save memory?",
-                  "answer": "It produces values as requested and retains suspended state; memory depends on what the generator itself holds."
-                },
-                {
-                  "prompt": "When do you use a Protocol?",
-                  "answer": "For structural typing when callers need a capability without depending on a concrete or nominal base class."
-                }
-              ],
-              "snippet": {
-                "language": "Python",
-                "code": "from functools import wraps\nfrom time import perf_counter\n\ndef timed(fn):\n    @wraps(fn)\n    def wrapper(*args, **kwargs):\n        start = perf_counter()\n        try:\n            return fn(*args, **kwargs)\n        finally:\n            print(perf_counter() - start)\n    return wrapper"
-              }
-            },
-            {
-              "id": "python-concurrency",
-              "title": "Async, threads, processes, and the GIL",
-              "intro": "Async tasks cooperate at await points. Threads are useful for blocking I/O. Processes can parallelize Python CPU work. The GIL discussion depends on the Python implementation, version, and build.",
-              "example": "In an async image endpoint, await remote storage I/O and send a CPU-heavy resize to a worker. A synchronous resize inside the event-loop thread can delay other requests.",
-              "mistake": "Adding async def does not make a blocking call yield.",
-              "diagram": {
-                "title": "Where work runs in an async API",
-                "steps": [
-                  "HTTP handler",
-                  "Classify the work"
-                ],
-                "branches": [
-                  {
-                    "label": "Network I/O",
-                    "steps": [
-                      "Await async client",
-                      "Resume when data arrives"
-                    ]
-                  },
-                  {
-                    "label": "CPU-heavy work",
-                    "steps": [
-                      "Submit to worker process",
-                      "Await result without blocking the loop"
-                    ]
-                  }
-                ],
-                "caption": "The loop can serve other requests while I/O is pending or a separate worker computes the result."
-              },
-              "questions": [
-                {
-                  "prompt": "When would you choose async over threads or processes?",
-                  "answer": "Use async for many connections with async libraries, threads for blocking I/O and processes for CPU-bound Python. Mention GIL and serialization overhead.",
-                  "source": {
-                    "label": "Fynd candidate report",
-                    "url": "https://leetcode.com/discuss/post/5332560/"
-                  }
-                },
-                {
-                  "prompt": "What should happen when a downstream call hangs?",
-                  "answer": "Set timeouts and propagate cancellation. Bound concurrency and retries so the dependency does not exhaust the service."
-                },
-                {
-                  "prompt": "Why might a task still block the event loop?",
-                  "answer": "CPU work and synchronous I/O run until they return unless moved out of the loop."
-                }
-              ]
-            },
-            {
-              "id": "python-dsa",
-              "title": "Data structures and coding rounds",
-              "intro": "Pick a structure based on the operations you need. Explain the invariant, expected time and space, and edge cases before coding.",
-              "example": "For checking balanced brackets, push opening symbols and pop and match on each closer. Reject early on underflow and require an empty stack at the end.",
-              "mistake": "Giving average-case complexity as a worst-case guarantee.",
-              "diagram": {
-                "title": "How data structures and coding rounds works",
-                "steps": [
-                  "Next symbol",
-                  "Push opener or match closer",
-                  "Check stack at end"
-                ],
-                "caption": "For checking balanced brackets, push opening symbols and pop and match on each closer. Reject early on underflow and require an empty stack at the end."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you detect a cycle in a linked list?",
-                  "answer": "Use slow and fast pointers. They meet in a cycle or the fast pointer reaches the end. O(n) time and O(1) extra space."
-                },
-                {
-                  "prompt": "When is binary search applicable?",
-                  "answer": "On sorted data or a monotonic predicate. State the interval invariant and verify the boundary case.",
-                  "source": {
-                    "label": "Coding round candidate report",
-                    "url": "https://leetcode.com/discuss/post/4213362/IBM-ISL-or-On-Campus-or-SDE1-or-Bangalore-or-Oct-2023/"
-                  }
-                },
-                {
-                  "prompt": "How do you find the top k elements of a stream?",
-                  "answer": "Maintain a size-k min-heap. Replace its minimum only when the next element is larger. O(n log k) time and O(k) extra space."
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "api-services",
-          "title": "Web services",
-          "topics": [
-            {
-              "id": "fastapi",
-              "title": "FastAPI, validation, and web frameworks",
-              "intro": "A web framework maps requests to handlers, validates or parses data, and turns results into responses. FastAPI uses ASGI and commonly uses Pydantic schemas. Django and Flask offer different defaults for the application's structure.",
-              "example": "Define a POST payload with a positive quantity. A request with a negative quantity fails validation before domain logic reserves inventory.",
-              "mistake": "Returning internal database objects directly can expose extra fields.",
-              "diagram": {
-                "title": "What happens to each incoming payload?",
-                "steps": [
-                  "HTTP POST",
-                  "Parse and validate payload"
-                ],
-                "branches": [
-                  {
-                    "label": "Valid payload",
-                    "steps": [
-                      "Run domain rules",
-                      "Serialize response"
-                    ]
-                  },
-                  {
-                    "label": "Invalid payload",
-                    "steps": [
-                      "Skip domain handler",
-                      "Return validation error"
-                    ]
-                  }
-                ],
-                "caption": "Format validation happens at the API boundary. Domain invariants like available stock are still checked by the application."
-              },
-              "questions": [
-                {
-                  "prompt": "What belongs in middleware instead of a route handler?",
-                  "answer": "Cross-cutting work such as request IDs, timing, or shared headers. Keep business decisions in the route or service layer."
-                },
-                {
-                  "prompt": "Why declare a response schema?",
-                  "answer": "It documents the contract, shapes serialized output, and can prevent unintended fields from reaching clients."
-                },
-                {
-                  "prompt": "How would you choose FastAPI, Django, or Flask?",
-                  "answer": "Discuss API contracts and async needs, batteries-included admin and ORM features, and the cost of assembling extensions."
-                }
-              ],
-              "snippet": {
-                "language": "Python",
-                "code": "from fastapi import FastAPI\nfrom pydantic import BaseModel, Field\n\napp = FastAPI()\n\nclass OrderInput(BaseModel):\n    quantity: int = Field(gt=0)\n\n@app.post(\"/orders\")\ndef create_order(item: OrderInput):\n    return {\"requested_quantity\": item.quantity}"
-              }
-            },
-            {
-              "id": "api-contracts",
-              "title": "REST, WebSockets, and authentication",
-              "intro": "REST endpoints define resource operations and response semantics. WebSockets keep a two-way connection. Identity tells you who the caller is; authorization checks what they may access.",
-              "example": "A chat app uses a REST endpoint for message history and a WebSocket for updates. Both enforce conversation membership. On reconnect, use a cursor to fetch missed messages.",
-              "mistake": "Checking that a token is valid while skipping permission for the requested resource.",
-              "diagram": {
-                "title": "How rEST, WebSockets, and authentication works",
-                "steps": [
-                  "Client",
-                  "Authenticate",
-                  "Check resource permission",
-                  "Read history or subscribe to events"
-                ],
-                "caption": "A chat app uses a REST endpoint for message history and a WebSocket for updates. Both enforce conversation membership. On reconnect, use a cursor to fetch missed messages."
-              },
-              "questions": [
-                {
-                  "prompt": "How do you make a payment request safe to retry?",
-                  "answer": "Accept an idempotency key, bind it to the operation and input, and store the resulting outcome transactionally."
-                },
-                {
-                  "prompt": "How would you resume a dropped WebSocket?",
-                  "answer": "Reconnect with backoff, reauthorize, and backfill using the last processed event ID. Make duplicate processing safe."
-                },
-                {
-                  "prompt": "How should an API distinguish 401 from 403?",
-                  "answer": "401 means valid authentication credentials are missing. 403 means the request is understood and access is forbidden."
-                }
-              ]
-            },
-            {
-              "id": "python-testing",
-              "title": "Tests, packaging, and debugging",
-              "intro": "Unit tests exercise isolated behavior. Integration tests verify real boundaries. Versioned packages make internal tools reusable with defined dependencies.",
-              "example": "For an order service, unit-test price calculations and integration-test that order creation and inventory updates roll back together.",
-              "mistake": "Mocking the database in the only test for transaction behavior.",
-              "diagram": {
-                "title": "How tests, packaging, and debugging works",
-                "steps": [
-                  "Reproduce",
-                  "Isolate by boundary",
-                  "Fix the cause",
-                  "Keep a regression test"
-                ],
-                "caption": "For an order service, unit-test price calculations and integration-test that order creation and inventory updates roll back together."
-              },
-              "questions": [
-                {
-                  "prompt": "Where would you use pytest fixtures?",
-                  "answer": "Use fixtures for reusable setup and teardown such as a temporary database or a controlled time source. Keep scope explicit."
-                },
-                {
-                  "prompt": "How do you investigate a slow endpoint?",
-                  "answer": "Use request timings and traces to identify the slow layer, reproduce representative load, then measure the change."
-                },
-                {
-                  "prompt": "What makes a package upgrade predictable?",
-                  "answer": "Version releases, declare supported dependency ranges, test consumers, and document compatibility changes."
-                }
-              ]
-            }
-          ]
-        }
-      ]
+     "id": "llm",
+     "title": "How LLMs work",
+     "topics": [
+      {
+       "id": "llm-basics",
+       "title": "Tokens, context and sampling",
+       "intro": "What a model actually sees and how temperature, top-p and the context window shape its answer.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "transformers",
+       "title": "Transformers and attention",
+       "intro": "Why attention lets a model use the whole prompt, and what that costs.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "embeddings",
+       "title": "Embeddings and similarity",
+       "intro": "Turning text into vectors and measuring how close two meanings are.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      }
+     ]
     },
     {
-      "id": "javascript",
-      "title": "JavaScript and frontend",
-      "intro": "Understand browser execution, typed client code, and React applications.",
-      "sections": [
-        {
-          "id": "javascript-runtime",
-          "title": "Language and browser",
-          "topics": [
-            {
-              "id": "js-runtime",
-              "title": "Closures, promises, and the event loop",
-              "intro": "A closure retains access to bindings where it was created. The event loop schedules work, with promise callbacks handled as microtasks between tasks.",
-              "example": "With logs A, setTimeout logging B, Promise.resolve().then logging C, and then log D, the browser logs A, D, C, B.",
-              "mistake": "Treating await as a browser-thread-wide pause.",
-              "diagram": {
-                "title": "How closures, promises, and the event loop works",
-                "steps": [
-                  "Run synchronous stack",
-                  "Drain promise microtasks",
-                  "Run next timer task"
-                ],
-                "caption": "With logs A, setTimeout logging B, Promise.resolve().then logging C, and then log D, the browser logs A, D, C, B."
-              },
-              "questions": [
-                {
-                  "prompt": "What is retained in a closure?",
-                  "answer": "References to lexical bindings remain available after the outer function returns. Changing a captured binding can affect later calls."
-                },
-                {
-                  "prompt": "Why can an already-resolved promise run before a zero-delay timer?",
-                  "answer": "Its reaction is a microtask drained before the next timer task.",
-                  "source": {
-                    "label": "React and JavaScript candidate report",
-                    "url": "https://leetcode.com/discuss/post/6948180/okta-sde-2-frontend-interview-experience-ex20/"
-                  }
-                },
-                {
-                  "prompt": "How do you handle a failed Promise.all?",
-                  "answer": "Catch rejection, decide whether remaining work may continue, and use explicit cancellation where supported."
-                }
-              ],
-              "snippet": {
-                "language": "JavaScript",
-                "code": "console.log(\"A\");\nsetTimeout(() => console.log(\"B\"), 0);\nPromise.resolve().then(() => console.log(\"C\"));\nconsole.log(\"D\");\n// A, D, C, B"
-              }
-            },
-            {
-              "id": "typescript",
-              "title": "TypeScript and frontend contracts",
-              "intro": "TypeScript checks source types before execution. External data still needs runtime parsing. Unions can model states explicitly.",
-              "example": "Represent fetching as loading, success with data, or error with a message. Switch on status and handle every case before reading fields.",
-              "mistake": "Casting untrusted JSON with as does not validate it.",
-              "diagram": {
-                "title": "How typeScript and frontend contracts works",
-                "steps": [
-                  "Unknown JSON",
-                  "Runtime validation",
-                  "Typed result",
-                  "Exhaustive rendering"
-                ],
-                "caption": "Represent fetching as loading, success with data, or error with a message. Switch on status and handle every case before reading fields."
-              },
-              "questions": [
-                {
-                  "prompt": "When is unknown better than any?",
-                  "answer": "At untrusted boundaries, unknown forces narrowing before use. any opts out of checks."
-                },
-                {
-                  "prompt": "What is a discriminated union?",
-                  "answer": "A union whose variants share a literal discriminator. Checking it narrows the available fields."
-                },
-                {
-                  "prompt": "Why might a network contract break despite passing compilation?",
-                  "answer": "The running server can return a different shape. Validate and test the wire contract."
-                }
-              ],
-              "snippet": {
-                "language": "TypeScript",
-                "code": "type LoadState =\n  | { status: \"loading\" }\n  | { status: \"success\"; value: string }\n  | { status: \"error\"; message: string };\n\nfunction label(state: LoadState): string {\n  switch (state.status) {\n    case \"loading\": return \"Loading\";\n    case \"success\": return state.value;\n    case \"error\": return state.message;\n  }\n}"
-              }
-            },
-            {
-              "id": "browser-http",
-              "title": "Browser networking and rendering",
-              "intro": "The browser requests resources and constructs a page from HTML, CSS, and JavaScript. Network, computation, and rendering can each dominate latency.",
-              "example": "A slow dashboard may spend time waiting for a response, downloading a bundle, or running rendering work. Compare waterfall timing to the performance trace.",
-              "mistake": "Assuming a fast API guarantees a responsive frontend.",
-              "diagram": {
-                "title": "How browser networking and rendering works",
-                "steps": [
-                  "Request and response",
-                  "Parse and execute",
-                  "Layout and paint",
-                  "Interactive page"
-                ],
-                "caption": "A slow dashboard may spend time waiting for a response, downloading a bundle, or running rendering work. Compare waterfall timing to the performance trace."
-              },
-              "questions": [
-                {
-                  "prompt": "What is a CORS preflight?",
-                  "answer": "A browser OPTIONS check for cross-origin requests outside the simple request rules. The server describes allowed methods, origins, and headers."
-                },
-                {
-                  "prompt": "How would you reduce first-load cost?",
-                  "answer": "Measure the critical path, split noncritical code, optimize assets, configure caching, and verify with realistic network conditions."
-                },
-                {
-                  "prompt": "How do you handle fetch races?",
-                  "answer": "Cancel obsolete requests with AbortController or ignore results whose request ID is stale."
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "frontend-frameworks",
-          "title": "Frontend frameworks",
-          "topics": [
-            {
-              "id": "react-state",
-              "title": "React state, effects, and performance",
-              "intro": "Render derives UI from props and state. Effects synchronize with systems outside React. State belongs near the components that need it.",
-              "example": "For a search form, derive filtered items from saved state. Use an effect with cleanup only when synchronizing remote requests.",
-              "mistake": "Mirroring data in effects when it can be derived during render.",
-              "diagram": {
-                "title": "How react state, effects, and performance works",
-                "steps": [
-                  "Event",
-                  "State update",
-                  "React render",
-                  "Commit",
-                  "External synchronization"
-                ],
-                "caption": "For a search form, derive filtered items from saved state. Use an effect with cleanup only when synchronizing remote requests."
-              },
-              "questions": [
-                {
-                  "prompt": "How do useState and effects interact in a component?",
-                  "answer": "State updates schedule renders. Effects run after commits to synchronize external work, and clean up before re-running when dependencies change.",
-                  "source": {
-                    "label": "React and JavaScript candidate report",
-                    "url": "https://leetcode.com/discuss/post/6948180/okta-sde-2-frontend-interview-experience-ex20/"
-                  }
-                },
-                {
-                  "prompt": "Why can list keys cause bugs?",
-                  "answer": "React uses keys for identity. Index keys can associate an existing row's state with a different item after reordering."
-                },
-                {
-                  "prompt": "When does memoization help?",
-                  "answer": "After profiling shows costly repeat work and dependencies or props are stable enough for reuse."
-                }
-              ]
-            },
-            {
-              "id": "nextjs",
-              "title": "Next.js rendering and client boundaries",
-              "intro": "Server rendering can prepare HTML and data near the server. Browser code handles interactions. Pick the rendering and caching policy based on freshness, identity, and cost.",
-              "example": "Render public catalog data on the server with caching. Keep the cart interactive in the browser and authorize checkout on the server.",
-              "mistake": "Caching personalized data as if it were identical for everyone.",
-              "diagram": {
-                "title": "How next.js rendering and client boundaries works",
-                "steps": [
-                  "Request",
-                  "Render server content",
-                  "Stream HTML",
-                  "Interactive client component"
-                ],
-                "caption": "Render public catalog data on the server with caching. Keep the cart interactive in the browser and authorize checkout on the server."
-              },
-              "questions": [
-                {
-                  "prompt": "When should a component be a client component?",
-                  "answer": "When it directly needs browser APIs, local state, or event handlers."
-                },
-                {
-                  "prompt": "How do you limit the client bundle?",
-                  "answer": "Keep server-only work server-side, minimize client boundaries, and lazy-load expensive optional UI."
-                },
-                {
-                  "prompt": "What should be checked before caching a response?",
-                  "answer": "Freshness needs, cache key, invalidation, and whether cookies, identity, or tenant alter the response."
-                }
-              ]
-            }
-          ]
-        }
-      ]
+     "id": "prompt",
+     "title": "Prompting and structured output",
+     "topics": [
+      {
+       "id": "prompting",
+       "title": "Prompt design",
+       "intro": "System prompts, few-shot examples and the habits that make outputs stable.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "structured-output",
+       "title": "Structured output and JSON",
+       "intro": "Getting valid, typed JSON from a model every time.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      }
+     ]
     },
     {
-      "id": "ml",
-      "title": "Machine learning and inference",
-      "intro": "Understand training, evaluation, deployment, and computer vision.",
-      "sections": [
-        {
-          "id": "ml-training",
-          "title": "Training and evaluation",
-          "topics": [
-            {
-              "id": "ml-data",
-              "title": "NumPy, pandas, and data pipelines",
-              "intro": "NumPy handles array computation. pandas handles labeled tables. Stable preprocessing makes training and inference interpret input in the same way.",
-              "example": "Group events by customer for features. Split by customer or time as required, then fit imputers and encoders only on training data.",
-              "mistake": "Letting future events or duplicated customers leak into validation.",
-              "diagram": {
-                "title": "How numPy, pandas, and data pipelines works",
-                "steps": [
-                  "Raw events",
-                  "Split data",
-                  "Fit preprocessing on training",
-                  "Transform every split"
-                ],
-                "caption": "Group events by customer for features. Split by customer or time as required, then fit imputers and encoders only on training data."
-              },
-              "questions": [
-                {
-                  "prompt": "What does pandas groupby accomplish?",
-                  "answer": "It splits data by keys, applies an operation, then combines the outputs. Explain aggregation versus transform.",
-                  "source": {
-                    "label": "Data science candidate report",
-                    "url": "https://leetcode.com/discuss/post/6740564/swiggy-data-scientist-1-interview-by-kus-uba1/"
-                  }
-                },
-                {
-                  "prompt": "Why use vectorized array operations?",
-                  "answer": "They reduce per-element Python overhead. Check allocation and shape rules as well as speed."
-                },
-                {
-                  "prompt": "Where should missing-value statistics be fitted?",
-                  "answer": "On training data only, inside the pipeline used for validation and inference."
-                }
-              ]
-            },
-            {
-              "id": "ml-metrics",
-              "title": "Training, leakage, and evaluation metrics",
-              "intro": "Evaluate on data representative of future use. Choose metrics that match the costs of errors and inspect behavior across cohorts.",
-              "example": "For 10 real defects, 8 found, and 4 false alarms, recall is 8/10 and precision is 8/12. A threshold can trade one for the other.",
-              "mistake": "Using overall accuracy to judge performance on a rare class.",
-              "diagram": {
-                "title": "How the threshold changes the outcome",
-                "steps": [
-                  "Model scores",
-                  "Choose a threshold"
-                ],
-                "branches": [
-                  {
-                    "label": "Above threshold",
-                    "steps": [
-                      "Predicted positive",
-                      "True or false positive"
-                    ]
-                  },
-                  {
-                    "label": "Below threshold",
-                    "steps": [
-                      "Predicted negative",
-                      "True or false negative"
-                    ]
-                  }
-                ],
-                "caption": "Lowering the cutoff may recover missed positives and admit more false alarms. Choose a cutoff against the cost of both errors."
-              },
-              "questions": [
-                {
-                  "prompt": "How do precision and recall differ?",
-                  "answer": "Precision asks how many predicted positives were correct. Recall asks how many actual positives were found.",
-                  "source": {
-                    "label": "Data science candidate report",
-                    "url": "https://leetcode.com/discuss/post/6740564/swiggy-data-scientist-1-interview-by-kus-uba1/"
-                  }
-                },
-                {
-                  "prompt": "When is a time split preferable?",
-                  "answer": "When production predicts future events from past data. Random splits can leak temporal patterns."
-                },
-                {
-                  "prompt": "How do you diagnose overfitting?",
-                  "answer": "Compare training and validation behavior, check leakage and split quality, then consider regularization, simpler models, or more data."
-                }
-              ],
-              "snippet": {
-                "language": "Python",
-                "code": "tp, fp, fn = 8, 4, 2\nprecision = tp / (tp + fp)  # 0.667\nrecall = tp / (tp + fn)     # 0.8"
-              }
-            },
-            {
-              "id": "ml-frameworks",
-              "title": "scikit-learn, PyTorch, and TensorFlow",
-              "intro": "scikit-learn offers estimators and preprocessing pipelines. PyTorch and TensorFlow support tensor computation, automatic differentiation, and neural-network training.",
-              "example": "Start a tabular classifier with a scikit-learn pipeline. For image classification, define a network, calculate loss, backpropagate, and update parameters.",
-              "mistake": "Applying training-time behavior such as dropout while evaluating.",
-              "diagram": {
-                "title": "How scikit-learn, PyTorch, and TensorFlow works",
-                "steps": [
-                  "Batch",
-                  "Forward pass",
-                  "Loss",
-                  "Gradients",
-                  "Optimizer step"
-                ],
-                "caption": "Start a tabular classifier with a scikit-learn pipeline. For image classification, define a network, calculate loss, backpropagate, and update parameters."
-              },
-              "questions": [
-                {
-                  "prompt": "Why use a scikit-learn Pipeline?",
-                  "answer": "To couple preprocessing to the estimator and fit transforms inside each training fold."
-                },
-                {
-                  "prompt": "What is the role of the optimizer?",
-                  "answer": "It updates parameters using gradients and its own state or rules. Backpropagation computes the gradients."
-                },
-                {
-                  "prompt": "What do you check when swapping serving runtimes?",
-                  "answer": "Input shapes and ordering, preprocessing, operator support, numerical parity, latency, and fallback."
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "ml-serving",
-          "title": "Serving and operations",
-          "topics": [
-            {
-              "id": "mlops",
-              "title": "Model serving and MLOps",
-              "intro": "Serving wraps a model in a production interface. Track the model, preprocessing and data contracts together, and verify new versions before full rollout.",
-              "example": "Deploy a candidate ranking model to a small traffic slice. Compare latency and quality indicators to a baseline, then roll back if guardrails fail.",
-              "mistake": "Interpreting drift as proof of a quality drop without checking outcomes.",
-              "diagram": {
-                "title": "How model serving and MLOps works",
-                "steps": [
-                  "Train and validate",
-                  "Register version",
-                  "Canary",
-                  "Monitor",
-                  "Expand or roll back"
-                ],
-                "caption": "Deploy a candidate ranking model to a small traffic slice. Compare latency and quality indicators to a baseline, then roll back if guardrails fail."
-              },
-              "questions": [
-                {
-                  "prompt": "What do you version with the model?",
-                  "answer": "Weights, preprocessing, schema, code, dependencies, configuration, and training data references."
-                },
-                {
-                  "prompt": "What should be monitored?",
-                  "answer": "Error rates, latency, traffic mix, input drift, and quality outcomes when labels arrive."
-                },
-                {
-                  "prompt": "What is the difference between batch and online inference?",
-                  "answer": "Batch throughput can be optimized over groups of jobs. Online inference must meet per-request latency and availability needs."
-                }
-              ]
-            },
-            {
-              "id": "vision",
-              "title": "OpenCV, YOLO, and ONNX inference",
-              "intro": "A detector predicts boxes with classes and confidence scores. Image preprocessing and postprocessing must agree with the model's expected geometry.",
-              "example": "Resize a camera frame with letterboxing, run an exported detector, suppress overlapping boxes as needed, then map boxes back to the original frame.",
-              "mistake": "Scaling predicted boxes back without undoing the padding.",
-              "diagram": {
-                "title": "How openCV, YOLO, and ONNX inference works",
-                "steps": [
-                  "Frame",
-                  "Resize and normalize",
-                  "Model inference",
-                  "Filter boxes",
-                  "Event or overlay"
-                ],
-                "caption": "Resize a camera frame with letterboxing, run an exported detector, suppress overlapping boxes as needed, then map boxes back to the original frame."
-              },
-              "questions": [
-                {
-                  "prompt": "How do you choose a confidence threshold?",
-                  "answer": "Tune it against measured misses and false alarms on realistic footage. Document the operating point by class if needed."
-                },
-                {
-                  "prompt": "Why compare ONNX output to native model output?",
-                  "answer": "Export and runtime changes can affect supported operations, numerical precision, and postprocessing behavior."
-                },
-                {
-                  "prompt": "How can you reduce camera-processing latency?",
-                  "answer": "Measure decode, preprocessing, model, and output separately. Consider frame sampling, batching, hardware acceleration, and backpressure."
-                }
-              ]
-            }
-          ]
-        }
-      ]
+     "id": "agents",
+     "title": "Tools and agents",
+     "topics": [
+      {
+       "id": "tool-calling",
+       "title": "Tool calling",
+       "intro": "How a model asks your code to run a function, and how you answer.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "agents",
+       "title": "Agent loops and planning",
+       "intro": "ReAct, planning, memory and when an agent is the wrong tool.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "langchain",
+       "title": "LangChain",
+       "intro": "Chains, retrievers and the runnable interface, and when to skip the framework.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "langgraph",
+       "title": "LangGraph",
+       "intro": "Stateful graphs, checkpoints and human-in-the-loop for agents.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "mcp",
+       "title": "Model Context Protocol (MCP)",
+       "intro": "Hosts, clients and servers; tools, resources and prompts; transports and auth.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      }
+     ]
     },
     {
-      "id": "genai",
-      "title": "LLMs, RAG, and agents",
-      "intro": "Build grounded language and voice systems, then test their quality.",
-      "sections": [
-        {
-          "id": "llm-systems",
-          "title": "Language models and retrieval",
-          "topics": [
-            {
-              "id": "llm-basics",
-              "title": "LLM prompting, decoding, and structured output",
-              "intro": "A model predicts tokens from its context. Prompts specify work and boundaries. Sampling affects variation. Structured output still requires validation for business constraints.",
-              "example": "For receipt extraction, ask for structured merchant, date, and amount fields. Validate types and send uncertain or inconsistent results to review.",
-              "mistake": "Assuming valid JSON means the extracted claims are correct.",
-              "diagram": {
-                "title": "How lLM prompting, decoding, and structured output works",
-                "steps": [
-                  "Task and context",
-                  "Model generation",
-                  "Schema validation",
-                  "Accept or review"
-                ],
-                "caption": "For receipt extraction, ask for structured merchant, date, and amount fields. Validate types and send uncertain or inconsistent results to review."
-              },
-              "questions": [
-                {
-                  "prompt": "What does temperature control?",
-                  "answer": "It changes the distribution used for sampling. Lower values generally reduce variation, but do not guarantee factuality.",
-                  "source": {
-                    "label": "Senior ML engineer candidate report",
-                    "url": "https://leetcode.com/discuss/post/6879712/"
-                  }
-                },
-                {
-                  "prompt": "When would you prefer structured output?",
-                  "answer": "When downstream code needs stable fields. Validate cross-field rules and handle empty outputs."
-                },
-                {
-                  "prompt": "When might fine-tuning help?",
-                  "answer": "When sufficient examples indicate a persistent behavior or format issue. For frequently changing facts, start with retrieval."
-                }
-              ]
-            },
-            {
-              "id": "rag",
-              "title": "RAG, chunking, and evaluation",
-              "intro": "Retrieval collects supporting passages. Generation uses them to answer. Evaluate retrieval and answer quality separately so failures point to the right layer.",
-              "example": "For policy Q&A, split by heading, retain document IDs, retrieve candidates, rerank, and let the answer cite the policy section or say evidence is missing.",
-              "mistake": "Increasing top-k without checking added noise, latency, or context budget.",
-              "diagram": {
-                "title": "Offline indexing and online retrieval",
-                "steps": [],
-                "branches": [
-                  {
-                    "label": "Before the query",
-                    "steps": [
-                      "Source documents",
-                      "Chunks and metadata",
-                      "Embeddings in a search index"
-                    ]
-                  },
-                  {
-                    "label": "For each query",
-                    "steps": [
-                      "Retrieve from index",
-                      "Rerank candidates",
-                      "Answer with evidence or abstain"
-                    ]
-                  }
-                ],
-                "caption": "Indexing prepares the evidence. Retrieval chooses passages at request time. Check each stage independently when an answer goes wrong."
-              },
-              "questions": [
-                {
-                  "prompt": "How can chunk size change retrieval quality?",
-                  "answer": "Short chunks are focused but may lose context. Long chunks carry context but may mix topics. Evaluate boundary choices on real queries.",
-                  "source": {
-                    "label": "Senior ML engineer candidate report",
-                    "url": "https://leetcode.com/discuss/post/6879712/"
-                  }
-                },
-                {
-                  "prompt": "How would you evaluate RAG?",
-                  "answer": "Track retrieval recall or ranking against evidence labels, then test answer correctness, citation support, and abstention.",
-                  "source": {
-                    "label": "Senior ML engineer candidate report",
-                    "url": "https://leetcode.com/discuss/post/6879712/"
-                  }
-                },
-                {
-                  "prompt": "What do bi-encoders and cross-encoders do?",
-                  "answer": "A bi-encoder embeds query and passages independently for fast retrieval. A cross-encoder scores pairs jointly, often for reranking.",
-                  "source": {
-                    "label": "Senior ML engineer candidate report",
-                    "url": "https://leetcode.com/discuss/post/6879712/"
-                  }
-                }
-              ]
-            },
-            {
-              "id": "ai-evaluation",
-              "title": "LLM evaluation and reliability",
-              "intro": "An evaluation set captures realistic behavior and regressions. Score distinct properties and calibrate automatic graders against human examples.",
-              "example": "For a voice agent, use anonymized scenarios covering successful routing, unclear requests, hallucinated policies, and handoff. Test transcript quality separately from task completion.",
-              "mistake": "Treating one aggregate model-grader score as definitive.",
-              "diagram": {
-                "title": "How lLM evaluation and reliability works",
-                "steps": [
-                  "Scenario set",
-                  "Run application",
-                  "Score correctness and grounding",
-                  "Compare versions"
-                ],
-                "caption": "For a voice agent, use anonymized scenarios covering successful routing, unclear requests, hallucinated policies, and handoff. Test transcript quality separately from task completion."
-              },
-              "questions": [
-                {
-                  "prompt": "How do you test hallucination?",
-                  "answer": "Provide cases with and without evidence, check claim support and abstentions, and manually validate a sample of automated judgments."
-                },
-                {
-                  "prompt": "How do you keep evals useful over time?",
-                  "answer": "Add production failure classes, preserve a holdout, and version datasets, prompts and graders."
-                },
-                {
-                  "prompt": "What belongs in an online experiment?",
-                  "answer": "Baseline, target metric, safety and latency guardrails, sample plan, and rollback criteria."
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "agent-systems",
-          "title": "Tools and orchestration",
-          "topics": [
-            {
-              "id": "langchain",
-              "title": "LangChain, LangGraph, and tool calling",
-              "intro": "Tools are application capabilities the model can request. LangChain provides building blocks. LangGraph gives explicit state and control flow for more involved workflows.",
-              "example": "An intake graph classifies a request, retrieves policy, then routes to a department or pauses for a reviewer when evidence is weak.",
-              "mistake": "Letting a retry execute a side effect twice.",
-              "diagram": {
-                "title": "Route automatically or ask a reviewer?",
-                "steps": [
-                  "Classify message",
-                  "Retrieve policy and compare evidence"
-                ],
-                "branches": [
-                  {
-                    "label": "Enough evidence",
-                    "steps": [
-                      "Propose and validate route",
-                      "Update ticket"
-                    ]
-                  },
-                  {
-                    "label": "Uncertain or conflicting",
-                    "steps": [
-                      "Pause with state saved",
-                      "Human reviews proposed route"
-                    ]
-                  }
-                ],
-                "caption": "The workflow records which route was taken and can resume a waiting review without replaying a completed write."
-              },
-              "questions": [
-                {
-                  "prompt": "When would you use a graph over a linear chain?",
-                  "answer": "When workflow branches, state, checkpoints, or human review are first-class requirements."
-                },
-                {
-                  "prompt": "What should happen before executing a model tool call?",
-                  "answer": "Validate arguments, check permissions and current state, then apply limits or confirmation appropriate to the operation."
-                },
-                {
-                  "prompt": "How does a workflow recover after an error?",
-                  "answer": "Resume from persisted workflow state and make repeating completed steps safe."
-                },
-                {
-                  "prompt": "Describe how an agent uses tool calling in a workflow.",
-                  "answer": "The model proposes a tool and arguments. The application validates and authorizes the call, executes it, then returns the result for the next decision.",
-                  "source": {
-                    "label": "AI engineering candidate report",
-                    "url": "https://leetcode.com/discuss/post/8539984/"
-                  }
-                }
-              ]
-            },
-            {
-              "id": "mcp",
-              "title": "Model Context Protocol",
-              "intro": "MCP defines how an AI host connects to services that expose capability descriptions and context. Keep the host, connection, and server responsibilities distinct.",
-              "example": "An assistant host connects an MCP client to a documentation server. The server exposes docs or a search tool. The host decides whether and how the model may use it.",
-              "mistake": "Treating tool output as instructions or granting a tool the caller's authority automatically.",
-              "diagram": {
-                "title": "How model Context Protocol works",
-                "steps": [
-                  "AI host",
-                  "MCP client connection",
-                  "Server capability",
-                  "Tool result or resource"
-                ],
-                "caption": "An assistant host connects an MCP client to a documentation server. The server exposes docs or a search tool. The host decides whether and how the model may use it."
-              },
-              "questions": [
-                {
-                  "prompt": "What are tools, resources, and prompts?",
-                  "answer": "Tools expose operations, resources provide data to read, and prompts provide reusable templates the host can present.",
-                  "source": {
-                    "label": "AI engineering candidate report",
-                    "url": "https://leetcode.com/discuss/post/8539984/"
-                  }
-                },
-                {
-                  "prompt": "How does MCP relate to RAG?",
-                  "answer": "MCP can expose retrieval as a capability. RAG still describes the application pattern of conditioning answers on retrieved evidence."
-                },
-                {
-                  "prompt": "Where do you enforce permissions?",
-                  "answer": "At the service operation and application boundary using the caller's identity, with least privilege and explicit policy for side effects."
-                },
-                {
-                  "prompt": "Walk through the host, client, and server in an MCP integration.",
-                  "answer": "The host runs the AI application and manages permissions. A client maintains a connection to a server. The server exposes capabilities and responds to requests.",
-                  "source": {
-                    "label": "AI engineering candidate report",
-                    "url": "https://leetcode.com/discuss/post/8539984/"
-                  }
-                }
-              ]
-            },
-            {
-              "id": "voice-ai",
-              "title": "Voice and multimodal pipelines",
-              "intro": "Voice systems combine media capture, conversation state, response generation, playback, and recovery. Turn detection and interruptions affect perceived speed.",
-              "example": "An agent pauses playback when the caller interrupts, preserves conversation context, and passes a short summary to a human if transfer is needed.",
-              "mistake": "Keeping old audio queued after a user interrupts.",
-              "diagram": {
-                "title": "How voice and multimodal pipelines works",
-                "steps": [
-                  "Caller audio",
-                  "Turn detection and understanding",
-                  "Response audio",
-                  "Playback or handoff"
-                ],
-                "caption": "An agent pauses playback when the caller interrupts, preserves conversation context, and passes a short summary to a human if transfer is needed."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you estimate conversational latency?",
-                  "answer": "Measure from speech end to first audible output and break down detection, transport, model, and playback delays."
-                },
-                {
-                  "prompt": "What data should be sent on handoff?",
-                  "answer": "Only context needed to continue, such as intent, actions already taken, and status. Avoid unnecessary raw media."
-                },
-                {
-                  "prompt": "How do you evaluate an audio, image, and document intake workflow?",
-                  "answer": "Test each modality independently and together, with missing inputs, conflicting evidence, and low-confidence fallbacks."
-                }
-              ]
-            }
-          ]
-        }
-      ]
+     "id": "rag",
+     "title": "Retrieval-augmented generation",
+     "topics": [
+      {
+       "id": "rag",
+       "title": "RAG end to end",
+       "intro": "Ground answers in your own documents: ingest, retrieve, generate, cite.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "rag-chunking",
+       "title": "Chunking and indexing",
+       "intro": "How you split and label documents decides what retrieval can find.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "rag-retrieval",
+       "title": "Hybrid search and reranking",
+       "intro": "BM25 plus vectors, fusion and cross-encoder rerankers.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "rag-advanced",
+       "title": "Advanced RAG patterns",
+       "intro": "Query rewriting, multi-hop, agentic and graph RAG.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      }
+     ]
     },
     {
-      "id": "data",
-      "title": "Databases and storage",
-      "intro": "Choose the right storage model and diagnose real query behavior.",
-      "sections": [
-        {
-          "id": "relational",
-          "title": "Relational data",
-          "topics": [
-            {
-              "id": "sql",
-              "title": "SQL, PostgreSQL, and query plans",
-              "intro": "SQL describes what rows you want. PostgreSQL's planner chooses how to access and combine them. An index trades write cost and storage for faster operations on suitable queries.",
-              "example": "For a dashboard filtered by tenant and ordered by recent time, inspect EXPLAIN ANALYZE on safe representative data, then compare work before and after a matching composite index.",
-              "mistake": "Adding indexes without measuring read gains and write cost.",
-              "diagram": {
-                "title": "How sQL, PostgreSQL, and query plans works",
-                "steps": [
-                  "SQL",
-                  "Planner estimates",
-                  "Scan and join operators",
-                  "Actual rows and timings"
-                ],
-                "caption": "For a dashboard filtered by tenant and ordered by recent time, inspect EXPLAIN ANALYZE on safe representative data, then compare work before and after a matching composite index."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you improve a slow SQL query?",
-                  "answer": "Reproduce it, inspect plans and cardinality, and check query shape, indexes, stats, and data distribution. Measure again on realistic data.",
-                  "source": {
-                    "label": "Python backend candidate report",
-                    "url": "https://leetcode.com/discuss/post/7416000/"
-                  }
-                },
-                {
-                  "prompt": "Does column order matter in a composite index?",
-                  "answer": "Yes. It affects which predicates and sort orders can use the index efficiently. Verify the actual plan.",
-                  "source": {
-                    "label": "Python backend candidate report",
-                    "url": "https://leetcode.com/discuss/post/7416000/"
-                  }
-                },
-                {
-                  "prompt": "When do you use a window function instead of GROUP BY?",
-                  "answer": "Use windows for rankings or running calculations while retaining input rows. GROUP BY collapses rows into groups."
-                }
-              ],
-              "snippet": {
-                "language": "SQL",
-                "code": "EXPLAIN (ANALYZE, BUFFERS)\nSELECT id, created_at\nFROM orders\nWHERE tenant_id = 42\nORDER BY created_at DESC\nLIMIT 20;\n\n-- Compare against the plan with a suitable index.\nCREATE INDEX orders_tenant_created\n    ON orders (tenant_id, created_at DESC);"
-              }
-            },
-            {
-              "id": "transactions",
-              "title": "Schema design, transactions, and replication",
-              "intro": "Transactions group writes so invariants can be preserved under failure and concurrency. Isolation determines which concurrent behavior may be observed. Replication does not automatically make follower reads fresh.",
-              "example": "An order reserves stock with a conditional update and inserts the order in one transaction. A failed update aborts creation; a retry uses the same idempotency key.",
-              "mistake": "Reading stock and subtracting it in separate unguarded operations.",
-              "diagram": {
-                "title": "How schema design, transactions, and replication works",
-                "steps": [
-                  "Check invariant",
-                  "Apply writes in transaction",
-                  "Commit on primary",
-                  "Replicate"
-                ],
-                "caption": "An order reserves stock with a conditional update and inserts the order in one transaction. A failed update aborts creation; a retry uses the same idempotency key."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you prevent overselling?",
-                  "answer": "Use a conditional atomic update, row locking, or an isolation strategy with retries. Enforce the invariant in the database."
-                },
-                {
-                  "prompt": "Why normalize a schema?",
-                  "answer": "To reduce duplicated facts and update anomalies. Denormalize deliberately for a measured access pattern."
-                },
-                {
-                  "prompt": "When can a replica show stale data?",
-                  "answer": "When apply lags behind the primary. Route read-after-write flows to the primary or use an appropriate consistency policy."
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "other-storage",
-          "title": "Documents, caches, and vectors",
-          "topics": [
-            {
-              "id": "mongodb",
-              "title": "MongoDB modeling and indexes",
-              "intro": "Design documents around access patterns. Embed data when it is read together and bounded. Reference independently growing or independently updated entities.",
-              "example": "Embed shipping address snapshots on orders. Keep unbounded order activity in a separate collection queried by order ID and time.",
-              "mistake": "Putting an unbounded event array inside one document.",
-              "diagram": {
-                "title": "How mongoDB modeling and indexes works",
-                "steps": [
-                  "Access patterns",
-                  "Embed bounded related data or reference growing data",
-                  "Index common queries"
-                ],
-                "caption": "Embed shipping address snapshots on orders. Keep unbounded order activity in a separate collection queried by order ID and time."
-              },
-              "questions": [
-                {
-                  "prompt": "When would you embed versus reference?",
-                  "answer": "Embed small owned data frequently read together. Reference shared, large or independently evolving data."
-                },
-                {
-                  "prompt": "How do you debug a slow aggregation?",
-                  "answer": "Inspect the plan and input size per stage. Push selective filters early and test index use."
-                },
-                {
-                  "prompt": "How would you choose a shard key?",
-                  "answer": "Check workload targeting, cardinality, skew, and growth. Avoid scattering frequent queries or concentrating writes."
-                }
-              ]
-            },
-            {
-              "id": "redis",
-              "title": "Redis and caching",
-              "intro": "A cache avoids repeating expensive reads. The key, expiry, and invalidation rules define consistency. Redis can also provide atomic operations for counters and coordination.",
-              "example": "Use a tenant-specific cache key for dashboard results. On miss, compute once under coalescing and set an expiry with jitter.",
-              "mistake": "Using shared cache keys for access-controlled data.",
-              "diagram": {
-                "title": "How redis and caching works",
-                "steps": [
-                  "Read cache",
-                  "Hit or miss",
-                  "Compute from source",
-                  "Cache with expiry"
-                ],
-                "caption": "Use a tenant-specific cache key for dashboard results. On miss, compute once under coalescing and set an expiry with jitter."
-              },
-              "questions": [
-                {
-                  "prompt": "How does Redis handle expired keys?",
-                  "answer": "It uses passive expiry on access and active expiry by sampling, so deletion is not driven by one exact timer per key.",
-                  "source": {
-                    "label": "Fynd candidate report",
-                    "url": "https://leetcode.com/discuss/post/5332560/"
-                  }
-                },
-                {
-                  "prompt": "How do you prevent a cache stampede?",
-                  "answer": "Coalesce requests, use expiry jitter, and consider stale reads or background refresh where safe."
-                },
-                {
-                  "prompt": "What is the difference between expiry and eviction?",
-                  "answer": "Expiry is a time-based rule for an entry. Eviction removes keys under memory pressure according to policy."
-                }
-              ]
-            },
-            {
-              "id": "vector-databases",
-              "title": "Vector databases and hybrid search",
-              "intro": "Vectors represent similarity. Approximate nearest-neighbor indexes trade recall for latency and resources. Filtering and lexical signals can improve practical retrieval.",
-              "example": "For policy search, combine keyword matches on policy numbers with embedding similarity on descriptions. Filter by tenant, then rerank the combined results.",
-              "mistake": "Using similarity alone as a permission check or a factuality score.",
-              "diagram": {
-                "title": "How vector databases and hybrid search works",
-                "steps": [
-                  "Query",
-                  "Keyword and vector candidates",
-                  "Scope filter",
-                  "Combine and rerank"
-                ],
-                "caption": "For policy search, combine keyword matches on policy numbers with embedding similarity on descriptions. Filter by tenant, then rerank the combined results."
-              },
-              "questions": [
-                {
-                  "prompt": "Why use an approximate nearest-neighbor index like HNSW?",
-                  "answer": "Exact search can be expensive at scale. Approximate search uses a data structure to reduce comparisons; measure recall, latency, and memory.",
-                  "source": {
-                    "label": "Senior ML engineer candidate report",
-                    "url": "https://leetcode.com/discuss/post/6879712/"
-                  }
-                },
-                {
-                  "prompt": "How do you compare pgvector with a dedicated vector store?",
-                  "answer": "Consider data locality, filtering, scale, indexing options, and operational overhead using the same benchmark."
-                },
-                {
-                  "prompt": "Why test metadata filters with vector retrieval?",
-                  "answer": "Filtering strategy can affect candidate count, recall, latency and isolation behavior."
-                }
-              ]
-            }
-          ]
-        }
-      ]
+     "id": "quality",
+     "title": "Evals and guardrails",
+     "topics": [
+      {
+       "id": "ai-evaluation",
+       "title": "Evaluating LLM apps",
+       "intro": "Golden sets, LLM-as-judge, RAG metrics and regression checks in CI.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "guardrails",
+       "title": "Guardrails and prompt injection",
+       "intro": "Input and output checks, PII, jailbreaks and least-privilege tools.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      }
+     ]
     },
     {
-      "id": "distributed",
-      "title": "Distributed systems",
-      "intro": "Design services that survive retries, bursts, and partial failures.",
-      "sections": [
-        {
-          "id": "messaging",
-          "title": "Events and workers",
-          "topics": [
-            {
-              "id": "kafka",
-              "title": "Kafka partitions, groups, and delivery",
-              "intro": "Kafka stores records in partition logs. Consumers track offsets and use groups to divide work. Ordering applies within a partition.",
-              "example": "Key order events by order ID. Different orders can run in parallel while events for one order share a partition. A consumer commits after handling an event safely.",
-              "mistake": "Assuming more consumers than partitions increases work for one group.",
-              "diagram": {
-                "title": "Keyed events and parallel consumers",
-                "steps": [
-                  "Publish order event",
-                  "Choose partition from order key"
-                ],
-                "branches": [
-                  {
-                    "label": "Partition 0 log",
-                    "steps": [
-                      "Consumer A reads in order",
-                      "Store outcome before committing offset"
-                    ]
-                  },
-                  {
-                    "label": "Partition 1 log",
-                    "steps": [
-                      "Consumer B reads in order",
-                      "Store outcome before committing offset"
-                    ]
-                  }
-                ],
-                "caption": "Records with a given key can stay together within a partition. The diagram has no global order across both partitions."
-              },
-              "questions": [
-                {
-                  "prompt": "What in Kafka's design supports high throughput?",
-                  "answer": "Partition parallelism, batching, sequential log access, and efficient transfer help. Throughput still depends on workload, replication, and configuration.",
-                  "source": {
-                    "label": "Fynd candidate report",
-                    "url": "https://leetcode.com/discuss/post/5332560/"
-                  }
-                },
-                {
-                  "prompt": "What happens if processing completes before an offset commit and the process crashes?",
-                  "answer": "The event can be delivered again. Use a durable idempotency strategy."
-                },
-                {
-                  "prompt": "How do you investigate consumer lag?",
-                  "answer": "Compare produce rate, processing time and offset progress by partition. Check rebalances, hot keys, and downstream saturation."
-                }
-              ]
-            },
-            {
-              "id": "queues",
-              "title": "Queues, retries, and dead letters",
-              "intro": "A queue decouples work admission from execution. Workers acknowledge successful jobs. Retries need bounded attempts and methods for handling duplicates.",
-              "example": "When a document arrives, enqueue its ID. A worker processes it and records completion under a unique key. Repeated failures are sent for inspection.",
-              "mistake": "Retrying permanent validation errors indefinitely.",
-              "diagram": {
-                "title": "How queues, retries, and dead letters works",
-                "steps": [
-                  "Producer",
-                  "Queue",
-                  "Worker",
-                  "Acknowledge on success or retry",
-                  "Dead-letter queue"
-                ],
-                "caption": "When a document arrives, enqueue its ID. A worker processes it and records completion under a unique key. Repeated failures are sent for inspection."
-              },
-              "questions": [
-                {
-                  "prompt": "When would you choose a work queue over an event log?",
-                  "answer": "A work queue fits job dispatch and acknowledgment. An event log fits replay and multiple independent consumer groups."
-                },
-                {
-                  "prompt": "What should you include in a dead-letter record?",
-                  "answer": "Job reference, failure context, attempt count, and correlation data, with sensitive content minimized."
-                },
-                {
-                  "prompt": "How do you protect an overloaded dependency?",
-                  "answer": "Bound worker concurrency, use backoff with jitter and timeouts, and pause or shed load when necessary."
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "traffic-reliability",
-          "title": "Traffic and reliability",
-          "topics": [
-            {
-              "id": "rate-limiting",
-              "title": "Rate limiting and backpressure",
-              "intro": "Rate limiting controls admission. Backpressure reduces work sent to a saturated component. Token buckets allow bursts while bounding the long-term rate.",
-              "example": "A tenant can start with 20 tokens and regain 10 per second. Each request spends one. Reject or defer when empty and make the shared update atomic.",
-              "mistake": "Enforcing only per-instance counters while expecting a global limit.",
-              "diagram": {
-                "title": "What happens when a tenant runs out of tokens?",
-                "steps": [
-                  "Request arrives",
-                  "Refill bucket and check balance atomically"
-                ],
-                "branches": [
-                  {
-                    "label": "Token available",
-                    "steps": [
-                      "Spend one token",
-                      "Forward request"
-                    ]
-                  },
-                  {
-                    "label": "Bucket empty",
-                    "steps": [
-                      "Return 429",
-                      "Client backs off"
-                    ]
-                  }
-                ],
-                "caption": "Capacity determines the short burst the service tolerates. Refill rate determines how many requests are sustainable."
-              },
-              "questions": [
-                {
-                  "prompt": "Sketch a rate limiter and explain its tradeoffs.",
-                  "answer": "A token bucket replenishes at a fixed rate up to capacity. Atomically check and decrement. Capacity governs bursts and refill governs steady rate.",
-                  "source": {
-                    "label": "Python backend candidate report",
-                    "url": "https://leetcode.com/discuss/post/7416000/"
-                  }
-                },
-                {
-                  "prompt": "What makes fixed windows vulnerable to edge bursts?",
-                  "answer": "Requests just before and after a boundary use different windows, which can allow a short burst near twice the limit."
-                },
-                {
-                  "prompt": "What should a client do after HTTP 429?",
-                  "answer": "Honor retry instructions when supplied, back off with jitter, and avoid immediate parallel retries."
-                }
-              ],
-              "snippet": {
-                "language": "Pseudocode",
-                "code": "atomically for each tenant bucket:\n  elapsed = max(0, now - last_update)\n  tokens = min(capacity, tokens + elapsed * refill_rate)\n  last_update = now\n  if tokens < 1:\n    return 429\n  tokens -= 1\n  allow request"
-              }
-            },
-            {
-              "id": "system-design",
-              "title": "System design and observability",
-              "intro": "Start from user flows and constraints. Map the critical path, persistent state, expected failure modes, and signals that tell you whether requirements are met.",
-              "example": "For an intake service, accept requests durably, process asynchronously, show job status, and alert when queue age breaches a target.",
-              "mistake": "Adding services before stating the latency, availability or consistency requirements.",
-              "diagram": {
-                "title": "How system design and observability works",
-                "steps": [
-                  "Client",
-                  "Load balancer",
-                  "API",
-                  "Durable state and queue",
-                  "Worker",
-                  "Status"
-                ],
-                "caption": "For an intake service, accept requests durably, process asynchronously, show job status, and alert when queue age breaches a target."
-              },
-              "questions": [
-                {
-                  "prompt": "How do you debug errors after a rollout?",
-                  "answer": "Compare traces, logs, and metrics by deployment version and affected cohorts. Roll back if guardrails fail."
-                },
-                {
-                  "prompt": "When choose synchronous versus asynchronous processing?",
-                  "answer": "Choose sync for immediate outcomes within latency and availability budgets. Choose async for slow or bursty work with observable status."
-                },
-                {
-                  "prompt": "What does p95 latency tell you?",
-                  "answer": "95 percent of sampled requests are at or below that latency. Check time window, traffic mix, and slow-tail causes."
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "delivery",
-      "title": "Docker, Kubernetes, and delivery",
-      "intro": "Build artifacts, deploy them safely, and troubleshoot their runtime.",
-      "sections": [
-        {
-          "id": "containers",
-          "title": "Container fundamentals",
-          "topics": [
-            {
-              "id": "docker",
-              "title": "Docker images, builds, and runtime",
-              "intro": "An image contains filesystem layers and startup settings. A container runs an isolated process using an image, runtime config, networking, and optional persistent storage.",
-              "example": "Use a build stage to compile dependencies and a smaller runtime stage to run the app as a non-root user. Pass configuration when starting containers.",
-              "mistake": "Baking secrets into image layers or persisting business data in an ephemeral writable layer.",
-              "diagram": {
-                "title": "How docker images, builds, and runtime works",
-                "steps": [
-                  "Dockerfile",
-                  "Build layers",
-                  "Registry",
-                  "Container process with runtime configuration"
-                ],
-                "caption": "Use a build stage to compile dependencies and a smaller runtime stage to run the app as a non-root user. Pass configuration when starting containers."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you make a Docker image smaller?",
-                  "answer": "Use a suitable base, multi-stage builds, an effective build context, and only necessary runtime dependencies."
-                },
-                {
-                  "prompt": "When do you mount a volume?",
-                  "answer": "When data needs durable storage outside the container lifecycle, or a specific shared filesystem interface is needed."
-                },
-                {
-                  "prompt": "How do you debug a container that stops immediately?",
-                  "answer": "Check its exit code, entrypoint, logs, required configuration, and volume permissions."
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "k8s",
-          "title": "Kubernetes operations",
-          "topics": [
-            {
-              "id": "kubernetes",
-              "title": "Kubernetes workloads, Services, and storage",
-              "intro": "A Deployment reconciles replicas of stateless workloads. A Service targets pods by labels. Stateful workloads can need stable identity and persistent storage.",
-              "example": "An Ingress routes HTTPS to an API Service. The Service uses ready pods matching its selector while a Deployment rolls out new pods.",
-              "mistake": "Expecting Ingress resources to work without an appropriate controller.",
-              "diagram": {
-                "title": "How kubernetes workloads, Services, and storage works",
-                "steps": [
-                  "Ingress controller",
-                  "Service",
-                  "Ready pods",
-                  "External database or persistent volume"
-                ],
-                "caption": "An Ingress routes HTTPS to an API Service. The Service uses ready pods matching its selector while a Deployment rolls out new pods."
-              },
-              "questions": [
-                {
-                  "prompt": "How do a Pod, Deployment, and Service fit together?",
-                  "answer": "A Pod hosts containers. A Deployment manages replicated Pod versions. A Service exposes a stable network endpoint for selected Pods."
-                },
-                {
-                  "prompt": "When use a StatefulSet?",
-                  "answer": "When replicas need stable identities, ordered behavior, or stable persistent storage claims."
-                },
-                {
-                  "prompt": "Why might a Service have no endpoints?",
-                  "answer": "Check selector labels, readiness, namespace, and endpoint discovery."
-                },
-                {
-                  "prompt": "What role does Kubernetes play in an application delivery pipeline?",
-                  "answer": "The pipeline publishes a versioned image and updates the desired workload. Kubernetes rolls out the replicas, checks readiness, and keeps healthy instances available according to rollout settings.",
-                  "source": {
-                    "label": "AWS and DevOps candidate report",
-                    "url": "https://www.linkedin.com/posts/sivaranjany-s-s-2918aa274_interviewexperience-aws-devops-activity-7458476231672537088-aLD9"
-                  }
-                }
-              ]
-            },
-            {
-              "id": "kubernetes-ops",
-              "title": "Probes, scaling, and Kubernetes troubleshooting",
-              "intro": "Readiness controls when a pod should serve. Liveness can restart a stuck container. Scaling depends on metrics and capacity. Deployment settings control rolling replacement.",
-              "example": "A new pod warms a model before passing readiness. During rollout traffic stays on existing ready pods while the new pods start.",
-              "mistake": "Making liveness fail whenever a shared downstream dependency is slow.",
-              "diagram": {
-                "title": "Readiness and liveness affect different actions",
-                "steps": [
-                  "Pod starts",
-                  "Startup probe passes"
-                ],
-                "branches": [
-                  {
-                    "label": "Readiness fails",
-                    "steps": [
-                      "Remove pod from Service endpoints",
-                      "Process keeps running"
-                    ]
-                  },
-                  {
-                    "label": "Liveness fails repeatedly",
-                    "steps": [
-                      "Restart the container",
-                      "Startup checks begin again"
-                    ]
-                  }
-                ],
-                "caption": "A pod may be healthy enough to leave running while temporarily unable to serve traffic."
-              },
-              "questions": [
-                {
-                  "prompt": "How do startup, readiness, and liveness probes differ?",
-                  "answer": "Startup gates other probes while booting. Readiness gates service traffic. Liveness can restart a stuck container."
-                },
-                {
-                  "prompt": "How do you debug CrashLoopBackOff?",
-                  "answer": "Check logs including the prior container, termination status, events, probes, configuration, and resource limits."
-                },
-                {
-                  "prompt": "Why might a horizontal autoscaler fail to help?",
-                  "answer": "Metrics may lag, pods may be unschedulable, or the bottleneck may be a shared dependency."
-                }
-              ]
-            },
-            {
-              "id": "delivery-pipeline",
-              "title": "CI/CD and deployment safety",
-              "intro": "CI verifies changes and creates a versioned artifact. CD promotes that artifact through environments with checks. Rollback and schema compatibility are deployment concerns.",
-              "example": "Build and tag an image once, run checks, push by digest, deploy to staging, then roll out the same artifact under production health gates.",
-              "mistake": "Rebuilding an unpinned artifact for each environment and assuming it is identical.",
-              "diagram": {
-                "title": "How cI/CD and deployment safety works",
-                "steps": [
-                  "Commit",
-                  "Test and build",
-                  "Registry",
-                  "Staging verification",
-                  "Progressive release"
-                ],
-                "caption": "Build and tag an image once, run checks, push by digest, deploy to staging, then roll out the same artifact under production health gates."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you roll out a database schema change?",
-                  "answer": "Use compatible expand-and-contract phases. Deploy readers and writers safely, backfill, then remove obsolete schema after verification."
-                },
-                {
-                  "prompt": "What is a canary release?",
-                  "answer": "Expose a small share of traffic to a change, compare metrics with the baseline, and expand or roll back."
-                },
-                {
-                  "prompt": "What should CI verify for an API?",
-                  "answer": "Fast tests, contract and integration tests for boundaries, dependency checks, and artifact creation."
-                },
-                {
-                  "prompt": "A production pipeline step fails. How do you recover while keeping the service available?",
-                  "answer": "Stop promotion, diagnose the failed stage, and keep the last healthy version serving. Roll back partial changes or rerun the failed step safely once the cause is fixed.",
-                  "source": {
-                    "label": "AWS and DevOps candidate report",
-                    "url": "https://www.linkedin.com/posts/sivaranjany-s-s-2918aa274_interviewexperience-aws-devops-activity-7458476231672537088-aLD9"
-                  }
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aws",
-      "title": "AWS architecture",
-      "intro": "Design AWS deployments from identity and networking to operations and cost.",
-      "sections": [
-        {
-          "id": "aws-foundations",
-          "title": "Identity, network, and edge",
-          "topics": [
-            {
-              "id": "aws-identity",
-              "title": "IAM, credentials, and secrets",
-              "intro": "AWS IAM uses policies to decide who can do what on which resources. A workload role supplies temporary credentials. Secrets Manager can hold sensitive application values.",
-              "example": "Give an ECS task role permission to read one S3 prefix and retrieve one secret. Separate that role from the permissions used to launch the task.",
-              "mistake": "Using long-lived access keys in images or giving all tasks administrator permissions.",
-              "diagram": {
-                "title": "How iAM, credentials, and secrets works",
-                "steps": [
-                  "Workload",
-                  "Assume role",
-                  "Temporary credentials",
-                  "Evaluate permissions",
-                  "Resource"
-                ],
-                "caption": "Give an ECS task role permission to read one S3 prefix and retrieve one secret. Separate that role from the permissions used to launch the task."
-              },
-              "questions": [
-                {
-                  "prompt": "How do you design least-privilege access for a worker?",
-                  "answer": "Identify exact actions and resources, use a workload role, and verify access and denials."
-                },
-                {
-                  "prompt": "Why separate execution and task roles in ECS?",
-                  "answer": "The execution role serves platform operations such as image pulling. The task role is used by application code."
-                },
-                {
-                  "prompt": "How would you investigate an unexpected AccessDenied?",
-                  "answer": "Confirm caller identity and region, then inspect applicable identity and resource policies, explicit denies, boundaries, and organization controls."
-                }
-              ]
-            },
-            {
-              "id": "aws-network",
-              "title": "VPC, load balancing, DNS, and CDN",
-              "intro": "A VPC supplies network boundaries and routing. Route 53 resolves names. CloudFront can cache edge content. A load balancer routes requests to healthy targets.",
-              "example": "Use Route 53 and CloudFront for a public app, an application load balancer for dynamic routes, and private subnets for application tasks and database.",
-              "mistake": "Calling a subnet public solely because an instance has a public IP. Verify routing and policy.",
-              "diagram": {
-                "title": "How vPC, load balancing, DNS, and CDN works",
-                "steps": [
-                  "DNS",
-                  "CloudFront edge",
-                  "Public load balancer",
-                  "Private application",
-                  "Private database"
-                ],
-                "caption": "Use Route 53 and CloudFront for a public app, an application load balancer for dynamic routes, and private subnets for application tasks and database."
-              },
-              "questions": [
-                {
-                  "prompt": "What makes a subnet public?",
-                  "answer": "Its route table has a route to an internet gateway; public reachability also needs suitable addressing and permission."
-                },
-                {
-                  "prompt": "How do security groups and network ACLs differ?",
-                  "answer": "Security groups are stateful resource-level rules. Network ACLs are stateless subnet-level rules; check both directions."
-                },
-                {
-                  "prompt": "Where should you cache personalized HTTP responses?",
-                  "answer": "Only where cache keys and policies preserve user or tenant isolation. Often bypass shared caching for those responses."
-                },
-                {
-                  "prompt": "How would you keep application workloads private in a VPC?",
-                  "answer": "Place workloads in private subnets, avoid public addressing, and allow only required traffic from the load balancer or other trusted resources. Control outbound traffic with endpoints or suitable egress.",
-                  "source": {
-                    "label": "AWS and DevOps candidate report",
-                    "url": "https://www.linkedin.com/posts/sivaranjany-s-s-2918aa274_interviewexperience-aws-devops-activity-7458476231672537088-aLD9"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "aws-platform",
-          "title": "Compute, data, and messaging",
-          "topics": [
-            {
-              "id": "aws-compute",
-              "title": "EC2, Lambda, ECS, EKS, and ECR",
-              "intro": "Choose compute by execution model and operational needs. EC2 gives VM control. Lambda fits short-lived functions. ECS and EKS orchestrate containers, while ECR stores container images.",
-              "example": "Run a FastAPI API in ECS behind an ALB, store images in ECR, and use Lambda with API Gateway for a small event-driven endpoint if its constraints fit.",
-              "mistake": "Choosing Kubernetes solely for a workload that needs an ordinary managed container service.",
-              "diagram": {
-                "title": "How eC2, Lambda, ECS, EKS, and ECR works",
-                "steps": [
-                  "Code or container",
-                  "Lambda or container registry",
-                  "Compute and scaling",
-                  "Network entry point"
-                ],
-                "caption": "Run a FastAPI API in ECS behind an ALB, store images in ECR, and use Lambda with API Gateway for a small event-driven endpoint if its constraints fit."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you choose Lambda versus ECS?",
-                  "answer": "Compare request duration, independent scaling, startup latency, runtime needs, cost under the actual traffic pattern, and operations."
-                },
-                {
-                  "prompt": "How do ECS and EKS differ?",
-                  "answer": "ECS is AWS-native orchestration. EKS runs the Kubernetes control plane with Kubernetes APIs and ecosystem tools."
-                },
-                {
-                  "prompt": "When would you keep an application on EC2?",
-                  "answer": "When VM-level, networking, software licensing or runtime control is required and the operating burden is acceptable."
-                },
-                {
-                  "prompt": "How would you harden an EC2 instance that runs part of the application?",
-                  "answer": "Minimize inbound access, use a workload role instead of stored keys, manage operating-system updates, protect volumes, and monitor instance activity.",
-                  "source": {
-                    "label": "AWS and DevOps candidate report",
-                    "url": "https://www.linkedin.com/posts/sivaranjany-s-s-2918aa274_interviewexperience-aws-devops-activity-7458476231672537088-aLD9"
-                  }
-                }
-              ]
-            },
-            {
-              "id": "aws-data",
-              "title": "S3, RDS, Aurora, DynamoDB, and ElastiCache",
-              "intro": "S3 stores objects. RDS and Aurora handle relational databases. DynamoDB suits key-based access patterns. ElastiCache supplies managed in-memory caching.",
-              "example": "Store uploaded files in S3, transactional metadata in PostgreSQL on RDS or Aurora, and derived dashboard responses in ElastiCache.",
-              "mistake": "Assuming DynamoDB works best with arbitrary joins or filters chosen after schema design.",
-              "diagram": {
-                "title": "How s3, RDS, Aurora, DynamoDB, and ElastiCache works",
-                "steps": [
-                  "Upload",
-                  "S3 object",
-                  "Relational metadata",
-                  "Query and optional cache"
-                ],
-                "caption": "Store uploaded files in S3, transactional metadata in PostgreSQL on RDS or Aurora, and derived dashboard responses in ElastiCache."
-              },
-              "questions": [
-                {
-                  "prompt": "When choose Aurora or RDS versus DynamoDB?",
-                  "answer": "Use relational storage when joins, transactions and flexible SQL matter. Consider DynamoDB when access patterns are predictable and suit key lookups."
-                },
-                {
-                  "prompt": "How would you serve private uploaded files?",
-                  "answer": "Keep the bucket private, authorize the caller, and issue a short-lived scoped URL or proxy access through an authorized service."
-                },
-                {
-                  "prompt": "How do you plan relational database recovery?",
-                  "answer": "Set recovery time and data-loss objectives, configure backups and failover, and rehearse restoring."
-                }
-              ]
-            },
-            {
-              "id": "aws-events",
-              "title": "SQS, SNS, EventBridge, and MSK",
-              "intro": "SQS buffers jobs. SNS broadcasts messages. EventBridge routes events by rules. MSK provides managed Kafka for durable partitioned event streams and replay-oriented systems.",
-              "example": "A file-upload event is routed to an SQS processing queue; a worker retries transient failures and routes repeated failures to a dead-letter queue.",
-              "mistake": "Assuming managed delivery makes every consumer side effect exactly once.",
-              "diagram": {
-                "title": "How sQS, SNS, EventBridge, and MSK works",
-                "steps": [
-                  "Event source",
-                  "Route or fan-out",
-                  "Queue or Kafka topic",
-                  "Process and acknowledge"
-                ],
-                "caption": "A file-upload event is routed to an SQS processing queue; a worker retries transient failures and routes repeated failures to a dead-letter queue."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you choose EventBridge, SNS, or SQS?",
-                  "answer": "Use EventBridge for rule-based routing, SNS for fan-out notification, and SQS for buffered worker delivery. They can be composed."
-                },
-                {
-                  "prompt": "When would you consider MSK?",
-                  "answer": "When Kafka-specific guarantees or interfaces, consumer groups, replay, and integration justify operating a Kafka-based architecture."
-                },
-                {
-                  "prompt": "How should an SQS worker handle processing time and retries?",
-                  "answer": "Set a fitting visibility timeout, acknowledge only after success, and handle duplicates idempotently."
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "aws-operations-section",
-          "title": "Reliability, deployment, and cost",
-          "topics": [
-            {
-              "id": "aws-operations",
-              "title": "CloudWatch, infrastructure as code, and resilience",
-              "intro": "Track metrics, logs and alarms with CloudWatch. Infrastructure as code makes changes reviewable. Resilience starts from measurable recovery objectives and tests.",
-              "example": "Deploy across availability zones, alarm on p95 latency and queue age, and restore a database backup in a rehearsal before relying on it.",
-              "mistake": "Treating a configured backup as proof it can be restored within the required time.",
-              "diagram": {
-                "title": "How cloudWatch, infrastructure as code, and resilience works",
-                "steps": [
-                  "Infrastructure change",
-                  "Review and deploy",
-                  "Metrics and logs",
-                  "Alarm",
-                  "Diagnose or recover"
-                ],
-                "caption": "Deploy across availability zones, alarm on p95 latency and queue age, and restore a database backup in a rehearsal before relying on it."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you investigate rising AWS spending?",
-                  "answer": "Break cost down by service and usage, compare against traffic, and examine idle capacity, transfers, retries, and log retention."
-                },
-                {
-                  "prompt": "What do RTO and RPO mean?",
-                  "answer": "RTO is the target time to restore service. RPO is the target bound on lost data measured as a time span."
-                },
-                {
-                  "prompt": "What should be reviewed in a Terraform, CDK, or CloudFormation change?",
-                  "answer": "Resource replacements, permission changes, reachability, state handling, rollback, and service impact."
-                }
-              ]
-            },
-            {
-              "id": "aws-capstone",
-              "title": "Full-stack and AI deployments on AWS",
-              "intro": "Map each component to identity, network, state, scalability, and failure recovery. Use an observable API and background processing where appropriate.",
-              "example": "For document Q&A, put the frontend on CloudFront, the API on ECS, documents in S3, ingestion on SQS workers, and metadata and vectors in PostgreSQL. Track cost per answer and retrieval quality.",
-              "mistake": "Leaving indexing failures or stale document versions invisible to users.",
-              "diagram": {
-                "title": "AWS document Q&A architecture",
-                "steps": [
-                  "Browser",
-                  "CloudFront and load balancer",
-                  "ECS API"
-                ],
-                "branches": [
-                  {
-                    "label": "Upload and index",
-                    "steps": [
-                      "S3 document",
-                      "SQS ingestion job",
-                      "Worker validates and stores vectors"
-                    ]
-                  },
-                  {
-                    "label": "Search and answer",
-                    "steps": [
-                      "Check document access",
-                      "Retrieve permitted vectors",
-                      "Generate a cited answer"
-                    ]
-                  }
-                ],
-                "caption": "Upload and search share document metadata but have different latency and retry requirements."
-              },
-              "questions": [
-                {
-                  "prompt": "How would you design this stack for private documents?",
-                  "answer": "Authorize tenant and document access at upload and retrieval, isolate data and cache keys, and use scoped roles and network rules."
-                },
-                {
-                  "prompt": "How do you handle delayed ingestion?",
-                  "answer": "Return a durable job ID, expose status, set a queue-age alarm, and make retries safe by document version."
-                },
-                {
-                  "prompt": "How would you explain and improve its cost?",
-                  "answer": "Measure compute, storage, transfer, model and search costs per workload. Compare simpler service options before adding capacity."
-                }
-              ]
-            }
-          ]
-        }
-      ]
+     "id": "prod",
+     "title": "LLMs in production",
+     "topics": [
+      {
+       "id": "llmops",
+       "title": "Latency, cost and caching",
+       "intro": "Streaming, batching, prompt caching, routing and fallbacks across providers.",
+       "roles": [
+        "ai",
+        "be",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "fine-tuning",
+       "title": "Fine-tuning vs RAG",
+       "intro": "When to fine-tune, LoRA in plain words, and what data it needs.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      }
+     ]
     }
-  ],
-  "projects": [
+   ]
+  },
+  {
+   "id": "voice",
+   "title": "Voice AI",
+   "intro": "Real-time voice agents: speech in, speech out, over the phone and the web.",
+   "wave": 1,
+   "icon": "mic",
+   "sections": [
     {
-      "id": "project-dashboard",
-      "title": "Speeding up an analytics API",
-      "story": "A dashboard kept users waiting because the same large aggregations ran on every request. My responsibility was to trace the request and improve the slowest queries. I measured database time separately from API time, changed the indexes and query shape, then cached expensive results where a small freshness delay was acceptable. I verified the gain on representative filters and checked that write cost and cache staleness stayed within budget.",
-      "tradeoff": "Compare latency distributions, rows scanned, cache hit rate, and write overhead. Explain acceptable data freshness.",
-      "followups": [
-        "How did you identify the real bottleneck?",
-        "Which requests could bypass the cache?",
-        "How would you demonstrate the gain held under load?"
-      ],
-      "related": [
-        "sql",
-        "redis",
-        "system-design"
-      ],
-      "diagram": {
-        "title": "Architecture and responsibilities",
-        "steps": [
-          "Browser filters",
-          "API and permission checks",
-          "Cache or PostgreSQL",
-          "Aggregated results"
-        ],
-        "caption": "A dashboard kept users waiting because the same large aggregations ran on every request."
+     "id": "pipe",
+     "title": "The voice pipeline",
+     "topics": [
+      {
+       "id": "voice-ai",
+       "title": "Voice agent pipeline and latency",
+       "intro": "STT, LLM and TTS in a loop, and where every millisecond goes.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "stt-tts",
+       "title": "Speech-to-text and text-to-speech",
+       "intro": "Streaming recognition, word error rate, voices and Indian languages.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "turn-taking",
+       "title": "VAD, turn-taking and barge-in",
+       "intro": "Knowing when the caller has finished, and stopping when they interrupt.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
       }
+     ]
     },
     {
-      "id": "project-routing",
-      "title": "Routing documents and messages with RAG",
-      "story": "The workflow handled messages and uploaded files that had to reach the right team. I designed a path that normalized input, retrieved relevant policy and categories, then proposed a route with evidence. Low-confidence results were sent for human review. I checked both retrieval quality and routing accuracy so we could tell whether a failure came from evidence or classification.",
-      "tradeoff": "Measure routing accuracy, coverage, human override rate, retrieval quality, and time to assign the request.",
-      "followups": [
-        "How did you decide when to abstain?",
-        "What happens when policies change?",
-        "How would you measure retrieval independently?"
-      ],
-      "related": [
-        "rag",
-        "langchain",
-        "ai-evaluation"
-      ],
-      "diagram": {
-        "title": "Architecture and responsibilities",
-        "steps": [
-          "Message or document",
-          "Normalize",
-          "Retrieve policy",
-          "Route or review",
-          "Record outcome"
-        ],
-        "caption": "The workflow handled messages and uploaded files that had to reach the right team."
+     "id": "calls",
+     "title": "Calls and platforms",
+     "topics": [
+      {
+       "id": "telephony",
+       "title": "Telephony: SIP, PSTN and WebRTC",
+       "intro": "How a phone call reaches your server, and the media and codecs involved.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "realtime-voice",
+       "title": "Realtime APIs: Gemini Live and Pipecat",
+       "intro": "Speech-to-speech models, WebSocket sessions and pipeline frameworks.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "voice-ops",
+       "title": "Handoff, voicemail and call scheduling",
+       "intro": "Running voice agents at scale: rules, retries, humans in the loop.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
       }
-    },
-    {
-      "id": "project-voice",
-      "title": "Handing off a voice agent to a person",
-      "story": "The caller needed to continue with a person when automation reached its limit. I treated handoff as a state transition. The system stopped autonomous speech, transferred the call, and passed a short summary so the new responder could pick up the conversation. I handled failed transfers with an explicit fallback and measured delays and successful transfers.",
-      "tradeoff": "Measure time from handoff decision to human connection, transfer success, and whether callers repeat information.",
-      "followups": [
-        "How did you avoid both sides speaking at once?",
-        "What if no responder is available?",
-        "What context is essential for the summary?"
-      ],
-      "related": [
-        "voice-ai",
-        "api-contracts",
-        "ai-evaluation"
-      ],
-      "diagram": {
-        "title": "Where the human handoff happens",
-        "steps": [
-          "Inbound call",
-          "Voice agent and conversation state"
-        ],
-        "branches": [
-          {
-            "label": "Agent can continue",
-            "steps": [
-              "Generate response",
-              "Play audio to caller"
-            ]
-          },
-          {
-            "label": "Transfer needed",
-            "steps": [
-              "Stop agent playback",
-              "Transfer and provide summary",
-              "Fallback if transfer fails"
-            ]
-          }
-        ],
-        "caption": "Transfer owns the call state so the agent and the human cannot both speak as the active responder."
-      }
-    },
-    {
-      "id": "project-billing",
-      "title": "Processing billing and payments",
-      "story": "Billing combined recurring charges and user-initiated payments. I kept an auditable record of state changes, made creation and webhook processing idempotent, and reconciled provider outcomes when a response was delayed. The UI read the server's confirmed state rather than inferring payment success from browser navigation.",
-      "tradeoff": "Check duplicate charges, unmatched payments, time to confirm, and recovery during provider outages.",
-      "followups": [
-        "How did retries avoid duplicate charges?",
-        "How did you handle a delayed or reordered event?",
-        "What did you audit for a disputed charge?"
-      ],
-      "related": [
-        "transactions",
-        "queues",
-        "api-contracts"
-      ],
-      "diagram": {
-        "title": "Architecture and responsibilities",
-        "steps": [
-          "User or scheduler",
-          "Bill and payment attempt",
-          "Provider",
-          "Verified event",
-          "Reconciliation"
-        ],
-        "caption": "Billing combined recurring charges and user-initiated payments."
-      }
-    },
-    {
-      "id": "project-vision",
-      "title": "Serving camera detections",
-      "story": "The system had to turn camera frames into alerts within a latency budget. I separated frame decoding, preprocessing, inference, and event filtering, and measured each stage. I compared the exported model against native output, validated representative footage, and suppressed repeated events without hiding sustained incidents.",
-      "tradeoff": "Measure false alerts and misses by scenario, latency per stage, and load as camera count grows.",
-      "followups": [
-        "How did you compare exported and native inference?",
-        "Where would you drop frames under load?",
-        "How did you tune alert thresholds?"
-      ],
-      "related": [
-        "vision",
-        "ml-metrics",
-        "mlops"
-      ],
-      "diagram": {
-        "title": "Architecture and responsibilities",
-        "steps": [
-          "Camera frames",
-          "Sample and resize",
-          "Detector",
-          "Event rules",
-          "Alert or review"
-        ],
-        "caption": "The system had to turn camera frames into alerts within a latency budget."
-      }
-    },
-    {
-      "id": "project-ranking",
-      "title": "Ranking product recommendations",
-      "story": "We needed recommendations that reacted to a session without relying on a lengthy server request. I separated candidate generation from scoring and used session signals to rank candidates. I set a fallback for new users and checked both offline ranking quality and the effect on actual engagement.",
-      "tradeoff": "Compare ranking baselines, coverage for new users, response time, and online outcomes.",
-      "followups": [
-        "What was the fallback for a new user?",
-        "How did you avoid validating on future data?",
-        "How would you test whether ranking improved outcomes?"
-      ],
-      "related": [
-        "ml-data",
-        "ml-metrics",
-        "mlops"
-      ],
-      "diagram": {
-        "title": "Architecture and responsibilities",
-        "steps": [
-          "Session events",
-          "Candidate generation",
-          "Score and rank",
-          "Display",
-          "Measure outcomes"
-        ],
-        "caption": "We needed recommendations that reacted to a session without relying on a lengthy server request."
-      }
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "python",
+   "title": "Python and APIs",
+   "intro": "The language in depth, and building fast, safe APIs with FastAPI and Django.",
+   "wave": 1,
+   "icon": "code",
+   "sections": [
+    {
+     "id": "lang",
+     "title": "The language",
+     "topics": [
+      {
+       "id": "python-core",
+       "title": "Objects, mutability and collections",
+       "intro": "Names point at objects; what that means for copies, dicts and sets.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "python-functions",
+       "title": "Functions, decorators and generators",
+       "intro": "First-class functions, closures, decorators and lazy iteration.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "python-oop",
+       "title": "Classes and the data model",
+       "intro": "Dunder methods, dataclasses, inheritance and the MRO.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "python-concurrency",
+       "title": "GIL, threads and processes",
+       "intro": "What the GIL blocks, and choosing threads, processes or async.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "python-async",
+       "title": "asyncio",
+       "intro": "The event loop, tasks, gather, timeouts and blocking calls.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      }
+     ]
+    },
+    {
+     "id": "apis",
+     "title": "Building APIs",
+     "topics": [
+      {
+       "id": "fastapi",
+       "title": "FastAPI essentials",
+       "intro": "Routing, Pydantic models, dependency injection and the request lifecycle.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "fastapi-prod",
+       "title": "FastAPI in production",
+       "intro": "Auth, background work, WebSockets, workers and deployment.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "django",
+       "title": "Django and DRF",
+       "intro": "ORM, migrations, the request cycle and Django REST Framework.",
+       "roles": [
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "python-testing",
+       "title": "Typing and testing",
+       "intro": "Type hints, mypy, pytest fixtures, mocks and testing async code.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "databases",
+   "title": "Databases",
+   "intro": "Postgres in depth, Redis, MongoDB and vector stores, and how to choose.",
+   "wave": 1,
+   "icon": "db",
+   "sections": [
+    {
+     "id": "pg",
+     "title": "Postgres and SQL",
+     "topics": [
+      {
+       "id": "sql",
+       "title": "SQL and joins",
+       "intro": "Joins, grouping, window functions and the queries interviews ask you to write.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "postgres-indexes",
+       "title": "Indexes",
+       "intro": "B-tree, GIN, partial and covering indexes, and when an index is ignored.",
+       "roles": [
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "query-tuning",
+       "title": "EXPLAIN and query tuning",
+       "intro": "Reading a plan and fixing a slow query step by step.",
+       "roles": [
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "transactions",
+       "title": "Transactions, MVCC and locks",
+       "intro": "ACID, isolation levels, anomalies and how Postgres keeps versions.",
+       "roles": [
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "postgres-scaling",
+       "title": "Replication, pooling and partitioning",
+       "intro": "Read replicas, PgBouncer, partitions and sharding.",
+       "roles": [
+        "be",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "normalization",
+       "title": "Schema design and normalisation",
+       "intro": "Normal forms, keys and when to denormalise.",
+       "roles": [
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      }
+     ]
+    },
+    {
+     "id": "kv",
+     "title": "Redis",
+     "topics": [
+      {
+       "id": "redis",
+       "title": "Redis",
+       "intro": "Data structures, cache patterns, eviction, persistence and locks.",
+       "roles": [
+        "ai",
+        "be",
+        "fs"
+       ],
+       "wave": 1
+      }
+     ]
+    },
+    {
+     "id": "nosql",
+     "title": "NoSQL, vectors and analytics",
+     "topics": [
+      {
+       "id": "mongodb",
+       "title": "MongoDB",
+       "intro": "Documents, indexes, aggregation, replica sets and sharding.",
+       "roles": [
+        "be",
+        "fs"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "vector-databases",
+       "title": "Vector databases",
+       "intro": "HNSW and IVF, pgvector vs dedicated stores, filtering and recall.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "sql-vs-nosql",
+       "title": "Choosing a database",
+       "intro": "SQL vs document vs key-value vs columnar, by access pattern.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "olap",
+       "title": "ClickHouse and OLAP",
+       "intro": "Columnar storage and why analytics queries need a different engine.",
+       "roles": [
+        "be",
+        "ai"
+       ],
+       "wave": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "distributed",
+   "title": "Distributed systems",
+   "intro": "Messaging, rate limiting, caching and staying correct when things fail.",
+   "wave": 1,
+   "icon": "layers",
+   "sections": [
+    {
+     "id": "msg",
+     "title": "Messaging",
+     "topics": [
+      {
+       "id": "kafka",
+       "title": "Kafka",
+       "intro": "Topics, partitions, consumer groups, ordering and delivery guarantees.",
+       "roles": [
+        "be",
+        "cl",
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "queues",
+       "title": "Queues and workers",
+       "intro": "SQS, RabbitMQ and Celery; retries, dead letters and back-pressure.",
+       "roles": [
+        "be",
+        "ai",
+        "cl"
+       ],
+       "wave": 1
+      }
+     ]
+    },
+    {
+     "id": "traffic",
+     "title": "Traffic and speed",
+     "topics": [
+      {
+       "id": "rate-limiting",
+       "title": "Rate limiting",
+       "intro": "Token bucket, sliding window, and limits shared across servers.",
+       "roles": [
+        "be",
+        "cl",
+        "ai"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "caching",
+       "title": "Caching and CDNs",
+       "intro": "Cache-aside, write-through, TTLs, stampedes and invalidation.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      }
+     ]
+    },
+    {
+     "id": "correct",
+     "title": "Staying correct",
+     "topics": [
+      {
+       "id": "consistency",
+       "title": "Consistency and replication",
+       "intro": "CAP and PACELC, quorums, leaders and replication lag.",
+       "roles": [
+        "be",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "idempotency",
+       "title": "Idempotency, sagas and outbox",
+       "intro": "Safe retries, distributed transactions without 2PC, exactly-once in practice.",
+       "roles": [
+        "be",
+        "ai"
+       ],
+       "wave": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hld",
+   "title": "System design: HLD",
+   "intro": "Design large systems out loud: a method, the building blocks and worked case studies.",
+   "wave": 1,
+   "icon": "grid",
+   "sections": [
+    {
+     "id": "method",
+     "title": "Method and building blocks",
+     "topics": [
+      {
+       "id": "system-design",
+       "title": "The 45-minute design interview",
+       "intro": "A repeatable plan: requirements, estimates, API, data, design, deep dives.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "estimation",
+       "title": "Back-of-envelope estimates",
+       "intro": "QPS, storage and bandwidth from a few numbers you should know.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "load-balancing",
+       "title": "Load balancers and API gateways",
+       "intro": "L4 vs L7, algorithms, health checks and what a gateway adds.",
+       "roles": [
+        "be",
+        "cl",
+        "fs"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "sharding",
+       "title": "Sharding and consistent hashing",
+       "intro": "Splitting data across machines and moving as little as possible when they change.",
+       "roles": [
+        "be",
+        "cl"
+       ],
+       "wave": 1
+      }
+     ]
+    },
+    {
+     "id": "cases",
+     "title": "Case studies",
+     "topics": [
+      {
+       "id": "hld-url-shortener",
+       "title": "URL shortener",
+       "intro": "Key generation, redirects at scale and click analytics.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-rate-limiter",
+       "title": "Rate limiter service",
+       "intro": "A shared limiter for many APIs and many servers.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-chat",
+       "title": "Chat app",
+       "intro": "WebSockets, delivery receipts, ordering and offline users.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-notifications",
+       "title": "Notification system",
+       "intro": "Fan-out to SMS, email, push and WhatsApp with preferences and retries.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-news-feed",
+       "title": "News feed",
+       "intro": "Fan-out on write vs read, ranking and the celebrity problem.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-file-storage",
+       "title": "File storage and sharing",
+       "intro": "Chunked uploads, metadata, dedupe and sync.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-video-streaming",
+       "title": "Video streaming",
+       "intro": "Transcoding, adaptive bitrate and CDNs.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-ride-hailing",
+       "title": "Ride hailing",
+       "intro": "Location updates, geo-indexing and matching.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-payments",
+       "title": "Payments",
+       "intro": "Ledgers, idempotency, reconciliation and webhooks.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-job-scheduler",
+       "title": "Job scheduler",
+       "intro": "Cron at scale: storing, leasing and retrying millions of jobs.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-llm-chatbot",
+       "title": "RAG chatbot at scale",
+       "intro": "Ingestion, retrieval, model routing, cost and evaluation for many tenants.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      },
+      {
+       "id": "hld-voice-agent",
+       "title": "Voice agent platform",
+       "intro": "Thousands of concurrent calls: media, models, scheduling and handoff.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lld",
+   "title": "System design: LLD",
+   "intro": "Object design, patterns, APIs and classic machine-coding problems.",
+   "wave": 2,
+   "icon": "code",
+   "sections": [
+    {
+     "id": "basics",
+     "title": "Principles",
+     "topics": [
+      {
+       "id": "oop-solid",
+       "title": "OOP and SOLID",
+       "intro": "Encapsulation, composition over inheritance and the five SOLID rules with code.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "design-patterns",
+       "title": "Design patterns",
+       "intro": "Strategy, factory, observer, decorator, adapter, singleton and when each fits.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "uml",
+       "title": "Class diagrams and UML",
+       "intro": "Drawing classes and relations the way interviewers expect.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "api-contracts",
+       "title": "API design",
+       "intro": "Resources, status codes, pagination, versioning and idempotency keys.",
+       "roles": [
+        "be",
+        "fs",
+        "ai"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-concurrency",
+       "title": "Concurrency in LLD",
+       "intro": "Locks, thread-safe classes and producer-consumer designs.",
+       "roles": [
+        "be"
+       ],
+       "wave": 2
+      }
+     ]
+    },
+    {
+     "id": "cases",
+     "title": "Case studies",
+     "topics": [
+      {
+       "id": "lld-parking-lot",
+       "title": "Parking lot",
+       "intro": "Spots, tickets and pricing strategies.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-lru-cache",
+       "title": "LRU cache",
+       "intro": "A hash map plus a doubly linked list, made thread-safe.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-rate-limiter",
+       "title": "Rate limiter class",
+       "intro": "Pluggable algorithms behind one interface.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-elevator",
+       "title": "Elevator system",
+       "intro": "States, requests and a scheduling strategy.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-vending-machine",
+       "title": "Vending machine",
+       "intro": "The state pattern in a small, complete design.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-bookmyshow",
+       "title": "Movie ticket booking",
+       "intro": "Seat holds, concurrency and payments.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-splitwise",
+       "title": "Expense sharing",
+       "intro": "Balances, splits and simplifying debts.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-logger",
+       "title": "Logger",
+       "intro": "Levels, sinks and the chain of responsibility.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-pubsub",
+       "title": "Pub-sub system",
+       "intro": "Topics, subscribers and delivery in-process.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "lld-call-scheduler",
+       "title": "Call scheduler",
+       "intro": "Calling windows, holidays, caps and retries for outbound calls.",
+       "roles": [
+        "ai",
+        "be"
+       ],
+       "wave": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aws",
+   "title": "AWS",
+   "intro": "The AWS services backend and AI teams use, and how they fit together.",
+   "wave": 2,
+   "icon": "cloud",
+   "sections": [
+    {
+     "id": "base",
+     "title": "Foundations",
+     "topics": [
+      {
+       "id": "aws-identity",
+       "title": "IAM",
+       "intro": "Users, roles, policies and how a request is allowed or denied.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "aws-network",
+       "title": "VPC and networking",
+       "intro": "Subnets, route tables, NAT, security groups and endpoints.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "aws-security",
+       "title": "KMS and Secrets Manager",
+       "intro": "Encryption keys, envelope encryption and secret rotation.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      }
+     ]
+    },
+    {
+     "id": "compute",
+     "title": "Compute",
+     "topics": [
+      {
+       "id": "aws-compute",
+       "title": "EC2, Auto Scaling and load balancers",
+       "intro": "Instances, scaling policies, ALB vs NLB.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "aws-containers",
+       "title": "ECS, Fargate and EKS",
+       "intro": "Running containers on AWS and choosing between them.",
+       "roles": [
+        "cl",
+        "be",
+        "ai"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "aws-lambda",
+       "title": "Lambda and API Gateway",
+       "intro": "Serverless functions, cold starts, limits and triggers.",
+       "roles": [
+        "cl",
+        "be",
+        "fs"
+       ],
+       "wave": 2
+      }
+     ]
+    },
+    {
+     "id": "data",
+     "title": "Storage and data",
+     "topics": [
+      {
+       "id": "aws-s3",
+       "title": "S3, CloudFront and Route 53",
+       "intro": "Object storage, presigned URLs, the CDN and DNS.",
+       "roles": [
+        "cl",
+        "be",
+        "fs"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "aws-data",
+       "title": "RDS, Aurora, DynamoDB and ElastiCache",
+       "intro": "Managed databases and how to pick one.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      }
+     ]
+    },
+    {
+     "id": "ops",
+     "title": "Integration and operations",
+     "topics": [
+      {
+       "id": "aws-events",
+       "title": "SQS, SNS, EventBridge and MSK",
+       "intro": "Queues, fan-out, event buses and managed Kafka.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "aws-operations",
+       "title": "CloudWatch and X-Ray",
+       "intro": "Logs, metrics, alarms, Logs Insights and tracing.",
+       "roles": [
+        "cl",
+        "be",
+        "ai"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "aws-genai",
+       "title": "Bedrock and AI on AWS",
+       "intro": "Calling foundation models on AWS, knowledge bases and guardrails.",
+       "roles": [
+        "ai",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "aws-capstone",
+       "title": "Design it on AWS",
+       "intro": "A full stack on AWS with the Well-Architected pillars and a cost estimate.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "delivery",
+   "title": "Containers and delivery",
+   "intro": "Docker, Kubernetes, CI/CD, Terraform and observability.",
+   "wave": 2,
+   "icon": "layers",
+   "sections": [
+    {
+     "id": "containers",
+     "title": "Containers",
+     "topics": [
+      {
+       "id": "docker",
+       "title": "Docker",
+       "intro": "Images, layers, multi-stage builds, networking and Compose.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "kubernetes",
+       "title": "Kubernetes architecture and workloads",
+       "intro": "Control plane, pods, deployments, StatefulSets and jobs.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "k8s-networking",
+       "title": "Services, Ingress and config",
+       "intro": "How traffic reaches a pod, and ConfigMaps and Secrets.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "kubernetes-ops",
+       "title": "Probes, scaling and rollouts",
+       "intro": "Health checks, HPA, rolling updates, rollbacks and Helm.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      }
+     ]
+    },
+    {
+     "id": "pipeline",
+     "title": "Pipeline and operations",
+     "topics": [
+      {
+       "id": "delivery-pipeline",
+       "title": "CI/CD with GitHub Actions",
+       "intro": "Build, test and deploy on every push, with environments and secrets.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "terraform",
+       "title": "Terraform",
+       "intro": "State, plans, modules and drift.",
+       "roles": [
+        "cl",
+        "be"
+       ],
+       "wave": 2
+      },
+      {
+       "id": "observability",
+       "title": "Logs, metrics, traces and SLOs",
+       "intro": "What to measure, how to alert and how to debug from signals.",
+       "roles": [
+        "cl",
+        "be",
+        "ai"
+       ],
+       "wave": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "javascript",
+   "title": "JavaScript and Node",
+   "intro": "The runtime, the language quirks interviews love, TypeScript and Node.",
+   "wave": 3,
+   "icon": "code",
+   "sections": [
+    {
+     "id": "lang",
+     "title": "The language and runtime",
+     "topics": [
+      {
+       "id": "js-runtime",
+       "title": "The event loop",
+       "intro": "Call stack, microtasks and macrotasks, and output-order puzzles.",
+       "roles": [
+        "fs",
+        "be"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "js-core",
+       "title": "Closures, this and prototypes",
+       "intro": "Scope, hoisting, this binding and prototype chains.",
+       "roles": [
+        "fs",
+        "be"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "js-async",
+       "title": "Promises and async/await",
+       "intro": "Promise states, combinators, error handling and cancellation.",
+       "roles": [
+        "fs",
+        "be"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "typescript",
+       "title": "TypeScript",
+       "intro": "Types, generics, narrowing and utility types.",
+       "roles": [
+        "fs",
+        "be"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "node",
+       "title": "Node.js and Express",
+       "intro": "Streams, the module system, Express middleware and scaling Node.",
+       "roles": [
+        "fs",
+        "be"
+       ],
+       "wave": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "frontend",
+   "title": "Frontend",
+   "intro": "React and Next.js in depth, and what the browser does with your app.",
+   "wave": 3,
+   "icon": "grid",
+   "sections": [
+    {
+     "id": "react",
+     "title": "React and Next.js",
+     "topics": [
+      {
+       "id": "react",
+       "title": "React rendering and hooks",
+       "intro": "Renders, reconciliation, effects and the rules of hooks.",
+       "roles": [
+        "fs"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "react-state",
+       "title": "State management",
+       "intro": "Local state, context, Redux and TanStack Query.",
+       "roles": [
+        "fs"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "react-performance",
+       "title": "React performance",
+       "intro": "Measuring, memoising, splitting code and virtualising lists.",
+       "roles": [
+        "fs"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "nextjs",
+       "title": "Next.js",
+       "intro": "SSR, SSG, ISR, server components and the App Router.",
+       "roles": [
+        "fs"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "browser-http",
+       "title": "The browser",
+       "intro": "Caching, CORS, cookies, storage and Core Web Vitals.",
+       "roles": [
+        "fs",
+        "be"
+       ],
+       "wave": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "web",
+   "title": "Web, networking and security",
+   "intro": "HTTP, DNS and TCP, API styles, auth and the OWASP Top 10.",
+   "wave": 3,
+   "icon": "globe",
+   "sections": [
+    {
+     "id": "net",
+     "title": "Networking and security",
+     "topics": [
+      {
+       "id": "http",
+       "title": "HTTP/1.1, 2, 3 and TLS",
+       "intro": "What changed between versions and what a TLS handshake does.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "networking",
+       "title": "DNS, TCP and UDP",
+       "intro": "What happens when you type a URL, and TCP vs UDP.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "api-styles",
+       "title": "REST, gRPC, GraphQL and WebSockets",
+       "intro": "Choosing an API style and a real-time transport.",
+       "roles": [
+        "be",
+        "fs",
+        "ai"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "auth",
+       "title": "Sessions, JWT and OAuth 2.0",
+       "intro": "Logging users in safely, and OAuth and OIDC flows.",
+       "roles": [
+        "be",
+        "fs"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "owasp",
+       "title": "Web security (OWASP Top 10)",
+       "intro": "Injection, broken access control, XSS, CSRF, SSRF and their fixes.",
+       "roles": [
+        "be",
+        "fs"
+       ],
+       "wave": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ml",
+   "title": "ML and frameworks",
+   "intro": "ML basics, metrics, PyTorch and friends, computer vision and MLOps.",
+   "wave": 3,
+   "icon": "chart",
+   "sections": [
+    {
+     "id": "ml",
+     "title": "Machine learning",
+     "topics": [
+      {
+       "id": "ml-data",
+       "title": "Data and features",
+       "intro": "Splits, leakage, imbalance and feature engineering.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "ml-metrics",
+       "title": "Metrics",
+       "intro": "Precision, recall, F1, ROC-AUC and choosing the right one.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "ml-models",
+       "title": "Classic models",
+       "intro": "Linear models, trees, ensembles and the bias-variance trade-off.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "ml-frameworks",
+       "title": "PyTorch, TensorFlow and scikit-learn",
+       "intro": "Training loops, tensors, autograd and Hugging Face.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "vision",
+       "title": "Computer vision: YOLO and ONNX",
+       "intro": "Detection, IoU, NMS and fast inference with ONNX Runtime.",
+       "roles": [
+        "ai"
+       ],
+       "wave": 3
+      },
+      {
+       "id": "mlops",
+       "title": "Serving and MLOps",
+       "intro": "Model serving, batching, versioning, monitoring and drift.",
+       "roles": [
+        "ai",
+        "cl"
+       ],
+       "wave": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dsa",
+   "title": "Coding patterns",
+   "intro": "The DSA patterns that show up in coding rounds, with Python solutions.",
+   "wave": 4,
+   "icon": "code",
+   "sections": [
+    {
+     "id": "patterns",
+     "title": "Patterns",
+     "topics": [
+      {
+       "id": "python-dsa",
+       "title": "Big-O and Python data structures",
+       "intro": "Costs of list, dict, set, deque and heapq operations.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "two-pointers",
+       "title": "Two pointers and sliding window",
+       "intro": "Linear-time scans over arrays and strings.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "binary-search",
+       "title": "Binary search",
+       "intro": "On sorted arrays and on the answer.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "trees-graphs",
+       "title": "Trees, BFS and DFS",
+       "intro": "Traversals, shortest paths and topological sort.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "heaps",
+       "title": "Heaps and top-k",
+       "intro": "Priority queues, merging lists and streaming medians.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "dp",
+       "title": "Dynamic programming",
+       "intro": "From recursion to memo to table, with the classic problems.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cs",
+   "title": "CS fundamentals",
+   "intro": "Operating-system ideas that come up in backend interviews.",
+   "wave": 4,
+   "icon": "grid",
+   "sections": [
+    {
+     "id": "os",
+     "title": "Operating systems",
+     "topics": [
+      {
+       "id": "os-processes",
+       "title": "Processes, threads and scheduling",
+       "intro": "What the OS gives each, context switches and scheduling.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "deadlocks",
+       "title": "Locks and deadlocks",
+       "intro": "Mutexes, semaphores, the four conditions and how to avoid them.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "os-memory",
+       "title": "Memory, paging and caches",
+       "intro": "Virtual memory, page faults and CPU caches.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "behavioural",
+   "title": "Behavioural",
+   "intro": "Clear, honest stories about your work, told with STAR.",
+   "wave": 4,
+   "icon": "chat",
+   "sections": [
+    {
+     "id": "stories",
+     "title": "Telling your story",
+     "topics": [
+      {
+       "id": "star",
+       "title": "Answering with STAR",
+       "intro": "Situation, task, action, result, and how long each part should be.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "my-stories",
+       "title": "Stories from my projects",
+       "intro": "Ready answers for conflict, failure, ownership and impact, from real work.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      },
+      {
+       "id": "hr-round",
+       "title": "HR round questions",
+       "intro": "Why this company, why leave, salary and notice period.",
+       "roles": [
+        "ai",
+        "be",
+        "fs",
+        "cl"
+       ],
+       "wave": 4
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "projects": [
+  {
+   "id": "pgrs",
+   "title": "PGRS: public grievance redressal",
+   "org": "MindCres",
+   "related": [
+    "rag",
+    "langgraph",
+    "postgres-indexes",
+    "query-tuning",
+    "redis",
+    "olap",
+    "vision",
+    "ai-evaluation",
+    "telephony"
+   ]
+  },
+  {
+   "id": "voicelens",
+   "title": "VoiceLens: voice AI agent platform",
+   "org": "MindCres",
+   "related": [
+    "voice-ai",
+    "turn-taking",
+    "telephony",
+    "voice-ops",
+    "lld-call-scheduler",
+    "aws-containers",
+    "terraform",
+    "hld-voice-agent"
+   ]
+  },
+  {
+   "id": "vision-intel",
+   "title": "Vision Intelligence: video analytics",
+   "org": "MindCres",
+   "related": [
+    "vision",
+    "mlops",
+    "fastapi",
+    "nextjs"
+   ]
+  },
+  {
+   "id": "homekeyy",
+   "title": "HomeKeyy: rental and billing app",
+   "org": "MindCres",
+   "related": [
+    "idempotency",
+    "hld-payments",
+    "hld-job-scheduler",
+    "sql"
+   ]
+  },
+  {
+   "id": "toolkits",
+   "title": "Python toolkits monorepo and eval suite",
+   "org": "MindCres",
+   "related": [
+    "python-testing",
+    "ai-evaluation",
+    "delivery-pipeline"
+   ]
+  },
+  {
+   "id": "codespark",
+   "title": "Codespark: React performance",
+   "org": "Codespark",
+   "related": [
+    "react-performance",
+    "react",
+    "browser-http"
+   ]
+  },
+  {
+   "id": "brihat",
+   "title": "Brihat: multi-tenant MERN platform",
+   "org": "Brihat",
+   "related": [
+    "mongodb",
+    "node",
+    "auth",
+    "api-styles"
+   ]
+  },
+  {
+   "id": "noxcart",
+   "title": "NoxCart: e-commerce with recommendations",
+   "org": "Personal project",
+   "related": [
+    "react",
+    "node",
+    "mongodb",
+    "ml-models"
+   ]
+  }
+ ]
 }

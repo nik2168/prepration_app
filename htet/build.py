@@ -86,21 +86,12 @@ js=lambda o:json.dumps(o,ensure_ascii=False,separators=(',',':')).replace('</','
 if os.path.exists('page.html'):
     rd=lambda n:open('src/'+n,encoding='utf8').read()
     font='data:font/woff2;base64,'+base64.b64encode(open('src/geist-latin.woff2','rb').read()).decode()
-    ORDER=['core.js','store.js','app.js','ui.js','home.js','mock.js','view.js','result.js','progress.js','repeats.js','guide.js','revise.js','cards.js','viz.js','find.js','ai.js','data.js']
-    interview=json.loads(rd('../../interview/curriculum.json'))
-    ids=set()
-    for subject in interview['subjects']:
-        for node in [subject]+subject['sections']+[t for section in subject['sections'] for t in section['topics']]:
-            assert re.fullmatch(r'[a-z][a-z0-9-]*',node['id']) and node['id'] not in ids,node['id']
-            ids.add(node['id'])
-            if 'questions' in node:
-                diagram=node['diagram']
-                assert len(node['questions'])>=3 and (len(diagram['steps'])>=2 or len(diagram.get('branches',[]))>=2),node['id']
-    for project in interview['projects']:
-        assert re.fullmatch(r'[a-z][a-z0-9-]*',project['id']) and project['id'] not in ids,project['id']
-        ids.add(project['id'])
-    assert all(link in ids for p in interview['projects'] for link in p['related'])
-    h=rd('../page.html').replace('/*CSS*/',(rd('theme.css')+rd('styles.css')+rd('../../interview/styles.css')).replace('__GEIST__',font)).replace('/*JS*/','\n'.join(rd(n) for n in ORDER+['../../interview/workspace.js','../../interview/live.js'])).replace('/*DATA*/','const D='+js(D_CS)+';\nconst INTERVIEW='+js(interview)+';')
+    ORDER=['core.js','store.js','app.js','ui.js','home.js','mock.js','view.js','result.js','progress.js','repeats.js','guide.js','revise.js','notes.js','diagram.js','chart.js','cards.js','viz.js','find.js','ai.js','data.js']
+    # Interview Prep: its code shares this page; its lessons and questions are built into public/iv/ and fetched when the workspace opens
+    import subprocess,sys
+    subprocess.run([sys.executable,'-I','../interview/build.py'],check=True)
+    IV=['merge.js','workspace.js','learn.js','questions.js','live.js']
+    h=rd('../page.html').replace('/*CSS*/',(rd('theme.css')+rd('styles.css')+rd('../../interview/styles.css')).replace('__GEIST__',font)).replace('/*JS*/','\n'.join(rd(n) for n in ORDER+['../../interview/'+n for n in IV])).replace('/*DATA*/','const D='+js(D_CS)+';')
     open('../public/index.html','w').write(h); print('page MB',len(h.encode())/1e6)
 print('questions',len(QS),'repeat groups',len(REP))
 if __name__=='__main__' and os.environ.get('SHOW'):

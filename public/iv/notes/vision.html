@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>A detector predicts boxes with classes and confidence scores. Image preprocessing and postprocessing must agree with the model&#x27;s expected geometry.</p>
+<div class="ex"><b>Example</b> Resize a camera frame with letterboxing, run an exported detector, suppress overlapping boxes as needed, then map boxes back to the original frame.</div>
+<figure class="dg" data-type="flow"><pre>Frame -&gt; Resize and normalize -&gt; Model inference -&gt; Filter boxes -&gt; Event or overlay</pre><figcaption>How openCV, YOLO, and ONNX inference works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Scaling predicted boxes back without undoing the padding.</div>

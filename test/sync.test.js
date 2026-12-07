@@ -19,5 +19,22 @@ assert.deepStrictEqual(merge({attempts:[]},{attempts:[],cleared:0}).done,{});   
  assert.deepStrictEqual(ids((await call(body)).out),[1]);
  assert.deepStrictEqual(ids((await call({...body,attempts:[t(2,20)]})).out),[1,2]);
  console.error=()=>{};assert.strictEqual((await call(body,'k',async()=>{throw Error('down')})).code,500);
+ // Interview Prep: document 'iv'
+ const iv=(x={})=>({ws:'iv',cleared:0,done:{},star:{},del:{},srs:{},days:{},mocks:[],...x}),mk=(id,date,x)=>({id,date,scope:'kafka',...x});
+ assert.strictEqual((await call(iv({srs:{a:{b:1}}}))).code,400);
+ assert.strictEqual((await call(iv({mocks:[mk('a',1,{big:'x'.repeat(20000)})]}))).code,400);
+ assert.strictEqual((await call(iv({mocks:[{date:1}]}))).code,400);
+ let o=(await call(iv({done:{kafka:5},srs:{q1:{b:2,d:9,t:5,n:1}},days:{'Mon Dec 07 2026':2},mocks:[mk('m1',10),mk('m2',20)]}))).out;
+ assert.deepStrictEqual(o.mocks.map(m=>m.id),['m1','m2']);assert.ok(db.iv&&db.cs,'two documents');assert.strictEqual(db.iv.ws,undefined);
+ o=(await call(iv({done:{kafka:-7},srs:{q1:{b:1,d:3,t:4,n:1}},days:{'Mon Dec 07 2026':1},del:{m1:30},mocks:[mk('m3',25)]}))).out;
+ assert.deepStrictEqual(o.done,{kafka:-7});                                   // newest untick wins
+ assert.strictEqual(o.srs.q1.t,5);                                             // older rating loses
+ assert.strictEqual(o.days['Mon Dec 07 2026'],2);
+ assert.deepStrictEqual(o.mocks.map(m=>m.id),['m2','m3']);                     // deleted mock stays deleted
+ o=(await call(iv({cleared:Date.parse('Tue Dec 08 2026')+1000}))).out;
+ assert.deepStrictEqual([o.mocks.length,Object.keys(o.srs).length,Object.keys(o.done).length,Object.keys(o.days).length],[0,0,0,0]); // clear sticks
+ const M=require('../interview/merge.js');
+ const local=M.merge({mocks:[mk('m9',50,{transcript:'kept'})]},{mocks:[mk('m9',50)],cleared:0});assert.strictEqual(local.mocks[0].transcript,'kept'); // device copy wins
+ assert.strictEqual(M.merge({},{mocks:Array.from({length:210},(_,i)=>mk('x'+i,i+1))}).mocks.length,200);
  console.log('sync ok');
 })().catch(e=>{process.exitCode=1;process.stdout.write(String(e.stack))});

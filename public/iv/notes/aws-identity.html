@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>AWS IAM uses policies to decide who can do what on which resources. A workload role supplies temporary credentials. Secrets Manager can hold sensitive application values.</p>
+<div class="ex"><b>Example</b> Give an ECS task role permission to read one S3 prefix and retrieve one secret. Separate that role from the permissions used to launch the task.</div>
+<figure class="dg" data-type="flow"><pre>Workload -&gt; Assume role -&gt; Temporary credentials -&gt; Evaluate permissions -&gt; Resource</pre><figcaption>How iAM, credentials, and secrets works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Using long-lived access keys in images or giving all tasks administrator permissions.</div>

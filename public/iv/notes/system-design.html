@@ -1,0 +1,6 @@
+<h2>In one minute</h2>
+<p>Start from user flows and constraints. Map the critical path, persistent state, expected failure modes, and signals that tell you whether requirements are met.</p>
+<div class="ex"><b>Example</b> For an intake service, accept requests durably, process asynchronously, show job status, and alert when queue age breaches a target.</div>
+<figure class="dg" data-type="flow"><pre>Client -&gt; Load balancer -&gt; API -&gt; Durable state and queue -&gt; Worker -&gt; Status</pre><figcaption>How system design and observability works</figcaption></figure>
+<h2>Pitfalls</h2>
+<div class="trap"><b>Pitfall</b> Adding services before stating the latency, availability or consistency requirements.</div>
