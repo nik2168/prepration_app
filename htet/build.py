@@ -90,7 +90,7 @@ if os.path.exists('page.html'):
     # Interview Prep: its code shares this page; its lessons and questions are built into public/iv/ and fetched when the workspace opens
     import subprocess,sys
     subprocess.run([sys.executable,'-I','../interview/build.py'],check=True)
-    IV=['merge.js','workspace.js','learn.js','questions.js','live.js']
+    IV=['merge.js','workspace.js','learn.js','questions.js','live.js','widgets.js']
     h=rd('../page.html').replace('/*CSS*/',(rd('theme.css')+rd('styles.css')+rd('../../interview/styles.css')).replace('__GEIST__',font)).replace('/*JS*/','\n'.join(rd(n) for n in ORDER+['../../interview/'+n for n in IV])).replace('/*DATA*/','const D='+js(D_CS)+';')
     open('../public/index.html','w').write(h); print('page MB',len(h.encode())/1e6)
 print('questions',len(QS),'repeat groups',len(REP))

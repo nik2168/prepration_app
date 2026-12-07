@@ -8,7 +8,7 @@ Rules are in interview/spec.md. Outputs:
   public/iv/projects/<id>.html project pages
 The server (interview/server.js) reads index.json too, so prompts see the same outline the app shows."""
 import json,os,re,sys,html,shutil
-R=os.path.dirname(os.path.abspath(__file__));OUT=os.path.join(R,'..','public','iv')
+R=os.path.dirname(os.path.abspath(__file__));OUT=os.environ.get('IV_OUT') or os.path.join(R,'..','public','iv')  # IV_OUT: build somewhere else (parallel writers)
 rd=lambda p:open(p,encoding='utf8').read()
 C=json.load(open(os.path.join(R,'curriculum.json')));DRAFT=json.load(open(os.path.join(R,'draft.json')))['topics']
 TOP={t['id']:dict(t,subject=s['id'],section=x['id']) for s in C['subjects'] for x in s['sections'] for t in x['topics']}
@@ -17,7 +17,7 @@ KINDS={'concept','scenario','design-hld','design-lld','coding','debug','behaviou
 DG={'flow','arch','seq','layers','tree','timeline','class'};CH={'line','bar'}
 VIZ={'ratelimit','kafka','hashring','lru','eventloop','rag','idxscan','k8sroll'}
 CLS={'key','easy','def','cards','steps','ex','trap','mine','eq','fx','recap','quiz','src','dg','ch','inl','viz','wide','figs','hi',
-     'py','js','ts','sql','sh','yaml','json','go','java','txt','bx','ab','ln','al','a','m','on'}
+     'py','js','ts','sql','sh','yaml','json','go','java','lua','txt','bx','ab','ln','al','a','m','on'}
 MAXKB=150
 
 def strip_pre(h):return re.sub(r'<pre\b[^>]*>.*?</pre>','<pre></pre>',h,flags=re.S)

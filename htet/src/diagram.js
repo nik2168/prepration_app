@@ -55,14 +55,17 @@ const DG=(()=>{
   const at=(n,s,e,end)=>{const L=ports.get(n.id+'|'+s),i=L.findIndex(x=>x[0]===e&&(s!=='back'||x[1]===end)),f=(i+1)/(L.length+1);
    if(s==='back')return LR?[n.x+n.w*f,n.y+n.h]:[n.x+n.w,n.y+n.h*f];
    return LR?[s==='out'?n.x+n.w:n.x,n.y+n.h*f]:[n.x+n.w*f,s==='out'?n.y+n.h:n.y]};
-  let o='',labels='',mx=0,my=0;
+  let o='',labels='',mx=0,my=0;const boxR=[...N.values()].map(n=>[n.x-2,n.y-2,n.x+n.w+2,n.y+n.h+2]),placed=[];
+  const ov=(r,L)=>L.reduce((t,q)=>t+Math.max(0,Math.min(r[2],q[2])-Math.max(r[0],q[0]))*Math.max(0,Math.min(r[3],q[3])-Math.max(r[1],q[1])),0);
+  const place=(p,s)=>{const w=tw(s,12)+10;let best=null;for(const t of[.5,.4,.6,.3,.7,.22,.78]){const[x,y]=bez(p,t),r=[x-w/2,y-9,x+w/2,y+8],c=ov(r,boxR)*2+ov(r,placed)*3;if(!best||c<best[3])best=[x,y,r,c];if(!c)break}
+   placed.push(best[2]);mx=Math.max(mx,best[2][2]+4);my=Math.max(my,best[2][3]+4);return lbl(best[0],best[1],s)};
   for(const e of Ed){const a=N.get(e.a),b=N.get(e.b),k=kind(e);let p;
    if(k==='fw'){const P=at(a,'out',e),Q=at(b,'in',e),d=LR?(Q[0]-P[0])/2:(Q[1]-P[1])/2;p=LR?[P,[P[0]+d,P[1]],[Q[0]-d,Q[1]],Q]:[P,[P[0],P[1]+d],[Q[0],Q[1]-d],Q]}
    else if(k==='same'){const before=LR?b.y>a.y:b.x>a.x,P=LR?[a.x+a.w/2,before?a.y+a.h:a.y]:[before?a.x+a.w:a.x,a.y+a.h/2],Q=LR?[b.x+b.w/2,before?b.y:b.y+b.h]:[before?b.x:b.x+b.w,b.y+b.h/2];p=[P,P,Q,Q]}
    else{const P=at(a,'back',e,0),Q=at(b,'back',e,1),d=46;p=LR?[P,[P[0],P[1]+d],[Q[0],Q[1]+d],Q]:[P,[P[0]+d,P[1]],[Q[0]+d,Q[1]],Q]}
    p.forEach(q=>{mx=Math.max(mx,q[0]);my=Math.max(my,q[1])});const acc=a.hi&&b.hi,m=`url(#${id}${acc?'A':'a'})`;
    o+=`<path d="${C(p)}" class="${acc?'al':'ln'}${e.dash?' dsh':''}" marker-end="${m}"${e.both?` marker-start="${m}"`:''}/>`;
-   if(e.label){const[x,y]=bez(p,.5);labels+=lbl(x,y,e.label)}}
+   if(e.label)labels+=place(p,e.label)}
   return[o+labels,mx,my]}
  function flow(src,narrow,id,type,avail){const{N,Ed,o}=graph(src,type),arch=type==='arch';
   // down the page: boxes narrow enough that the busiest rank fits the width (labels wrap onto more lines)
@@ -91,14 +94,18 @@ const DG=(()=>{
    if(m=s.match(/^note\s+([^:]+):\s*(.+)$/i)){const ps=list(m[1]).map(p);ev.push({k:'note',a:Math.min(...ps),b:Math.max(...ps),t:m[2]});continue}
    if(m=s.match(/^(.+?)\s*(-->|->)\s*([^:]+?)\s*(?::\s*(.*))?$/))ev.push({k:'msg',a:p(m[1]),b:p(m[3]),dash:m[2]==='-->',t:m[4]||''})}
   let n=0;ev.forEach(e=>{if(e.k==='msg'&&num)e.t=`${++n}. ${e.t}`});
-  const pw=P.map(x=>Math.max(80,tw(x,14,1)+26)),gap=P.slice(1).map((x,i)=>Math.max(narrow?100:128,(pw[i]+pw[i+1])/2+18));let tail=0;
-  for(const e of ev){if(e.k!=='msg')continue;const w=tw(e.t,12)+28;if(e.a===e.b){if(e.a<gap.length)gap[e.a]=Math.max(gap[e.a],w+24);else tail=Math.max(tail,w+24);continue}
-   const i=Math.min(e.a,e.b),j=Math.max(e.a,e.b),have=gap.slice(i,j).reduce((s,v)=>s+v,0);if(have<w)for(let k=i;k<j;k++)gap[k]+=(w-have)/(j-i)}
+  const pw=P.map(x=>Math.max(narrow?64:80,tw(x,14,1)+(narrow?18:26))),fit=narrow&&avail?(avail-pw[0]/2-pw[pw.length-1]/2-16)/Math.max(1,P.length-1):0,
+   gap=P.slice(1).map((x,i)=>Math.max((pw[i]+pw[i+1])/2+(narrow?10:18),narrow?Math.min(100,fit):128));let tail=0;
+  for(const e of ev){if(e.k!=='msg')continue;
+   if(e.a===e.b){e.L=narrow?wrap(e.t,Math.max(90,fit-30),12):[e.t];const w=Math.max(...e.L.map(l=>tw(l,12)))+52;if(e.a<gap.length)gap[e.a]=Math.max(gap[e.a],w);else tail=Math.max(tail,w);continue}
+   const i=Math.min(e.a,e.b),j=Math.max(e.a,e.b),have=gap.slice(i,j).reduce((s,v)=>s+v,0);e.L=narrow?wrap(e.t,Math.max(70,have-20),12):[e.t];
+   const w=Math.max(...e.L.map(l=>tw(l,12)))+20;if(have<w)for(let k=i;k<j;k++)gap[k]+=(w-have)/(j-i)}
   const X=[pw[0]/2+8];gap.forEach(g=>X.push(X[X.length-1]+g));const W=X[X.length-1]+Math.max(pw[pw.length-1]/2,tail)+8;
   let y=48,body='';
   for(const e of ev){if(e.k==='msg'){const x1=X[e.a],x2=X[e.b],m=`url(#${id}a)`;
-    if(e.a===e.b){body+=`<path d="M${x1} ${y+8}h34v18h-34" class="ln${e.dash?' dsh':''}" marker-end="${m}"/>`+T(x1+42,y+21,e.t,'sm','start');y+=40}
-    else{body+=T((x1+x2)/2,y+12,e.t,'sm')+`<line x1="${x1}" y1="${y+19}" x2="${x2+(x2>x1?-2:2)}" y2="${y+19}" class="ln${e.dash?' dsh':''}" marker-end="${m}"/>`;y+=34}}
+    const k=e.L.length-1;
+    if(e.a===e.b){body+=`<path d="M${x1} ${y+8}h34v${18+k*15}h-34" class="ln${e.dash?' dsh':''}" marker-end="${m}"/>`+e.L.map((l,i)=>T(x1+42,y+21+i*15,l,'sm','start')).join('');y+=40+k*15}
+    else{body+=e.L.map((l,i)=>T((x1+x2)/2,y+12+i*15,l,'sm')).join('')+`<line x1="${x1}" y1="${y+19+k*15}" x2="${x2+(x2>x1?-2:2)}" y2="${y+19+k*15}" class="ln${e.dash?' dsh':''}" marker-end="${m}"/>`;y+=34+k*15}}
    else if(e.k==='note'){const x1=Math.max(4,X[e.a]-Math.max(60,pw[e.a]/2)),x2=Math.min(W-4,X[e.b]+Math.max(60,pw[e.b]/2)),L=wrap(e.t,x2-x1-20,12);body+=`<rect x="${x1}" y="${y+4}" width="${x2-x1}" height="${L.length*15+12}" rx="8" class="ab"/>`+L.map((l,i)=>T((x1+x2)/2,y+19+i*15,l,'sm')).join('');y+=L.length*15+22}
    else{body+=`<line x1="4" y1="${y+14}" x2="${W-4}" y2="${y+14}" class="ln dsh"/>`+(e.t?lbl(W/2,y+14,e.t):'');y+=30}}
   const life=P.map((x,i)=>`<line x1="${X[i]}" y1="40" x2="${X[i]}" y2="${y+4}" class="ln dsh"/>`).join(''),head=P.map((x,i)=>`<rect x="${X[i]-pw[i]/2}" y="4" width="${pw[i]}" height="34" rx="9" class="${hi.has(x)?'ab':'bx'}"/>`+T(X[i],26,x,'b')).join('');
@@ -158,5 +165,7 @@ const DG_NARROW=560;
 function mountDiagrams(root){root.querySelectorAll('figure.dg').forEach(f=>{const pre=f.querySelector(':scope>pre');if(pre){f.dataset.src=pre.textContent;pre.remove()}
  const paint=()=>{const cs=getComputedStyle(f),w=(f.clientWidth||innerWidth)-parseFloat(cs.paddingLeft||0)-parseFloat(cs.paddingRight||0),b=Math.round(w/40);if(f.dataset.b===String(b)&&f.querySelector(':scope>svg'))return;f.dataset.b=b;let h;
   try{h=DG.draw(f.dataset.type,f.dataset.src||'',w<DG_NARROW,w)}catch(e){console.error(e);h=`<pre>${esc(f.dataset.src||'')}</pre>`}
-  const old=f.querySelector(':scope>svg,:scope>pre');old?old.outerHTML=h:f.insertAdjacentHTML('afterbegin',h)};
+  const old=f.querySelector(':scope>svg,:scope>pre');old?old.outerHTML=h:f.insertAdjacentHTML('afterbegin',h);
+  // still wider than the screen: say so, since nothing else shows that it scrolls
+  const wide=/min-width/.test(h.slice(0,300))&&f.scrollWidth>f.clientWidth+2;let hint=f.querySelector(':scope>.dg-hint');if(wide&&!hint)f.querySelector(':scope>svg')?.insertAdjacentHTML('afterend','<p class="dg-hint">Wide diagram: swipe sideways to see all of it.</p>');else if(!wide&&hint)hint.remove()};
  paint();if(!f._ro&&typeof ResizeObserver!=='undefined'){let t;f._ro=new ResizeObserver(()=>{clearTimeout(t);t=setTimeout(paint,150)});f._ro.observe(f)}})}

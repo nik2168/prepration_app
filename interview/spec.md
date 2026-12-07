@@ -67,6 +67,19 @@ Every top-level `<h2>` becomes a numbered, collapsible section with Explain-with
 - Recap (with 10 quiz)
 - Sources
 
+**Project pages** (`interview/projects/<project-id>.html`, one per id in `curriculum.json` → `projects`) start with a `<p class="key">` (the role, the product and the headline result in one or two sentences), then use these h2s:
+- In one minute (the 60-second pitch: problem, users, what I built, the result)
+- Architecture (an `arch` diagram of the parts the sources name, plus the stack)
+- What I built (one short block per feature, each linking the topics it uses)
+- Deep dive (the one part an interviewer will dig into, with a `seq`, `flow` or `class` diagram)
+- Results (numbers from the sources only, as `eq` chips or a small table)
+- Decisions and trade-offs (a table: decision, why, the cost)
+- What I would change
+- Questions interviewers ask (8–12 `details.quiz`: the question, then how to answer it)
+- Related topics (links with `data-topic`)
+
+Project facts come only from `~/Documents/auto_job/EXPERIENCE.md` (and `DOTS_CONTEXT.md` → "Achievements and project" for NoxCart). Never invent a detail the sources do not state: which columns were indexed, team size, traffic numbers, libraries. Where an interviewer will ask for such a detail, add a box the reader fills in from memory: `<div class="ex"><b>Prepare</b> Which queries were slow, and which indexes fixed them? Have the before and after EXPLAIN plans ready.</div>`. Diagrams show only parts the sources name or that the feature cannot work without (a WhatsApp intake needs a webhook), and their caption says "Simplified". No phone numbers or email addresses.
+
 ## Writing rules
 - **Plain first, then precise.**
   - Short sentences; one idea per paragraph.
@@ -97,7 +110,7 @@ Every top-level `<h2>` becomes a numbered, collapsible section with Explain-with
 | `<p class="eq"><span>a</span> × <span>b</span> = <b>c</b></p>` | formula or arithmetic chips |
 | `<span class="fx">…</span>` | a rule or number worth memorising (collected into Quick glance) |
 | `<table>` with `<thead>` | comparisons |
-| `<pre><code class="py">` / `js` / `ts` / `sql` / `sh` / `yaml` / `json` | code (escape `<`, `>`, `&`) |
+| `<pre><code class="py">` / `js` / `ts` / `sql` / `sh` / `yaml` / `json` / `lua` | code (escape `<`, `>`, `&`) |
 | `<div class="recap"><ul>…</ul></div>` | summary |
 | `<details class="quiz"><summary>Q</summary><p>A</p></details>` | self-test, 10 per page |
 | `<ul class="src"><li><a href="…">Title</a>, publisher</li></ul>` | sources |
@@ -129,7 +142,7 @@ Vector DB = pgvector, HNSW index
 | `timeline` | `when: what`, one per line; ≤6 points read across on desktop. |
 | `class` | `class Name` / `interface Name` / `abstract Name` / `enum Name`, then indented members `+ method(args): Type`, `- field: Type` (`~T~` for generics); relations `A <|-- B` (B extends A), `A <|.. B` (B implements A), `A *-- B` (A owns B), `A o-- B` (A has B), `A --> B : uses`, `A ..> B` (depends). |
 
-Write labels short (≤4 words in boxes, ≤6 on arrows). Each figure gets a one-sentence `figcaption` that says what to notice.
+Write labels short (≤4 words in boxes, ≤3 on arrows; phones have little room). Put detail in a subtitle line (`Name = subtitle`, on its own line) rather than on the arrow. In `arch`, never label an arrow between two boxes of the same tier: there is no room for it. Each figure gets a one-sentence `figcaption` that says what to notice.
 
 **Charts** (numbers over time or across categories):
 ```html

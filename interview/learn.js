@@ -35,11 +35,15 @@ A.ivl=()=>{const x=IV&&IX.get(arg);
 async function ivLesson(url,key){const a=$('.notes');let h;try{h=await ivGet(url)}catch(e){if(a?.isConnected)a.innerHTML=`<p class="mut">Could not load this lesson. ${btn('Try again','ivreload','','l s')}</p>`;return}
  if(!a?.isConnected||ivKey()!==key)return;a.innerHTML=h;ivMount(a,key)}
 const ivKey=()=>view==='ivp'?'proj:'+arg:arg;
+const IVLANG={py:'Python',js:'JavaScript',ts:'TypeScript',sql:'SQL',sh:'Shell',yaml:'YAML',json:'JSON',go:'Go',java:'Java',lua:'Lua',txt:'Text'};
 function ivMount(a,key){const o=IVOPEN[key]||=new Set([0]),j=ivJump;ivJump=null;if(j!=null)o.add(j);
  if(IS.last?.t!==key){IS.last={t:key,s:0,h:a.querySelector('h2')?.textContent||''};ivSave()}
  a.querySelectorAll('a[data-topic],a[data-proj]').forEach(l=>{l.href='#'+(l.dataset.topic?'ivl/'+l.dataset.topic:'ivp/'+l.dataset.proj);l.classList.add('lnk')});
  a.querySelectorAll('a[href^="http"]').forEach(l=>{l.target='_blank';l.rel='noopener noreferrer'});
- a.querySelectorAll('pre>code').forEach(c=>{const p=c.parentElement;if(p.closest('figure'))return;p.classList.add('ivcode');p.insertAdjacentHTML('afterbegin',`<button type="button" class="ib ivcp" aria-label="Copy code" title="Copy code">${icon('copy')}</button>`);p.firstChild.onclick=()=>{copy(c.textContent);p.firstChild.classList.add('on');setTimeout(()=>p.firstChild?.classList.remove('on'),1200)}});
+ // code: a bar above the block with its language and a copy button, so the button never covers code
+ a.querySelectorAll('pre>code').forEach(c=>{const p=c.parentElement;if(p.closest('figure,.ivcb'))return;const lang=IVLANG[(c.className.match(/\b(?:language-)?(\w+)/)||[])[1]]||'Code',w=document.createElement('div');w.className='ivcb';p.before(w);
+  w.innerHTML=`<div class="ivch"><span>${lang}</span><button type="button" class="ib ivcp" aria-label="Copy ${lang} code" title="Copy">${icon('copy')}</button></div>`;w.append(p);p.classList.add('ivcode');
+  const b=w.querySelector('.ivcp');b.onclick=()=>{copy(c.textContent);b.classList.add('on');setTimeout(()=>b.classList.remove('on'),1200)}});
  mountDiagrams(a);if(typeof mountCharts==='function')mountCharts(a);mountViz(a);wrapNoteTables(a);
  const hs=a.querySelectorAll(':scope>h2');if(hs.length<2)return;
  noteSecs(a,{open:o,toggled:ivSecLbl,read:(i,h)=>{IS.last={t:key,s:i,h:h.textContent};ivSave()},tools:(i,h)=>ivStar('s:'+key+':'+i)+ivIcons(key+'#'+i,h.textContent)});

@@ -45,8 +45,9 @@
 .ivscore{display:grid;place-items:center;flex:none;min-width:38px;height:38px;padding:0 8px;border-radius:12px;background:var(--acc-bg);color:var(--acc);font-weight:700;font-size:16px}
 .ivscore.big{min-width:64px;height:64px;font-size:26px;border-radius:18px}
 /* code blocks in lessons and answers: copy button */
-.ivcode{position:relative;white-space:pre;padding-right:44px!important;line-height:1.5}
-.ivcp{position:absolute;top:6px;right:6px;background:var(--surface)}.ivcp.on{color:var(--good)}
+.ivcb{margin:12px 0;border-radius:8px;background:var(--ice);overflow:hidden}
+.ivch{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 0 12px;font-size:12px;color:var(--mut)}.ivch .ib{width:34px;height:34px}
+.notes .ivcb pre.ivcode{margin:0;padding-top:4px;border-radius:0;white-space:pre;line-height:1.5}.ivcp.on{color:var(--good)}
 /* lesson components only Interview pages use */
 .notes .mine{border-radius:14px;padding:14px 16px;background:var(--good-bg);color:var(--ink);box-shadow:inset 3px 0 var(--good)}
 .notes .mine>b:first-child{display:block;font-size:13px;letter-spacing:.03em;color:var(--good);margin-bottom:4px}
@@ -96,3 +97,11 @@
 [data-ws=iv] .mod>.ph{width:76px;aspect-ratio:auto;flex:none}
 [data-ws=iv] .mod .mb{flex:1;min-width:0;align-items:stretch;text-align:left}
 .ivmock>.grow{flex:1 1 240px}
+/* lesson widgets (widgets.js); a widget not built yet leaves no empty box */
+[data-ws=iv] .viz:empty{display:none}
+.rlw{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.rlp{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--ice)}
+.rltk{display:flex;gap:8px}.rltk i{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--sky2)}.rltk i.on{background:var(--acc);box-shadow:none}
+.rlbar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.rlbar i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.rllog{display:flex;flex-direction:column;gap:6px}.rllog div{display:flex;flex-wrap:wrap;align-items:center;gap:3px}.rllog div .sm{width:58px;color:var(--mut)}
+.rllog i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;font-style:normal;font-size:11px;font-weight:700;color:var(--surface)}.rllog i.y{background:var(--good)}.rllog i.n{background:var(--bad)}

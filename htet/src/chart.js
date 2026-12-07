@@ -14,11 +14,14 @@ const CH=(()=>{
  function draw(f,W){const{x,S}=parse(f.dataset.src||''),type=f.dataset.type==='bar'?'bar':'line',n=x.length;if(!n||!S.length)return'';
   const all=S.flatMap(s=>s.v).filter(v=>v!=null),mx=Math.max(...all),mn=Math.min(...all),lo=type==='bar'||mn>=0&&mn<mx*.5?Math.min(0,mn):mn,T=ticks(lo,mx),y0=T[0],y1=T[T.length-1];
   const yl=f.dataset.y||'',xl=f.dataset.x||'',L=Math.max(...T.map(v=>tw(fmtN(v))))+10,top=yl?26:12,
-   endL=type==='line'&&S.length<=4?Math.max(...S.map(s=>tw(s.n)))+18:0,R=Math.min(endL,W*.28),H=Math.round(Math.min(320,Math.max(200,W*.5))),B=xl?46:28,pw=W-L-R-8,ph=H-top-B;
+   endL=type==='line'&&S.length<=4?Math.max(...S.map(s=>tw(s.n)))+18:0,R=Math.min(endL,W*.28),H=Math.round(Math.min(320,Math.max(200,W*.5))),B=(xl?46:28)+(x.some(s=>tw(String(s))>(W-80)/Math.max(1,x.length)-6)?14:0),pw=W-L-R-8,ph=H-top-B;
   const X=type==='bar'?i=>L+pw*(i+.5)/n:i=>L+(n===1?pw/2:pw*i/(n-1)),Y=v=>top+ph*(1-(v-y0)/(y1-y0));
   let g=T.map(v=>`<line x1="${L}" x2="${L+pw}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="cg"/><text x="${L-8}" y="${(Y(v)+4).toFixed(1)}" text-anchor="end" class="ct">${fmtN(v)}</text>`).join('');
   // x labels: thin out to fit
-  const every=Math.max(1,Math.ceil(n*Math.max(...x.map(s=>tw(s)))/(pw*.8)));g+=x.map((s,i)=>i%every&&i!==n-1?'':`<text x="${X(i).toFixed(1)}" y="${top+ph+18}" text-anchor="middle" class="ct">${E(s)}</text>`).join('');
+  // x labels: split a long one at a space or hyphen onto two lines; skip labels only if they still collide
+  const slot=pw/n-6,two=s=>{if(tw(s)<=slot)return[s];const c=[...s.matchAll(/[ -]/g)].map(m=>m.index);if(!c.length)return[s];const k=c.reduce((b,i)=>Math.abs(i-s.length/2)<Math.abs(b-s.length/2)?i:b);return[s.slice(0,k+(s[k]==='-'?1:0)),s.slice(k+1)]};
+  const XL=x.map(s=>two(String(s))),every=Math.max(1,Math.ceil(Math.max(...XL.map(l=>Math.max(...l.map(t=>tw(t))))) /(pw/n*.95)));
+  g+=XL.map((l,i)=>i%every&&i!==n-1?'':`<text x="${X(i).toFixed(1)}" y="${top+ph+18}" text-anchor="middle" class="ct">${l.map((t,k)=>`<tspan x="${X(i).toFixed(1)}" dy="${k?14:0}">${E(t)}</tspan>`).join('')}</text>`).join('');
   if(yl)g+=`<text x="0" y="14" class="ct">${E(yl)}</text>`;if(xl)g+=`<text x="${L+pw/2}" y="${H-6}" text-anchor="middle" class="ct">${E(xl)}</text>`;
   let m='';
   if(type==='bar'){const k=S.length,band=pw/n,bw=Math.min(24,(band*.7-2*(k-1))/k);

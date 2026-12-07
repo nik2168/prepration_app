@@ -150,6 +150,7 @@ main.wide{max-width:none;padding-left:12px;padding-right:12px}@media(min-width:7
 figure.dg svg.dgv{display:block;width:auto;max-width:100%;height:auto;margin:0 auto}
 .notes svg text.sm{font-size:12px}.notes svg text.b{font-weight:600}.notes svg text.mem{font-family:var(--mono);font-size:12.5px}
 .notes svg .dsh{stroke-dasharray:5 4}.notes svg .band{fill:none;stroke:var(--line);stroke-width:1.2;stroke-dasharray:4 4}.notes svg .mkh{fill:var(--surface);stroke:var(--mut);stroke-width:1.2}
+.dg-hint{position:sticky;left:0;margin:6px 0 0;font-size:12.5px;color:var(--mut)}
 .notes figure.dg svg,.notes figure.dg.wide svg{width:auto;min-width:0;max-width:100%;max-height:none;margin:0 auto}.notes figure.dg figcaption{font-size:13.5px;color:var(--mut);margin-top:8px}
 /* Numericals: <div class="nqs"><div class="nq"><p class="q">…</p><dl>…</dl><ol class="steps">…</ol><p class="ans">…</p></div></div> */
 .notes .nqs{counter-reset:nq;display:grid;gap:12px}.notes .nq{counter-increment:nq;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);padding:16px 18px}.notes .nq>*+*{margin-top:10px}
@@ -309,5 +310,5 @@ figure.ch{position:relative}figure.ch .chv{display:block;max-width:100%;height:a
 .ch-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-bottom:8px}.ch-leg span{display:inline-flex;align-items:center;gap:6px}
 .ch-kl{display:inline-block;width:14px;height:2px;border-radius:2px}.ch-kl.s1{background:var(--s1)}.ch-kl.s2{background:var(--s2)}.ch-kl.s3{background:var(--s3)}.ch-kl.s4{background:var(--s4)}.ch-kb{display:inline-block;width:10px;height:10px;border-radius:3px}
 .ch-tip{position:absolute;z-index:2;pointer-events:none;background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 10px;box-shadow:var(--sh-float),inset 0 0 0 1px var(--line);font-size:13px;display:flex;flex-direction:column;gap:3px;min-width:120px}
-.ch-tip b{font-weight:500;color:var(--mut);font-size:12px}.ch-tip div{display:flex;align-items:center;gap:6px}.ch-tip strong{font-variant-numeric:tabular-nums}.ch-tip span{color:var(--mut)}
+.ch-tip[hidden]{display:none}.ch-tip b{font-weight:500;color:var(--mut);font-size:12px}.ch-tip div{display:flex;align-items:center;gap:6px}.ch-tip strong{font-variant-numeric:tabular-nums}.ch-tip span{color:var(--mut)}
 .ch-tab{margin-top:8px;font-size:13px}.ch-tab summary{cursor:pointer;color:var(--mut)}.ch-tab table{margin-top:8px;border-collapse:collapse}.ch-tab th,.ch-tab td{padding:4px 10px;border-bottom:1px solid var(--line);text-align:left}
