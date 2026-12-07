@@ -95,7 +95,7 @@ Object.assign(act,{
   else if(v.startsWith('role:')){title='Ask AI';sub='Interview coach for '+(ROLES.find(r=>'role:'+r[0]===v)?.[1]||'AI, backend, full-stack and cloud')+' roles'}
   else{const x=IX.get(v);if(!x)return;title=x.n.title;sub=x.k==='topic'?x.s.title:x.k==='section'?x.s.title:x.k==='project'?x.n.org:'Subject';
    if((x.k==='topic'||x.k==='project')&&ivKey()===v)ctx='The lesson, shortened:\n'+ivText($('.notes')).slice(0,5200)}
-  ivAiCtx=ctx;ivPanel(title,sub,scope);if(aiOn()&&!v.startsWith('role:'))ivAsk('iv-explain',scope,ctx||'Explain this.','Explain simply');else $('#aiq')?.focus()},
+  ivAiCtx=ctx;ivPanel(title,sub,scope);matchMedia('(pointer:fine)').matches&&$('#aiq')?.focus({preventScroll:true})},
  ivaim(m){const l=IVMODES.find(x=>x[0]===m)[1];ivAsk(m,ivAiScope,ivAiCtx||'This scope.',l)},
  ivcopy(id){const x=IX.get(id);copy(`Teach me "${x.n.title}" for a ${U.ivlevel||'mid'}-level ${ROLES.find(r=>r[0]===U.ivrole)?.[1]||'software engineering'} interview: plain explanation, a diagram in words, real-world use, trade-offs, common follow-up questions with model answers.\n\n`+ivText($('.notes')).slice(0,12000))},
  ivsecall(){const ds=[...document.querySelectorAll('.notes .sec')],o=ds.some(d=>!d.open);ds.forEach(d=>d.open=o)},

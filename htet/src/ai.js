@@ -56,7 +56,7 @@ ${aiOn()?`<div class="stack" style="gap:10px"><div>${btn(icon('spark')+'Explain 
  // Learn: copy or ask about a topic (v '') or one section (v = its number)
  tcopy(v){const s=lsec(v);copy(easy(s)+'\n\n'+lctx(s))},
  tai(v){const s=lsec(v);panel(s.h||s.t.name,`<p class="sm mut">${esc(s.t.m.name)}: ${esc(s.t.name)}</p>${aiOn()?`<div class="row">${btn('Explain simply','aisimple',v,'l s')}${btn('Quiz me','aiquiz',s.t.id,'l s')}${btn(icon('copy')+'Copy','tcopy',v,'l s')}</div>`:aiOff()+`<div>${btn(icon('copy')+'Copy','tcopy',v,'l s')}</div>`}`,'Ask about this '+(s.h?'section':'topic'));
-  aiCtx=lctx(s).slice(0,6500)+'\n';if(aiOn())askAI(aiCtx+'\n'+easy(s),'simple','Explain simply')},
+  aiCtx=lctx(s).slice(0,6500)+'\n';matchMedia('(pointer:fine)').matches&&$('#aiq')?.focus({preventScroll:true})},
  aisimple(v){const s=lsec(v);askAI(aiCtx+'\n'+easy(s),'simple','Explain simply')},
  sclose(){closeSide()}});
 document.addEventListener('submit',e=>{if(e.target.matches('[data-aiform]')){e.preventDefault();act.aiask()}});
