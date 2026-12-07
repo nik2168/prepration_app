@@ -2,6 +2,15 @@
 
 Offline-first exam prep pages. Deployed on Vercel as static files from `public/` (no build step on Vercel).
 
+## Interview Prep
+
+Use **Settings → Study workspace** to open Interview Prep or choose what opens on launch. Interview Prep offers topic lessons and diagrams, an interview question bank with linked candidate reports, project walkthroughs, and local study progress.
+
+- The generic curriculum lives in `interview/curriculum.json`. Rebuild the app from `htet/` with `python3 build.py` after editing the curriculum or frontend.
+- Gemini explanations, typed mocks, and voice mocks use the existing app key (`SYNC_KEY`) and Gemini key (`GEMINI_API_KEY` or `GEMINI_KEY`). Voice requires the hosted app and microphone permission. Set `GEMINI_LIVE_MODEL` to override the default `gemini-4-live`.
+- The server issues a short-lived Live token and the browser streams audio directly to Google. Study progress and feedback are saved in this browser. Interview audio and transcripts are kept out of app storage and HTET sync.
+- Checks: `node --test test/interview.test.js`, `node htet/test.js`, and `node test/sync.test.js`.
+
 ## HTET PGT Computer Science mock (`htet/`)
 - Page: `public/index.html` (self-contained, ~0.4 MB, questions are plain text, no paper images or PDFs). Progress is saved in the browser (localStorage), per address:
   use Settings -> Export / Import to move it between the local file and the Vercel URL.

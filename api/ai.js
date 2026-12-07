@@ -1,6 +1,5 @@
 // AI help on a question or topic. Same sync key as /api/sync; the Gemini key stays on the server (GEMINI_API_KEY).
-const {createHash,timingSafeEqual}=require('crypto');
-const hash=s=>createHash('sha256').update(String(s)).digest();
+const {appKeyMatches,scopeIndex,interviewPrompts}=require('../interview/server');
 const SYS='You are a tutor for the HTET PGT Computer Science exam (Haryana, India). Answer fast and short. '+
  'For an MCQ: start with the correct option letter and text, then explain in 3-5 short lines, and say why the other options are wrong only if it helps. '+
  'If an official answer is given, explain that answer; if you think it is wrong, say so in one line at the end. Plain text, **bold** allowed, no tables.'+' Maths: write formulas in LaTeX inside $...$ (for example $\\frac{a}{b}$, $\\sqrt{x}$, $x^2$); code in ``` blocks. '+
@@ -33,10 +32,13 @@ const MODES={simple:[()=>SIMPLE,2048],explain:[()=>EXP,4096],review:[()=>REV,204
 const geminiKey=()=>process.env.GEMINI_API_KEY||process.env.GEMINI_KEY; // Google's standard name, or the older one
 module.exports=async(req,res)=>{
  if(req.method!=='POST')return res.status(405).json({error:'POST only'});
- const key=process.env.SYNC_KEY,got=(req.headers.authorization||'').replace(/^Bearer /,'');
+ const key=process.env.SYNC_KEY;
  if(!key||!geminiKey())return res.status(500).json({error:'AI is not set up on the server'});
- if(!timingSafeEqual(hash(got),hash(key)))return res.status(401).json({error:'Wrong sync key'});
- const q=req.body?.q,M=MODES[req.body?.mode],ex=!!M;
+ if(!appKeyMatches(req.headers.authorization,key))return res.status(401).json({error:'Wrong sync key'});
+ const mode=req.body?.mode,makePrompt=Object.hasOwn(interviewPrompts,mode)?interviewPrompts[mode]:null;
+ const scope=makePrompt?scopeIndex.get(req.body?.scope):null;
+ if(makePrompt&&!scope)return res.status(400).json({error:'Choose a valid interview subject, section, or topic'});
+ const q=req.body?.q,M=makePrompt?[()=>makePrompt(scope),2048]:Object.hasOwn(MODES,mode)?MODES[mode]:null,ex=!!M;
  if(typeof q!=='string'||!q.trim()||q.length>8000)return res.status(400).json({error:'Bad request'});
  // try each model in turn: Google often answers 503 (busy) or 404 (model retired) for one model while another works
  const models=[...(ex?['gemini-3.8-flash']:[]),process.env.GEMINI_MODEL,'gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash'].filter((m,i,l)=>m&&l.indexOf(m)===i);
@@ -45,7 +47,7 @@ module.exports=async(req,res)=>{
    body:JSON.stringify({systemInstruction:{parts:[{text:M?M[0]():SYS}]},contents:[{role:'user',parts:[{text:q}]}],generationConfig:{maxOutputTokens:M?M[1]:1024,...(M?.[2]?{responseMimeType:'application/json'}:{})}})}),o=await r.json().catch(()=>({}));
   const text=o.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('').trim();
   if(r.ok&&text)return res.status(200).json({text});
-  console.error(m,r.status,JSON.stringify(o).slice(0,300))}
+  console.error(m,r.status,makePrompt?'Interview AI request failed':JSON.stringify(o).slice(0,300))}
  catch(e){console.error(m,e.name)}}
  res.status(502).json({error:'AI is busy, try again in a minute'})};
 

@@ -19,17 +19,18 @@ async function sync(){if(!U.key||!location.protocol.startsWith('http'))return;
   S.attempts=[...o.attempts,...S.attempts.filter(t=>!sent.has(t.id))].filter(t=>(t.at||t.date)>S.cleared&&t.ids.every(i=>Qm[i])).sort((a,b)=>a.date-b.date);
   save();syncMsg='Last synced '+new Date().toLocaleTimeString()}
  catch(e){syncMsg='Not synced: '+e.message}
- if(view==='data'||(view!=='mock'&&view!=='view'&&was!==JSON.stringify([S.attempts,S.done,S.fc,S.star])))render()}
+ if(!isInterviewView()&&(view==='data'||(view!=='mock'&&view!=='view'&&was!==JSON.stringify([S.attempts,S.done,S.fc,S.star]))))render()}
 // also sync on returning to an open app or reconnecting; focus and visibilitychange often fire together
 let autoAt=0;
-function autoSync(){if(document.visibilityState==='visible'&&Date.now()-autoAt>5000){autoAt=Date.now();sync()}}
+function autoSync(){if(!isInterviewView()&&document.visibilityState==='visible'&&Date.now()-autoAt>5000){autoAt=Date.now();sync()}}
 addEventListener('focus',autoSync);addEventListener('online',autoSync);document.addEventListener('visibilitychange',autoSync);
 // newest tick or untick per topic wins (same rule as api/sync.js)
 function mergeDone(a,b){const o={...a};for(const k in b)if(Math.abs(b[k])>Math.abs(o[k]||0))o[k]=b[k];return o}
 // flashcard grades [time,box,due]: newest time wins (same rule as api/sync.js)
 function mergeFc(a,b){const o={...a};for(const k in b)if(b[k][0]>(o[k]?.[0]||0))o[k]=b[k];return o}
 // setup link #setup=<sync key>: saves the key on this device, so syncing starts by itself
-if(location.hash.startsWith('#setup=')){U.key=decodeURIComponent(location.hash.slice(7)).trim();history.replaceState(null,'',location.pathname+location.search);try{localStorage.setItem('htetmock-ui',JSON.stringify(U))}catch(e){}}
+const fromSyncSetup=location.hash.startsWith('#setup=');
+if(fromSyncSetup){try{U.key=decodeURIComponent(location.hash.slice(7)).trim();saveUI()}catch(e){}history.replaceState(null,'',location.pathname+location.search)}
 function saveUI(){try{localStorage.setItem('htetmock-ui',JSON.stringify(U))}catch(e){}}
 const sub=q=>q.t.split('.')[0],tn=t=>D.top[t][0],sn=s=>D.subj[s].replace(D.mp||'',''),isCS=s=>!!D.mp&&D.subj[s].startsWith(D.mp),ys=D.papers.map(p=>p[0]);
 const yl=y=>y===2024?'2024 (held July 2025)':y===2026?'July 2026':''+y,pc=x=>x==null?'–':Math.round(x)+'%',pool=f=>D.qs.filter(f),qsOf=ids=>ids.map(i=>Qm[i]),res=t=>C.score(qsOf(t.ids),t.ans,t.neg||0),mk=x=>+x.toFixed(2),full=()=>S.attempts.filter(t=>t.kind==='full');

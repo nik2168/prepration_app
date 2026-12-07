@@ -48,7 +48,7 @@ Object.assign(act,{
 ${aiOn()?`<div class="stack" style="gap:10px"><div>${btn(icon('spark')+'Explain in detail with AI','aiex','','p')}</div><p class="sm mut">Full solution, the fast exam method and why the other options are wrong.</p></div>`:aiOff()}`,'Ask a follow-up')},
  async aiex(){const i=aiQid,x=await askAI(aiCtx,'explain','Explain in detail'),m=x&&x.match(/Doubtful key:\s*([^\n]+)/i);if(m){U.doubt={...U.doubt,[i]:m[1].replace(/\*\*/g,'').slice(0,300)};saveUI()}},
  // follow-ups carry the last two answers, trimmed so the request stays under the server's 8000 characters
- aiask(){const v=$('#aiq').value.trim();if(!v)return;$('#aiq').value='';const t=(aiHist.length?'\nEarlier in this chat:\n'+aiHist.slice(-2).map(([q,a])=>`${q?'Q: '+q+'\n':''}A: ${a.slice(0,1400)}`).join('\n'):'')+'\nStudent asks: '+v;askAI(aiCtx.slice(0,7800-t.length)+t,undefined,v)},
+ aiask(){if(isInterviewView())return interviewAiFollowup();const v=$('#aiq').value.trim();if(!v)return;$('#aiq').value='';const t=(aiHist.length?'\nEarlier in this chat:\n'+aiHist.slice(-2).map(([q,a])=>`${q?'Q: '+q+'\n':''}A: ${a.slice(0,1400)}`).join('\n'):'')+'\nStudent asks: '+v;askAI(aiCtx.slice(0,7800-t.length)+t,undefined,v)},
  // floating AI button: on a Learn topic the AI gets that topic's notes, elsewhere a general tutor
  aiopen(){if(!$('#side').hidden)return closeSide();if(view==='revt')return act.tai('');
   aiCtx='Student preparing for the HTET PGT Computer Science exam (Haryana, India).\n';
