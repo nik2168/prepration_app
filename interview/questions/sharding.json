@@ -1,0 +1,344 @@
+[
+ {
+  "id": "sharding-01",
+  "q": "What is sharding, and how does it help with scalability?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 0,
+  "short": "Sharding splits a dataset into parts, called shards, on different machines, so each machine holds and serves only its share of the rows. It lets you scale writes and storage by adding machines, which one server cannot do forever.",
+  "long": "<p>A single database server has limits on storage, memory and the number of writes it can take each second. Read scaling can use replicas, but every replica still holds all the data and must apply all the writes. Sharding splits the data itself: each row belongs to one shard, chosen by a shard key such as user id or tenant id. Each shard is a smaller database that handles only its share.</p><p>The benefit is horizontal scale for both data and writes. Add a shard when the current ones fill up or run hot. The cost is complexity. A query that needs rows from several shards must be sent to each one and merged. Transactions across shards need extra protocols. A poor shard key leaves some shards overloaded and others idle.</p><p>In an interview I say the shard key, the scheme (range, hash or directory), and the queries that will stay on one shard. Then I say that replicas still protect each shard from failure.</p>",
+  "followups": [
+   "What is the difference between sharding and replication?",
+   "What queries become expensive after sharding?"
+  ],
+  "mistakes": [
+   "Saying sharding is the same as replication",
+   "Forgetting that replicas are still needed for each shard"
+  ],
+  "sources": [
+   {
+    "label": "What is sharding, and how does it help with scalability?",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-02",
+  "q": "What is sharding in MongoDB, and how does it differ from a replica set?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "In MongoDB a sharded cluster splits a collection across shards by a shard key, and each shard is usually its own replica set. A replica set copies the same data for safety; sharding splits different data across shards for scale.",
+  "long": "<p>MongoDB offers both features, and interviewers often ask how they fit together. A replica set is a group of servers holding the same data, with one primary for writes and secondaries that copy it. It gives high availability and read capacity but not more write capacity or storage, because every member holds everything.</p><p>A sharded cluster is built from shards, where each shard is typically a replica set, plus config servers that store the metadata and mongos routers that send each query to the right shard. A collection is split into chunks by shard key ranges, and a balancer moves chunks between shards. So the combination gives both: each shard survives a failure through its replica set, and the cluster grows by adding shards.</p><p>The shard key choice is the main design decision. A monotonically increasing key, such as an ObjectId or a timestamp, sends new writes to one chunk and one shard. A hashed shard key spreads writes but turns range queries into scatter-gather queries.</p>",
+  "followups": [
+   "What is the job of the config servers and mongos?",
+   "When would you pick a hashed shard key in MongoDB?"
+  ],
+  "mistakes": [
+   "Calling a replica set a shard",
+   "Choosing a monotonically increasing key for a write-heavy collection"
+  ],
+  "sources": [
+   {
+    "label": "What is sharding in MongoDB?",
+    "url": "https://www.datacamp.com/blog/mongodb-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-03",
+  "q": "What is consistent hashing, and why is it useful?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Consistent hashing places nodes and keys on the same hash ring, and a key belongs to the next node clockwise. When a node joins or leaves, only the keys in its arc move, about 1 in N+1, instead of most keys with modulo hashing.",
+  "long": "<p>Simple hashing puts a key on server hash(key) mod N. That is balanced, but if N changes, almost every key moves to a different server. For a cache, that is a wave of misses; for a sharded database, it is a massive migration.</p><p>Consistent hashing, described by Karger and colleagues in 1997, hashes both keys and nodes onto a ring of positions. A key is stored on the first node clockwise from its position. When a node joins, it takes over only the keys between its position and its predecessor, so about 1 in N+1 keys move. When a node leaves, its keys go to the next node clockwise.</p><p>Two refinements make it practical. Virtual nodes give each machine many points on the ring, which evens out the load and lets a stronger machine take more points. Replication stores each key on the next few distinct nodes clockwise, as Dynamo does with its preference list.</p>",
+  "followups": [
+   "Why do virtual nodes help?",
+   "Where is consistent hashing used in real systems?"
+  ],
+  "mistakes": [
+   "Describing the ring without saying which keys move",
+   "Forgetting virtual nodes when claiming balance"
+  ],
+  "sources": [
+   {
+    "label": "What is consistent hashing, and why is it useful?",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-04",
+  "q": "Explain consistent hashing.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Map each node and each key to a point on a ring with the same hash function. Walk clockwise from the key to the first node, which owns it. Add virtual points per node for balance. The ring makes resizing move a small fraction of keys.",
+  "long": "<p>The steps are the ones I would write on a whiteboard. Choose a hash function that spreads values evenly, such as MD5 or a fast non-cryptographic hash like xxHash, for this purpose; the choice is about speed and distribution, not security. Hash each node name, with a counter for virtual nodes, to positions on a ring of integers. Hash the key to its position. The owner is the first node point after it, wrapping around at the end.</p><p>Lookups are a binary search over the sorted positions, which is O(log V) for V total virtual points. The ring state is small, a few kilobytes to a few megabytes, so every client can hold a copy and route without a central lookup.</p><p>On change, only the arcs next to the changed node move. With 100 virtual points per node, the load across nodes typically stays within a few percent of average, which I can show with a short simulation if asked.</p>",
+  "followups": [
+   "What hash function would you use, and does security matter?",
+   "How do clients learn about a new node?"
+  ],
+  "mistakes": [
+   "Choosing a different hash function for nodes and keys",
+   "Using one point per node and expecting even load"
+  ],
+  "sources": [
+   {
+    "label": "Explain Consistent Hashing",
+    "url": "https://www.geeksforgeeks.org/system-design/high-level-design-hld-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-05",
+  "q": "How does sharding differ from database partitioning?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 0,
+  "short": "Partitioning splits a table into parts, often on one server, for manageability and query speed. Sharding places those parts on different machines to scale beyond one server. Many products use the terms loosely, so I say which one I mean.",
+  "long": "<p>Partitioning is a way to divide one logical table into several physical pieces. PostgreSQL declarative partitioning, for example, splits a table by range, list or hash into partitions that live in the same database server. The benefits are faster queries that touch one partition, easier archiving of old data, and cheaper maintenance. The machine's CPU, memory and disk are still shared.</p><p>Sharding also divides data, but the pieces live on separate machines, each with its own compute and storage. The benefit is horizontal scale. The cost is a router or coordinator, and the loss of cross-shard joins and transactions unless a system handles them.</p><p>In a design answer I say: partitioning first when one server is fine but the table is large, and sharding when the write or storage needs exceed one machine. Some systems do both: a sharded cluster where each shard partitions its tables by time.</p>",
+  "followups": [
+   "How does PostgreSQL partitioning help with old data?",
+   "Can you partition and shard at the same time?"
+  ],
+  "mistakes": [
+   "Using the two words as synonyms without saying so",
+   "Sharding when partitioning on one server would solve the problem"
+  ],
+  "sources": [
+   {
+    "label": "How does sharding differ from database partitioning?",
+    "url": "https://www.geeksforgeeks.org/system-design/high-level-design-hld-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-06",
+  "q": "One shard is overloaded while the others sit idle. How do you balance it?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "First confirm the cause: a poor shard key, a hot key, or a chunk that grew too large. For a bad key, change the scheme or reshard; for a hot key, cache it or split it; for uneven chunks, let the balancer move them. Measure after each change.",
+  "long": "<p>Idle shards next to a busy one usually mean the data is not spread as the design assumed. I would check three things in order. First, the key distribution: is the shard key a timestamp or a low-cardinality value, so that new writes all go to one range? Second, a hot key: one value, such as a popular product or a large tenant, sends most of the traffic to one shard even if the data is evenly spread. Third, the chunk layout: in a range-based system, one chunk can grow beyond the others and the balancer has not moved it yet.</p><p>The fixes follow the cause. For a timestamp key, hash the key or add a prefix so writes spread. For a hot key, cache reads in front of the shard, split the key into sub-keys and combine them on read, or move the hot tenant to a dedicated shard. For chunks, check the balancer is running and that the chunk size is right.</p><p>Then I measure the ratio between the busiest shard and the average, before and after. Resharding is the last step, because it is expensive and risky under load.</p>",
+  "followups": [
+   "How would you detect a hot key before it causes an outage?",
+   "When is it right to move one large tenant to its own shard?"
+  ],
+  "mistakes": [
+   "Adding shards when the problem is one hot key",
+   "Resharding first, before checking the key distribution"
+  ],
+  "sources": [
+   {
+    "label": "In sharding, if one shard is overloaded and the others remain idle",
+    "url": "https://www.datacamp.com/blog/mongodb-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-07",
+  "q": "What is a hot shard, and what is a jumbo chunk?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 7,
+  "short": "A hot shard is one that receives far more reads or writes than the others. A jumbo chunk in MongoDB is a chunk that has grown too large to move, often because all its documents share one shard key value, so the balancer cannot split it.",
+  "long": "<p>The hot shard is a symptom. It comes from a key that concentrates traffic, such as a monotonically increasing key, a single popular value, or a range that gets all the new data. The shard's CPU, disk or connection pool saturates, its latency rises, and the rest of the cluster looks fine on average. That is why per-shard metrics matter more than cluster totals.</p><p>A jumbo chunk is a MongoDB term for a chunk that cannot be split because it holds too many documents with the same shard key value, so there is no split point. The balancer cannot move it, and it stays on one shard. The usual cause is a low-cardinality shard key, such as a country code on a collection where most documents are from one country.</p><p>The fix is a better shard key with more distinct values, or a compound key that adds a high-cardinality field. Newer MongoDB versions can reshard a collection, so check the current documentation for the version you run.</p>",
+  "followups": [
+   "How would you spot a jumbo chunk in a live cluster?",
+   "Why does a low-cardinality key cause a jumbo chunk?"
+  ],
+  "mistakes": [
+   "Treating the hot shard as the cause rather than a symptom",
+   "Relying on cluster-wide averages to find it"
+  ],
+  "sources": [
+   {
+    "label": "What is a hot shard / jumbo chunk?",
+    "url": "https://nitinkc.github.io/MongoDBLeaning/interview-prep",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-08",
+  "q": "What is a good shard key?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 1,
+  "short": "A good shard key has high cardinality, spreads writes and reads evenly, and appears in most queries so each query hits one shard. It should also not be monotonically increasing, and it should be stable, because changing it later is costly.",
+  "long": "<p>Four properties matter. High cardinality means many distinct values, so there are enough pieces to spread across shards. Even distribution means no value carries most of the data or the traffic. Query targeting means the most frequent query includes the key, so it runs on one shard rather than all of them. Low churn means the key value does not change for a row, because moving a row to another shard is an expensive delete and insert.</p><p>A monotonically increasing key, such as a timestamp or an auto-increment id, is a common trap for write-heavy data: every new row goes to the newest range. A tenant id is often a good key for multi-tenant SaaS, but a huge tenant can still be hot, so the design may need a compound key with the tenant and a hash of the user.</p><p>I check the key against the top five queries and the write rate. If a single query in that list cannot use the key, I say that it becomes a scatter-gather query and estimate how often it runs.</p>",
+  "followups": [
+   "Why is a timestamp a poor key for writes but a fine key for time-range reads?",
+   "What do you do when one tenant is much larger than the others?"
+  ],
+  "mistakes": [
+   "Choosing the primary key by default without checking the queries",
+   "Using a field that changes over a row's lifetime"
+  ],
+  "sources": [
+   {
+    "label": "What is a good shard key?",
+    "url": "https://nitinkc.github.io/MongoDBLeaning/interview-prep",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-09",
+  "q": "Explain how sharding works in Redis.",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 4,
+  "short": "Redis Cluster splits the keyspace into 16,384 hash slots. Each key maps to one slot with CRC16 modulo 16384, and each node owns a range of slots. Hash tags in braces let related keys share a slot so multi-key commands work.",
+  "long": "<p>Redis Cluster is the built-in sharding mechanism. The keyspace is divided into 16,384 slots. A key's slot is the CRC16 of the key, taken modulo 16384, and the cluster assigns slot ranges to nodes. Clients cache the slot map and send each command to the owning node. If a client asks the wrong node, the node replies with a redirect (MOVED or ASK), and the client updates its map.</p><p>Multi-key operations, such as a transaction or a multi-key command, work only when all keys share a slot. A hash tag fixes that: only the text inside the first braces is hashed, so <code>{user:1001}:cart</code> and <code>{user:1001}:profile</code> go to the same slot. Overusing tags can create a hot slot, so tags should group keys that really are used together.</p><p>Redis replication (replicas that copy a node) is separate from sharding. Each master in the cluster can have replicas for failover, so replication protects against failure and sharding scales the data.</p>",
+  "followups": [
+   "What does a MOVED redirect mean?",
+   "What is the risk of hash tags?"
+  ],
+  "mistakes": [
+   "Confusing replication with sharding",
+   "Sending multi-key commands across slots without a hash tag"
+  ],
+  "sources": [
+   {
+    "label": "Explain sharding in Redis",
+    "url": "https://www.analyticsvidhya.com/blog/2023/02/redis-interview-questions-preparing-you-for-your-first-job/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Redis Cluster specification",
+    "url": "https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-10",
+  "q": "What is the difference between Redis replication and Redis sharding?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Replication copies the same data to replicas for failover and read capacity, so every replica holds everything. Sharding splits different keys across masters, so the cluster stores more than one machine can hold. Production clusters usually use both.",
+  "long": "<p>Replication answers the question 'what if this machine dies?' A replica follows a master and can take over if it fails. It can also serve reads, but it adds no write capacity and no extra memory beyond one machine's worth, since every copy holds the same data.</p><p>Sharding answers 'what if the data does not fit one machine, or the writes are too many?' Each master owns some slots, and the cluster's capacity is the sum of its masters. The cost is that multi-key operations across slots are not allowed, and rebalancing slots takes planning.</p><p>In a real cluster, each master has one or more replicas, so the design gets both. I would describe the two layers separately, then say which failure each one protects against.</p>",
+  "followups": [
+   "Why can replicas not help if the write rate exceeds one master?",
+   "What happens to a shard when its master fails?"
+  ],
+  "mistakes": [
+   "Saying replication increases storage capacity",
+   "Describing only one of the two"
+  ],
+  "sources": [
+   {
+    "label": "What is the difference between Redis replication and sharding?",
+    "url": "https://dev.to/fullstackcafe/25-redis-interview-questions-answered-for-full-stack-devs-3b1g",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-11",
+  "q": "How do you implement sharding in PostgreSQL?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "PostgreSQL does not shard natively in the core product, so I use an extension such as Citus or a routing layer in the application, with a shard key on each sharded table. Partitioning inside each node handles large tables. I keep related rows on one shard.",
+  "long": "<p>Two approaches are common. The first is an application-level router: the app computes the shard from the key, connects to the right database, and handles cross-shard queries itself. This is simple to reason about but moves complexity into every service. The second is an extension or distributed layer such as Citus, which distributes tables by a distribution column across worker nodes, and routes queries through a coordinator. Check the current extension documentation for the features and limits in the version you run.</p><p>The design steps are the same either way. Choose the distribution key so that tables used together share it (for example tenant id on orders, invoices and payments). Keep reference data small and copy it to every node. Use declarative partitioning inside each node for time-series tables, so old data can be dropped cheaply.</p><p>The costs are cross-shard joins, global unique constraints that need the key in them, and foreign keys that cannot span shards. I say those limits out loud, and how I would design around them.</p>",
+  "followups": [
+   "Why must the distribution key be part of a unique constraint?",
+   "What would you do with a reporting query that joins every tenant?"
+  ],
+  "mistakes": [
+   "Sharding tables that are always joined on different keys",
+   "Assuming cross-shard foreign keys work as they do on one server"
+  ],
+  "sources": [
+   {
+    "label": "How do you implement sharding in PostgreSQL?",
+    "url": "https://www.wecreateproblems.com/interview-questions/postgresql-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sharding-12",
+  "q": "How do you handle a query that needs data from every shard?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "I send the query to every shard in parallel, merge and sort the results at a coordinator, and apply the limit as early as each shard can. I keep such queries rare, move them to a read model or search index, or run them as background jobs.",
+  "long": "<p>This is the scatter-gather pattern. The coordinator sends the query to every shard, each runs it locally, and the coordinator merges the partial results. Latency is set by the slowest shard, so the more shards, the more tail latency matters. To limit the damage I push as much work as possible to each shard: filter and sort locally, return only the top N per shard, and merge a small set.</p><p>If the query is common, that is a sign the shard key is wrong for it, or the data needs a second copy. A common fix is a read model: a separate store, such as a search index or a reporting table, fed by change events from the shards, built for that query pattern. Analytics usually belongs there, not on the operational shards.</p><p>For rare queries, such as an admin report, a background job that scans the shards at night is acceptable. I say the cost, the latency and the frequency, and then the design choice.</p>",
+  "followups": [
+   "How do you paginate a result that spans shards?",
+   "How do you keep a read model up to date?"
+  ],
+  "mistakes": [
+   "Running a scatter-gather query on every page load",
+   "Ignoring tail latency across many shards"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "sharding-13",
+  "q": "Why is a timestamp usually a poor shard key for writes?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "A timestamp increases over time, so all new writes fall in the newest range and land on one shard. The shard that holds the current time becomes the bottleneck while the older shards are idle.",
+  "long": "<p>With range sharding, the cluster stores ranges of the key. A monotonically increasing value always produces a new value at the top of the range, so every insert goes to the last range. That shard takes all the write load, and the others, which hold old data, take almost none. Adding shards does not help, because the new writes still go to the newest one.</p><p>A timestamp can still be part of a good key. Put a hashed or tenant prefix in front of it, such as a hash of the device id followed by the timestamp. Writes then spread across shards, and a query for one device's data in a time window still targets one shard. The trade-off is that a query across all devices for one time window now touches every shard.</p><p>This is the most common sharding mistake in interviews, so naming it and the fix is a strong signal.</p>",
+  "followups": [
+   "How does a hashed prefix help?",
+   "What does a time-range query across all devices cost now?"
+  ],
+  "mistakes": [
+   "Adding more shards to fix a single hot range",
+   "Using a timestamp as the only key for an event log"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

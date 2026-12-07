@@ -1,0 +1,178 @@
+[
+ {
+  "id": "js-async-01",
+  "q": "What are the advantages of promises over callbacks?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Promises give one value or one error per operation, they chain with then instead of nesting, errors propagate down the chain to one catch, and Promise.all and async/await compose them. Callbacks nest deeper with every step, need error handling in every level, and are easy to call twice by mistake.",
+  "long": "<p>The main gain is structure. With callbacks, each dependent step is nested inside the previous callback, and each level checks its own error argument. With promises, the steps read as a flat chain, and one <code>catch</code> at the end handles any failure in the chain.</p>\n<p>Promises also guarantee three things that callbacks do not. The result is delivered once, even if the source tries to call back twice. Handlers attached after the result is ready still run. And the callback always runs asynchronously, so code cannot behave differently depending on whether data was cached.</p>\n<p>Composition is the strongest point: <code>Promise.all</code> waits for several operations, and <code>async</code> and <code>await</code> let you write the chain as plain sequential code with normal <code>try</code> and <code>catch</code>.</p>",
+  "followups": [
+   "What is callback hell and how do promises fix it?",
+   "What does Promise.all do with a rejection?"
+  ],
+  "mistakes": [
+   "Saying promises make the code faster",
+   "Forgetting to return the inner promise in a then, which breaks the chain"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-async-02",
+  "q": "What is callback hell?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Callback hell is deeply nested callbacks where each step depends on the previous one. The code moves to the right, error handling is repeated at each level, and the flow is hard to read. Promises and async/await flatten it into a sequence.",
+  "long": "<p>Take three steps that each need the output of the one before: read a user, read that user's orders, then read the first order's items. With callbacks, that is three nested functions, each with its own error check. Adding a fourth step adds another level of indentation.</p>\n<p>The fix is not only style. Flattened code has one error path, so a failure in step three is handled in one <code>catch</code>. Nested callbacks often forget an error check at one level, and the error is lost.</p>\n<p>Mention the remaining tools: named functions instead of inline ones, small helper functions per step, and <code>util.promisify</code> in Node, which turns callback-style functions into promise-returning ones.</p>",
+  "followups": [
+   "What is util.promisify?",
+   "How do you avoid losing an error inside a nested callback?"
+  ],
+  "mistakes": [
+   "Saying callback hell is a bug in the language",
+   "Converting to promises but leaving the error checks behind"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-async-03",
+  "q": "Explain the concept of a callback in Node.js.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "A callback is a function passed to another function, to be called later when the work finishes. Node's core APIs use the error-first convention: the first argument is an error or null, and the result follows. The event loop calls the callback when the I/O completes.",
+  "long": "<p>Node's I/O is asynchronous, so you cannot get a file's contents from a function return. You pass a callback instead. The callback runs later, on the event loop, after the read completes.</p>\n<p>The error-first convention means the first argument is <code>err</code>. Check it first and return early. Forgetting the check is a common bug, because the other arguments are undefined when there is an error.</p>\n<p>Today, most new code uses promises (<code>fs/promises</code>) or <code>async</code> and <code>await</code>, but the callback form is still everywhere in older libraries.</p>",
+  "followups": [
+   "Why check err before using the result?",
+   "What is the difference between a callback and an event listener?"
+  ],
+  "mistakes": [
+   "Calling the callback synchronously when the result is cached",
+   "Ignoring err and using data"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-async-04",
+  "q": "Promise.all or Promise.allSettled: which would you use to load a dashboard with five independent widgets?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 1,
+  "short": "Use allSettled. Each widget should load or fail on its own, so one failed widget should not blank the whole page. Promise.all would reject on the first failure and hide the other four results.",
+  "long": "<p>The question tests whether you pick the combinator from the failure behaviour you want. Five widgets are independent: each has its own API call. With <code>Promise.all</code>, one timeout rejects the whole array, and the page shows an error for all five even though four loaded.</p>\n<p>With <code>allSettled</code>, you get an array of <code>{ status: 'fulfilled', value }</code> or <code>{ status: 'rejected', reason }</code> per widget. Render each one, and show a small error state in the widget that failed.</p>\n<p>Use <code>Promise.all</code> when the widgets depend on each other or when the page cannot show anything partial, for example a checkout that needs price, stock and tax together.</p>",
+  "followups": [
+   "What happens to the slow promise in a Promise.race?",
+   "How do you add a timeout to each widget?"
+  ],
+  "mistakes": [
+   "Using Promise.all for independent calls that could partly fail",
+   "Reading allSettled results without checking status"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "js-async-05",
+  "q": "Two awaits in a row take 2 seconds. How do you make them take about 1 second?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Start both operations before awaiting either one, then await them together with Promise.all. The total time becomes the slower of the two calls instead of their sum, if the operations are independent.",
+  "long": "<pre><code class=\"js\">// Sequential: about 2 s\nconst user = await getUser(id);\nconst orders = await getOrders(id);\n\n// Parallel: about 1 s, if the two calls are independent\nconst [user2, orders2] = await Promise.all([\n  getUser(id),\n  getOrders(id),\n]);</code></pre>\n<p>Note the condition: <code>getOrders</code> must not need the user's result. If it does, the second await must stay sequential. Also mention that parallel calls use more connections at once, so bound them when the batch is large.</p>",
+  "followups": [
+   "What if one call fails and the other is slow?",
+   "How do you run many calls with a limit of 5 at once?"
+  ],
+  "mistakes": [
+   "Awaiting inside a loop when the calls are independent",
+   "Starting a promise inside an async function and never awaiting it"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "js-async-06",
+  "q": "How do you cancel an in-flight fetch request?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Create an AbortController and pass its signal to fetch. Call controller.abort() to cancel, and the fetch promise rejects with an AbortError. For a deadline, use AbortSignal.timeout(ms). Your own async code must listen to the same signal to stop its work.",
+  "long": "<p>A promise cannot be cancelled itself. Cancellation means the underlying operation stops, and the promise rejects. <code>fetch</code> accepts a <code>signal</code> option for exactly this.</p>\n<p>For a user who navigates away, abort in the cleanup of the component or the page. For a server call with a deadline, use <code>AbortSignal.timeout(2000)</code>, which aborts itself after two seconds. Then decide what to do with the error: a timeout may be retried, an abort by the user should not show an error at all.</p>\n<p>Make it clear that abort is best effort. The server may still process the request, so an unsafe operation such as a payment needs an idempotency key, not a cancel button.</p>",
+  "followups": [
+   "How do you tell a timeout from a user abort?",
+   "Does aborting a fetch cancel the work on the server?"
+  ],
+  "mistakes": [
+   "Thinking cancel rolls back a server-side write",
+   "Forgetting to abort when a component unmounts"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "js-async-07",
+  "q": "A Node service crashes with an unhandled promise rejection. What is it, and how do you find and fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "A promise was rejected and no catch or await received the error by the end of the microtask queue. Since Node 15 that terminates the process. Find the call that was not awaited with the stack trace, then await it or attach a catch that logs and decides what to do.",
+  "long": "<p>Start with the stack trace. Node prints the error and the code that created the rejected promise. Look for a call to an async function on a line without <code>await</code>, a <code>.then</code> without a <code>.catch</code>, or an <code>async</code> callback passed to an API that ignores its return value, such as <code>forEach</code> or an event listener.</p>\n<p>Fix it at the source. If the result is needed, <code>await</code> it inside the function that can handle the failure. If it is fire-and-forget, attach a <code>catch</code> that logs with context and decides whether to retry. Do not rely on <code>process.on('unhandledRejection')</code> to keep the process alive; use it for logging and for a clean shutdown.</p>\n<p>Add a regression test that makes the function reject, so the bug cannot return unnoticed.</p>",
+  "followups": [
+   "What does --unhandled-rejections=strict do?",
+   "Why does forEach with async callbacks cause this?"
+  ],
+  "mistakes": [
+   "Silencing the warning instead of fixing the call",
+   "Blaming the library when the caller forgot await"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "js-async-08",
+  "q": "How do you retry a flaky async call safely?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Retry only operations that are safe to repeat, with a fixed maximum number of attempts, exponential backoff and random jitter. Each attempt gets its own timeout. Stop on errors that cannot succeed later, such as validation or authorisation failures.",
+  "long": "<p>Three rules. First, idempotency: a retry must not change the result if the first attempt already succeeded, so reads are safe and writes need an idempotency key. Second, a cap: three or four attempts at most, then a clear error. Third, a delay that grows and has jitter, for example <code>base * 2 ** attempt</code> plus a random amount, so clients do not retry in lockstep.</p>\n<p>Code shape: a loop with <code>try</code> and <code>await</code>, sleep between attempts, and a check that rethrows non-retryable errors at once. The retry example in this topic shows the loop. In a real service, add a circuit breaker so a dependency that is down is not hit on every request.</p>",
+  "followups": [
+   "How would you add jitter?",
+   "When should you stop retrying and open a circuit breaker?"
+  ],
+  "mistakes": [
+   "Retrying a payment without an idempotency key",
+   "Retrying errors that will never succeed, such as a 400 response"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

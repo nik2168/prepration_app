@@ -1,0 +1,197 @@
+<p class="key">Interviewers check that you can store and serve files safely: picking a storage class with a lifecycle rule, keeping buckets private by default, using presigned URLs so big uploads skip your servers, and knowing what S3 guarantees about consistency and durability. Expect "how would you secure a log bucket?" or "design file upload for a 2 GB video".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> S3 is a huge, cheap warehouse for files. You do not rent shelves; you put a file in with a label (its key) and take it out by the same label. The warehouse keeps several copies in different buildings, so a fire in one does not lose your files. You can tell it to move old boxes to a cheaper back room, or to throw them out after a year. A presigned URL is a one-time pass you hand to a visitor: it opens one specific box, for a short time, without giving them the keys to the warehouse.</div>
+<div class="def"><b>Definition</b> Amazon S3 (Simple Storage Service) is object storage. Objects (files and their metadata) live in buckets, are addressed by a key, and can be up to 5 TB each. S3 is designed for 99.999999999% (eleven nines) durability of objects.</div>
+<ul>
+<li><b>Pick the class by access pattern:</b> Standard for hot data, Intelligent-Tiering when access is unpredictable, Glacier classes for archive.</li>
+<li><b>Keep buckets private:</b> Block Public Access is on by default for new buckets; grant access through IAM and bucket policies.</li>
+<li><b>Upload big files directly:</b> use multipart upload, and presigned URLs so the browser or phone sends bytes to S3 instead of to your server.</li>
+<li><b>Consistency:</b> reads after a successful write are strongly consistent, including list operations, so the object you just wrote is what you read back.</li>
+<li><b>Lifecycle:</b> rules move objects to cheaper classes or expire them, and can clean up old versions.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Buckets, keys and objects</h3><p>A bucket has a globally unique name but lives in one Region. Keys look like paths (<code>invoices/2026/12/A-101.pdf</code>), but S3 is flat: the slashes are just characters that tools display as folders.</p></div>
+<div><h3>Storage classes</h3><p>The same object API, with different prices for storage, retrieval and minimum storage time. Standard for frequent reads; Standard-IA and One Zone-IA for infrequent reads; Glacier Instant, Flexible and Deep Archive for archive, with slower or costlier retrieval.</p></div>
+<div><h3>Versioning</h3><p>With versioning on, an overwrite or delete keeps the old version. A delete adds a <b>delete marker</b> instead of removing data. It protects against mistakes and ransomware-style overwrites, and it costs storage, so pair it with a lifecycle rule for old versions.</p></div>
+<div><h3>Presigned URLs</h3><p>A URL with a signature from your credentials and an expiry. Anyone with the URL can GET or PUT that one key until it expires. With SigV4 the maximum validity is 7 days.</p></div>
+<div><h3>Replication</h3><p>Cross-Region replication (CRR) and same-Region replication (SRR) copy new objects to another bucket asynchronously. Both buckets need versioning. It is for disaster recovery, compliance or latency, not for backups alone: a bad delete replicates too unless versions are kept.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Browser -> API server: request upload URL
+API server -> S3: create presigned PUT (key, expiry)
+API server --> Browser: presigned URL
+Browser -> S3: PUT bytes directly
+S3 -> Lambda: ObjectCreated event
+Lambda -> Database: save metadata
+@hi S3
+</pre><figcaption>Figure. The API server signs a URL and steps out; the bytes go straight from the browser to S3, and an event triggers the next step.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is a large file upload, done the way most production systems do it.</p>
+<ol class="steps">
+<li><b>Ask for permission.</b> The client sends the file name, size and type to your API. The API checks the user may upload and records a pending file row.</li>
+<li><b>Choose the upload method.</b> Files up to 5 GB can go in a single PUT. Above 100 MB, multipart upload is the normal choice: the file is split into parts of 5 MB to 5 GB (up to 10,000 parts), uploaded in parallel and retried part by part.</li>
+<li><b>Sign the URLs.</b> The server creates presigned URLs (one per part, or one for a single PUT) with a short expiry, and returns them.</li>
+<li><b>Upload in parallel.</b> The client PUTs each part straight to S3 and keeps the ETag S3 returns for each part.</li>
+<li><b>Complete.</b> The client (or server) calls CompleteMultipartUpload with the list of part numbers and ETags. Until that call, the parts are not an object; an incomplete multipart upload should be cleaned up by a lifecycle rule.</li>
+<li><b>React to the event.</b> An ObjectCreated event goes to SQS, SNS, EventBridge or Lambda, which can scan the file, create a thumbnail or update the database.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API, S3, Worker
+Client -> API: start upload (name, size)
+API --> Client: upload id, presigned part URLs
+Client -> S3: PUT part 1..n (parallel)
+S3 --> Client: ETag per part
+Client -> API: complete (part ETags)
+API -> S3: CompleteMultipartUpload
+S3 -> Worker: ObjectCreated event
+@num
+</pre><figcaption>Figure. Simplified. The bytes never pass through the API; the API only signs and records.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A presigned upload URL and a multipart plan, with boto3. The arithmetic runs without an AWS account; the presign call needs credentials.</p>
+<pre><code class="py">import math
+import boto3
+
+BUCKET = "uploads-prod"
+PART_SIZE = 100 * 1024 * 1024  # 100 MB parts
+MAX_PARTS = 10_000
+
+def plan_parts(size_bytes: int) -> int:
+    parts = math.ceil(size_bytes / PART_SIZE)
+    if parts > MAX_PARTS:
+        raise ValueError("increase PART_SIZE: too many parts")
+    return parts
+
+def presign_put(key: str, expires: int = 900) -> str:
+    s3 = boto3.client("s3", region_name="ap-south-1")
+    return s3.generate_presigned_url(
+        "put_object",
+        Params={"Bucket": BUCKET, "Key": key, "ContentType": "video/mp4"},
+        ExpiresIn=expires,  # seconds; SigV4 allows at most 7 days
+    )
+
+if __name__ == "__main__":
+    size = 2 * 1024 * 1024 * 1024  # a 2 GB video
+    print("parts needed:", plan_parts(size))
+    print(presign_put("videos/A-101.mp4")[:60] + "...")
+</code></pre>
+<p>Output (the URL's signature part varies, so only its start is shown):</p>
+<pre><code class="txt">parts needed: 21
+https://uploads-prod.s3.ap-south-1.amazonaws.com/videos/A-101.mp4?X-Amz-Alg...</code></pre>
+<p>The commands people type to inspect and secure a bucket:</p>
+<pre><code class="sh"># Block all public access on the bucket (the safe default).
+aws s3api put-public-access-block --bucket uploads-prod \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+# Turn on versioning, then add a lifecycle rule for old versions and stale multipart uploads.
+aws s3api put-bucket-versioning --bucket uploads-prod \
+  --versioning-configuration Status=Enabled
+
+# Move objects under logs/ to Glacier Instant Retrieval after 30 days; expire after 365.
+aws s3api put-bucket-lifecycle-configuration --bucket uploads-prod \
+  --lifecycle-configuration file://lifecycle.json
+
+# Count and size of objects under a prefix (rough cost check).
+aws s3 ls s3://uploads-prod/logs/ --recursive --summarize</code></pre>
+<h3>Going deeper</h3>
+<p>Two details come up in senior interviews. First, <b>request rate per prefix</b>: S3 scales to at least 3,500 PUT, COPY, POST or DELETE requests and 5,500 GET or HEAD requests per second for each prefix. Spreading keys over many prefixes raises the ceiling, though recent S3 behaviour means a hot single prefix is usually fine for normal workloads, so check the current guidance before designing around it. Second, <b>the ETag</b> of a multipart object is not the MD5 of the whole file; it is an MD5 of the part MD5s plus the part count. Compare checksums with the S3 checksum features instead.</p>
+
+<h2>In a real system</h2>
+<p>S3 sits at the edge of most data pipelines: it holds user uploads, generated reports, logs and backups. Services talk to it over HTTPS with IAM roles, not long-lived keys. A CDN (CloudFront) usually sits in front of public or semi-public content, and reads it from the bucket through Origin Access Control so the bucket stays private.</p>
+<p><b>How it scales.</b> S3 itself scales without you provisioning anything. The limits you hit are request rates per prefix and your own upload bandwidth. Multipart upload and parallel parts are how a single large file goes fast. The API server should stay out of the data path entirely.</p>
+<p><b>How it fails.</b> S3 durability is very high, but availability is a service promise of about 99.9% for Standard, so design the client to retry with backoff and to resume multipart uploads. Accidental deletes are the real risk: versioning and MFA Delete, plus object lock for compliance data, protect against them. A replicated bucket protects against a Region outage, not against a bad delete.</p>
+<p><b>A static site, end to end.</b> Build the site into a private bucket, serve it through CloudFront with Origin Access Control, and point Route 53 at the distribution with an alias record. Invalidate CloudFront on deploy, or version the file names so you never need to. Compared with hosting on a server, the bucket costs almost nothing when idle and cannot be taken down by a traffic spike on one machine.</p>
+<p><b>Events and processing.</b> S3 can send an event on object create or delete to Lambda, SQS, SNS or EventBridge. EventBridge is the most flexible choice because rules can filter on bucket, prefix and suffix, and several targets can react to the same event. Make the consumer idempotent: an event can be delivered more than once, and S3 does not promise the order of events for the same key.</p>
+<p><b>How you monitor it.</b> S3 request metrics and storage metrics in CloudWatch (per bucket, with request metrics enabled for per-prefix views); S3 server access logs or CloudTrail data events for who read what; AWS Cost Explorer and storage lens for where the bytes and the money are; alarms on bucket size growth and on 4xx or 5xx error rates.</p>
+<table>
+<thead><tr><th>Number</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Object size</td><td>5 TB maximum</td><td>Large media needs multipart upload</td></tr>
+<tr><td>Single PUT</td><td>5 GB maximum</td><td>Above this, multipart is required</td></tr>
+<tr><td>Multipart parts</td><td>Up to 10,000, 5 MB to 5 GB each</td><td>Sets the minimum part size for a big file</td></tr>
+<tr><td>Presigned URL</td><td>Up to 7 days (SigV4)</td><td>Keep upload URLs short-lived</td></tr>
+</tbody>
+</table>
+
+<p>Encryption is on by default. Since early 2023 every new object is encrypted with SSE-S3 (keys managed by S3), at no extra charge. SSE-KMS adds a key you control in AWS KMS, with its own access policy and an audit trail, and each object read or write then calls KMS, which has a request cost and a per-second quota. Choose SSE-KMS when auditors need to see key use or when a second control on access is required, and say that the cost is per request, not per gigabyte.</p>
+
+<h2>Design it</h2>
+<p>The design is the key layout, the bucket policy and the upload state. The key layout should carry the owner and the purpose so lifecycle rules and IAM policies can match prefixes. The metadata lives in the database, not in S3 tags or key names alone.</p>
+<pre><code class="json">{
+  "Rules": [
+    {
+      "ID": "logs-to-archive",
+      "Filter": {"Prefix": "logs/"},
+      "Status": "Enabled",
+      "Transitions": [{"Days": 30, "StorageClass": "GLACIER_IR"}],
+      "Expiration": {"Days": 365}
+    },
+    {
+      "ID": "clean-incomplete-uploads",
+      "Filter": {"Prefix": ""},
+      "Status": "Enabled",
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 7}
+    }
+  ]
+}</code></pre>
+<p>The upload state lives in the database: one row per upload with the owner, the object key, the S3 upload id, the status (pending, complete, failed) and the list of part ETags. The row, not the bucket, answers "did this upload finish?".</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost and limits</th><th>Retrieval</th></tr></thead>
+<tbody>
+<tr><td>S3 Standard</td><td>Hot data, read often, user uploads</td><td>Highest storage price; no retrieval fee</td><td>Milliseconds</td></tr>
+<tr><td>Intelligent-Tiering</td><td>Access pattern unknown</td><td>Monitoring fee per object; moves between tiers for you</td><td>Milliseconds in frequent tiers</td></tr>
+<tr><td>Standard-IA or One Zone-IA</td><td>Read rarely, but must be available fast</td><td>Lower storage price; retrieval fee; minimum 30 days; One Zone is a single AZ</td><td>Milliseconds</td></tr>
+<tr><td>Glacier Flexible or Deep Archive</td><td>Compliance archives, cold backups</td><td>Cheapest storage; minimum 90 or 180 days; slow restore</td><td>Minutes to hours</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with Standard and let a lifecycle rule move objects down once you know their access pattern. Use Intelligent-Tiering when you cannot predict access. Use Glacier only when a restore taking hours is acceptable. Every choice has a minimum storage duration and a retrieval charge, so a short-lived object in an archive class costs more than it saves.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a public bucket by accident.</b> A policy or ACL that grants public read exposes every object. Fix: keep Block Public Access on at account level, disable ACLs (bucket owner enforced), and serve public content through CloudFront with OAC.</div>
+<div class="trap"><b>Pitfall: uploads through the API server.</b> The server handles every byte, runs out of memory or times out on big files, and costs bandwidth twice. Fix: presigned URLs and multipart upload; the server only signs and records.</div>
+<div class="trap"><b>Pitfall: no lifecycle rule for incomplete multipart uploads.</b> Parts stay in the bucket and are billed, and nobody sees them. Fix: an AbortIncompleteMultipartUpload rule, for example after 7 days.</div>
+<div class="trap"><b>Pitfall: expiring the wrong thing.</b> A lifecycle expiry on a versioned bucket keeps the old versions, so storage keeps growing. Fix: add NoncurrentVersionExpiration to the rule.</div>
+<div class="trap"><b>Pitfall: treating replication as a backup.</b> A delete or a bad overwrite replicates. Fix: versioning on both buckets, object lock where compliance requires it, and a separate backup policy.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> VoiceLens's AWS setup, built with Terraform, covers ECS Fargate, a load balancer, a VPC, RDS and CloudWatch logs. The stored notes do not say it used S3, so do not describe an S3 design from that project. Use the upload pattern above as the general answer, and do not attach it to VoiceLens unless you remember it being there. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Did any project store files in S3? If so, which bucket policy, storage class and lifecycle rule did you use, and how were uploads done? Have the answer ready from your own memory, or leave S3 out of the project story rather than guess.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>S3 stores objects by key in buckets; objects can be up to 5 TB; durability is designed for eleven nines.</li>
+<li>Pick a storage class by access pattern; lifecycle rules move and expire objects. Mind minimum durations and retrieval fees.</li>
+<li>Keep buckets private: Block Public Access, IAM and bucket policies, and CloudFront with OAC for public reads.</li>
+<li>Big uploads use multipart (required above 5 GB, recommended above 100 MB), with presigned URLs so bytes bypass your servers.</li>
+<li>Presigned URLs expire; with SigV4 the maximum is 7 days.</li>
+<li>S3 reads after writes are strongly consistent, including list operations.</li>
+<li>Versioning protects against deletes and overwrites; replication does not replace backup.</li>
+<li>Abort incomplete multipart uploads with a lifecycle rule, or the parts quietly cost money.</li>
+</ul></div>
+<details class="quiz"><summary>What are the main S3 storage classes and when do you use each?</summary><p>Standard for frequently read data; Intelligent-Tiering when access is unknown; Standard-IA or One Zone-IA for infrequent but fast access; Glacier Instant, Flexible or Deep Archive for archives with slower restores.</p></details>
+<details class="quiz"><summary>What is S3 versioning and why does it matter?</summary><p>Versioning keeps every version of an object. A delete adds a delete marker instead of removing data, which protects against accidental deletes and overwrites. Old versions cost storage, so expire them with a lifecycle rule.</p></details>
+<details class="quiz"><summary>What does S3 cross-region replication give you, and what does it not?</summary><p>It asynchronously copies new objects to a bucket in another Region, which helps with Region-level disaster recovery and compliance. It does not protect against deletes or bad writes unless versions are kept, so it is not a backup on its own.</p></details>
+<details class="quiz"><summary>What is a presigned URL?</summary><p>A URL carrying a signature from your credentials and an expiry. It lets the holder GET or PUT one key until it expires, without AWS credentials. With SigV4 the maximum is 7 days.</p></details>
+<details class="quiz"><summary>How would you let users upload a 2 GB video without sending it through your servers?</summary><p>The API issues presigned URLs for a multipart upload. The client uploads parts in parallel straight to S3, then completes the upload. An ObjectCreated event starts processing.</p></details>
+<details class="quiz"><summary>What is the minimum part size and maximum part count for multipart upload?</summary><p>Parts are 5 MB to 5 GB, and a multipart upload can have up to 10,000 parts. Multipart is required above 5 GB and recommended above 100 MB.</p></details>
+<details class="quiz"><summary>How do you secure a bucket that holds centralized logs?</summary><p>Keep Block Public Access on, disable ACLs, grant write only to the log-delivering service with a bucket policy, enable versioning and object lock where needed, encrypt with SSE-KMS, and restrict read access to a small IAM role.</p></details>
+<details class="quiz"><summary>What consistency does S3 give?</summary><p>Strong read-after-write consistency for PUT and DELETE, and for list operations. After a successful write, a read returns the new data.</p></details>
+<details class="quiz"><summary>Why is the ETag of a multipart object not a plain MD5?</summary><p>It is derived from the MD5 of the part MD5s and the part count, so it is not the MD5 of the whole file. Use S3 checksums to verify integrity.</p></details>
+<details class="quiz"><summary>How do you keep a public website in S3 private to the bucket?</summary><p>Keep the bucket private and serve it through CloudFront, with Origin Access Control allowing only CloudFront to read the objects.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/Introduction.html">What is Amazon S3</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html">Amazon S3 storage classes</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html">Managing your storage lifecycle</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html">Using versioning in S3 buckets</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html">Sharing objects with presigned URLs</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html">Uploading and copying objects using multipart upload</a>, AWS documentation</li>
+<li><a href="https://aws.amazon.com/s3/consistency/">Amazon S3 data consistency model</a>, AWS</li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html">Blocking public access to your Amazon S3 storage</a>, AWS documentation</li>
+</ul>

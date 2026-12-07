@@ -1,0 +1,227 @@
+<p class="key">Interviewers check that you know an embedding is a fixed-length vector where closeness means similarity, that you can choose and justify a similarity measure (cosine, dot product or Euclidean distance), that the query and the stored vectors must come from the same model, and that you can search millions of vectors quickly with an approximate index and know what that costs in recall. Expect it as a concept question, then "how would you build semantic search?" with follow-ups on chunking, filters and re-ranking.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Picture a map where each piece of text has a set of coordinates. "Dog" and "puppy" are close together, "invoice" is far away. The coordinates are a list of numbers called a vector, and a model learned where to put each text so that similar meanings land near each other. To find related text, you convert the question to coordinates and look for the nearest points.</div>
+<div class="def"><b>Definition</b> An embedding is a fixed-length vector of numbers produced by a model for a piece of text, image or other item, so that items with similar meaning have vectors that point in similar directions. Semantic search ranks stored vectors by similarity to the query vector.</div>
+<ul>
+<li><b>Size:</b> a vector has a fixed number of dimensions, from a few hundred to a few thousand numbers.</li>
+<li><b>Similarity:</b> cosine similarity is the usual choice for text, because it ignores vector length.</li>
+<li><b>Same model everywhere:</b> stored vectors and query vectors must come from one model version. Changing the model means re-embedding everything.</li>
+<li><b>Search at scale:</b> exact search checks every vector. Approximate indexes such as HNSW trade a little recall for much faster queries.</li>
+<li><b>Not generation:</b> embeddings return numbers, not text. Use them for search, retrieval (RAG), clustering, deduplication and routing.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The vector</h3><p>A list such as [0.12, -0.50, 0.33, ...]. Individual dimensions do not have human names, and you cannot read a meaning off one number. Only the relations between vectors matter.</p></div>
+<div><h3>Cosine similarity</h3><p>The cosine of the angle between two vectors: the dot product divided by the product of their lengths. It runs from -1 to 1, and it ignores length, so a long document and a short one with the same direction score the same.</p></div>
+<div><h3>Dot product and Euclidean distance</h3><p>The dot product mixes direction and length, so longer vectors can score higher. Euclidean (L2) distance measures the straight-line gap. For unit-length vectors, the squared L2 distance equals 2 minus 2 times the cosine, so all three give the same ranking. Many embedding APIs return normalised vectors for this reason.</p></div>
+<div><h3>Bi-encoder and cross-encoder</h3><p>A <b>bi-encoder</b> embeds the query and each document separately, then compares vectors: fast, and documents can be pre-computed. A <b>cross-encoder</b> reads the query and one document together: slower, more accurate, so it is used to re-rank a short list.</p></div>
+<div><h3>How the vector is made</h3><p>A transformer reads the text and its token outputs are pooled (for example averaged) into one vector. Sentence-embedding models are trained so that paraphrases end up close, often with a contrastive loss over pairs of similar and dissimilar texts.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Document chunks -> Embedding model: text to vector
+Embedding model -> Vector index: store vectors
+Query -> Embedding model: same model
+Vector index -> Top-k: nearest by cosine
+Top-k --> Re-ranker: optional, cross-encoder
+Vector index = pgvector, HNSW
+Embedding model = one version, fixed
+@hi Vector index
+</pre><figcaption>Figure. Documents and queries pass through the same embedding model. The index returns the nearest stored vectors, which can be re-ranked before use.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Semantic search over a document collection, step by step:</p>
+<ol class="steps">
+<li><b>Chunk.</b> Split documents into pieces, often a few hundred tokens each, with some overlap so a sentence at a boundary is not lost.</li>
+<li><b>Embed.</b> Send each chunk through the embedding model and get a vector of fixed length d.</li>
+<li><b>Store.</b> Save the vector, the chunk text, the document ID and filter fields such as tenant, district or date, in the same row or with a linked ID.</li>
+<li><b>Index.</b> Build an approximate index (HNSW is common) so search does not check every row.</li>
+<li><b>Query.</b> Embed the user's question with the same model and version.</li>
+<li><b>Search.</b> Apply the metadata filter, then return the k nearest vectors by cosine distance.</li>
+<li><b>Re-rank and use.</b> Optionally re-rank with a cross-encoder, then pass the best chunks to the application or the LLM.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: App, Embedding model, Vector index
+App -> Embedding model: embed(question)
+Embedding model --> App: vector of length d
+App -> Vector index: top-k by cosine, filter tenant
+Vector index --> App: chunks and scores
+note App: check scores against a threshold
+</pre><figcaption>Figure. A query needs two calls: one to embed the question, one to find the nearest chunks. The filter must run in the same step as the search.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>Exact search computes the similarity between the query and every stored vector, which is simple and gives perfect recall but costs time proportional to the number of vectors. HNSW (hierarchical navigable small world) builds layered graphs of neighbours, so a search hops through a few links instead of scanning everything. It trades memory and build time for speed, and its recall depends on tuning parameters such as the number of links per node and the search breadth. IVF instead clusters vectors and searches only the nearest clusters, which uses less memory but needs training and can miss neighbours near cluster borders.</p>
+
+<h2>Hands-on</h2>
+<p>This script compares three toy vectors with cosine similarity, using only the standard library. Real embeddings have hundreds of dimensions, but the arithmetic is the same. Run it with <code>python3 similarity.py</code>.</p>
+<pre><code class="py">import math
+
+def cosine(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    return dot / (na * nb)
+
+docs = {
+    "refund policy": [0.9, 0.1, 0.0],
+    "puppy care":    [0.0, 0.2, 0.9],
+    "money back":    [0.8, 0.2, 0.1],
+}
+query = [1.0, 0.0, 0.0]   # toy vector for "how do I get my money back?"
+ranked = sorted(docs.items(), key=lambda kv: cosine(query, kv[1]), reverse=True)
+for name, vec in ranked:
+    print(f"{name:15s} {cosine(query, vec):.3f}")
+print("length ignored:", round(cosine([1, 2], [2, 4]), 3))</code></pre>
+<pre><code class="py"># Output
+refund policy   0.994
+money back      0.963
+puppy care      0.000
+length ignored: 1.0</code></pre>
+<p>The last line shows the point of cosine: [2, 4] is twice [1, 2], and the similarity is exactly 1.</p>
+
+<p>In PostgreSQL with the pgvector extension, the same idea is a table, an index and an ordered query. The <code>&lt;=&gt;</code> operator is cosine distance, so similarity is 1 minus the distance:</p>
+<pre><code class="sql">CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE chunks (
+  id        BIGSERIAL PRIMARY KEY,
+  tenant_id INT NOT NULL,
+  doc_id    BIGINT NOT NULL,
+  body      TEXT NOT NULL,
+  embedding vector(1536) NOT NULL,   -- must match the model's dimension
+  model     TEXT NOT NULL            -- the model version that made it
+);
+
+CREATE INDEX chunks_embedding_hnsw
+  ON chunks USING hnsw (embedding vector_cosine_ops);
+
+-- query: $1 is the question's vector, $2 the tenant
+SELECT id, body, 1 - (embedding &lt;=&gt; $1) AS similarity
+FROM chunks
+WHERE tenant_id = $2
+ORDER BY embedding &lt;=&gt; $1
+LIMIT 5;</code></pre>
+<p>Notice the filter sits in the same query as the search. Filtering after a top-k search can return fewer results than asked for, and a missing <code>tenant_id</code> filter can leak another customer's documents.</p>
+
+<h2>In a real system</h2>
+<p>The embedding model runs as a service or an API call. The index lives beside the data, and ingestion runs asynchronously so uploads do not wait for embedding.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Operator console
+tier Edge: API gateway
+tier Services: Query API, Embedding service
+tier Async: Ingest queue, Ingest worker
+tier Data: Vector index, Document store
+Web app -> API gateway: question
+Operator console -> API gateway: upload
+API gateway -> Query API: question
+Query API -> Embedding service: embed
+Query API -> Vector index: nearest chunks
+API gateway -> Document store: file
+Document store -> Ingest queue: new document
+Ingest queue -> Ingest worker: chunk and embed
+Ingest worker -> Vector index: upsert vectors
+@hi Vector index
+</pre><figcaption>Figure. Writes go through a queue and a worker; reads call the embedding service and then the index. The index is the one place where both paths meet.</figcaption></figure>
+
+<p>Scaling, failure and monitoring:</p>
+<ul>
+<li><b>Scale:</b> index memory grows with count times dimension times bytes per number. Use smaller dimensions or quantised vectors when memory is tight.</li>
+<li><b>Model change:</b> a new model version means a new index, built in the background and switched over once it is ready. Keep the model name in each row.</li>
+<li><b>Stale data:</b> when a document changes, delete and re-embed its chunks; track the document version in the chunk row.</li>
+<li><b>Failure:</b> the embedding API can time out or rate-limit. Queue ingest work with retries; for queries, return a clear error or fall back to keyword search.</li>
+<li><b>Monitor:</b> query latency at p95, recall measured against exact search on a sample, empty-result rate, and the score distribution of answers users accept.</li>
+</ul>
+
+<h3>Numbers to know</h3>
+<p class="eq"><span>1,000,000 vectors</span> × <span>1,536 dimensions</span> × <span>4 bytes</span> = <b>6.1 GB</b> of raw float32 data, before the index</p>
+<table>
+<thead><tr><th>Model (example)</th><th>Dimensions</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>all-MiniLM-L6-v2</td><td>384</td><td>Small, fast, open model</td></tr>
+<tr><td>text-embedding-3-small</td><td>1,536</td><td>Hosted; can be shortened</td></tr>
+<tr><td>text-embedding-3-large</td><td>3,072</td><td>Hosted; higher cost per vector</td></tr>
+</tbody>
+</table>
+<p>Dimensions are a model property, so they are fixed once you pick a model. Check the current model list before quoting prices or defaults.</p>
+
+<h2>Design it</h2>
+<p>Keep the embedder and the store behind interfaces. Then you can change the model or the index without touching the question-answering code.</p>
+<figure class="dg" data-type="class"><pre>
+interface Embedder
+  + embed(texts: list): list
+interface VectorStore
+  + upsert(rows: list): None
+  + search(vector, k, tenant): list
+class PgVectorStore
+class Retriever
+  + retrieve(question, tenant): list
+VectorStore <|.. PgVectorStore
+Retriever --> Embedder : uses
+Retriever --> VectorStore : uses
+</pre><figcaption>Figure. The retriever depends on two interfaces. Each can be swapped without changing the other.</figcaption></figure>
+
+<pre><code class="py">class Retriever:
+    def __init__(self, embedder: Embedder, store: VectorStore, min_score=0.6):
+        self.embedder = embedder
+        self.store = store
+        self.min_score = min_score
+
+    def retrieve(self, question: str, tenant: int, k: int = 5):
+        qvec = self.embedder.embed([question])[0]
+        hits = self.store.search(qvec, k=k, tenant=tenant)
+        # drop weak matches instead of passing noise to the LLM
+        return [h for h in hits if h.similarity &gt;= self.min_score]</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Index</th><th>Recall</th><th>Speed and memory</th></tr></thead>
+<tbody>
+<tr><td>Exact (brute force)</td><td>Perfect</td><td>Simple; slow as the count grows</td></tr>
+<tr><td>HNSW</td><td>High, tunable</td><td>Fast queries; more RAM, slower builds</td></tr>
+<tr><td>IVF</td><td>Good with tuning</td><td>Less memory; needs training; border misses</td></tr>
+</tbody>
+</table>
+<p>For a few tens of thousands of vectors, exact search in pgvector is often fast enough, and it keeps the code simple. As the collection grows, use HNSW and measure recall against exact results on a sample. For queries that need exact names, IDs or codes, combine vector search with keyword search, because embeddings can blur exact tokens.</p>
+<p>How to combine the two lists is a common follow-up. Reciprocal rank fusion (RRF) is simple and robust: each result scores 1 divided by (k + rank) in each list, with k often set to 60, and the scores are added. It needs no score calibration, which is useful because keyword scores and cosine similarities live on different scales. A weighted sum of normalised scores also works, but it needs tuning on your own data.</p>
+<p>Two more choices belong in the design answer. A reranker can be a hosted API or a small cross-encoder you run yourself; the first is quicker to start, the second gives you control over cost and data location. And a metadata filter should be cheap: index the columns you filter on, or the search may scan far more rows than the filter keeps.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Mixing models.</b> Documents embedded with one model and queries with another give scores that look reasonable and mean nothing. <i>Fix:</i> store the model name with each vector and refuse to search across different models.</div>
+<div class="trap"><b>Pitfall: One threshold for every model.</b> Similarity scores are not calibrated across models or languages. <i>Fix:</i> tune the cut-off on your own labelled pairs, per model.</div>
+<div class="trap"><b>Pitfall: Chunks that are too big or too small.</b> Big chunks dilute the meaning; tiny ones lose context. <i>Fix:</i> test a few sizes against a question set and keep the one with the best recall.</div>
+<div class="trap"><b>Pitfall: Filtering after the search.</b> Top-k first, tenant filter second, can return fewer results or another tenant's data. <i>Fix:</i> apply the tenant and status filters inside the same query.</div>
+<div class="trap"><b>Pitfall: Exact tokens go missing.</b> A complaint number or a policy code may not rank first in embedding space. <i>Fix:</i> add keyword search and merge the results.</div>
+
+<div class="mine"><b>From my projects: PGRS</b> The WhatsApp intake pipeline routes 40,000+ grievances a month to the right departments using RAG, with PDF complaint generation. RAG usually means embedding text and searching for the relevant material, which is the retrieval step on this page. The sources do not name the embedding model, so describe the approach in general terms. <i>How to say it:</i> "The retrieval step has to use the same model for indexing and for queries, and routing quality must be checked on labelled examples before it is trusted." <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which embedding model and vector store did the RAG pipeline use, what chunk size and overlap did you pick, and how did you measure routing accuracy? The sources name RAG but not these choices.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>An embedding is a fixed-length vector; closeness in the vector space means similarity in meaning.</li>
+<li>Cosine similarity ignores length and is the usual default for text.</li>
+<li>For unit-length vectors, cosine, dot product and Euclidean distance give the same ranking.</li>
+<li>Bi-encoders are fast for retrieval; cross-encoders are slower and more accurate for re-ranking.</li>
+<li>Query and stored vectors must come from the same model version.</li>
+<li>HNSW gives fast approximate search with a recall trade-off; exact search is simplest for small sets.</li>
+<li>Filters such as tenant must run inside the search, not after it.</li>
+</ul></div>
+<details class="quiz"><summary>What is an embedding?</summary><p>A fixed-length vector of numbers produced by a model for a piece of content, arranged so that similar meanings lie close together. It is used for comparison and search, not for producing text.</p></details>
+<details class="quiz"><summary>Why is cosine similarity preferred for text?</summary><p>It measures the angle between vectors and ignores their length, so the score reflects direction (meaning) and not how long the text was or how the model scaled the vector.</p></details>
+<details class="quiz"><summary>When do cosine similarity and Euclidean distance give the same ranking?</summary><p>When the vectors are normalised to unit length. Then squared Euclidean distance equals 2 minus 2 times the cosine, so ordering by either gives the same result.</p></details>
+<details class="quiz"><summary>What is the difference between a bi-encoder and a cross-encoder?</summary><p>A bi-encoder embeds query and document separately and compares vectors, which is fast and allows precomputed documents. A cross-encoder reads the pair together, which is more accurate but must run for each candidate, so it is used to re-rank.</p></details>
+<details class="quiz"><summary>Why must the query and the stored vectors use the same model?</summary><p>Each model defines its own vector space. Vectors from different models are not comparable, so similarity scores between them are meaningless even if they look like numbers.</p></details>
+<details class="quiz"><summary>What does HNSW trade for speed?</summary><p>It gives fast approximate nearest-neighbour search by walking a layered graph, at the cost of some recall and more memory and build time. Recall is tuned with graph and search parameters.</p></details>
+<details class="quiz"><summary>When is exact search good enough?</summary><p>When the collection is small enough that scanning every vector meets the latency target, such as tens of thousands of rows. It gives perfect recall and needs no index tuning.</p></details>
+<details class="quiz"><summary>How do you change the embedding model in production?</summary><p>Build a new index with the new model in the background, check recall on a labelled set, then switch reads over. Keep the old index until the switch is proven, and store the model name on each row.</p></details>
+<details class="quiz"><summary>Why can embeddings miss a query that contains an exact code or ID?</summary><p>Embeddings capture meaning, so exact strings may not rank first. Hybrid search, which merges keyword matching with vector similarity, covers these cases.</p></details>
+<details class="quiz"><summary>How big are raw vectors for a million chunks at 1,536 dimensions?</summary><p>About 6.1 GB as float32 (1,000,000 × 1,536 × 4 bytes), before the index overhead. Smaller dimensions or quantisation reduce this.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/1908.10084">Reimers and Gurevych, Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks</a>, arXiv (2019)</li>
+<li><a href="https://arxiv.org/abs/1603.09320">Malkov and Yashunin, Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs</a>, arXiv (2016)</li>
+<li><a href="https://arxiv.org/abs/2210.07316">Muennighoff et al., MTEB: Massive Text Embedding Benchmark</a>, arXiv (2022)</li>
+<li><a href="https://platform.openai.com/docs/guides/embeddings">Embeddings guide, OpenAI documentation</a></li>
+<li><a href="https://github.com/pgvector/pgvector">pgvector: open-source vector similarity search for Postgres (README)</a></li>
+<li><a href="https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2">sentence-transformers/all-MiniLM-L6-v2, model card</a>, Hugging Face</li>
+</ul>

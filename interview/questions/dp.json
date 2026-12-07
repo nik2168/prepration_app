@@ -1,0 +1,226 @@
+[
+ {
+  "id": "dp-01",
+  "q": "How many distinct ways are there to climb n stairs taking one or two steps at a time?",
+  "kind": "coding",
+  "level": "junior",
+  "sec": 3,
+  "short": "ways(n) = ways(n-1) + ways(n-2). Fill a table or keep the last two values: O(n) time, O(1) space. Naive recursion is exponential.",
+  "long": "<p>The last move was either one step from n - 1 or two steps from n - 2, so ways(n) = ways(n - 1) + ways(n - 2) with base cases for 0 and 1. Naive recursion repeats calls and grows about 1.6 times per step. The table keeps only two variables. The notes' run gave 121,393 ways for 25 steps (the naive version made 242,785 calls, the memo 26 cache misses). Say the state and the recurrence first, then the code.</p><pre><code class=\"py\">def naive(n):\n    global calls\n    calls += 1\n    if n &lt;= 1:\n        return 1\n    return naive(n - 1) + naive(n - 2)</code></pre><pre><code class=\"py\">def table(n):\n    a, b = 1, 1\n    for _ in range(n - 1):\n        a, b = b, a + b\n    return b</code></pre>",
+  "followups": [
+   "What changes if steps of size 1, 2 and 3 are allowed?",
+   "How do you handle a set of forbidden steps?"
+  ],
+  "mistakes": [
+   "Using naive recursion without saying it is exponential",
+   "Off-by-one: ways(0) should be 1 by convention"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "dp-02",
+  "q": "Find the length of the longest common subsequence of two strings, and return one such subsequence.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "dp[i][j] is the LCS of the first i and j characters. Match: dp[i-1][j-1] + 1. Otherwise the max of the two neighbours. Walk back from (m, n) to get the string. O(m x n).",
+  "long": "<p>The state is a pair of prefix lengths. On a match, extend the diagonal by one; otherwise take the better of dropping one character from either string. Fill the table, then walk back from the bottom-right corner: on a match, take the character and move diagonally; otherwise move toward the larger neighbour. Reverse the collected characters. The notes' run on ABCBDAB and BDCABA gave length 4 and the subsequence BCBA. Complexity: O(m x n) time and space.</p><pre><code class=\"py\">def lcs(a, b):\n    m, n = len(a), len(b)\n    dp = [[0] * (n + 1) for _ in range(m + 1)]\n    for i in range(1, m + 1):\n        for j in range(1, n + 1):\n            if a[i - 1] == b[j - 1]:\n                dp[i][j] = dp[i - 1][j - 1] + 1\n            else:\n                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])\n    out, i, j = [], m, n\n    while i and j:\n        if a[i - 1] == b[j - 1]:\n            out.append(a[i - 1])\n            i -= 1\n            j -= 1\n        elif dp[i - 1][j] &gt;= dp[i][j - 1]:\n            i -= 1\n        else:\n            j -= 1\n    return dp[m][n], \"\".join(reversed(out))</code></pre>",
+  "followups": [
+   "How would you reduce the space to one row?",
+   "How is this different from the longest common substring?"
+  ],
+  "mistakes": [
+   "Walking back with the wrong comparison, which returns a wrong string even when the length is right"
+  ],
+  "sources": [
+   {
+    "label": "interviewing.io: sliding window and DP interview questions",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "dp-03",
+  "q": "Find the longest common substring of two strings: the characters must be contiguous.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Same table as LCS, but on a mismatch the value is reset to 0 and the answer tracks the maximum seen. O(m x n).",
+  "long": "<p>The difference from LCS is contiguity. dp[i][j] is the length of the common run that ends at a[i-1] and b[j-1]. On a match it is dp[i-1][j-1] + 1; on a mismatch it is 0, because the run is broken. Track the best value seen anywhere in the table. The notes' run on ABABC and BABCA returned 4 for BABC. Complexity: O(m x n) time, O(m x n) space, reducible to one row.</p>",
+  "followups": [
+   "How do you return the substring itself?",
+   "How would a suffix array help for many queries?"
+  ],
+  "mistakes": [
+   "Taking the value from the last cell instead of the maximum over all cells"
+  ],
+  "sources": [
+   {
+    "label": "interviewing.io: sliding window and DP interview questions",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "dp-04",
+  "q": "Given a string and a dictionary, can the string be split into dictionary words?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "ok[i] is True if the first i characters split into words. For each end, try each word that fits before it. O(n x W x L) time, O(n) space.",
+  "long": "<p>State: ok[i] means the first i characters can be segmented. Base: ok[0] is True. For each end position, check every word that ends there; if the prefix before the word is splittable, the end is splittable. The notes' run on applepenapple with apple and pen returned True, and catsandog returned False. A set or trie of words can speed up the lookup.</p><pre><code class=\"py\">def word_break(s, words):\n    ok = [True] + [False] * len(s)\n    for end in range(1, len(s) + 1):\n        for w in words:\n            start = end - len(w)\n            if start &gt;= 0 and ok[start] and s[start:end] == w:\n                ok[end] = True\n                break\n    return ok[len(s)]</code></pre>",
+  "followups": [
+   "How would you return one segmentation?",
+   "How does a trie change the cost?"
+  ],
+  "mistakes": [
+   "Using recursion without memo, which is exponential on strings like aaaa..."
+  ],
+  "sources": [
+   {
+    "label": "GeeksforGeeks: Flipkart interview list",
+    "url": "https://www.geeksforgeeks.org/?p=1156850",
+    "company": "Flipkart",
+    "year": null,
+    "reported": true
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "dp-05",
+  "q": "Coin change: return the fewest coins that make an amount, or -1.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "dp[a] = min over coins c of dp[a - c] + 1, with dp[0] = 0. Greedy is wrong for coins 1, 3, 4. O(amount x coins).",
+  "long": "<p>State: the fewest coins for amount a. Base: dp[0] = 0. For each amount from 1 up, try each coin that fits and take the minimum of dp[a - c] + 1. Unreachable amounts stay infinite, so the answer is -1. The notes' run gave 3 for amount 11 with coins 1, 2, 5; 2 for amount 6 with coins 1, 3, 4 (where greedy gives 3); and -1 for amount 3 with coin 2.</p><pre><code class=\"py\">def min_coins(coins, amount):\n    INF = float(\"inf\")\n    best = [0] + [INF] * amount\n    for a in range(1, amount + 1):\n        for c in coins:\n            if c &lt;= a and best[a - c] + 1 &lt; best[a]:\n                best[a] = best[a - c] + 1\n    return -1 if best[amount] == INF else best[amount]</code></pre>",
+  "followups": [
+   "Why not use greedy with the biggest coin first?",
+   "How many ways are there to make the amount, not the fewest coins?"
+  ],
+  "mistakes": [
+   "Greedy, which fails for coins 1, 3, 4",
+   "Looping over coins in the outer loop, which counts orderings when you want combinations"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "dp-06",
+  "q": "Why does greedy fail for coin change with coins 1, 3 and 4, and what would a correct method look like?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Greedy takes 4 first and gives 4 + 1 + 1 = 3 coins, but 3 + 3 is 2 coins. Use DP over amounts; greedy works only when a proof holds for the coin set.",
+  "long": "<p>Greedy makes the locally best choice at each step. With coins 1, 3 and 4 and amount 6, the local best is 4, which leaves 2; 2 can only be made with two 1s, for 3 coins in total. The optimal split is 3 + 3, two coins. Greedy is correct for some coin sets (canonical ones, where the largest-coin rule is known to work), but that is a property to prove, not assume. DP considers every coin at every amount, so it is correct for any set of coins, at O(amount x coins) cost.</p>",
+  "followups": [
+   "How would you prove greedy works for a coin set?",
+   "What is the cost of DP if the amount is 10^9?"
+  ],
+  "mistakes": [
+   "Claiming greedy is always right for coin change"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "dp-07",
+  "q": "What is the difference between memoisation and tabulation?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Memoisation is top-down: recursion plus a cache, computing only needed states. Tabulation is bottom-up: a loop that fills a table in a fixed order. Same answers; tabulation avoids recursion limits.",
+  "long": "<p>Both solve the same recurrence once per state. Memoisation starts from the final question and recurses, caching each answer, so only the states the answer needs are computed; it reads like the math. Tabulation starts from the base cases and fills the table in an order that guarantees each value is ready. It avoids recursion depth limits and is usually faster in Python. Use memoisation when the recurrence is clear and many states are unreachable; use tabulation when every state is needed.</p>",
+  "followups": [
+   "When would memoisation compute fewer states?",
+   "How does functools.cache help?"
+  ],
+  "mistakes": [
+   "Saying memoisation is always faster, which depends on how many states are needed"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "dp-08",
+  "q": "How do you find the DP state for a new problem?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Ask: what is the smallest prefix, amount or interval that determines the answer? Write it as one sentence, then ask how the last decision changes it.",
+  "long": "<p>Start from the output and ask what a sub-answer must know to be combined. Good states are prefixes (the first i items), amounts (the target so far), intervals (from i to j) or a position plus a small flag (for example, whether you are still in a run). Check the state by hand on a tiny input: can the answer for this state be computed from smaller states only? Then write the recurrence, the base cases and the fill order. Interviewers mostly want to hear that you check the state before coding.</p>",
+  "followups": [
+   "How many states would the state space have for n = 10^5 and two flags?",
+   "What if the state needs the whole history?"
+  ],
+  "mistakes": [
+   "Writing code before the state sentence, then fixing the state mid-way"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "dp-09",
+  "q": "Your memoised function gives right answers alone but wrong answers in a test suite. What do you check?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "A mutable default argument or a module-level cache keeps answers across calls. Check def f(x, memo={}), and create the cache per problem instance or per call.",
+  "long": "<p>The usual cause is a cache that lives longer than it should: a default dict in the signature, a module-level dict, or a cache shared by two problems with different inputs. Because the default is created once, results from one test leak into the next. The fix is to create the cache inside the function or a closure, or to pass it in. Also check that the cache key includes every input that changes the answer; a key that omits one argument returns the wrong value for another.</p>",
+  "followups": [
+   "How would you test that the cache is clean between tests?",
+   "What about functools.cache on a method?"
+  ],
+  "mistakes": [
+   "Keying the cache on only some arguments"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "dp-10",
+  "q": "Compute the maximum sum of non-adjacent numbers in an array (house robber).",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Two running values: the best with the last item taken and the best without. The recurrence needs only the last two states, so space is O(1).",
+  "long": "<p>State: the best total for the first i houses. Each house is taken or skipped; taking it means the previous house is skipped. Keep two numbers, prev and cur, and update <code>cur = max(cur, prev + x)</code>. The notes' run on 2, 7, 9, 3, 1 gave 12 (2 + 9 + 1). The same pattern solves many one-dimension problems with a fixed window of past states.</p><pre><code class=\"py\">def house_robber(nums):\n    prev, cur = 0, 0  # best so far, best two steps back\n    for x in nums:\n        prev, cur = cur, max(cur, prev + x)\n    return cur</code></pre>",
+  "followups": [
+   "What about a circular street?",
+   "How would you return the houses chosen?"
+  ],
+  "mistakes": [
+   "Starting with prev = nums[0] and cur = nums[1], which breaks for short arrays"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "dp-11",
+  "q": "Compute the edit distance (Levenshtein distance) between two strings.",
+  "kind": "coding",
+  "level": "senior",
+  "sec": 3,
+  "short": "dp[i][j] is the cost to turn the first i characters of a into the first j of b. Match: copy the diagonal. Otherwise 1 + min of delete, insert and substitute. O(m x n) time, O(n) space with two rows.",
+  "long": "<p>The table has one row per prefix of a and one column per prefix of b. The first row and column are the costs of inserting or deleting everything. On a matching character the cost is the diagonal value; otherwise it is one more than the cheapest of deleting from a (the cell above), inserting into a (the cell to the left) and substituting (the diagonal). The notes' run gave 3 for kitten to sitting and 3 for an empty string to abc. Only two rows are needed for the distance, which is what the code keeps.</p><pre><code class=\"py\">def edit_distance(a, b):\n    m, n = len(a), len(b)\n    prev = list(range(n + 1))\n    for i in range(1, m + 1):\n        cur = [i] + [0] * n\n        for j in range(1, n + 1):\n            if a[i - 1] == b[j - 1]:\n                cur[j] = prev[j - 1]\n            else:\n                cur[j] = 1 + min(prev[j], cur[j - 1], prev[j - 1])\n        prev = cur\n    return prev[n]</code></pre>",
+  "followups": [
+   "How would you find the edits, not just the count?",
+   "How do you speed it up for fuzzy search over a million words?"
+  ],
+  "mistakes": [
+   "Forgetting the first row and column for empty prefixes"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

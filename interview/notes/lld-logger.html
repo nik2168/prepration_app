@@ -1,0 +1,287 @@
+<p class="key">Interviewers check three things: that you give each logger a level and each output (sink) its own level, that you can say why sinks form a chain and how a new sink plugs in without touching call sites, and that the logger stays safe and fast when many threads write at once. Expect it as a 45-minute design round that starts with "what should a log line look like?"</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a hospital's paper trail. Every note has a seriousness (routine, urgent, emergency). Some notes go only to the nurse's desk, urgent ones also go to a file the doctor reads, and emergencies also ring a bell. A logging framework does the same: each message has a level, each destination (a console, a file, a remote server) decides which levels it takes, and the code that writes the message never needs to know where it ends up.</div>
+<div class="def"><b>Definition</b> A logging framework takes log events from application code, tags each with a <b>level</b> and a <b>logger name</b>, drops those below a threshold, and passes the rest through one or more <b>handlers</b> (sinks) that format and write them.</div>
+<ul>
+<li><b>Two levels of filtering:</b> the logger drops events below its level first; each handler then drops events below its own level.</li>
+<li><b>Levels in order:</b> DEBUG, INFO, WARNING, ERROR, CRITICAL. The same numbers as Python's <code>logging</code> module (10 to 50).</li>
+<li><b>Sinks form a chain:</b> each handler writes what it should and passes the record to the next handler.</li>
+<li><b>Formatting is separate:</b> plain text for people, JSON for log search tools. Swap the formatter without touching a single call site.</li>
+<li><b>Thread safety:</b> two threads must never mix the bytes of two lines in one file.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional.</b></p>
+<ul>
+<li>Log at five levels: DEBUG, INFO, WARNING, ERROR and CRITICAL. Each call is one event with a message and a timestamp.</li>
+<li>Named loggers, for example <code>orders</code> or <code>payments.retry</code>, each with its own level.</li>
+<li>Several sinks at once: a console, a file, and later a remote collector. Each sink has its own level and format.</li>
+<li>Formats are pluggable: a plain line for humans and a JSON line for machines.</li>
+<li>Adding a sink or a format needs no change to existing code.</li>
+</ul>
+<p><b>Non-functional.</b></p>
+<ul>
+<li>Safe under concurrent writes: no interleaved or lost lines within one sink.</li>
+<li>Cheap when the level is off: a DEBUG call that is filtered out does almost no work, so code can leave debug calls in.</li>
+<li>A slow sink (a slow disk or a remote call) must not stall every request thread for long. Say how you would handle it (see Concurrency).</li>
+</ul>
+<p><b>Out of scope.</b> Log rotation by size or time, sampling, shipping to a log server, and reading logs back. Name them, then show how they would fit as sinks or formatters.</p>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+enum Level
+  DEBUG
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+class LogRecord
+  - level: Level
+  - logger: str
+  - message: str
+  - timestamp: float
+interface Formatter
+  + format(record): str
+class PlainFormatter
+class JsonFormatter
+abstract Handler
+  - level: Level
+  - next: Handler
+  + handle(record)
+  + emit(line)
+class ConsoleHandler
+class FileHandler
+class Logger
+  - name: str
+  - level: Level
+  - handler: Handler
+  + log(level, message): bool
+  + info(message): bool
+Logger o-- Handler : head of chain
+Handler o-- Handler : next
+Handler --&gt; Formatter : uses
+Formatter &lt;|.. PlainFormatter
+Formatter &lt;|.. JsonFormatter
+Handler &lt;|-- ConsoleHandler
+Handler &lt;|-- FileHandler
+Logger ..&gt; LogRecord : creates
+LogRecord --&gt; Level : has
+</pre><figcaption>Figure. A logger owns the head of a handler chain; each handler delegates the text to a formatter. Only the handlers do I/O.</figcaption></figure>
+<p>The rule to say out loud: <b>the logger decides what is an event, the handlers decide where it goes, and the formatter decides how it looks.</b> Each piece can be tested alone, and none of them needs to know the others' internals.</p>
+<p>Notice the relations. Ownership (<code>o--</code>) ties a handler's life to the logger that uses it. A dependency (<code>..&gt;</code>) marks <code>LogRecord</code> as a short-lived value: it is created, passed along and dropped, never shared or changed.</p>
+
+<h2>Patterns used and why</h2>
+<div class="cards">
+<div><h3>Chain of Responsibility</h3><p><b>Sinks.</b> Each handler checks its own level, writes, then calls <code>next.handle()</code>. You can add a sink by linking one more handler, and a handler can stop the chain if it needs to. This is the pattern named in the question's title, and it is the best fit because each sink decides for itself.</p></div>
+<div><h3>Strategy</h3><p><b>Formatting.</b> <code>Formatter</code> is an interface with one method. Plain text and JSON are two classes. A handler receives its formatter, so the format is a choice made at setup time, not an <code>if</code> inside the sink.</p></div>
+</div>
+<h3>Going deeper</h3>
+<p>Python's own <code>logging</code> module uses a related idea. Loggers form a tree by dotted name (<code>orders</code> is the parent of <code>orders.payments</code>), and a record <b>propagates</b> up to the parents' handlers, so one configuration at the root catches everything below it. For the interview, a single chain per logger is enough. Mention the tree as the next step when the interviewer asks how to set one level for a whole package.</p>
+<p>Two more details make the design look finished. A <b>Filter</b> is a small object a handler or logger can use to drop records by a rule (for example, only the <code>payments</code> logger, or only records with a request ID). Keep filters separate from levels: levels are a fixed order, filters are any rule. And Python's handlers take their own lock inside <code>handle()</code>, which is the same idea as the per-sink lock here.</p>
+<div class="ex"><b>Example</b> A <code>FileHandler</code> set to WARNING and a <code>ConsoleHandler</code> set to INFO share one logger. An INFO line reaches the console and stops there. An ERROR line reaches both. The call site wrote one line of code; the two sinks made two decisions.</div>
+<p>Not used on purpose: Singleton for a global logger (it makes tests share state and hides which logger is used), and Observer (it would also work, but a chain gives you a fixed order and lets a sink stop the flow).</p>
+
+<h2>Code</h2>
+<p>The full program is about 130 lines and runs on Python 3.9 or later with only the standard library. It is shown in three parts: the level and the formatters, the handler chain, and the logger with a demo.</p>
+<h3>Part 1: levels, records and formatters</h3>
+<pre><code class="py">from __future__ import annotations
+
+import json
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from enum import IntEnum
+from typing import Protocol, TextIO
+
+
+class Level(IntEnum):
+    DEBUG = 10
+    INFO = 20
+    WARNING = 30
+    ERROR = 40
+    CRITICAL = 50
+
+
+@dataclass(frozen=True)
+class LogRecord:
+    """One log event. It is created once and passed down the chain unchanged."""
+    level: Level
+    logger: str
+    message: str
+    timestamp: float = field(default_factory=time.time)
+
+
+class Formatter(Protocol):
+    def format(self, record: LogRecord) -&gt; str: ...
+
+
+class PlainFormatter:
+    def format(self, record: LogRecord) -&gt; str:
+        ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(record.timestamp))
+        return f"{ts} {record.level.name:&lt;8} {record.logger}: {record.message}"
+
+
+class JsonFormatter:
+    def format(self, record: LogRecord) -&gt; str:
+        return json.dumps({"ts": record.timestamp, "level": record.level.name,
+                           "logger": record.logger, "msg": record.message})</code></pre>
+<h3>Part 2: the handler chain</h3>
+<pre><code class="py">
+
+class Handler:
+    """A link in the chain. Writes the record if it is high enough, then passes it on."""
+
+    def __init__(self, level: Level = Level.DEBUG, formatter: Formatter | None = None,
+                 next_handler: Handler | None = None):
+        self.level = level
+        self.formatter = formatter or PlainFormatter()
+        self.next = next_handler
+        self._lock = threading.Lock()    # one lock per sink: lines never interleave
+
+    def handle(self, record: LogRecord) -&gt; None:
+        if record.level &gt;= self.level:
+            self.emit(self.formatter.format(record))
+        if self.next is not None:
+            self.next.handle(record)
+
+    def emit(self, line: str) -&gt; None:
+        raise NotImplementedError
+
+
+class ConsoleHandler(Handler):
+    def __init__(self, stream: TextIO = sys.stdout, **kwargs):
+        super().__init__(**kwargs)
+        self.stream = stream
+
+    def emit(self, line: str) -&gt; None:
+        with self._lock:
+            self.stream.write(line + "\n")
+
+
+class FileHandler(Handler):
+    def __init__(self, path: str, **kwargs):
+        super().__init__(**kwargs)
+        self._file = open(path, "a", encoding="utf-8")
+
+    def emit(self, line: str) -&gt; None:
+        with self._lock:
+            self._file.write(line + "\n")
+            self._file.flush()
+
+    def close(self) -&gt; None:
+        with self._lock:
+            self._file.close()</code></pre>
+<h3>Part 3: the logger and a demo</h3>
+<pre><code class="py">
+
+class Logger:
+    """A named logger. It checks its own level, builds a record and hands it to the chain."""
+
+    def __init__(self, name: str, level: Level = Level.INFO, handler: Handler | None = None):
+        self.name = name
+        self.level = level
+        self.handler = handler
+
+    def log(self, level: Level, message: str) -&gt; bool:
+        if level &lt; self.level or self.handler is None:
+            return False                     # dropped before any work is done
+        self.handler.handle(LogRecord(level, self.name, message))
+        return True
+
+    def debug(self, message: str) -&gt; bool:
+        return self.log(Level.DEBUG, message)
+
+    def info(self, message: str) -&gt; bool:
+        return self.log(Level.INFO, message)
+
+    def warning(self, message: str) -&gt; bool:
+        return self.log(Level.WARNING, message)
+
+    def error(self, message: str) -&gt; bool:
+        return self.log(Level.ERROR, message)
+
+
+if __name__ == "__main__":
+    import os
+    import tempfile
+
+    path = os.path.join(tempfile.gettempdir(), "orders-demo.log")
+    if os.path.exists(path):
+        os.remove(path)
+    file_sink = FileHandler(path, level=Level.WARNING, formatter=JsonFormatter())
+    console = ConsoleHandler(level=Level.INFO, next_handler=file_sink)
+    log = Logger("orders", level=Level.DEBUG, handler=console)
+
+    log.debug("cache miss for order 42")     # below the console level: dropped
+    log.info("order 42 placed")              # console only
+    log.error("payment gateway timed out")   # console and file
+    file_sink.close()
+    with open(path, encoding="utf-8") as f:
+        print("file:", f.read().strip())</code></pre>
+<p>Running it prints the INFO and ERROR lines to the console, and the file receives only the ERROR line in JSON. The timestamps differ on each run.</p>
+<pre><code class="txt">2026-12-07 16:19:02 INFO     orders: order 42 placed
+2026-12-07 16:19:02 ERROR    orders: payment gateway timed out
+file: {"ts": 1796640542.040886, "level": "ERROR", "logger": "orders", "msg": "payment gateway timed out"}</code></pre>
+
+<h3>What to say while you type</h3>
+<ul>
+<li>"The level check is the first line, so a filtered call does almost no work."</li>
+<li>"The record is built here, in the caller's thread, so the time is right."</li>
+<li>"Each handler has a lock around the write only. That keeps lines whole without serialising the formatting."</li>
+<li>"The chain is a loop in disguise. I would move the sinks to a queue if one of them could be slow."</li>
+</ul>
+
+<h2>Concurrency</h2>
+<p>Many threads call the same logger, and each sink writes to one shared file or stream. Three places need care.</p>
+<ul>
+<li><b>Interleaved lines.</b> Two threads writing with two separate <code>write()</code> calls can mix their text. Each handler holds its own <code>threading.Lock</code> around the write (not around the formatting), so each line is written whole. The lock belongs to the sink, not to the logger, so a console and a file never block each other.</li>
+<li><b>Level changes at runtime.</b> The level check only reads a number, so it needs no lock. Changing a level while requests run is safe, but a thread may see the old value for one call. That is acceptable for logging.</li>
+<li><b>Slow sinks.</b> A file on a slow disk or a remote HTTP call inside <code>emit()</code> makes the request thread wait. The fix is a queue: the request thread puts the record on a bounded queue, and one background thread drains it into the sinks. Python ships this as <code>logging.handlers.QueueHandler</code> with a <code>QueueListener</code>. Decide what a full queue does (drop the newest, or block for a moment) and count the drops.</li>
+</ul>
+<p>The record is built in the calling thread, so its timestamp is the time of the event, not the time the background thread wrote it. That detail is easy to miss and interviewers like it.</p>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Rotating files:</b> a new handler subclass that renames the file after a size limit. Python provides <code>RotatingFileHandler</code> and <code>TimedRotatingFileHandler</code>; the design does not change.</li>
+<li><b>Hierarchical levels:</b> set <code>payments</code> to DEBUG and leave the root at WARNING. Look up the nearest ancestor that has a level, as Python's logger tree does.</li>
+<li><b>Request context:</b> attach a request ID to every record without passing it through each call. Use <code>contextvars</code>, which keeps a value per thread and per asyncio task.</li>
+<li><b>Redaction:</b> a formatter or filter that masks card numbers, OTPs and tokens before any sink sees the line. Redact in one place, before fan-out, so no sink can forget.</li>
+<li><b>Sampling:</b> keep every ERROR, but only 1 in N INFO lines, to cut volume. Say that sampling makes counts inexact.</li>
+<li><b>Structured fields:</b> let the call pass key-value pairs, such as <code>log.info("order placed", order_id=42, amount=499)</code>. The record stores a dict, and the JSON formatter writes it as fields. Plain text formats render it as <code>order_id=42 amount=499</code>. Search tools can then filter on the fields instead of parsing the text.</li>
+<li><b>Per-request levels:</b> raise one request to DEBUG when a support ticket names its ID, without raising the whole service. Store the level in a context variable and check it in <code>log()</code>.</li>
+<li><b>Remote sink:</b> a handler that batches lines and sends them over HTTP every second or every N lines, with retries and a local fallback file when the collector is down.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A log event has a level and a logger name. The logger drops events below its level first.</li>
+<li>Each handler has its own level and formatter, and passes the record down the chain.</li>
+<li>Formatting is a Strategy: plain text and JSON are interchangeable.</li>
+<li>Adding a sink or a format never touches the call sites.</li>
+<li>Each sink holds its own lock around the write, not the formatting.</li>
+<li>Slow sinks run on a background thread fed by a bounded queue; decide what a full queue does.</li>
+<li>Build the record in the calling thread so the timestamp is right.</li>
+<li>Redact sensitive fields once, before the fan-out to sinks.</li>
+</ul></div>
+<details class="quiz"><summary>What are the five log levels, in order?</summary><p>DEBUG, INFO, WARNING, ERROR and CRITICAL. Each is a number, so comparing a level to a threshold is one comparison (10, 20, 30, 40, 50 as in Python's logging module).</p></details>
+<details class="quiz"><summary>Where is a DEBUG call dropped when the logger is at INFO?</summary><p>In <code>Logger.log()</code>, before any record is built. That is why leaving DEBUG calls in the code is cheap.</p></details>
+<details class="quiz"><summary>Why does each handler have its own level?</summary><p>So one logger can feed sinks with different needs: a console at INFO and a file at WARNING, for example. Each sink decides for itself.</p></details>
+<details class="quiz"><summary>What pattern is the handler chain, and why does it fit?</summary><p>Chain of Responsibility. Each handler writes what it should and passes the record to the next, so sinks are added by linking them, not by editing a loop.</p></details>
+<details class="quiz"><summary>How do you switch from plain text to JSON without changing call sites?</summary><p>Give the handler a different <code>Formatter</code> (a Strategy). The call sites only pass a level and a message.</p></details>
+<details class="quiz"><summary>Why does the sink hold the lock, not the logger?</summary><p>The write is what must not interleave. A logger-wide lock would also block sinks that are unrelated, such as a console and a file that do not share anything.</p></details>
+<details class="quiz"><summary>What goes wrong if a remote HTTP call runs inside emit() on a request thread?</summary><p>The request waits for the network. A slow or down collector slows every endpoint that logs. Move the work to a queue and a background thread.</p></details>
+<details class="quiz"><summary>Why build the LogRecord in the calling thread?</summary><p>Its timestamp must be the time of the event. If a background thread built it, the time would be the time the queue was drained.</p></details>
+<details class="quiz"><summary>How would you let one module log at DEBUG while the rest stays at WARNING?</summary><p>Use a logger tree: look up the nearest named ancestor that has a level, so <code>payments.retry</code> can be set to DEBUG on its own without changing the root.</p></details>
+<details class="quiz"><summary>Where would you redact a card number, and why there?</summary><p>In one filter or formatter before the record fans out to sinks. Redacting in each sink means one sink can forget and leak the value.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/logging.html">logging: Logging facility for Python</a>, Python docs (levels, handlers, propagation)</li>
+<li><a href="https://docs.python.org/3/library/logging.handlers.html">logging.handlers</a>, Python docs (RotatingFileHandler, QueueHandler, QueueListener)</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading: Thread-based parallelism</a>, Python docs (Lock)</li>
+<li><a href="https://docs.python.org/3/library/contextvars.html">contextvars: Context Variables</a>, Python docs</li>
+<li><a href="https://refactoring.guru/design-patterns/chain-of-responsibility">Chain of Responsibility</a>, Refactoring.Guru</li>
+<li><a href="https://refactoring.guru/design-patterns/strategy">Strategy</a>, Refactoring.Guru</li>
+</ul>

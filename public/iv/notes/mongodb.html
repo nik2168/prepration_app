@@ -1,6 +1,230 @@
+<p class="key">Interviewers check that you can model data as documents (embed or reference, and why), that you know how indexes and the aggregation pipeline decide query speed, and that you understand replica sets for availability and sharding for capacity, including the shard key. Expect "embed or reference?" as the first design question, and "what happens to writes when the primary fails?" as the follow-up.</p>
+
 <h2>In one minute</h2>
-<p>Design documents around access patterns. Embed data when it is read together and bounded. Reference independently growing or independently updated entities.</p>
-<div class="ex"><b>Example</b> Embed shipping address snapshots on orders. Keep unbounded order activity in a separate collection queried by order ID and time.</div>
-<figure class="dg" data-type="flow"><pre>Access patterns -&gt; Embed bounded related data or reference growing data -&gt; Index common queries</pre><figcaption>How mongoDB modeling and indexes works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Putting an unbounded event array inside one document.</div>
+<div class="easy"><b>In simple words</b> A relational database is a set of ledgers with fixed columns, and you join them to answer a question. MongoDB is more like a folder per customer: everything about one order, including its lines and delivery address, can sit in one document, so you read it in one go. A folder can hold a nested list, and the shape can change from folder to folder. You still need an index, the way a library needs a catalogue, or every lookup walks every shelf.</div>
+<div class="def"><b>Definition</b> <b>MongoDB</b> is a document database. It stores <b>BSON</b> documents (a binary form of JSON with extra types such as dates and decimals) in <b>collections</b>, and it supports secondary indexes, an aggregation pipeline, multi-document transactions, replica sets for high availability and sharding for horizontal scale.</div>
+<ul>
+<li><b>Documents:</b> one record can hold nested objects and arrays. Each document has an <code>_id</code>, which is an <code>ObjectId</code> of 12 bytes by default.</li>
+<li><b>Size limit:</b> one document may be at most 16 MiB, so unbounded arrays are a design bug.</li>
+<li><b>Indexes:</b> B-tree indexes on fields, compound indexes ordered by the ESR rule (equality, sort, range), plus text, geospatial, TTL and partial indexes.</li>
+<li><b>Replica set:</b> one primary takes writes, secondaries copy its oplog, and an election picks a new primary when the old one fails.</li>
+<li><b>Sharding:</b> data is split across shards by a <b>shard key</b>. The key choice decides whether queries and writes spread evenly.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Embed or reference</h3><p><b>Embed</b> data that is read together and owned by the parent (an order's lines, a user's addresses). <b>Reference</b> data that is shared or large (a product catalogue, a customer used by thousands of orders). The rule: design for the reads your app does most.</p></div>
+<div><h3>Indexes</h3><p>Without an index, a query scans every document (a <b>COLLSCAN</b>). With one it walks a B-tree (an <b>IXSCAN</b>). A compound index serves queries on its prefix, so <code>{customer_id, placed_at}</code> helps a query on <code>customer_id</code> alone, but not one on <code>placed_at</code> alone.</p></div>
+<div><h3>Aggregation pipeline</h3><p>A list of stages (<code>$match</code>, <code>$group</code>, <code>$project</code>, <code>$sort</code>, <code>$lookup</code>, <code>$unwind</code>) where each stage passes documents to the next. Put <code>$match</code> and <code>$sort</code> first, so they can use indexes and reduce the work after them.</p></div>
+<div><h3>Replica set</h3><p>A group of mongod processes with one primary and several secondaries. Writes go to the primary; the secondaries copy the oplog (a log of operations). If the primary is unreachable, the members hold an election and one secondary becomes primary.</p></div>
+<div><h3>Sharding</h3><p>A <b>sharded cluster</b> has <b>mongos</b> routers, <b>config servers</b> that hold the metadata, and shards that are replica sets holding the data in <b>chunks</b>. The balancer moves chunks to even out the load.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: App server
+tier Routing: mongos
+mongos = routers
+tier Metadata: Config servers
+tier Data: Shard A, Shard B
+App server -> mongos: queries
+mongos -> Config servers: which shard holds the key
+mongos -> Shard A: shard key range 1
+mongos -> Shard B: shard key range 2
+</pre><figcaption>Figure. Simplified. A sharded query goes through a router, which reads the metadata and sends work only to the shards that hold the range.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li>The driver sends a query. The server checks the indexes and picks a plan, which the planner can cache for a query shape.</li>
+<li>For a write, the primary applies it and appends it to the oplog. The write concern decides when the client gets an acknowledgement, for example after a majority of members have it.</li>
+<li>Secondaries pull the oplog and apply the same operations, so they lag by a little.</li>
+<li>If the primary stops answering, the members hold an election after the election timeout (10 seconds by default). A new primary takes over, and the driver retries writes that are safe to retry.</li>
+<li>In a sharded cluster, mongos reads the metadata, sends the query only to the shards that can hold the matching keys (a targeted query), or to all of them (a scatter-gather).</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: App, Primary, Secondary
+App -> Primary: insertOne(order) w:majority
+Primary -> Secondary: oplog entry
+Secondary --> Primary: applied
+Primary --> App: acknowledged
+note Primary: a majority of members have the write
+</pre><figcaption>Figure. With write concern majority, the app gets its acknowledgement only after the write is on a majority of the replica set.</figcaption></figure>
+<h3>Going deeper</h3>
+<p><b>Read preference</b> decides where reads go: <code>primary</code> (default), <code>primaryPreferred</code>, <code>secondary</code>, <code>secondaryPreferred</code> or <code>nearest</code>. A secondary read may be stale, the same lag issue as PostgreSQL replicas.</p>
+<p><b>Read concern</b> decides what a read may see. <code>majority</code> returns only data acknowledged by a majority, so it will not be rolled back after a failover. <code>linearizable</code> gives the strongest guarantee for a single document, at higher latency.</p>
+<p><b>The default write concern</b> is <code>majority</code> since MongoDB 5.0. Earlier versions defaulted to acknowledging on the primary only, so older code can lose writes on failover.</p>
+
+<h2>Hands-on</h2>
+<p><b>1. Index and explain</b> (<code>mongosh</code>):</p>
+<pre><code class="js">db.orders.createIndex({ customer_id: 1, placed_at: -1 }, { name: "cust_recent" })
+
+db.orders.find({ customer_id: 42 }).sort({ placed_at: -1 }).limit(5)
+
+// Check the plan: look for IXSCAN, not COLLSCAN, and a small totalDocsExamined
+db.orders.explain("executionStats").find({ customer_id: 42 }).sort({ placed_at: -1 })
+</code></pre>
+<p><b>2. Aggregation, with the filter and sort first</b> (Python, <code>pymongo</code>):</p>
+<pre><code class="py">from pymongo import ASCENDING, DESCENDING, MongoClient
+
+client = MongoClient("mongodb://localhost:27017/?replicaSet=rs0")
+orders = client.shop.orders
+
+orders.create_index(
+    [("customer_id", ASCENDING), ("placed_at", DESCENDING)],
+    name="cust_recent",
+)
+# TTL index: documents are removed once expires_at has passed
+orders.create_index("expires_at", expireAfterSeconds=0)
+
+pipeline = [
+    {"$match": {"customer_id": 42, "status": "paid"}},   # uses the index
+    {"$sort": {"placed_at": -1}},
+    {"$limit": 5},
+    {"$project": {"_id": 0, "total": 1, "placed_at": 1}},
+]
+for doc in orders.aggregate(pipeline):
+    print(doc)
+</code></pre>
+<p>Illustrative output, with a few sample orders:</p>
+<pre><code class="txt">{'total': 1499, 'placed_at': datetime.datetime(2026, 11, 2, 10, 15)}
+{'total': 600, 'placed_at': datetime.datetime(2026, 10, 21, 18, 40)}</code></pre>
+<p><b>3. A multi-document transaction</b> on a replica set:</p>
+<pre><code class="py">with client.start_session() as s:
+    with s.start_transaction():
+        orders.insert_one({"customer_id": 42, "status": "paid", "total": 1499}, session=s)
+        client.shop.stock.update_one(
+            {"sku": "KB-01", "qty": {"$gte": 1}},
+            {"$inc": {"qty": -1}},
+            session=s,
+        )
+</code></pre>
+<p>The block commits both writes or neither. Transactions are available on replica sets; keep them short, because they hold locks and have a time limit.</p>
+<p><b>4. Commands people type:</b></p>
+<pre><code class="js">rs.status()      // members, state, optime lag
+sh.status()      // shards, chunks, balancer state
+db.orders.getIndexes()
+</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Workers
+tier Access: Driver
+tier Data: Primary, Secondary A, Secondary B
+Driver = retries, read preference
+Web app -> Driver: queries and writes
+Workers -> Driver: batch writes
+Driver -> Primary: writes
+Driver -> Secondary A: reads, if allowed
+Primary --> Secondary A
+Primary --> Secondary B
+</pre><figcaption>Figure. Simplified. The driver routes writes to the primary and, where the app allows, reads to secondaries.</figcaption></figure>
+<p><b>How it scales.</b> A replica set adds read capacity and availability. Sharding adds write capacity and storage, but only if the shard key spreads writes and the common queries include the key, so they can be targeted.</p>
+<p><b>How it fails.</b></p>
+<ul>
+<li><b>Primary loss:</b> an election takes seconds. Writes fail until a new primary exists, and the driver retries the safe ones.</li>
+<li><b>Hot shard:</b> a monotonically increasing shard key, such as a timestamp, sends all new writes to one shard. A hashed key spreads them but makes range queries scatter.</li>
+<li><b>Unbounded growth:</b> an array that grows with every event pushes documents toward 16 MiB and slows every update.</li>
+<li><b>Missing index:</b> a collection scan on a big collection saturates the disk and slows everything else.</li>
+</ul>
+<p><b>Numbers to know</b> (check the version you run):</p>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Max document size</td><td>16 MiB</td><td>Design limit for embedding</td></tr>
+<tr><td>Default election timeout</td><td>10 seconds</td><td>Rough failover time</td></tr>
+<tr><td>Voting members</td><td>Up to 7</td><td>Elections need a majority</td></tr>
+<tr><td>Default <code>_id</code></td><td>ObjectId, 12 bytes</td><td>Sorts roughly by creation time</td></tr>
+</tbody>
+</table>
+<p><b>Monitor:</b> replication lag in <code>rs.status()</code>, slow queries from the profiler or logs, the index usage stats (<code>$indexStats</code>), chunk balance in <code>sh.status()</code>, and document sizes for growing arrays.</p>
+
+<h2>Design it</h2>
+<p>The design question is: what does one order look like as a document, and what does it reference?</p>
+<figure class="dg" data-type="class"><pre>
+class Order
++ _id: ObjectId
++ customer_id: ObjectId
++ status: string
++ lines: OrderLine[]
++ placed_at: date
+class OrderLine
++ sku: string
++ qty: int
++ unit_price_paise: int
+class Customer
++ _id: ObjectId
++ name: string
+Order *-- OrderLine : embeds
+Order --> Customer : references
+</pre><figcaption>Figure. Lines are embedded because they are read and written with the order. The customer is referenced because many orders share one customer.</figcaption></figure>
+<pre><code class="json">{
+  "_id": "ObjectId(...)",
+  "customer_id": "ObjectId(...)",
+  "status": "paid",
+  "placed_at": "2026-11-02T10:15:00Z",
+  "lines": [
+    { "sku": "KB-01", "qty": 1, "unit_price_paise": 149900 }
+  ]
+}
+</code></pre>
+<p><b>Bucket pattern.</b> For a high-volume stream, such as sensor readings, store one document per device per hour that holds an array of readings, instead of one document per reading. This keeps documents small enough, and the index small, and it avoids a huge unbounded array.</p>
+
+<h3>Going deeper</h3>
+<p><b>Schema validation.</b> MongoDB is schema-flexible by default, but a collection can carry a <code>$jsonSchema</code> validator that rejects documents with missing or wrongly typed fields. Use it for the fields the business depends on, such as <code>status</code> with an allowed set of values and <code>total</code> as a non-negative number, and keep the rest flexible. This gives the safety of a schema without losing the document shape.</p>
+<p><b>Schema versioning.</b> When the shape changes, add a <code>schema_version</code> field to each document and handle both versions in the reader, or migrate in batches. Never assume all documents in a collection have the same shape, because after a deploy they may not.</p>
+<p><b>Change streams.</b> A change stream reads the stream of inserts, updates and deletes from a replica set, so other services can react to changes without polling. It needs a replica set and works on top of the oplog, which is why the oplog size matters for slow consumers.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Good for</th><th>Costs</th><th>Choose when</th></tr></thead>
+<tbody>
+<tr><td>Embed in the document</td><td>One read for the whole object</td><td>Duplicates if shared, size limit</td><td>Owned, bounded, read together</td></tr>
+<tr><td>Reference by ID</td><td>Shared data, small documents</td><td>Extra query or <code>$lookup</code></td><td>Shared or large, read separately</td></tr>
+<tr><td>Replica set only</td><td>Availability and read scale</td><td>Still one write node</td><td>Writes fit one machine</td></tr>
+<tr><td>Sharded cluster</td><td>Write and storage capacity</td><td>Shard key choice, operations cost</td><td>One replica set cannot hold the load</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Model the top three reads first. Embed what those reads need together and keep it bounded. Add the indexes those reads need. Shard only when one replica set is measured to be short of capacity, and choose a shard key that matches the most common query.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: unbounded arrays.</b> A document keeps every event in one array, and it grows until it hits the 16 MiB limit or updates become slow. Why: each update rewrites a large document. Fix: bucket by time, or move events to their own collection.</div>
+<div class="trap"><b>Pitfall: a query that cannot use an index.</b> A filter on a field with no index, or a sort that does not match the index order, scans the collection. Why: the planner has no useful index. Fix: check <code>explain("executionStats")</code>, and build a compound index in the ESR order.</div>
+<div class="trap"><b>Pitfall: a monotonic shard key.</b> Sharding on <code>created_at</code> sends every new write to the last chunk. Why: new values are always the largest. Fix: a hashed key, or a compound key that starts with a well-spread field.</div>
+<div class="trap"><b>Pitfall: reading secondaries for data you just wrote.</b> The read returns old data, as with any replica. Fix: read from the primary for those paths, or use a read concern that matches the need.</div>
+
+<div class="trap"><b>Pitfall: old write concern on money.</b> Code written for an older version, or one that sets <code>w: 1</code>, can report success for a payment that a failover then loses. Why: the primary acknowledged before a majority had the write. Fix: use <code>w: "majority"</code> for orders and payments, and check the driver and server versions in use.</div>
+<h3>Going deeper</h3>
+<p><b>Covered queries.</b> If every field a query filters on and returns is in one index, MongoDB answers from the index alone, without reading documents. The plan then shows no fetch stage. This is a cheap win for lists that show only a few fields, and it is a good follow-up to bring up when someone asks how to speed up a listing page.</p>
+<p><b>Oplog size.</b> The oplog is a capped collection, so old entries are overwritten. A secondary that falls further behind than the oplog window cannot catch up from the log and needs a full resync. Size the oplog for the longest outage you expect to survive.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>MongoDB stores BSON documents in collections; each document has an <code>_id</code>.</li>
+<li>Embed data that is owned and read together; reference shared or large data.</li>
+<li>A document is limited to 16 MiB; bound every array.</li>
+<li>Compound indexes follow the ESR order and serve their prefixes.</li>
+<li>In an aggregation, put <code>$match</code> and <code>$sort</code> first.</li>
+<li>A replica set has one primary; an election picks a new one after the timeout.</li>
+<li>Write concern majority is the default since 5.0; read preference and read concern decide staleness.</li>
+<li>Shard on a key that spreads writes and appears in common queries.</li>
+</ul></div>
+<details class="quiz"><summary>What is a MongoDB document?</summary><p>A BSON record in a collection, which can hold nested objects and arrays and has an _id field. Documents in one collection need not share the same shape.</p></details>
+<details class="quiz"><summary>When do you embed a sub-document instead of referencing it?</summary><p>When it is owned by the parent, bounded in size, and read together with it. Shared or large data is referenced instead.</p></details>
+<details class="quiz"><summary>What is the maximum size of a document?</summary><p>16 MiB (BSON). Designs with unbounded arrays must be avoided, or the documents will hit this limit.</p></details>
+<details class="quiz"><summary>What does the ESR rule say about compound indexes?</summary><p>Put equality fields first, then sort fields, then range fields. This lets the index serve both the filter and the sort.</p></details>
+<details class="quiz"><summary>Why put $match before other pipeline stages?</summary><p>It filters early, so later stages process fewer documents, and a leading $match can use an index.</p></details>
+<details class="quiz"><summary>What is a replica set?</summary><p>A group of mongod members with one primary and secondaries that copy its oplog. If the primary fails, the members elect a new primary.</p></details>
+<details class="quiz"><summary>What does write concern majority guarantee?</summary><p>The write is acknowledged only after a majority of the replica set has it, so it survives the loss of the primary.</p></details>
+<details class="quiz"><summary>What do mongos and config servers do in a sharded cluster?</summary><p>mongos routes each query to the right shards. Config servers store the metadata, such as which chunk lives on which shard.</p></details>
+<details class="quiz"><summary>Why can a timestamp shard key cause a hot shard?</summary><p>New values are always the largest, so every new write lands in the last chunk, on one shard. A hashed key spreads them out.</p></details>
+<details class="quiz"><summary>Can a transaction span several documents in MongoDB?</summary><p>Yes, on replica sets since 4.0 and on sharded clusters since 4.2. Keep transactions short, because they hold locks and have a time limit.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.mongodb.com/docs/manual/core/document/">MongoDB manual: Documents and BSON</a>, MongoDB Inc.</li>
+<li><a href="https://www.mongodb.com/docs/manual/core/data-modeling-introduction/">MongoDB manual: Data modeling introduction</a>, MongoDB Inc.</li>
+<li><a href="https://www.mongodb.com/docs/manual/core/indexes/">MongoDB manual: Indexes</a>, MongoDB Inc.</li>
+<li><a href="https://www.mongodb.com/docs/manual/aggregation/">MongoDB manual: Aggregation pipeline</a>, MongoDB Inc.</li>
+<li><a href="https://www.mongodb.com/docs/manual/replication/">MongoDB manual: Replication</a>, MongoDB Inc.</li>
+<li><a href="https://www.mongodb.com/docs/manual/core/transactions/">MongoDB manual: Transactions</a>, MongoDB Inc.</li>
+<li><a href="https://www.mongodb.com/docs/manual/sharding/">MongoDB manual: Sharding</a>, MongoDB Inc.</li>
+<li><a href="https://www.mongodb.com/docs/manual/core/write-concern/">MongoDB manual: Write concern</a>, MongoDB Inc.</li>
+</ul>

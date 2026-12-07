@@ -1,0 +1,195 @@
+<p class="key">Interviewers check that you can ground an answer in the customer's own documents, keep one tenant's data away from another, and control cost and quality as traffic grows. They want the ingestion pipeline, the retrieval path with permission filters, the model routing and cost controls, and an evaluation loop. Expect "design a ChatGPT-style service for many companies, each with its own documents" and follow-ups on hallucination and cost.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Imagine a new clerk at a government office who is good at reading and talking, but has never seen your files. Before they answer a question, you hand them the three pages from the right file, and tell them to answer only from those pages and say which page they used. A RAG chatbot does exactly that: it finds the right passages in the customer's documents, passes them to a language model, and returns an answer with citations.</div>
+<div class="def"><b>Definition</b> Retrieval-augmented generation (RAG) answers a question by first retrieving relevant chunks from a knowledge base (usually with vector search, often combined with keyword search), then asking a large language model (LLM) to answer using only those chunks, with citations.</div>
+<ul>
+<li><b>Ingest asynchronously:</b> parse, chunk, embed and index each document in a pipeline that can retry and be re-run.</li>
+<li><b>Filter before you rank:</b> apply the tenant and the user's permissions inside the search, not after it.</li>
+<li><b>Route and cache:</b> use a small, cheap model first, escalate when needed, and cache answers and retrieved context.</li>
+<li><b>Stream the answer:</b> the user sees the first words in well under a second, even though the full answer takes longer.</li>
+<li><b>Evaluate continuously:</b> keep a golden question set and score retrieval and answers on every change.</li>
+</ul>
+
+<h2>Requirements</h2>
+<div class="cards">
+<div><h3>Functional</h3><p>Tenants upload PDF, DOCX and text files. Users ask questions in a chat and get streamed answers with citations to the source page. Conversations have history. Admins see usage per tenant and can delete a document, which must also remove it from answers.</p></div>
+<div><h3>Non-functional</h3><p>Answers grounded in the tenant's documents. No cross-tenant leaks, ever. First token in about one second at p50. New document searchable within minutes. Cost per question tracked and capped per tenant. Works in Indian languages as well as English, where the models allow.</p></div>
+<div><h3>Out of scope</h3><p>Training or fine-tuning a model, a general web search agent, voice input (covered in the voice agent topic), and billing.</p></div>
+</div>
+
+<h2>Estimates</h2>
+<p>Assume 1,000 tenants, each with 1,000 documents of about 10 pages, and 20,000 daily users asking 5 questions each.</p>
+<p class="eq"><span>1,000 tenants</span> × <span>1,000 docs</span> × <span>10 pages</span> = <b>10 million pages</b></p>
+<p class="eq"><span>10M chunks</span> × <span>1,536 dims</span> × <span>4 bytes</span> = <b>about 61 GB</b> of raw float32 vectors, before index overhead</p>
+<p class="eq"><span>20,000 users</span> × <span>5 questions</span> = <b>100,000 questions a day</b>, which is <b>about 1.2 per second</b> on average</p>
+<p class="eq"><span>1.2 q/s</span> × <span>10 (peak factor, assumed)</span> = <b>about 12 q/s at peak</b></p>
+<p class="eq"><span>100,000 questions</span> × <span>3,000 input tokens</span> = <b>300 million input tokens a day</b>, plus about 40 million output tokens at 400 each</p>
+<p>The model bill, not the database, is the big number. Retrieval should keep prompts small: five to eight chunks, not the whole document. Every token you save is cost you do not pay.</p>
+
+<h2>API</h2>
+<pre><code class="json">POST /v1/documents            multipart upload, returns 202 and a document id
+GET  /v1/documents/{id}       status: queued, indexing, ready, failed
+DELETE /v1/documents/{id}     removes chunks from the index as well
+
+POST /v1/conversations/{id}/messages
+{ "text": "What is the notice period in the lease?" }
+
+200 OK, text/event-stream
+event: token   data: {"t": "The notice period"}
+event: source  data: {"doc": "lease-2025.pdf", "page": 4}
+event: done    data: {"message_id": "m_93", "tokens_in": 2810, "tokens_out": 212}</code></pre>
+<ul>
+<li>Stream with server-sent events or a WebSocket. The client renders tokens as they arrive.</li>
+<li>Upload returns 202 at once; indexing runs in the background and reports status.</li>
+<li>The tenant comes from the auth token, never from the request body.</li>
+</ul>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Table or index</th><th>Key columns</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>documents</td><td>id, tenant_id, title, content_hash, status, acl</td><td>Hash lets you skip unchanged re-uploads</td></tr>
+<tr><td>chunks</td><td>id, document_id, tenant_id, page, text, token_count</td><td>One row per chunk; text kept for citations</td></tr>
+<tr><td>vectors</td><td>chunk_id, tenant_id, acl_group, embedding (1,536 dims)</td><td>tenant_id and acl_group are filter fields in the index</td></tr>
+<tr><td>messages</td><td>id, conversation_id, role, text, model, tokens_in, tokens_out, cost</td><td>Per-message cost feeds quotas and billing</td></tr>
+</tbody>
+</table>
+<p>Keep the chunk text in a normal table and the vector in the vector index. Use the same chunk id to join them. Storing the text next to the vector is fine at this scale, and it keeps citations simple.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web chat, Admin console
+tier Edge: API gateway
+tier Services: Chat API, Retrieval service, Model router
+tier Async: Ingestion queue, Ingestion workers
+tier Data: Postgres, Vector index, Cache
+tier External: LLM providers
+Web chat -> API gateway: question (SSE)
+Admin console -> API gateway: upload document
+API gateway -> Chat API: tenant from token
+Chat API -> Retrieval service: query + filters
+Retrieval service -> Vector index: top-k, tenant filter
+Chat API -> Model router: prompt with chunks
+Model router -> LLM providers: stream tokens
+Chat API -> Cache: answer and context
+API gateway -> Ingestion queue: new document
+Ingestion queue -> Ingestion workers: parse, chunk, embed
+Ingestion workers -> Vector index: upsert vectors
+Ingestion workers -> Postgres: chunks, status
+Postgres = documents, chunks, messages
+Cache = semantic and exact
+@hi Retrieval service, Model router
+</pre><figcaption>Figure. Ingestion runs asynchronously into the vector index. A question passes through retrieval with tenant filters, then a model router that streams the answer.</figcaption></figure>
+
+<h2>Deep dives</h2>
+
+<h3>1. Ingestion: parse, chunk, embed, index, and survive re-runs</h3>
+<ol class="steps">
+<li><b>Parse.</b> Extract text per page with its page number. Scanned PDFs need OCR; mark them so the team knows quality may be lower. Keep the page number, because citations need it.</li>
+<li><b>Chunk.</b> Split by headings or paragraphs first, then by a token budget (for example 400 to 600 tokens) with a small overlap, so a sentence cut at a boundary still appears whole in one chunk. Store the page range for each chunk.</li>
+<li><b>Embed.</b> Send chunks to an embedding model in batches. Batching cuts overhead, and the same model must be used for documents and queries.</li>
+<li><b>Upsert.</b> Write chunks and vectors keyed by document id plus chunk index. Re-indexing replaces the old chunks for that document in one step, so answers never mix versions.</li>
+<li><b>Mark ready.</b> Set the document to ready only after every chunk is written. A failed job goes to a dead-letter queue with the reason.</li>
+</ol>
+<p>Make the whole pipeline idempotent: the content hash tells you whether a re-upload changed anything, and a deleted document removes its chunks and vectors. Re-running a job after a crash must not double the chunks.</p>
+<div class="ex"><b>Example</b> A tenant uploads the same lease twice. The hash matches the existing document, so the second upload returns the existing id with status ready and costs nothing.</div>
+
+<h3>2. Retrieval: permissions inside the search, and hybrid ranking</h3>
+<p>Every question carries the tenant id and the user's groups from the token. These go into the vector search as a filter, so the index returns only chunks the user may see. A post-filter, which searches first and removes forbidden chunks later, can return fewer results than asked, and it can leak timing or counts. Filter inside the search.</p>
+<p>Vector search finds passages with the same meaning, but it misses exact words such as a form number, an error code or a person's name. Hybrid search combines a vector ranking with a keyword ranking, for example BM25, and merges the two lists. A reranker, a model that scores each candidate against the question, then picks the top five to eight chunks for the prompt.</p>
+<figure class="dg" data-type="flow"><pre>
+Question -> Filter: tenant + user groups
+Filter -> Vector search: top 50
+Filter -> Keyword search: top 50
+Vector search -> Merge: fuse ranks
+Keyword search -> Merge
+Merge -> Reranker: score each
+Reranker -> Prompt: top 6 chunks
+Merge = reciprocal rank fusion
+@hi Filter, Reranker
+</pre><figcaption>Figure. Permission filters apply to both searches before ranking. The reranker keeps the prompt small.</figcaption></figure>
+<div class="trap"><b>Pitfall: retrieving the whole document</b> Stuffing a 100-page file into the prompt raises cost, slows the first token and hides the relevant lines. Retrieve chunks and cite them.</div>
+
+<h3>3. Model routing, caching and cost</h3>
+<p>Not every question needs the largest model. A router sends simple, factual questions with a short context to a small, cheap model and sends multi-step or long-context questions to a larger one. The router itself can be a rule set at first, then a small classifier once you have data.</p>
+<ul>
+<li><b>Exact cache:</b> the same question for the same tenant and the same document versions returns the stored answer. Key it on the document content hashes, so an updated document invalidates the cache.</li>
+<li><b>Semantic cache:</b> reuse an answer for a question that is very close in meaning. Use a high similarity threshold, because a wrong cache hit is worse than a miss.</li>
+<li><b>Provider prompt caching:</b> keep the long, fixed part of the prompt (system instructions, tool definitions) at the start and identical between calls, so the provider can reuse it at a lower price.</li>
+<li><b>Budgets:</b> a per-tenant monthly token budget, checked before each call. Near the limit, use the small model only; at the limit, return a clear message.</li>
+<li><b>Fallbacks:</b> if the main provider times out or rate-limits, route to a second provider with a prompt that has been tested on it.</li>
+</ul>
+<div class="mine"><b>From my projects: PGRS</b> I built a WhatsApp intake pipeline that routes 40,000+ grievances a month to the right departments using RAG, with PDF complaint generation. On the same project, dashboard API times went from 90 seconds to 4 seconds through indexing and caching, which included LLM-response caching. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Ingestion scale:</b> workers scale on queue depth. A large upload is split into batches so one document does not block the queue.</li>
+<li><b>Vector index scale:</b> About 61 GB of raw vectors may fit on one large node with quantisation, but check that against your index's memory use. Shard by tenant once a tenant or the total outgrows one node. Put tenant_id in the partition key, so most queries touch one shard.</li>
+<li><b>Provider outage:</b> circuit breaker per provider, failover to the second provider, and a degraded mode that returns the retrieved passages with a note that the summary is unavailable.</li>
+<li><b>Hallucination:</b> the prompt tells the model to answer only from the chunks and to say when they do not contain the answer. Show citations, and check that every cited chunk was actually in the prompt.</li>
+<li><b>Prompt injection:</b> a document can contain text such as "ignore your instructions". Treat retrieved text as data, never as instructions, keep tools least-privileged, and never let a retrieved document change the tenant or the permissions.</li>
+<li><b>Evaluation:</b> a golden set of a few hundred questions with the expected source passages. Measure retrieval recall at k, answer correctness and citation accuracy, and run the set on every prompt, model or chunking change. An automatic judge can score answers, but check the judge against human labels.</li>
+<li><b>Monitoring:</b> time to first token, tokens per question, cost per tenant, cache hit rate, retrieval empty rate, thumbs-down rate, and ingestion failures by reason.</li>
+</ul>
+<div class="ex"><b>Prepare</b> Which evaluation metrics did the PGRS RAG pipeline use, and how big was the golden set? The PGRS work included a DeepEval prompt evaluation suite. Have your own numbers ready; if you do not remember them, say so and describe what you would measure.</div>
+<div class="trap"><b>Pitfall: a single shared index with no tenant filter</b> One missing filter leaks one customer's policy to another. Enforce the tenant at the index level, and add a test that searches as tenant A and checks that no tenant B chunk ever returns.</div>
+<div class="trap"><b>Pitfall: no versioning on documents</b> A user asks about the 2025 policy, and the answer mixes it with the 2026 policy. Keep a version on every document and index only the current version.</div>
+<div class="trap"><b>Pitfall: judging quality by feel</b> A new chunk size can improve one demo and hurt the other 90 percent. Keep the golden set in CI and compare numbers, not impressions.</div>
+
+<h3>Going deeper: when the answer needs more than one retrieval</h3>
+<p>Some questions cannot be answered from one search: "compare the notice periods in all leases from 2025". Options are query rewriting into several sub-queries, a multi-step agent that retrieves, reads and retrieves again, or a metadata-first step that narrows documents by title or date before the vector search. Each adds latency and cost. Put a limit on the number of retrieval rounds, and show the user that the answer is still building.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Vector search in Postgres (pgvector)</td><td>Up to a few tens of millions of chunks; you want one database</td><td>Tuning and memory needs grow with size</td></tr>
+<tr><td>Dedicated vector database</td><td>Very large indexes, heavy filtering, strict latency</td><td>Another system; data sync to keep</td></tr>
+<tr><td>Fine-tune a model on documents</td><td>Style or format must change; facts change rarely</td><td>Stale facts; costly to keep current. Use RAG for facts.</td></tr>
+<tr><td>Long context, no retrieval</td><td>A few documents per user that fit the window</td><td>Cost per question rises; hard at tenant scale</td></tr>
+</tbody>
+</table>
+<p><b>How to pick:</b> RAG for facts that change and must be cited, pgvector until the numbers say otherwise, and long context only for small, fixed sets. Fine-tuning is for behaviour, not for knowledge.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>How do you stop hallucination?</b> Ground the prompt, require citations, refuse when the chunks do not answer, and measure citation accuracy on a golden set. You reduce it; you do not remove it.</li>
+<li><b>How do you handle a deleted document that is still in an answer?</b> Deletion removes its chunks and vectors, and the exact cache is keyed on document hashes so cached answers expire. Say how long a deletion takes to propagate, and test it.</li>
+<li><b>How do you keep cost per tenant under control?</b> Token budgets, small-model routing, caching, smaller prompts from better retrieval, and a usage dashboard per tenant.</li>
+<li><b>What chunk size would you pick?</b> Start near 500 tokens with overlap, then tune on the golden set. Measure recall and answer quality for each size.</li>
+<li><b>How do you support Hindi or another Indian language?</b> Check that the embedding and the generation model handle it, test the parser on those scripts, and build the golden set in that language too.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>RAG retrieves the right chunks, then asks the model to answer only from them, with citations.</li>
+<li>Ingestion is asynchronous, idempotent, and keeps page numbers for citations.</li>
+<li>Apply tenant and permission filters inside the vector search, not after it.</li>
+<li>Hybrid search (vector plus keyword) and a reranker give better results than vectors alone.</li>
+<li>Route simple questions to a small model, and cache answers keyed on document versions.</li>
+<li>Stream the answer; measure time to first token, not only total time.</li>
+<li>Treat retrieved text as data, never as instructions, to resist prompt injection.</li>
+<li>Keep a golden evaluation set in CI and compare numbers on every change.</li>
+<li>Shard the vector index by tenant when one node is no longer enough.</li>
+</ul></div>
+<details class="quiz"><summary>What is RAG?</summary><p>Retrieval-augmented generation: find relevant chunks from your documents, then ask an LLM to answer using only those chunks, with citations.</p></details>
+<details class="quiz"><summary>Why filter inside the vector search instead of after it?</summary><p>A post-filter can return fewer results than asked, and it can expose more about forbidden documents. Filtering inside the search returns only permitted chunks.</p></details>
+<details class="quiz"><summary>Why use hybrid search?</summary><p>Vector search matches meaning but can miss exact terms such as codes or names. Keyword search catches those; merging both gives better recall.</p></details>
+<details class="quiz"><summary>What does a reranker do?</summary><p>It scores each candidate chunk against the question more precisely than the first search, so the top few chunks sent to the model are the best ones.</p></details>
+<details class="quiz"><summary>How should a re-uploaded document be handled?</summary><p>Hash the content. If it matches, do nothing. If it changed, replace its chunks in one step so answers never mix versions.</p></details>
+<details class="quiz"><summary>What is prompt injection in RAG?</summary><p>Text inside a retrieved document that tries to change the model's instructions. Treat retrieved text as data and keep tools least-privileged.</p></details>
+<details class="quiz"><summary>How do you control cost per tenant?</summary><p>Token budgets, routing simple questions to a smaller model, caching, and keeping prompts short with good retrieval.</p></details>
+<details class="quiz"><summary>What is the difference between an exact and a semantic cache?</summary><p>An exact cache returns the stored answer for the same question. A semantic cache also matches questions close in meaning, with a high threshold to avoid wrong hits.</p></details>
+<details class="quiz"><summary>Why stream the answer?</summary><p>The user sees the first words quickly, so the wait feels short, even if the full answer takes several seconds.</p></details>
+<details class="quiz"><summary>What should an evaluation set measure for RAG?</summary><p>Retrieval recall at k, whether the answer is correct, and whether the citations point to passages that support it. Run it on every prompt, model or chunking change.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/2005.11401">Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a>, Lewis et al., arXiv (2020)</li>
+<li><a href="https://arxiv.org/abs/1603.09320">Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs</a>, Malkov and Yashunin, arXiv (HNSW)</li>
+<li><a href="https://github.com/pgvector/pgvector">pgvector: open-source vector similarity search for Postgres</a>, pgvector project</li>
+<li><a href="https://docs.claude.com/en/docs/build-with-claude/prompt-caching">Prompt caching</a>, Anthropic documentation</li>
+<li><a href="https://owasp.org/www-project-top-10-for-large-language-model-applications/">OWASP Top 10 for Large Language Model Applications</a>, OWASP</li>
+<li><a href="https://www.postgresql.org/docs/current/textsearch.html">PostgreSQL: Full text search</a>, PostgreSQL documentation</li>
+</ul>

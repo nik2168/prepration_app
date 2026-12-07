@@ -1,0 +1,283 @@
+<p class="key">Interviewers check that you know the data model behind a class, not only the syntax: which dunder methods Python calls and why, when a dataclass saves you code, how <code>super()</code> follows the method resolution order (MRO) in multiple inheritance, and when composition is better than inheritance. Expect "what is the difference between __init__ and __new__?", a dataclass question, and a senior question about metaclasses or registering subclasses.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A class is a blueprint for a payment receipt, and an object is one printed receipt. Dunder methods (names with double underscores on both sides) are the hooks Python calls when you write <code>len(x)</code>, <code>x == y</code> or <code>print(x)</code>. Inheritance says "a Razorpay gateway is a kind of gateway". Composition says "a checkout has a gateway". Most good designs use composition for the parts that vary.</div>
+<div class="def"><b>Definition</b> In Python, a class is an object too. Calling it runs <code>__new__</code> to create the instance and then <code>__init__</code> to set it up. Behaviour is looked up through the class, and inheritance follows the <b>MRO</b>, the order in which Python searches base classes, computed with the C3 algorithm.</div>
+<ul>
+<li><b>Dunder methods</b> make your objects behave like built-ins: <code>__repr__</code> for debugging, <code>__eq__</code> for <code>==</code>, <code>__len__</code>, <code>__iter__</code>, <code>__enter__</code> for <code>with</code>.</li>
+<li><b>A dataclass</b> writes <code>__init__</code>, <code>__repr__</code> and <code>__eq__</code> from annotated fields. Use <code>frozen=True</code> for values that must not change.</li>
+<li><b>super()</b> calls the next class in the MRO, not necessarily the parent. This is what makes cooperative multiple inheritance work.</li>
+<li><b>Defining <code>__eq__</code> removes <code>__hash__</code></b> unless you define it too. The object is then unhashable.</li>
+<li><b>Python has no true private attributes.</b> A leading underscore is a convention; a double leading underscore triggers name mangling.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Class and instance attributes</h3><p>Attributes set on the class are shared by all instances; attributes set on <code>self</code> belong to one instance. Reading an attribute checks the instance first, then the class. A list on the class is one list for everyone, which is a common bug.</p></div>
+<div><h3>Dunder methods</h3><p>Python calls <code>__len__</code> for <code>len(x)</code>, <code>__eq__</code> for <code>x == y</code>, <code>__add__</code> for <code>x + y</code> and so on. Implementing them lets your type work with built-in functions, loops and the <code>in</code> operator.</p></div>
+<div><h3>Dataclasses</h3><p><code>@dataclass</code> reads the annotated fields and generates the boilerplate. It was added by PEP 557 in Python 3.7. Options such as <code>frozen</code>, <code>slots</code> and <code>kw_only</code> change the result; <code>slots</code> and <code>kw_only</code> need Python 3.10 or later.</p></div>
+<div><h3>Inheritance and the MRO</h3><p>Python searches classes in C3 order, so each class appears once and comes before its parents. For a diamond shape, <code>super()</code> visits each class exactly once. Read <code>Class.__mro__</code> to see the order.</p></div>
+<div><h3>Composition and duck typing</h3><p>Duck typing means code asks an object for a method, not for a type: "if it has <code>send</code>, it is a sender". <code>typing.Protocol</code> names that shape for type checkers. Composition holds a collaborator in an attribute and delegates to it.</p></div>
+</div>
+<figure class="dg" data-type="class"><pre>
+interface Gateway
++ charge(amount_paise): str
+class Razorpay
++ charge(amount_paise): str
+class Payment
+- amount_paise: int
++ pay(): str
+Gateway &lt;|.. Razorpay
+Payment o-- Gateway : has
+</pre><figcaption>Figure. Payment holds a gateway (composition). Razorpay implements the gateway interface, so a Cashfree class could be added without touching Payment.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens when you write <code>Payment(10050)</code>. Calling a class is not magic; it follows these steps.</p>
+<ol class="steps">
+<li><b>The class is called.</b> <code>type.__call__</code> runs for the class object. You can override it in a metaclass, which is rarely needed.</li>
+<li><b>__new__ creates the object.</b> The default <code>object.__new__</code> allocates an empty instance. Override <code>__new__</code> only for immutable types or singletons; it must return the instance.</li>
+<li><b>__init__ fills it in.</b> If <code>__new__</code> returned an instance of the class, Python calls <code>__init__</code> on it with the same arguments. <code>__init__</code> returns <code>None</code>; it sets up state, it does not create the object.</li>
+<li><b>The instance is returned</b> to the caller, which binds it to a name.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, Class, Instance
+Caller -> Class: Payment(10050)
+Class -> Instance: __new__ allocates
+Class -> Instance: __init__ sets fields
+Instance --> Caller: the object
+@hi Class
+</pre><figcaption>Figure. __new__ makes the empty object and __init__ fills it. Most classes only need __init__.</figcaption></figure>
+<p>Attribute lookup, <code>obj.name</code>, follows a similar order. Python first checks for a data descriptor on the class, such as a <code>property</code> with a setter. Then it checks the instance's <code>__dict__</code>, then the class and its MRO. If none has the name, <code>__getattr__</code> is called if defined, and otherwise <code>AttributeError</code> is raised. This is why a property overrides an instance attribute of the same name.</p>
+
+<h2>Hands-on</h2>
+<p>Each block runs on Python 3.14. The dataclass needs Python 3.10 or later for <code>slots=True</code>.</p>
+
+<h3>A frozen dataclass for money</h3>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass(frozen=True, slots=True)
+class Money:
+    amount_paise: int          # store paise, not rupees, to avoid float error
+    currency: str = "INR"
+
+    def add(self, other):
+        return Money(self.amount_paise + other.amount_paise, self.currency)
+
+m = Money(10050)
+print(m)                       # generated __repr__
+print(m.add(Money(250)))
+
+try:
+    m.amount_paise = 0         # frozen: no changes after creation
+except Exception as e:
+    print(type(e).__name__)</code></pre>
+<pre><code class="txt">Money(amount_paise=10050, currency='INR')
+Money(amount_paise=10300, currency='INR')
+FrozenInstanceError</code></pre>
+
+<h3>Equality, hashing and the hash rule</h3>
+<pre><code class="py">class Point:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+    def __eq__(self, other):
+        return (self.x, self.y) == (other.x, other.y)
+
+print(Point.__hash__)         # None: defining __eq__ made it unhashable
+try:
+    {Point(1, 2)}
+except TypeError as e:
+    print("TypeError")</code></pre>
+<pre><code class="txt">None
+TypeError</code></pre>
+<p>If you need a point as a dict key, define <code>__hash__</code> too, using only the fields that never change. A frozen dataclass gets both for free.</p>
+
+<h3>Inheritance, the MRO and super()</h3>
+<pre><code class="py">class A:
+    def hi(self):
+        return "A"
+
+class B(A):
+    def hi(self):
+        return "B&gt;" + super().hi()
+
+class C(A):
+    def hi(self):
+        return "C&gt;" + super().hi()
+
+class D(B, C):
+    pass
+
+print(D().hi())                                  # follows the MRO
+print([k.__name__ for k in D.__mro__])</code></pre>
+<pre><code class="txt">B&gt;C&gt;A
+['D', 'B', 'C', 'A', 'object']</code></pre>
+<p>Notice that <code>B</code>'s <code>super()</code> calls <code>C</code>, not <code>A</code>. The call goes to the next class in <code>D</code>'s MRO. That is why cooperative classes must all call <code>super()</code> with compatible arguments.</p>
+
+<h3>Properties, slots and a registry</h3>
+<pre><code class="py">class Account:
+    def __init__(self, balance):
+        self._balance = balance
+
+    @property
+    def balance(self):
+        return self._balance
+
+    @balance.setter
+    def balance(self, value):
+        if value &lt; 0:
+            raise ValueError("balance cannot be negative")
+        self._balance = value
+
+acc = Account(500)
+acc.balance = 200
+try:
+    acc.balance = -1
+except ValueError as e:
+    print(e)
+
+class Gateway:
+    registry = {}
+    def __init_subclass__(cls, provider, **kw):
+        super().__init_subclass__(**kw)
+        Gateway.registry[provider] = cls
+
+class Razorpay(Gateway, provider="razorpay"): pass
+class Cashfree(Gateway, provider="cashfree"): pass
+print(sorted(Gateway.registry))</code></pre>
+<pre><code class="txt">balance cannot be negative
+['cashfree', 'razorpay']</code></pre>
+<p><code>__init_subclass__</code> (PEP 487) runs when a subclass is created. It is the simpler, usual way to register subclasses; a metaclass is the heavier tool.</p>
+
+<h3>Duck typing with Protocol</h3>
+<pre><code class="py">from typing import Protocol
+
+class Sender(Protocol):
+    def send(self, to: str, text: str) -&gt; str: ...
+
+class SmsSender:                 # no inheritance needed
+    def send(self, to, text):
+        return f"sms to {to}"
+
+def notify(s: Sender):
+    return s.send("user", "hi")
+
+print(notify(SmsSender()))</code></pre>
+<pre><code class="txt">sms to user</code></pre>
+
+<h3>Commands people type</h3>
+<pre><code class="sh"># type-check the classes against their hints
+python3 -m mypy app/payments.py
+
+# read the docs for the standard library module behind a feature
+python3 -m pydoc dataclasses</code></pre>
+
+<h3>Going deeper</h3>
+<p><b>Metaclasses.</b> A metaclass is the class of a class. <code>type</code> is the default. A custom metaclass can change how a class is built, for example to enforce that every method has a docstring. Prefer <code>__init_subclass__</code> or a class decorator, which do most of the same jobs with less magic.</p>
+<p><b>Descriptors.</b> <code>property</code> is a descriptor: an object with <code>__get__</code>, <code>__set__</code> or <code>__delete__</code> stored on the class. Functions are descriptors too, which is how a plain function becomes a bound method.</p>
+<p><b>Why slots help.</b> <code>__slots__</code> stops Python creating a <code>__dict__</code> for each instance and fixes the attribute names. It saves memory for many small objects and blocks typos such as <code>p.z = 1</code> on a class with slots <code>x</code> and <code>y</code>, which raises <code>AttributeError</code>. The trade-off is that you lose dynamic attributes and multiple inheritance from classes with non-empty slots gets complicated.</p>
+<p><b>Thread safety of singletons.</b> A module-level instance is created once when the module is first imported. Import is protected by a lock, so a module singleton is safe. A hand-written singleton using <code>__new__</code> needs a lock around the check-and-create, because two threads can both see "not created yet".</p>
+
+<h2>In a real system</h2>
+<p>In a payment service, the classes are the seams. A <code>Payment</code> object holds the rules and amounts. A gateway adapter for each provider knows the provider's API. The rest of the system talks to the interface, so adding a provider does not change checkout code.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web checkout
+tier Service: Payment, Gateway interface
+tier External: Razorpay API, Cashfree API
+Web checkout -> Payment: pay(order)
+Payment -> Gateway interface: charge
+Gateway interface -> Razorpay API: Razorpay adapter
+Gateway interface -> Cashfree API: Cashfree adapter
+@hi Gateway interface
+</pre><figcaption>Figure. Simplified. The payment code depends on one interface; each provider sits behind its own adapter class.</figcaption></figure>
+<p><b>How it scales.</b> Classes do not scale across machines by themselves; the scaling comes from running several stateless service processes. Keep objects that hold per-request state out of module-level singletons.</p>
+<p><b>How it fails.</b> A provider adapter that raises a raw HTTP error leaks the provider into the domain. A shared mutable class attribute leaks data between requests. An <code>__eq__</code> that compares the wrong fields makes deduplication silently wrong.</p>
+<p><b>How you monitor it.</b> Log the adapter name and the provider's error code. Keep <code>__repr__</code> short and free of secrets, because it ends up in logs.</p>
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Fact</th><th>Version</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>dataclasses</td><td>3.7+</td><td>PEP 557</td></tr>
+<tr><td>slots and kw_only options</td><td>3.10+</td><td>on dataclass</td></tr>
+<tr><td>Protocol</td><td>3.8+</td><td>PEP 544</td></tr>
+<tr><td>__init_subclass__</td><td>3.6+</td><td>PEP 487</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Design a gateway layer so the checkout depends only on an interface. Here is the skeleton. The interface lives in one place, each provider adapter implements it, and the payment object takes whichever adapter it is given.</p>
+<pre><code class="py">from typing import Protocol
+
+class Gateway(Protocol):
+    def charge(self, amount_paise: int) -&gt; str: ...
+
+class FakeGateway:                     # used in tests, no network
+    def charge(self, amount_paise: int) -&gt; str:
+        return f"fake-{amount_paise}"
+
+class Payment:
+    def __init__(self, amount_paise: int, gateway: Gateway):
+        self.amount_paise = amount_paise
+        self._gateway = gateway        # composition: a collaborator
+
+    def pay(self) -&gt; str:
+        return self._gateway.charge(self.amount_paise)
+
+print(Payment(10050, FakeGateway()).pay())   # fake-10050</code></pre>
+<p>Say why: the payment logic is testable with the fake, and a real Razorpay adapter is added as another class with a <code>charge</code> method and nothing else changes.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Inheritance</td><td>a true "is a" with shared code</td><td>tight coupling to the parent</td></tr>
+<tr><td>Composition</td><td>behaviour varies by provider or rule</td><td>a little more wiring</td></tr>
+<tr><td>Protocol</td><td>any object with the shape will do</td><td>checked by tools, not at runtime</td></tr>
+<tr><td>Dataclass</td><td>mostly data with rules around it</td><td>not a place for heavy behaviour</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with composition. Reach for inheritance when the subclass really is a specialised version of the parent and shares most of its code. Use a dataclass for records, a Protocol for the seams you want to swap, and <code>__init_subclass__</code> for registries. Avoid deep hierarchies: three levels is usually the limit before the MRO becomes hard to follow.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a mutable class attribute.</b> <code>class Cart: items = []</code> shares one list across every instance, so one user's items appear for another. Fix: create the list in <code>__init__</code> with <code>self.items = []</code>.</div>
+<div class="trap"><b>Pitfall: a dataclass default list.</b> <code>items: list = []</code> is refused with <code>ValueError</code>, because the default would be shared. Fix: <code>items: list = field(default_factory=list)</code>.</div>
+<div class="trap"><b>Pitfall: __eq__ without __hash__.</b> The class silently becomes unhashable, so putting it in a set fails with <code>TypeError</code>. Fix: define <code>__hash__</code> on the same fields, or use a frozen dataclass.</div>
+<div class="trap"><b>Pitfall: super() with mismatched signatures.</b> In a diamond, one class's <code>__init__</code> takes different arguments than the next class in the MRO expects, so the call fails in a place far from the cause. Fix: accept <code>**kwargs</code> in cooperative classes and pass them on.</div>
+<div class="trap"><b>Pitfall: type checks instead of behaviour.</b> <code>if type(gw) is Razorpay:</code> breaks the moment a subclass or a new provider appears. Fix: call the method the interface promises.</div>
+<div class="mine"><b>From my projects: Vision Intelligence</b> I built the FastAPI backend for 10+ detection use cases, with response priority levels and WhatsApp alerts. In an interview, the OOP question is how each use case fits the same interface, for example one class per detector behind a shared method. Check your own code for this before you claim it; the source does not describe the class structure. <a data-proj="vision-intel">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Name the interface your detectors or providers share, and the one method that every class must have. If there was no shared interface, say so and explain what you would change.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Calling a class runs <code>__new__</code> to make the object, then <code>__init__</code> to set it up.</li>
+<li>Dunder methods are the hooks behind <code>len</code>, <code>==</code>, <code>+</code>, <code>in</code> and <code>with</code>.</li>
+<li>Defining <code>__eq__</code> without <code>__hash__</code> makes a class unhashable.</li>
+<li>A frozen dataclass gives you <code>__init__</code>, <code>__repr__</code>, <code>__eq__</code> and immutability from annotated fields.</li>
+<li>The MRO is C3 order; <code>super()</code> calls the next class in it, not the parent.</li>
+<li>Class attributes are shared by all instances; mutable ones are a common bug.</li>
+<li>Protocol gives duck typing a name for type checkers; composition swaps behaviour through an attribute.</li>
+<li><code>__init_subclass__</code> is the simple way to register subclasses; a metaclass is the heavier tool.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between __new__ and __init__?</summary><p><code>__new__</code> creates and returns the instance. <code>__init__</code> runs on that instance to set its state and returns None.</p></details>
+<details class="quiz"><summary>What does defining __eq__ do to __hash__?</summary><p>In Python 3, a class that defines __eq__ without __hash__ has __hash__ set to None, so its instances cannot go in a set or be dict keys.</p></details>
+<details class="quiz"><summary>What is the MRO?</summary><p>The method resolution order: the sequence of classes Python searches for an attribute. It is computed with the C3 algorithm and is visible as Class.__mro__.</p></details>
+<details class="quiz"><summary>What does super() call?</summary><p>The next class in the MRO of the instance's class, not necessarily the direct parent. This is what makes multiple inheritance cooperative.</p></details>
+<details class="quiz"><summary>What does @dataclass(frozen=True) give you?</summary><p>Generated __init__, __repr__ and __eq__, plus immutability: assigning a field raises FrozenInstanceError. Frozen dataclasses also get a __hash__.</p></details>
+<details class="quiz"><summary>Why is a list as a class attribute a bug?</summary><p>All instances share that one list, so a change made through one instance shows up in every other instance.</p></details>
+<details class="quiz"><summary>Composition or inheritance: which should you prefer by default?</summary><p>Composition. Hold collaborators in attributes and delegate, and use inheritance only for a true specialisation that shares most of its behaviour.</p></details>
+<details class="quiz"><summary>What is duck typing, and how does typing.Protocol relate to it?</summary><p>Duck typing means using an object because it has the methods you need, not because of its class. Protocol names that shape so a type checker can verify it without inheritance.</p></details>
+<details class="quiz"><summary>What does __init_subclass__ let you do?</summary><p>Run code when a subclass is created, such as registering it in a dict. It replaces many uses of metaclasses.</p></details>
+<details class="quiz"><summary>What is __slots__ for?</summary><p>It fixes the attribute names of instances and removes the per-instance __dict__, which saves memory and stops typos from creating new attributes.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/reference/datamodel.html">Data model: special methods, __slots__, __init_subclass__</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/tutorial/classes.html">Python tutorial: classes, inheritance and private variables</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses: data classes</a>, Python docs</li>
+<li><a href="https://www.python.org/download/releases/2.3/mro/">The Python 2.3 method resolution order (C3)</a>, Python.org</li>
+<li><a href="https://docs.python.org/3/library/typing.html#typing.Protocol">typing.Protocol</a>, Python docs</li>
+<li><a href="https://peps.python.org/pep-0557/">PEP 557: data classes</a>, Python Enhancement Proposals</li>
+<li><a href="https://peps.python.org/pep-0487/">PEP 487: simpler customisation of class creation</a>, Python Enhancement Proposals</li>
+<li><a href="https://peps.python.org/pep-0544/">PEP 544: protocols, structural subtyping</a>, Python Enhancement Proposals</li>
+<li><a href="https://peps.python.org/pep-3135/">PEP 3135: new super()</a>, Python Enhancement Proposals</li>
+</ul>

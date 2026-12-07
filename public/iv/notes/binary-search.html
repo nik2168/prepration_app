@@ -1,0 +1,278 @@
+<p class="key">Interviewers check three things: that your loop terminates and returns the right index on the edges (empty input, one item, target missing, duplicates), that you can see when a problem is "binary search on the answer" because a yes/no test flips once as the value grows, and that you know the standard library version and what it returns. Expect "find a value in a sorted array", "first position where…", or "smallest speed, capacity or time that works". Most mistakes are off-by-one errors, so say your bounds convention out loud.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of guessing a number from 1 to 1,000 with a friend who only says "higher" or "lower". You guess 500. If the answer is higher, you know it is in 501 to 1,000, and you have thrown away half the choices with one question. Keep halving and you find it in about ten guesses. Binary search does the same on a sorted list: check the middle, then keep the half that can still contain the answer.</div>
+<div class="def"><b>Definition</b> <b>Binary search</b> finds a target, or the first point where a condition becomes true, in a range that is sorted or monotone, by halving the range at each step. It takes O(log n) steps, where n is the size of the range.</div>
+<ul>
+<li><b>Needs:</b> sorted data, or a yes/no test that is false for every value up to some boundary and true for every value after it.</li>
+<li><b>Cost:</b> about log<sub>2</sub> n steps: about 10 for 1,000 items, about 20 for a million, about 30 for a billion.</li>
+<li><b>Three shapes:</b> find an exact value; find the first index that satisfies a condition; search on the answer (the smallest speed or capacity that works).</li>
+<li><b>In Python:</b> the <code>bisect</code> module gives the insertion point in O(log n) with no loop to write.</li>
+<li><b>The usual bug:</b> an off-by-one at the bounds, or a loop that never shrinks its range.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Halving</h3><p>Each comparison removes about half of the remaining candidates. Ten comparisons cover 1,024 possibilities, twenty cover about a million. That exponential shrinkage is the whole source of the speed.</p></div>
+<div><h3>The monotone test</h3><p>A condition is monotone when it is false for a run of values and then true for every value after the boundary, such as "can the ships be shipped in D days with capacity c?". Monotone means you can binary search the boundary without checking every value.</p></div>
+<div><h3>The invariant</h3><p>The target, if it exists, always lies inside the current range [lo, hi]. Every move must keep that statement true. If you can say it, you can prove the loop is correct, and you can find the bug quickly.</p></div>
+<div><h3>Bounds convention</h3><p>Use a closed range [lo, hi] with <code>lo &lt;= hi</code>, or a half-open range [lo, hi) with <code>lo &lt; hi</code>. Pick one per problem and keep it: mixing them is the usual source of off-by-one bugs.</p></div>
+<div><h3>Sorted is the precondition</h3><p>On unsorted data the middle value tells you nothing about where the target is, so the loop returns a wrong answer with no error. Sort first (O(n log n)) when you will search many times.</p></div>
+</div>
+<figure class="ch" data-type="bar" data-x="Items in the sorted array" data-y="Worst-case comparisons"><pre>
+x: 1000, 1000000, 1000000000
+Binary search: 10, 20, 30
+Linear scan: 1000, 1000000, 1000000000
+</pre><figcaption>Figure. Illustrative numbers: worst-case comparisons. Binary search adds about one comparison each time the data doubles; a linear scan adds one per item.</figcaption></figure>
+<figure class="dg" data-type="timeline"><pre>
+Step 1: 1000 candidates, check the middle
+Step 2: about 500 left
+Step 3: about 250 left
+Step 4: about 125 left
+Step 5: about 60 left
+Step 10: 1 or 2 left
+</pre><figcaption>Figure. Each step keeps only one half of the candidates that remain.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>Why the loop ends.</b> In the closed form, each branch sets lo to mid + 1 or hi to mid − 1, so the range strictly shrinks and the loop ends. In the half-open form, the branch that keeps mid sets hi = mid, which still shrinks because mid is less than hi when lo is less than hi. A loop that sets lo = mid or hi = mid without the ±1 can spin forever on a two-item range, which is why the rule is "always move past mid unless mid itself is the answer".</p>
+<p><b>Search on the answer.</b> When the answer is a number and you can test "is x enough?" quickly, binary search the number's range. The test must be monotone: if speed k works, every faster speed works too. The loop then finds the smallest k with a true test, in O(log(max)) tests, each costing O(n).</p>
+
+<h2>How it works</h2>
+<p>Here is the closed-range version step by step. The first-index version is the same loop with the branch that keeps mid.</p>
+<ol class="steps">
+<li><b>Set the range.</b> lo = 0 and hi = last index (or the smallest and largest possible answer).</li>
+<li><b>Check the loop condition.</b> Stop when lo passes hi (closed) or when lo meets hi (half-open).</li>
+<li><b>Take the middle.</b> mid = (lo + hi) // 2. Python integers do not overflow, but in Java or C write lo + (hi − lo) // 2.</li>
+<li><b>Compare.</b> If the middle value is the target (or the test is true), decide whether to return it now or keep searching left.</li>
+<li><b>Discard the half that cannot hold the answer.</b> Move lo past mid, or move hi before mid.</li>
+<li><b>Return the result,</b> or −1 (or the insertion point) when the range is empty.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Start = lo = 0, hi = last index
+Start -> Mid: mid = (lo + hi) // 2
+Mid -> Found: return mid
+Mid --> Too small: lo = mid + 1
+Mid --> Too big: hi = mid - 1
+Too small --> Mid
+Too big --> Mid
+Range empty = return -1
+Mid --> Range empty: lo > hi
+@hi Mid
+</pre><figcaption>Figure. The closed-range loop: each pass removes the half that cannot contain the target, so it ends after about log n passes.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Find a value in a sorted list (closed range)</h3>
+<p>The range is [lo, hi] and both ends are inclusive. The function returns the index, or −1 when the value is not there. An empty list returns −1 without special-casing.</p>
+<pre><code class="py">def search(nums, target):
+    """Index of target in sorted nums, or -1. Closed [lo, hi]."""
+    lo, hi = 0, len(nums) - 1
+    while lo &lt;= hi:
+        mid = (lo + hi) // 2
+        if nums[mid] == target:
+            return mid
+        if nums[mid] &lt; target:
+            lo = mid + 1        # target is in the right half
+        else:
+            hi = mid - 1        # target is in the left half
+    return -1
+
+nums = [1, 3, 5, 7, 9, 11]
+print(search(nums, 7), search(nums, 4), search([], 1))</code></pre>
+<pre><code class="txt">3 -1 -1</code></pre>
+
+<h3>First index where the condition holds (half-open range)</h3>
+<p>This finds the first position with a value at least the target, also called the lower bound. It works with duplicates and returns <code>len(nums)</code> when every value is smaller. The last line shows the standard library call that does the same job.</p>
+<pre><code class="py">import bisect
+
+def first_at_least(nums, target):
+    """Smallest index i with nums[i] &gt;= target (len if none)."""
+    lo, hi = 0, len(nums)          # half-open [lo, hi)
+    while lo &lt; hi:
+        mid = (lo + hi) // 2
+        if nums[mid] &lt; target:
+            lo = mid + 1
+        else:
+            hi = mid               # mid may be the answer, keep it
+    return lo
+
+data = [2, 2, 2, 3, 5, 5, 8]
+print(first_at_least(data, 2), first_at_least(data, 4))
+print(first_at_least(data, 9))
+print(bisect.bisect_left(data, 4), bisect.bisect_left(data, 2))</code></pre>
+<pre><code class="txt">0 4
+7
+4 0</code></pre>
+
+<h3>Binary search on the answer: smallest eating speed</h3>
+<p>Each pile of bananas takes ceil(pile / k) hours at speed k. Find the smallest k so that the total hours fit in the limit. Speed is monotone: if k works, any faster k works too. The search runs over the speed, not over the piles.</p>
+<pre><code class="py">def min_speed(piles, hours):
+    """Smallest eating speed k so every pile is done in &lt;= hours."""
+    def hours_needed(k):
+        return sum((p + k - 1) // k for p in piles)  # ceil(p / k)
+
+    lo, hi = 1, max(piles)        # answer lies in [1, max pile]
+    while lo &lt; hi:
+        mid = (lo + hi) // 2
+        if hours_needed(mid) &lt;= hours:
+            hi = mid              # works, try slower
+        else:
+            lo = mid + 1          # too slow, need faster
+    return lo
+
+print(min_speed([3, 6, 7, 11], 8))
+print(min_speed([30, 11, 23, 4, 20], 5))
+print(min_speed([30, 11, 23, 4, 20], 6))</code></pre>
+<pre><code class="txt">4
+30
+23</code></pre>
+
+<h3>A rotated sorted array</h3>
+<p>After a rotation, one half of the range is always sorted. Check which half is sorted, then test whether the target lies inside that sorted half. This is the classic follow-up to plain binary search.</p>
+<pre><code class="py">def search_rotated(nums, target):
+    """Sorted array rotated once or more; distinct values."""
+    lo, hi = 0, len(nums) - 1
+    while lo &lt;= hi:
+        mid = (lo + hi) // 2
+        if nums[mid] == target:
+            return mid
+        if nums[lo] &lt;= nums[mid]:          # left half is sorted
+            if nums[lo] &lt;= target &lt; nums[mid]:
+                hi = mid - 1
+            else:
+                lo = mid + 1
+        else:                              # right half is sorted
+            if nums[mid] &lt; target &lt;= nums[hi]:
+                lo = mid + 1
+            else:
+                hi = mid - 1
+    return -1
+
+print(search_rotated([4, 5, 6, 7, 0, 1, 2], 0))
+print(search_rotated([4, 5, 6, 7, 0, 1, 2], 3))
+print(search_rotated([1], 0))</code></pre>
+<pre><code class="txt">4
+-1
+-1</code></pre>
+
+<h3>Use the standard library</h3>
+<p>For a sorted Python list you rarely write the loop yourself. The module returns the insertion point, which you can test for a match.</p>
+<pre><code class="sh">python3 -c "import bisect; print(bisect.bisect_left([1, 3, 5], 4))"
+2</code></pre>
+<p><code>bisect_left</code> returns the first valid position, <code>bisect_right</code> the position after any equal values. Use <code>insort</code> to insert in order (O(n) because items shift).</p>
+
+<h2>In a real system</h2>
+<p>Binary search is almost never written by hand in production, but it sits under many systems. A database B-tree index walks down a sorted tree in O(log n) page reads. A pricing service keeps slab boundaries in a sorted array and finds the slab with one search per request.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Checkout page
+tier Services: Pricing service
+tier Data: Rate slabs in memory, Postgres B-tree index
+Checkout page -> Pricing service: cart total
+Pricing service -> Rate slabs in memory: bisect on bounds
+Pricing service -> Postgres B-tree index: lookup by id
+@hi Rate slabs in memory
+</pre><figcaption>Figure. Simplified: the slab lookup is a sorted-array search in memory, and the database index is a sorted tree on disk.</figcaption></figure>
+<p><b>How it scales.</b> Search cost grows with the logarithm of the data, so doubling the table adds about one step. The cost that matters at scale is the I/O: a B-tree touches a few pages per lookup, and the top levels are usually cached. The sorted array in memory stays fast until it is rebuilt often, because inserts shift items.</p>
+<p><b>How it fails.</b> A stale sorted copy returns a wrong slab with no error. Rebuild the sorted structure atomically (build a new array and swap the reference) so readers never see a half-written table.</p>
+<p><b>How you monitor it.</b> Count lookups per second and their p99 latency, and check the table version or row count in logs. A slab lookup that suddenly returns the last slab for every amount usually means the bounds are unsorted.</p>
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Items (n)</th><th>Worst-case steps</th><th>Linear scan</th></tr></thead>
+<tbody>
+<tr><td>1,000</td><td>about 10</td><td>1,000</td></tr>
+<tr><td>1,000,000</td><td>about 20</td><td>1,000,000</td></tr>
+<tr><td>1,000,000,000</td><td>about 30</td><td>1,000,000,000</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>log<sub>2</sub> 10<sup>9</sup></span> ≈ <b>30 comparisons</b></p>
+<p class="eq"><span>30 searches</span> × <span>10<sup>6</sup> items per check</span> = <b>3 × 10<sup>7</sup> steps</b> (search on the answer over a linear test)</p>
+
+<h2>Design it</h2>
+<p>A slab pricer is a small design with one sorted array and one search. The class diagram shows the state and the single lookup; the code below runs as written.</p>
+<figure class="dg" data-type="class"><pre>
+class SlabPricer
+  - bounds: list~int~
+  - rates: list~float~
+  + rate_for(amount): float
+</pre><figcaption>Figure. Bounds are sorted once at setup; each rate lookup is one bisect call.</figcaption></figure>
+<p><b>Data model.</b> Two parallel lists: the upper limit of each slab and its rate. <b>API.</b> <code>rate_for(amount)</code>. The boundary convention matters here: an amount exactly equal to a bound stays in the lower slab, which <code>bisect_left</code> gives for free.</p>
+<pre><code class="py">import bisect
+
+
+class SlabPricer:
+    def __init__(self, bounds, rates):
+        self.bounds = bounds        # upper limit of each slab, sorted
+        self.rates = rates
+
+    def rate_for(self, amount):
+        i = bisect.bisect_left(self.bounds, amount)
+        return self.rates[min(i, len(self.rates) - 1)]
+
+
+p = SlabPricer([100, 500, 1000], [0.0, 0.05, 0.10])
+print(p.rate_for(50), p.rate_for(100), p.rate_for(101))
+print(p.rate_for(9999))</code></pre>
+<pre><code class="txt">0.0 0.0 0.05
+0.1</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Method</th><th>Cost</th><th>Use when</th><th>Watch out</th></tr></thead>
+<tbody>
+<tr><td>Linear scan</td><td>O(n) per search</td><td>small or unsorted data</td><td>slow when repeated</td></tr>
+<tr><td>Sorted list + bisect</td><td>O(log n) search; O(n) insert</td><td>read-heavy, rare writes</td><td>inserts shift items</td></tr>
+<tr><td>Dict or set</td><td>O(1) average, exact match</td><td>lookup by key, no range</td><td>no ordering or ranges</td></tr>
+<tr><td>Database B-tree index</td><td>O(log n) page reads</td><td>data on disk, range queries</td><td>needs the right index</td></tr>
+</tbody>
+</table>
+<figure class="dg" data-type="tree"><pre>
+What do you search for?
+  An exact key, no ranges
+    Dict or set
+  A position in a sorted list
+    bisect on a list
+  Data too big for memory
+    Database B-tree index
+  The smallest value that passes a test
+    Binary search on the answer
+  Small or unsorted data
+    Linear scan
+</pre><figcaption>Figure. Start from the question you ask, then the data's size and order.</figcaption></figure>
+<p><b>How to pick.</b> If the data is sorted and you search it many times, use <code>bisect</code>. If you only need exact matches, a dict is simpler and O(1). If the answer is a number, first ask whether a test "is x enough?" is monotone; if it is, search on the answer. Say the bounds convention out loud when you write the loop.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: the loop never ends.</b> Setting lo = mid or hi = mid without the ±1 can leave the range unchanged on a two-item range. <i>Fix:</i> move past mid (lo = mid + 1 or hi = mid − 1) unless mid is the answer, and test on a two-item list.</div>
+<div class="trap"><b>Pitfall: off-by-one on the final answer.</b> A loop that exits with lo == hi may need one more check, or may return the element before the answer. <i>Fix:</i> write the invariant and trace the last two steps by hand.</div>
+<div class="trap"><b>Pitfall: searching unsorted data.</b> The loop runs and returns a wrong index with no error. <i>Fix:</i> sort first (and say the O(n log n) cost), or use a dict if you only need exact matches.</div>
+<div class="trap"><b>Pitfall: bisect_left versus bisect_right with duplicates.</b> For [2, 2, 2], bisect_left(…, 2) returns 0 and bisect_right returns 3. Using the wrong one counts or finds the wrong occurrence. <i>Fix:</i> decide whether you want the first or the last position, then pick the function.</div>
+<div class="trap"><b>Pitfall: search on the answer with a non-monotone test.</b> If a faster speed can fail where a slower one passes, the search misses the answer. <i>Fix:</i> prove monotonicity before you write the loop, or search a different variable.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Binary search halves the candidates each step: about log<sub>2</sub> n comparisons.</li>
+<li>It needs sorted data, or a monotone yes/no test with one boundary.</li>
+<li>Name the invariant and the bounds convention before writing the loop.</li>
+<li>Always move past mid unless mid is the answer, so the range shrinks.</li>
+<li>For the first index where a condition holds, keep mid and search left.</li>
+<li>In Python, <code>bisect_left</code> and <code>bisect_right</code> give insertion points; check which one you need with duplicates.</li>
+<li>Search on the answer when a test is monotone in the value you are searching.</li>
+</ul></div>
+
+<details class="quiz"><summary>How many comparisons does binary search need for a million items?</summary><p>About 20 in the worst case, since 2 to the power of 20 is about a million. Each step halves the range.</p></details>
+<details class="quiz"><summary>What makes a problem suitable for binary search on the answer?</summary><p>A test that is monotone: once it is true for some value, it stays true for every larger value (or false for every larger value). You then search for the boundary.</p></details>
+<details class="quiz"><summary>Why does lo = mid + 1 matter?</summary><p>It removes mid from the range. Without it, a two-item range can keep the same bounds forever and the loop never ends.</p></details>
+<details class="quiz"><summary>What does bisect_left return for a value that is not in the list?</summary><p>The index where the value would be inserted to keep the list sorted. Comparing that index with the list length, and with the value at that index, tells you whether the value is present.</p></details>
+<details class="quiz"><summary>What is the difference between bisect_left and bisect_right?</summary><p>With duplicates, bisect_left returns the position before the first equal value and bisect_right returns the position after the last equal value.</p></details>
+<details class="quiz"><summary>How do you search a rotated sorted array?</summary><p>At each step, find which half is sorted (compare the ends with mid), then check whether the target is inside that sorted half. Move to that half if it is, otherwise to the other half.</p></details>
+<details class="quiz"><summary>Why is the mid formula lo + (hi - lo) // 2 in some languages?</summary><p>lo + hi can overflow a fixed-width integer in languages such as Java or C. Python has arbitrary-precision integers, so (lo + hi) // 2 is safe there.</p></details>
+<details class="quiz"><summary>What precondition does binary search need on the data?</summary><p>Sorted order (or a monotone test). On unsorted data the middle element says nothing about where the target lies, and the search returns a wrong answer silently.</p></details>
+<details class="quiz"><summary>What is the cost of inserting into a sorted Python list with insort?</summary><p>O(n): the search is O(log n), but the items after the insertion point must shift one slot to the right.</p></details>
+<details class="quiz"><summary>Where does binary search show up in a database?</summary><p>In B-tree indexes, which keep keys sorted in a tree of pages. A lookup walks down the tree in O(log n) page reads, and a range query reads neighbouring entries from the leaves.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/bisect.html">bisect: array bisection algorithm</a>, Python docs (bisect_left, bisect_right, insort; key argument added in 3.10)</li>
+<li><a href="https://wiki.python.org/moin/TimeComplexity">TimeComplexity</a>, Python wiki (list insert and search costs)</li>
+<li><a href="https://docs.python.org/3/howto/sorting.html">Sorting HOW TO</a>, Python docs (sorted input is a precondition)</li>
+<li><a href="https://www.postgresql.org/docs/current/indexes-types.html">Index types</a>, PostgreSQL docs (B-tree indexes)</li>
+<li><a href="https://use-the-index-luke.com/">Use The Index, Luke</a>, Markus Winand (B-tree lookup cost and index use)</li>
+</ul>

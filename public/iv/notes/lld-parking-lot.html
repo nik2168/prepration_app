@@ -1,0 +1,337 @@
+<p class="key">Interviewers check that you model the nouns cleanly (lot, spot, ticket, vehicle), that you put the changing rule (pricing) behind an interface, and that you think about two cars grabbing the same spot. This is a 30 to 45 minute machine-coding round at most product companies, so aim for a complete, runnable core first and extensions second.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A parking lot has spots of different sizes. When a car drives in, the gate gives it a ticket and the car takes the smallest free spot that fits. When it leaves, the ticket is handed in and the fee is worked out from the time it spent inside. Your job is to write the code that keeps those spots and tickets right, even when two gates open at once.</div>
+<div class="def"><b>Definition</b> A parking lot LLD answers the question: how do you model spots, vehicles, tickets and pricing, so that a vehicle can park and leave correctly, with no spot given to two cars and a fee that is easy to change.</div>
+<ul>
+<li><b>Entities:</b> ParkingLot, Spot (with a size), Vehicle (with a type), Ticket, and a pricing strategy.</li>
+<li><b>Fit rule:</b> a vehicle needs a spot at least as big as its size. A bike may use a car spot; a truck may not.</li>
+<li><b>Allocation:</b> the smallest free spot that fits (best fit), so large spots stay open for large vehicles.</li>
+<li><b>Pricing:</b> behind an interface, so hourly, flat or time-of-day rules can change without touching the lot.</li>
+<li><b>Concurrency:</b> park and unpark are check-then-act on shared spots, so they run under one lock in the core design.</li>
+</ul>
+
+<h2>Requirements</h2>
+<ul>
+<li><b>Functional:</b> park(plate, vehicle) returns a ticket with a spot; unpark(ticket) returns the fee; the lot refuses a vehicle when no spot fits.</li>
+<li><b>Vehicle types:</b> bike, car, truck. <b>Spot sizes:</b> small, medium, large.</li>
+<li><b>Fee:</b> per hour, with a minimum of one hour, and a rate per vehicle type.</li>
+<li><b>Non-functional:</b> two gates may call park at the same time and must never get the same spot. Code must be easy to test, so time is injected.</li>
+<li><b>Out of scope (say so):</b> real payments, cameras, display boards, multiple floors, reservations. Add them as extensions.</li>
+</ul>
+
+<h3>Time budget for a 45-minute round</h3>
+<table>
+<thead><tr><th>Minutes</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>0 to 5</td><td>Clarify requirements and state what is out of scope</td></tr>
+<tr><td>5 to 12</td><td>Name entities, relations and the one invariant</td></tr>
+<tr><td>12 to 30</td><td>Code park, unpark and the fee; run the demo</td></tr>
+<tr><td>30 to 38</td><td>Concurrency: name the race and the lock</td></tr>
+<tr><td>38 to 45</td><td>One extension, chosen by the interviewer</td></tr>
+</tbody>
+</table>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+enum VehicleType
++ BIKE, CAR, TRUCK
+enum Size
++ SMALL, MEDIUM, LARGE
+class ParkingLot
+- spots: list
+- tickets: map
+- lock: Lock
++ park(plate, vehicle): Ticket
++ unpark(ticketId): int
+class Spot
+- number: str
+- size: Size
+- ticketId: str
++ free(): bool
+class Ticket
+- id: str
+- plate: str
+- enteredAt: float
+interface PricingStrategy
++ fee(vehicle, hours): int
+class HourlyPricing
++ fee(vehicle, hours): int
+ParkingLot *-- Spot : owns
+ParkingLot *-- Ticket : issues
+ParkingLot o-- PricingStrategy : uses
+PricingStrategy &lt;|.. HourlyPricing
+Ticket --> Spot : refers to
+Spot --> Size : has
+</pre><figcaption>Figure. The lot owns its spots and issues tickets. The fee rule sits behind PricingStrategy, so HourlyPricing can be swapped for another rule.</figcaption></figure>
+<p>The relations matter in the interview. A spot does not know about pricing; a ticket does not know the lot's layout beyond the spot it holds; only the lot changes the state of both. That keeps the invariant "a spot holds at most one ticket" in one place.</p>
+
+<figure class="dg" data-type="seq"><pre>
+participants: Gate, ParkingLot, Spot, Pricing
+@num
+Gate -> ParkingLot: park(plate, CAR)
+ParkingLot -> Spot: find free spot, size &gt;= MEDIUM
+Spot --> ParkingLot: C1 (smallest that fits)
+ParkingLot -> Spot: ticket_id = T1
+ParkingLot --> Gate: Ticket T1
+== later, at exit ==
+Gate -> ParkingLot: unpark(T1)
+ParkingLot -> Spot: ticket_id = None
+ParkingLot -> Pricing: fee(CAR, 2 hours)
+Pricing --> ParkingLot: 60
+ParkingLot --> Gate: 60 rupees
+</pre><figcaption>Figure. The lot is the only object that changes a spot's state. Gate, spot and pricing never change each other directly.</figcaption></figure>
+
+<h3>Scenarios to walk through</h3>
+<p>Before you code, run three scenarios aloud. They find most missing rules.</p>
+<ul>
+<li><b>Full lot for a truck:</b> every large spot is taken. park must refuse with a clear error, not give a small spot.</li>
+<li><b>Stay of 10 minutes:</b> the fee is for one hour, not zero, because the minimum is one hour.</li>
+<li><b>Unknown ticket at exit:</b> unpark must fail visibly, not free a random spot.</li>
+</ul>
+
+<h2>Patterns used and why</h2>
+<table>
+<thead><tr><th>Pattern or choice</th><th>Where</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Strategy</td><td>PricingStrategy and HourlyPricing</td><td>The fee rule changes often; a new rule is a new class, not an edit to park or unpark</td></tr>
+<tr><td>Enums</td><td>VehicleType, Size</td><td>A fixed set of values; the type checker and the code both catch a typo</td></tr>
+<tr><td>Value objects (dataclass)</td><td>Ticket, Spot</td><td>Plain data with clear fields; easy to print and test</td></tr>
+<tr><td>Injected clock</td><td>ParkingLot(clock=...)</td><td>Tests set time to exact values instead of sleeping</td></tr>
+<tr><td>Single lock (monitor style)</td><td>park and unpark</td><td>Both are short, so one lock is simple and correct</td></tr>
+</tbody>
+</table>
+<p>Name the pattern and the reason in one sentence each. Interviewers care more about "why this" than about the pattern's name.</p>
+<h3>Why an enum and not a class hierarchy for vehicles</h3>
+<p>A common first answer is <code>class Vehicle</code>, with <code>Bike</code>, <code>Car</code> and <code>Truck</code> subclasses. It is not wrong, but for this problem the only thing that differs is the size the vehicle needs. An enum with one lookup map (<code>NEEDS</code>) says that in one line. Use subclasses when each vehicle type has its own behaviour, such as a different entry check or a different ticket format. Saying which one you chose, and when you would switch, is the point.</p>
+<h3>Why best fit allocation</h3>
+<p>If a bike takes the large spot, a truck arriving later is turned away even though a bike could have used a small spot. Taking the smallest spot that fits keeps big spots for big vehicles, and it is a one-line rule you can explain.</p>
+
+<h2>Code</h2>
+<p>The code is split into four parts. Put them in one file, in order, and run it. Each part builds on the one before.</p>
+
+<h3>Part 1: vehicles, spots and tickets</h3>
+<pre><code class="py">from __future__ import annotations
+import itertools
+import math
+import threading
+import time
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from enum import Enum, IntEnum
+
+
+class VehicleType(Enum):
+    BIKE = "bike"
+    CAR = "car"
+    TRUCK = "truck"
+
+
+class Size(IntEnum):             # IntEnum, so sizes compare with &gt;=
+    SMALL = 1
+    MEDIUM = 2
+    LARGE = 3
+
+
+# The smallest spot each vehicle needs. A bigger spot also works.
+NEEDS = {VehicleType.BIKE: Size.SMALL,
+         VehicleType.CAR: Size.MEDIUM,
+         VehicleType.TRUCK: Size.LARGE}
+
+
+@dataclass
+class Spot:
+    number: str
+    size: Size
+    ticket_id: str | None = None         # None means the spot is free
+
+    @property
+    def free(self) -&gt; bool:
+        return self.ticket_id is None
+
+
+@dataclass
+class Ticket:
+    id: str
+    plate: str
+    vehicle: VehicleType
+    spot: Spot
+    entered_at: float</code></pre>
+
+<h3>Part 2: the pricing strategy</h3>
+<pre><code class="py">class PricingStrategy(ABC):
+    @abstractmethod
+    def fee(self, vehicle: VehicleType, hours: int) -&gt; int:
+        """Fee in rupees for a stay of whole hours."""
+
+
+class HourlyPricing(PricingStrategy):
+    RATE = {VehicleType.BIKE: 10, VehicleType.CAR: 30, VehicleType.TRUCK: 60}
+
+    def fee(self, vehicle, hours):
+        return self.RATE[vehicle] * max(1, hours)    # minimum one hour</code></pre>
+
+<h3>Part 3: the lot (park and unpark)</h3>
+<pre><code class="py">class ParkingLot:
+    def __init__(self, spots, pricing, clock=time.time):
+        self._spots = list(spots)
+        self._pricing = pricing
+        self._clock = clock                 # injected, so tests control time
+        self._tickets = {}                  # ticket id -&gt; Ticket
+        self._ids = itertools.count(1)
+        self._lock = threading.Lock()       # park and unpark are short
+
+    def park(self, plate, vehicle):
+        with self._lock:                    # check and claim as one step
+            need = NEEDS[vehicle]
+            fits = [s for s in self._spots if s.free and s.size &gt;= need]
+            if not fits:
+                raise RuntimeError(f"no free spot for {vehicle.value}")
+            spot = min(fits, key=lambda s: s.size)     # best fit
+            ticket = Ticket(f"T{next(self._ids)}", plate, vehicle,
+                            spot, self._clock())
+            spot.ticket_id = ticket.id
+            self._tickets[ticket.id] = ticket
+            return ticket
+
+    def unpark(self, ticket_id):
+        with self._lock:
+            ticket = self._tickets.pop(ticket_id)   # KeyError if unknown
+            ticket.spot.ticket_id = None            # spot is free again
+            hours = math.ceil((self._clock() - ticket.entered_at) / 3600)
+            return self._pricing.fee(ticket.vehicle, hours)</code></pre>
+
+<h3>Part 4: a demo you can run</h3>
+<pre><code class="py">if __name__ == "__main__":
+    now = [0.0]
+    lot = ParkingLot(
+        [Spot("B1", Size.SMALL), Spot("C1", Size.MEDIUM), Spot("T1", Size.LARGE)],
+        HourlyPricing(),
+        clock=lambda: now[0],
+    )
+    car = lot.park("KA-01-AB-1234", VehicleType.CAR)
+    bike = lot.park("KA-05-XY-9", VehicleType.BIKE)
+    print(car.spot.number, bike.spot.number)    # C1 B1
+    now[0] = 5400                               # 1.5 hours later
+    print(lot.unpark(car.id))                   # 30 * 2 = 60
+    truck = lot.park("MH-12-ZZ-7", VehicleType.TRUCK)
+    print(truck.spot.number)                    # T1</code></pre>
+<pre><code class="txt">C1 B1
+60
+T1</code></pre>
+<p>Walk the demo out loud: the car takes C1 because it is the smallest medium-or-bigger spot; the bike takes B1; the car leaves after 1.5 hours and pays for two; the truck gets the only large spot.</p>
+
+<h3>Part 5: checks to say out loud</h3>
+<pre><code class="py">lot = ParkingLot([Spot("M1", Size.MEDIUM)], HourlyPricing(), clock=lambda: 0.0)
+t = lot.park("KA-01-AA-0001", VehicleType.CAR)
+assert t.spot.number == "M1"
+try:
+    lot.park("KA-01-AA-0002", VehicleType.CAR)     # no spot left
+    raise SystemExit("a full lot must refuse the car")
+except RuntimeError:
+    pass
+assert lot.unpark(t.id) == 30                      # minimum one hour
+try:
+    lot.unpark(t.id)                               # double exit
+    raise SystemExit("a second exit must fail")
+except KeyError:
+    pass
+print("checks passed")</code></pre>
+<pre><code class="txt">checks passed</code></pre>
+
+<h3>Going deeper: errors and the public API</h3>
+<p>The code above raises on a full lot and on an unknown ticket. Say why, and what the caller does next, because interviewers ask about it.</p>
+<ul>
+<li><b>Full lot:</b> a specific error (for example <code>LotFullError</code>) so the gate can show "no truck space" instead of a generic failure. A bare RuntimeError works in a demo; name a class in a real design.</li>
+<li><b>Unknown or used ticket:</b> raise, do not return None silently. A silent None lets a gate open for a car that never paid.</li>
+<li><b>Double exit:</b> the second unpark with the same ticket fails, because the first call removed it. That is the behaviour you want; it stops a fee being charged twice.</li>
+<li><b>Return values:</b> park returns the Ticket, which carries the spot, so the gate can print the spot number. unpark returns the fee as an int in rupees, so there is no floating-point rounding on money.</li>
+<li><b>Input checks:</b> reject an empty plate or an unknown vehicle type at the edge, so the lot's invariant code only sees valid data.</li>
+</ul>
+
+<h2>Concurrency</h2>
+<p>The bug to name is the double booking. Two gates call park at the same moment. Both scan the spots and see C1 free. Both write their ticket into C1, and one car is parked on top of another's ticket.</p>
+<ul>
+<li><b>The fix in the code:</b> the scan and the write sit inside one lock, so the second caller sees C1 taken and picks another spot. Check and claim are one step.</li>
+<li><b>Why one lock is fine here:</b> nothing slow happens inside it. No network, no disk, no sleep. The lock is held for microseconds per gate.</li>
+<li><b>What scales badly:</b> the linear scan. With 10,000 spots, each park reads 10,000 spots under the lock. Keep one set of free spots per size, so park takes the first item from the right set in O(1) (or O(log n) with a heap for best fit).</li>
+<li><b>Finer locks:</b> one lock per floor or per size class lets gates for different floors run in parallel. The cost is that a vehicle may need two locks; take them in a fixed order, as with the bank transfer.</li>
+<li><b>Payment outside the lock:</b> unpark frees the spot and returns the fee. In a real gate, the barrier opens only after payment is confirmed, and that call must not run inside the lot's lock.</li>
+</ul>
+<table>
+<thead><tr><th>Option</th><th>Correct?</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>No lock</td><td>No: two cars get one spot</td><td>None, and the bug is silent</td></tr>
+<tr><td>One lot-wide lock</td><td>Yes</td><td>All gates queue; fine for a small lot</td></tr>
+<tr><td>Lock per floor</td><td>Yes, with a fixed order when a move spans floors</td><td>More code and more lock objects</td></tr>
+<tr><td>Lock-free counters per size</td><td>Possible, but hard to keep spot and ticket in step</td><td>Not worth it in a 45-minute round</td></tr>
+</tbody>
+</table>
+<div class="trap"><b>Pitfall: reading free spots outside the lock</b> A gate that checks "is there a free spot?" and then parks in a second call has a race. The check and the claim must be one locked method, which is why park takes the plate and vehicle and returns the ticket.</div>
+
+<figure class="dg" data-type="seq"><pre>
+participants: Gate 1, Gate 2, Spot C1
+== without the lock ==
+Gate 1 -> Spot C1: is free? yes
+Gate 2 -> Spot C1: is free? yes
+Gate 1 -> Spot C1: ticket T1 written
+Gate 2 -> Spot C1: ticket T2 written
+note Spot C1: two cars, one spot
+== with the lock ==
+Gate 1 -> Spot C1: check and claim (lock held)
+Gate 2 -> Spot C1: check, taken, pick C2
+</pre><figcaption>Figure. The race in one picture: the check and the claim must be one step, so the second gate sees the spot taken.</figcaption></figure>
+
+<h3>Going deeper: spot states</h3>
+<p>Once reservations and out-of-order spots appear, a spot is no longer just free or taken. Write the states down and say which operations move between them.</p>
+<table>
+<thead><tr><th>State</th><th>Entered by</th><th>Left by</th></tr></thead>
+<tbody>
+<tr><td>Free</td><td>Unpark, or a spot added to the lot</td><td>Park, or a reservation</td></tr>
+<tr><td>Occupied</td><td>Park with a ticket</td><td>Unpark</td></tr>
+<tr><td>Reserved</td><td>A booking with a hold time</td><td>Arrival (occupied), or hold expiry (free)</td></tr>
+<tr><td>Out of order</td><td>Maintenance flag</td><td>Flag cleared; park skips it</td></tr>
+</tbody>
+</table>
+<p>A state machine like this is the natural next step if the interviewer asks for more rules. Keep the transitions in the lot, under the same lock.</p>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Multiple floors and nearest spot:</b> each floor keeps its own free sets; the gate picks the floor with the closest free spot of the right size.</li>
+<li><b>Different pricing rules:</b> flat rate, daily cap, time-of-day or weekend rates. Each is one new PricingStrategy; the lot does not change.</li>
+<li><b>Display board:</b> count free spots per size and update the counts when park or unpark runs. Use an observer: the lot notifies listeners, and the board is one listener.</li>
+<li><b>Reservations:</b> a reserved spot has a hold time; a background job releases it when the hold expires. Use the same lock for the spot state.</li>
+<li><b>Electric vehicle spots:</b> add a charging attribute to Spot and a filter in park. The fit rule stays the same.</li>
+<li><b>Lost ticket:</b> the lot charges the maximum daily fee, or asks for the plate and checks the spot's record. Say which one and why.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Model the nouns first: lot, spot, vehicle, ticket, pricing.</li>
+<li>A vehicle needs a spot of its size or bigger; choose the smallest free spot that fits.</li>
+<li>Put the fee rule behind an interface (Strategy) so rules change without touching the lot.</li>
+<li>Keep the invariant "one ticket per spot" in one class, the lot.</li>
+<li>Park is check-and-claim: do it under one lock to stop double booking.</li>
+<li>Inject the clock so tests set exact times.</li>
+<li>Replace the linear scan with per-size free sets when the lot is large.</li>
+<li>Never run payment or slow I/O inside the lot's lock.</li>
+</ul></div>
+<details class="quiz"><summary>What is the first thing you do in a parking lot design round?</summary><p>Clarify the requirements and out-of-scope items, then list the entities: lot, spot, vehicle, ticket, pricing strategy.</p></details>
+<details class="quiz"><summary>Why does a bike fit in a car spot but a car does not fit in a bike spot?</summary><p>Spots have sizes and a vehicle needs a spot at least its own size. A bike needs SMALL, so any spot works; a car needs MEDIUM, so a SMALL spot is refused.</p></details>
+<details class="quiz"><summary>Why use best-fit allocation?</summary><p>It keeps large spots free for large vehicles. Giving a bike the large spot can turn away a truck that arrives later.</p></details>
+<details class="quiz"><summary>Which pattern is the pricing rule?</summary><p>Strategy: an interface with one method, fee, and one class per rule. The lot depends on the interface, not on a rule.</p></details>
+<details class="quiz"><summary>How do you stop two gates from getting the same spot?</summary><p>Do the check for a free spot and the claim (writing the ticket id into the spot) inside one lock, so the second caller sees the spot taken.</p></details>
+<details class="quiz"><summary>Why is one lock acceptable in this design?</summary><p>Park and unpark do no slow work inside the lock, so holding it for microseconds is cheap. Contention only matters once the scan grows.</p></details>
+<details class="quiz"><summary>How would you make park fast for 10,000 spots?</summary><p>Keep a free set (or heap) per size, so park takes from the right set instead of scanning every spot.</p></details>
+<details class="quiz"><summary>Why inject the clock?</summary><p>Tests can set the entry and exit times exactly, so fee results are repeatable without sleeping.</p></details>
+<details class="quiz"><summary>How do you round the parking time for the fee?</summary><p>Round up to whole hours with math.ceil, and charge at least one hour, so a 10-minute stay pays for one hour.</p></details>
+<details class="quiz"><summary>How would you add multiple floors?</summary><p>Give each floor its own spots and free sets, let the gate pick the nearest floor with a free spot of the right size, and lock per floor if needed.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses: data classes</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/enum.html">enum: support for enumerations</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/abc.html">abc: abstract base classes</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading: thread-based parallelism</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/itertools.html#itertools.count">itertools.count</a>, Python Software Foundation</li>
+</ul>

@@ -1,6 +1,271 @@
+<p class="key">Interviewers check that you know what runs on a pull request versus a merge, that you can read and write a workflow with jobs, needs and environments, and that deploys are safe: one build promoted through stages, no long-lived cloud keys, a gate before production, and a rollback plan. Expect a scenario ("how would you ship this service?") more than YAML trivia.</p>
+
 <h2>In one minute</h2>
-<p>CI verifies changes and creates a versioned artifact. CD promotes that artifact through environments with checks. Rollback and schema compatibility are deployment concerns.</p>
-<div class="ex"><b>Example</b> Build and tag an image once, run checks, push by digest, deploy to staging, then roll out the same artifact under production health gates.</div>
-<figure class="dg" data-type="flow"><pre>Commit -&gt; Test and build -&gt; Registry -&gt; Staging verification -&gt; Progressive release</pre><figcaption>How cI/CD and deployment safety works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Rebuilding an unpinned artifact for each environment and assuming it is identical.</div>
+<div class="easy"><b>In simple words</b> Think of a hospital kitchen before a meal reaches a ward. Every dish is tasted and checked, the same recipe is used every time, and a senior chef signs off before food goes to the sickest patients. A CI/CD pipeline does this for code. GitHub Actions is the kitchen that runs on every push.</div>
+<div class="def"><b>Definition</b> <b>CI</b> (continuous integration) merges and tests every change often. <b>Continuous delivery</b> keeps every change releasable and ships it on a button press or approval. <b>Continuous deployment</b> ships every green change to production automatically. <b>GitHub Actions</b> runs these steps as YAML workflows in <code>.github/workflows/</code>, on GitHub-hosted or self-hosted runners.</div>
+<ul>
+<li><b>Event, workflow, job, step.</b> A push or pull request starts a workflow. A workflow holds jobs; each job runs on one runner, and its steps run in order.</li>
+<li><b>Build once, promote the same artifact.</b> Build the container image once, tag it with the commit SHA, and deploy that exact image to staging, then production.</li>
+<li><b>No stored cloud keys.</b> Use OpenID Connect (OIDC) so a job gets short-lived cloud credentials, not access keys kept in secrets.</li>
+<li><b>Gates.</b> Put production behind an environment with required reviewers, and use concurrency so two deploys never race.</li>
+<li><b>Fast feedback.</b> Cache dependencies, run independent jobs in parallel, and block the merge when a required check fails.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Triggers</h3><p><b>on:</b> lists the events. <b>pull_request</b> runs on proposed changes; <b>push</b> with a branch filter runs on <code>main</code>. Pick the narrowest set that gives the feedback you need.</p></div>
+<div><h3>Jobs and needs</h3><p>Jobs run in parallel by default. <b>needs:</b> makes one job wait for another, so <b>deploy</b> starts only after <b>test</b> passes.</p></div>
+<div><h3>Runners</h3><p><b>GitHub-hosted</b> runners give a fresh virtual machine for each job: clean, but with no route into your private network. <b>Self-hosted</b> runners run on your machines: they can reach private resources, but you patch and secure them.</p></div>
+<div><h3>Secrets and variables</h3><p><b>Secrets</b> are encrypted and masked in logs. <b>Variables</b> are plain config, such as a region or a role ARN. Never echo a secret or pass it to untrusted code.</p></div>
+<div><h3>Environments</h3><p>An <b>environment</b>, for example <b>production</b>, can hold its own secrets, require reviewers before a job runs, and limit which branches may deploy to it.</p></div>
+<div><h3>Concurrency</h3><p>A <b>concurrency group</b> lets one run per group go at a time. For deploys set <b>cancel-in-progress: false</b>, so a newer push waits instead of killing a half-finished deploy.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Developer -&gt; GitHub: git push or pull request
+GitHub -&gt; Test job: fresh runner
+Test job -&gt; Build job: needs: test
+Build job -&gt; Registry: image tagged with SHA
+Registry -&gt; Staging: deploy the same image
+Staging -&gt; Production: after reviewer approval
+Registry = container image store, for example ECR
+@hi Production
+</pre><figcaption>Figure. One push, one build, promoted through stages. The approval gate sits only in front of production.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens between a pull request and a production deploy, step by step.</p>
+<ol class="steps">
+<li><b>Open a pull request.</b> The <code>ci.yml</code> workflow runs on <code>pull_request</code>. It checks out the code, restores the dependency cache, and runs lint and tests. Branch protection blocks the merge if a required check fails.</li>
+<li><b>Merge to main.</b> The push to <code>main</code> starts <code>deploy.yml</code>. Tests run again on the merged code. The build job builds the image and pushes it, tagged with <code>github.sha</code>.</li>
+<li><b>Get cloud access with OIDC.</b> The deploy job asks GitHub for a short-lived token. AWS checks the token's claims against the trust policy of an IAM role (for example, only this repository and this environment) and returns temporary credentials.</li>
+<li><b>Deploy to staging.</b> The job points the service at the new image and waits until the service reports healthy.</li>
+<li><b>Wait at the gate.</b> The production job names <code>environment: production</code>. GitHub pauses it until a required reviewer approves.</li>
+<li><b>Deploy to production and verify.</b> The same image goes to production. A smoke test calls the health endpoint and one key route.</li>
+<li><b>Roll back if a check fails.</b> Redeploy the last good image tag. Because the artifact is immutable and tagged by SHA, rollback is a deploy of an older tag, not a rebuild.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Dev, GitHub, Runner, AWS
+Dev -&gt; GitHub: push to main
+GitHub -&gt; Runner: start test and build jobs
+Runner -&gt; Runner: lint, test, build image
+Runner -&gt; AWS: assume role with OIDC token
+Runner -&gt; AWS: push image to registry
+GitHub -&gt; Runner: deploy job waits for approval
+Dev -&gt; GitHub: approve production
+Runner -&gt; AWS: point service at new image
+AWS --&gt; Runner: service healthy
+Runner --&gt; Dev: deploy succeeded
+note AWS: trust policy names this repo and environment
+</pre><figcaption>Figure. The approval happens in GitHub before the deploy job touches production, and AWS trusts a token, not a stored password.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A CI workflow for pull requests. In production, pin each <code>uses:</code> line to a full commit SHA; tags are shown here for readability.</p>
+<pre><code class="yaml">name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read            # least privilege for the token
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip            # restores the pip cache
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+</code></pre>
+<p>The deploy job, which runs only on <code>main</code> and only after tests pass.</p>
+<pre><code class="yaml">  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production      # reviewers and secrets live here
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      id-token: write            # lets the job request an OIDC token
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - run: ./scripts/deploy.sh "${{ github.sha }}"
+</code></pre>
+<p>Commands you will type while debugging a run (the GitHub CLI, <code>gh</code>):</p>
+<pre><code class="sh">gh run list --workflow ci.yml --limit 3
+gh run view 1234567890 --log-failed      # only the failing steps
+gh run rerun 1234567890 --failed         # rerun only failed jobs
+gh secret set NPM_TOKEN --env production # environment-scoped secret
+gh workflow run deploy.yml --ref main    # needs workflow_dispatch
+</code></pre>
+<p>Illustrative output of <code>gh run list</code>, which shows what a failing pull request looks like:</p>
+<pre><code>STATUS   TITLE               WORKFLOW  BRANCH  EVENT
+failure  Add retry to hook   ci        feat/x  pull_request
+success  Fix rate limit doc  ci        main    push
+</code></pre>
+
+<h3>Going deeper</h3>
+<p>The OIDC trust policy is where security lives. The token carries a <code>sub</code> claim such as <code>repo:ORG/REPO:environment:production</code>. The IAM role's trust policy should match that exact value, so a job in another repository, or in a different environment, cannot assume the production role. Test this condition: a role trusted for <code>repo:*</code> is almost as dangerous as a stored key.</p>
+
+<h3>Going deeper</h3>
+<p>A matrix runs one job for each combination of values, which speeds up tests across Python versions or operating systems. Each combination is a separate job on its own runner, so the total minutes add up even though the wall-clock time falls.</p>
+<pre><code class="yaml">  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false       # keep other combinations running
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12"]    # 2 x 2 = 4 jobs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pytest -q
+</code></pre>
+
+<h2>In a real system</h2>
+<p>A pipeline sits between the developer and the cloud. This is the shape of the VoiceLens stack, which uses Docker images, GitHub Actions CI and Terraform-managed AWS infrastructure.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Developers: Engineer, Pull request
+tier CI: Test job, Image build, Approval gate
+tier Registry: Container registry
+tier Cloud: Staging service, Production service, Database
+Engineer -&gt; Pull request
+Pull request -&gt; Test job
+Test job -&gt; Image build
+Image build -&gt; Container registry
+Container registry -&gt; Staging service
+Approval gate -&gt; Production service
+Container registry -&gt; Production service
+Staging service -&gt; Database
+@hi Approval gate
+</pre><figcaption>Simplified. The same image goes to staging and then, after the gate, to production.</figcaption></figure>
+<ul>
+<li><b>Scale.</b> The bottleneck is usually wall-clock time, not run count. Split tests into parallel jobs with a <b>matrix</b>, cache dependencies, and keep slow end-to-end suites off the pull request path.</li>
+<li><b>Fail.</b> Common failures are flaky tests, expired credentials, a broken registry login, and a GitHub outage. Make deploys idempotent, so rerunning a failed deploy is safe.</li>
+<li><b>Monitor.</b> Track pipeline duration, failure rate and flaky-test count. Track the four DORA metrics: deployment frequency, lead time for changes, change failure rate and time to restore service.</li>
+</ul>
+<table>
+<thead><tr><th>Limit or fact</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Default job timeout</td><td>360 minutes</td><td>Set <code>timeout-minutes</code> so hung jobs fail early</td></tr>
+<tr><td>Jobs in one matrix</td><td>256 at most</td><td>Plan the fan-out before you hit the cap</td></tr>
+<tr><td>Hosted runner</td><td>Fresh VM per job</td><td>Jobs share nothing unless cached or uploaded</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Keep the pipeline as code in the repository: one workflow per concern, and one deploy path that every environment uses.</p>
+<figure class="dg" data-type="tree"><pre>
+repo
+  .github/workflows
+    ci.yml          pull requests: lint and test
+    deploy.yml      main: build once, deploy
+  scripts
+    deploy.py       deploy by image digest
+  infra             Terraform, with its own workflow
+</pre><figcaption>Figure. Infrastructure has its own workflow, so a Terraform change does not block a docs fix.</figcaption></figure>
+<figure class="dg" data-type="class"><pre>
+class Workflow
++ on: events
++ concurrency: group
+class Job
++ runs_on: runner
++ needs: list of Job
++ environment: name
+class Step
++ uses: action at SHA
++ run: shell command
+Workflow *-- Job : has
+Job *-- Step : runs in order
+</pre><figcaption>Figure. The shape of a workflow file. Each job can be rerun, gated and scheduled on its own.</figcaption></figure>
+<pre><code class="py">import re
+import sys
+
+# Only immutable digests are deployable; :latest is refused.
+DIGEST = re.compile(r"^[\w.-]+/[\w./-]+@sha256:[0-9a-f]{64}$")
+
+def deploy(image_ref: str) -&gt; None:
+    if not DIGEST.match(image_ref):
+        sys.exit(f"not a digest reference: {image_ref}")
+    revision = register_task_definition(image_ref)  # your AWS call
+    update_service(revision)    # waits for healthy
+    smoke_test()                # raises on failure
+
+if __name__ == "__main__":
+    deploy(sys.argv[1])
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Strategy</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Rolling update</td><td>Default for stateless services</td><td>Old and new versions run together during the rollout</td></tr>
+<tr><td>Blue-green</td><td>You need an instant switch and an instant way back</td><td>Two full environments to run and pay for</td></tr>
+<tr><td>Canary</td><td>A risky change, sent first to a small share of traffic</td><td>Needs traffic splitting and metrics good enough to judge</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with a rolling update, a health check and an automatic rollback on failure. Move to blue-green when a rollback in seconds matters, and to canary when a bad release would hurt many users and you can measure the small slice. Whichever you pick, a database change must work with both the old and the new version, because both run at once. For runners, choose GitHub-hosted unless the job needs a private network or special hardware.</p>
+
+<h3>Going deeper</h3>
+<p><b>Expand, migrate, contract.</b> A schema change that ships with the code can break the old version still running during a rolling update. The safe order is: first add the new column or table (the old code ignores it), then deploy code that writes both shapes, backfill the data, switch reads, and only last drop the old column in a later release. Each step is a separate deploy, so each one can be rolled back on its own.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: long-lived cloud keys in secrets.</b> A leaked key works until someone rotates it. Fix: use OIDC, with an IAM role whose trust policy names the repository and environment.</div>
+<div class="trap"><b>Pitfall: rebuilding for each environment.</b> Staging tests one image and production runs another. Fix: build once, tag with the SHA, and promote that digest.</div>
+<div class="trap"><b>Pitfall: untrusted text in run steps.</b> <code>run: echo "${{ github.event.pull_request.title }}"</code> lets a PR title inject shell commands. Fix: pass the value through <code>env:</code> and quote it in the script.</div>
+<div class="trap"><b>Pitfall: pull_request_target running PR code.</b> This event runs with write permissions and secrets. Checking out and running untrusted PR code in it can expose those secrets. Fix: use <code>pull_request</code> for untrusted code.</div>
+<div class="trap"><b>Pitfall: unpinned actions.</b> A tag such as <code>v4</code> can be moved to different code, so the code you reviewed is not what runs. Fix: pin to a full commit SHA and let Dependabot propose updates.</div>
+<div class="trap"><b>Pitfall: two deploys at once.</b> Two merges deploy in parallel and the older build can land last. Fix: a concurrency group on the deploy job with <code>cancel-in-progress: false</code>.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> I worked on the VoiceLens AWS infrastructure with Terraform (ECS Fargate, a load balancer, VPC, RDS and CloudWatch logs), with Docker and GitHub Actions CI. The trade-off to name: the pipeline that builds the image and the infrastructure code that runs it are two code paths that must agree on image names, roles and environments. Say it like this: "CI builds a container image, and the infrastructure points the service at it." <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which stages ran on each pull request, how long the pipeline took, and which deploy steps ran after a merge. The sources do not say, so have your own answer ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>CI tests every change; continuous delivery keeps it releasable; continuous deployment ships it automatically.</li>
+<li>A workflow has triggers, jobs and steps. Jobs run in parallel unless <code>needs:</code> orders them.</li>
+<li>Build the image once, tag it with the commit SHA, and promote that same artifact.</li>
+<li>Use OIDC for short-lived cloud credentials instead of stored access keys.</li>
+<li>Environments with required reviewers gate production; concurrency stops racing deploys.</li>
+<li>Pin third-party actions to a commit SHA, and pass untrusted input through environment variables.</li>
+<li>Rollback means redeploying an older immutable tag, not rebuilding.</li>
+<li>Track pipeline duration, failure rate and the four DORA delivery metrics.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between continuous delivery and continuous deployment?</summary><p>Delivery keeps every change ready to release, and a person chooses when to ship it. Deployment ships every change that passes the pipeline to production automatically.</p></details>
+<details class="quiz"><summary>What does <code>needs:</code> do?</summary><p>It makes a job wait until the jobs it names succeed. Without it, jobs start in parallel.</p></details>
+<details class="quiz"><summary>Why build the image only once?</summary><p>The image you tested is the one you deploy. Rebuilding per environment can pick up different dependencies or code.</p></details>
+<details class="quiz"><summary>Why use OIDC instead of an access key in secrets?</summary><p>The job gets a short-lived token, and the cloud trusts it only for a given repository and environment. Nothing long-lived can leak.</p></details>
+<details class="quiz"><summary>How do you stop two production deploys from racing?</summary><p>Put the deploy job in a concurrency group with <code>cancel-in-progress: false</code>, so the second run waits for the first.</p></details>
+<details class="quiz"><summary>What is the risk with <code>pull_request_target</code>?</summary><p>It runs with write permissions and access to secrets. Running untrusted pull request code in it can expose those secrets.</p></details>
+<details class="quiz"><summary>Why pin an action to a commit SHA?</summary><p>A tag can be moved to different code. A full commit SHA is fixed, so the code you reviewed is the code that runs.</p></details>
+<details class="quiz"><summary>GitHub-hosted or self-hosted runners?</summary><p>Hosted runners are fresh, managed machines with no route into your private network. Self-hosted runners reach private resources, but you maintain their security and patching.</p></details>
+<details class="quiz"><summary>How do you roll back a bad deploy?</summary><p>Redeploy the last good image digest or tag. It is fast because nothing is rebuilt. Then fix forward in a new commit.</p></details>
+<details class="quiz"><summary>What is a deployment gate?</summary><p>A check that must pass before a stage continues, such as a required reviewer, a passing smoke test, or a metric within its threshold.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.github.com/en/actions/get-started/understand-github-actions">Understanding GitHub Actions</a>, GitHub Docs</li>
+<li><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax for GitHub Actions</a>, GitHub Docs</li>
+<li><a href="https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions">Security hardening for GitHub Actions</a>, GitHub Docs</li>
+<li><a href="https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/configuring-openid-connect-in-amazon-web-services">Configuring OpenID Connect in Amazon Web Services</a>, GitHub Docs</li>
+<li><a href="https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs">Control the concurrency of workflows and jobs</a>, GitHub Docs</li>
+<li><a href="https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/running-variations-of-jobs-in-a-workflow">Running variations of jobs in a workflow</a>, GitHub Docs</li>
+<li><a href="https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/caching-dependencies-to-speed-up-workflows">Caching dependencies to speed up workflows</a>, GitHub Docs</li>
+<li><a href="https://docs.github.com/en/actions/hosting-your-own-runners">Self-hosted runners</a>, GitHub Docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-types.html">Amazon ECS deployment types</a>, AWS documentation</li>
+<li><a href="https://martinfowler.com/bliki/ContinuousDelivery.html">Continuous Delivery</a>, Martin Fowler</li>
+<li><a href="https://martinfowler.com/bliki/BlueGreenDeployment.html">Blue Green Deployment</a>, Martin Fowler</li>
+<li><a href="https://martinfowler.com/bliki/CanaryRelease.html">Canary Release</a>, Martin Fowler</li>
+<li><a href="https://dora.dev/">DORA: the four key metrics</a>, DORA research programme</li>
+</ul>

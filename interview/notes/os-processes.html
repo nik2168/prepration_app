@@ -1,0 +1,299 @@
+<p class="key">Interviewers check that you know what a process and a thread each own, why a context switch costs time, and why threads help with waiting but not with CPU-heavy Python code. Expect this as a warm-up concept question, then a follow-up such as "so when would you pick multiprocessing over threads?" or "why is my server slow with 500 threads?"</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a flat. A <b>process</b> is the whole flat: its own locked door, its own rooms and its own belongings. Nobody outside can walk in and move your things. A <b>thread</b> is a flatmate who works inside that flat. Flatmates share the kitchen and the fridge, so they are fast to talk to, but they can also step on each other's food. The CPU is the cook. It can only cook one dish at a time per core, so the operating system (OS) switches between the jobs, and each switch costs a little time.</div>
+<div class="def"><b>Definition</b> A <b>process</b> is a running program with its own virtual address space, file handles and security identity. A <b>thread</b> is one flow of execution inside a process. Threads of one process share its memory. The OS <b>scheduler</b> decides which thread runs on which CPU core, and a <b>context switch</b> saves one thread's registers and loads another's.</div>
+<ul>
+<li><b>Process:</b> isolated memory. A crash or bad pointer in one process does not corrupt another (the OS stops it).</li>
+<li><b>Thread:</b> shared memory. Cheap to talk to, easy to corrupt. Race conditions and locks come from this sharing.</li>
+<li><b>Scheduling:</b> the OS, not your code, decides when a thread runs. Your code can only ask to wait (sleep, read from a socket, wait on a lock).</li>
+<li><b>Context switch:</b> saving and restoring CPU state. Direct cost is roughly microseconds; the bigger cost is losing warm CPU caches.</li>
+<li><b>IPC (inter-process communication):</b> pipes, sockets, shared memory and message queues are how separate processes exchange data.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Process</h3><p>A <b>process</b> is what the OS hands a program when it starts: its own memory map, its own file descriptors (the numbers that stand for open files and sockets), and a process ID (PID). Creating one is slow compared with a thread, because the OS must build a new address space.</p></div>
+<div><h3>Thread</h3><p>A <b>thread</b> is a unit the scheduler can run. Threads in one process share heap memory and open files but each has its own stack (its private call history) and its own registers. On Linux, a thread is a task created with the <code>clone()</code> system call that shares the address space.</p></div>
+<div><h3>Scheduler</h3><p>The <b>scheduler</b> picks the next runnable thread for each core. Linux uses a fair scheduler that tracks how much CPU time each thread has had (the CFS idea, replaced by EEVDF in kernel 6.6). Threads that are waiting for I/O are not runnable and do not take CPU.</p></div>
+<div><h3>Context switch</h3><p>Save the registers and program counter of the running thread into its kernel record, load the saved state of the next thread, and continue. Each switch can also leave the CPU cache and TLB (address translation cache) cold, so frequent switching is expensive in practice.</p></div>
+<div><h3>IPC</h3><p>Separate processes cannot read each other's memory. They talk through a <b>pipe</b> (one-way byte stream), a <b>socket</b> (two-way, local or across machines), a <b>shared memory</b> region, or a queue. Each has a cost in copying and waiting.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+Process: web server (one address space)
+  Thread 1: handle request A
+  Thread 2: handle request B
+  Thread 3: flush logs
+Process: worker (its own address space)
+  Thread 1: run the model
+</pre><figcaption>Figure. Threads live inside one process and share its memory. A second process has its own memory, even if it runs the same program.</figcaption></figure>
+
+<h3>Process states</h3>
+<p>Every thread moves between a few states. Knowing them helps you read <code>top</code> and debug a stuck service.</p>
+<figure class="dg" data-type="flow"><pre>
+New -> Ready: admitted
+Ready -> Running: scheduler picks it
+Running -> Ready: time slice ends
+Running -> Waiting: I/O or lock
+Waiting -> Ready: I/O done or lock free
+Running -> Done: exits
+</pre><figcaption>Figure. A thread waiting for I/O costs no CPU. A thread that is ready but not picked is "runnable", which is why a high run queue means the CPU is the bottleneck.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens when a web server thread asks the disk for a file and another thread is ready to run on the same core.</p>
+<ol class="steps">
+<li><b>Thread A runs and makes a system call.</b> It calls <code>read()</code> on a file. The CPU switches into kernel mode (the privileged part of the OS).</li>
+<li><b>The kernel sees the disk is slow.</b> The file is not in the page cache, so the kernel marks thread A as <b>waiting</b> and does not put it back on the run queue.</li>
+<li><b>The scheduler picks the next thread.</b> Thread B is ready. The kernel saves A's registers and program counter, then loads B's. This is the <b>context switch</b>.</li>
+<li><b>B runs on the core while A waits.</b> The core is busy, so the wait costs nothing extra. This is the real reason threads help with I/O.</li>
+<li><b>The disk finishes and raises an interrupt.</b> The kernel moves A back to <b>ready</b>. The scheduler runs it again when a core is free, which may be on another CPU.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Thread A, Kernel, Thread B, Disk
+A -> Kernel: read(file)
+Kernel -> Disk: fetch block
+note Kernel: A is waiting, not runnable
+Kernel -> B: switch in (context switch)
+Disk --> Kernel: interrupt, data ready
+Kernel -> A: runnable again
+</pre><figcaption>Figure. Thread A gives up the CPU while the disk works. The switch to B is what keeps the core busy.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>Time slices.</b> Even CPU-bound threads are interrupted by a timer, typically every few milliseconds on Linux, so one busy thread cannot starve the others. CPython also asks a running thread to drop the GIL every 5 ms by default (<code>sys.getswitchinterval()</code>). The OS saves state on every interrupt. The exact slice length depends on the scheduler and load, so treat any number as "about".</p>
+<p><b>Copy-on-write fork.</b> When Linux creates a process with <code>fork()</code>, the child does not copy all the memory at once. Both processes share the same pages, marked read-only, and the kernel copies a page only when one side writes to it. This is why forking a large parent is cheap until the child writes a lot.</p>
+<p><b>Priorities.</b> A thread can have a priority or a "nice" value. A lower nice value gets more CPU share. Most web services leave this alone; it matters for batch jobs that compete with a live API on the same box.</p>
+
+<h2>Hands-on</h2>
+<p>This script shows the key difference. The process gets its own copy of <code>counter</code>, so its change is invisible to main. The thread shares the list, so its change is visible.</p>
+<pre><code class="py">import os
+import threading
+from multiprocessing import Process
+
+counter = [0]  # threads share this list; processes get a copy
+
+
+def work(name, parent_pid):
+    counter[0] += 1
+    same = os.getpid() == parent_pid
+    print(f"{name}: same pid as main? {same}, count={counter[0]}")
+
+
+if __name__ == "__main__":
+    me = os.getpid()
+    p = Process(target=work, args=("process", me))
+    p.start()
+    p.join()
+    t = threading.Thread(target=work, args=("thread", me))
+    t.start()
+    t.join()
+    print(f"main: count={counter[0]}")
+</code></pre>
+<pre><code class="txt">Output (one run; the PIDs and the process row can differ by OS):
+process: same pid as main? False, count=1
+thread: same pid as main? True, count=1
+main: count=1
+</code></pre>
+<p>The thread's count is 1 because main started at 0 and the thread added one. The process's count is also 1, but that change never reached main. Main's final 1 comes only from the thread. Now the inter-process channel: a pipe carries bytes between the two processes.</p>
+<pre><code class="py">from multiprocessing import Pipe, Process
+
+
+def worker(conn):
+    job = conn.recv()          # blocks until the parent sends
+    conn.send(job.upper())     # reply on the same pipe
+    conn.close()
+
+
+if __name__ == "__main__":
+    parent, child = Pipe()
+    p = Process(target=worker, args=(child,))
+    p.start()
+    parent.send("invoice-42")
+    print("reply:", parent.recv())
+    p.join()
+</code></pre>
+<pre><code class="txt">Output:
+reply: INVOICE-42
+</code></pre>
+<p>Next, a tiny <b>round-robin</b> scheduler. Each job runs for at most a quantum (time slice) and then goes to the back of the queue. It shows why short jobs still wait behind long ones.</p>
+<pre><code class="py">from collections import deque
+
+# (name, arrival, burst) in milliseconds
+JOBS = [("A", 0, 5), ("B", 1, 3), ("C", 2, 8)]
+QUANTUM = 2
+
+
+def round_robin(jobs, quantum):
+    queue, t, done = deque(), 0, {}
+    left = {n: b for n, _, b in jobs}
+    pending = sorted(jobs, key=lambda j: j[1])
+    while pending or queue:
+        while pending and pending[0][1] <= t:
+            queue.append(pending.pop(0)[0])
+        if not queue:
+            t = pending[0][1]
+            continue
+        name = queue.popleft()
+        run = min(quantum, left[name])
+        t += run
+        left[name] -= run
+        while pending and pending[0][1] <= t:
+            queue.append(pending.pop(0)[0])
+        if left[name]:
+            queue.append(name)
+        else:
+            done[name] = t
+    return done
+</code></pre>
+<pre><code class="py">if __name__ == "__main__":
+    finish = round_robin(JOBS, QUANTUM)
+    waits = []
+    for name, arrive, burst in JOBS:
+        turnaround = finish[name] - arrive
+        waits.append(turnaround - burst)
+        print(f"{name}: finish={finish[name]:>2} wait={waits[-1]}")
+    print(f"average wait = {sum(waits) / len(waits):.2f} ms")
+</code></pre>
+<pre><code class="txt">Output:
+A: finish=12 wait=7
+B: finish= 9 wait=5
+C: finish=16 wait=6
+average wait = 6.00 ms
+</code></pre>
+<p>Commands you will actually type on a Linux box or a Mac:</p>
+<pre><code class="sh"># list threads of a process (Linux)
+ps -L -p 1234 -o pid,lwp,nlwp,comm
+# live view, threads included (press H in top to toggle)
+top -H -p 1234
+# macOS: list threads of a process
+ps -M 1234
+# context switches per second (cs column) and run queue (r column)
+vmstat 1 5
+# lower a batch job's priority
+renice +10 -p 1234
+</code></pre>
+
+<h2>In a real system</h2>
+<p>A typical Python API has this shape. A load balancer sends traffic to several worker processes, each with threads or an event loop inside.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Mobile app, Browser
+tier Edge: Load balancer
+tier Services: Gunicorn master, Worker process 1, Worker process 2
+tier Async: Job queue
+tier Data: Postgres, Redis
+Gunicorn master = forks the workers
+Gunicorn master -> Worker process 1
+Gunicorn master -> Worker process 2
+Worker process 1 -> Postgres: query
+Worker process 2 -> Redis: cache
+Worker process 1 -> Job queue: enqueue
+</pre><figcaption>Simplified. Several workers give you isolation (one crash does not stop the rest) and use all cores, which threads cannot do for Python bytecode.</figcaption></figure>
+
+<h3>Numbers to know</h3>
+<p>These are rough orders of magnitude for a modern server core. Measure your own system before you quote them.</p>
+<table>
+<thead><tr><th>Operation</th><th>Rough cost</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Function call</td><td>a few ns</td><td>The baseline</td></tr>
+<tr><td>System call</td><td>about 0.1 to 1 µs</td><td>Each read or write enters the kernel</td></tr>
+<tr><td>Thread context switch</td><td>about 1 to 10 µs</td><td>Plus cache misses after the switch</td></tr>
+<tr><td>Create a thread</td><td>tens of µs</td><td>Pool threads instead of creating one per request</td></tr>
+<tr><td>Create a process (fork + exec)</td><td>about 0.5 to a few ms</td><td>Prefork once, then reuse workers</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>1 ms</span> = <b>1,000 µs</b>; one context switch at 5 µs, 10,000 per second, uses about <b>5%</b> of one core.</p>
+<p><b>Default stack size.</b> On Linux, the default thread stack is usually 8 MB of virtual address space (set by <code>ulimit -s</code>), but only the pages actually used are backed by memory. Five hundred threads reserve about 4 GB of address space, which is why a thread-per-connection server runs out of room before it runs out of CPU.</p>
+<p><b>How it fails.</b> A thread that crashes with an unhandled native error can kill the whole process. A worker process that dies is restarted by the supervisor (Gunicorn, systemd, Kubernetes). A stuck thread holding a lock can freeze the process while it still looks alive, so you need health checks with timeouts.</p>
+<p><b>What to monitor.</b> Run queue length (the <code>r</code> column of <code>vmstat</code>) above the core count means CPU contention. Context switches per second (<code>cs</code>) rising with load points to too many threads. Thread count per process, and the p99 request latency, show whether a pool is too big.</p>
+
+<h2>Design it</h2>
+<p>The design question is "how many workers, and of which kind?" A small pool with a queue beats one thread per request. Pick processes for CPU work and threads (or async tasks) for waiting on I/O.</p>
+<figure class="dg" data-type="class"><pre>
+interface Executor
+  + submit(job: Job): Future
+  + shutdown(): None
+class ThreadPool
+  - workers: int
+  - queue: Queue
+class ProcessPool
+  - workers: int
+  - queue: Queue
+class Job
+  + run(): Result
+Executor &lt;|.. ThreadPool
+Executor &lt;|.. ProcessPool
+ThreadPool ..&gt; Job : runs
+ProcessPool ..&gt; Job : runs
+</pre><figcaption>Figure. Callers submit jobs to one interface. The pool decides how many workers run them and whether they are threads or processes.</figcaption></figure>
+<pre><code class="py">from concurrent.futures import (ProcessPoolExecutor,
+                                ThreadPoolExecutor)
+
+
+def resize_image(path: str) -&gt; str:
+    return path + ".small.jpg"   # CPU-heavy: use processes
+
+
+def fetch_page(url: str) -> int:
+    return len(url)              # waiting on network: use threads
+
+
+def run_jobs(paths: list[str], urls: list[str]):
+    with ProcessPoolExecutor(max_workers=4) as cpu:
+        small = list(cpu.map(resize_image, paths))
+    with ThreadPoolExecutor(max_workers=32) as io:
+        sizes = list(io.map(fetch_page, urls))
+    return small, sizes
+</code></pre>
+<p>The pool sizes are a starting point, not a rule. For CPU work, a common start is the core count. For I/O-bound threads, the right number depends on latency and on how many connections the downstream service allows.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Isolation</th><th>Cost</th><th>Use when</th></tr></thead>
+<tbody>
+<tr><td>Processes</td><td>High: separate memory</td><td>Highest; data copied or passed via IPC</td><td>CPU-heavy work; crash isolation</td></tr>
+<tr><td>Threads</td><td>Low: shared memory</td><td>Medium; needs locks</td><td>I/O waits; shared caches</td></tr>
+<tr><td>Async tasks</td><td>Low: one thread, many tasks</td><td>Low; no lock per call</td><td>Thousands of open sockets</td></tr>
+</tbody>
+</table>
+<p>To pick, first ask whether the work is waiting or computing. If it waits on network or disk, threads or async tasks give you concurrency cheaply. If it computes in Python, processes are the only way to use several cores on the standard CPython build. Then ask how much state the workers share: if they share a lot, keep them in one process and protect it with locks; if they share little, separate processes are safer.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: threads for CPU-bound Python.</b> Standard CPython has a global interpreter lock (GIL) that lets one thread run Python bytecode at a time. Four threads doing math take about as long as one. Fix: use processes (<code>multiprocessing</code>, <code>ProcessPoolExecutor</code>), or a free-threaded build (Python 3.13 added an experimental, opt-in build without the GIL).</div>
+<div class="trap"><b>Pitfall: one thread per request.</b> Under load, 2,000 threads mean 2,000 stacks, constant context switching and memory pressure. The latency gets worse as you add threads. Fix: a bounded pool plus a queue, and a timeout on each job.</div>
+<div class="trap"><b>Pitfall: expecting processes to share a variable.</b> Changes made in a child process are invisible to the parent (the demo above). Fix: pass results back through a return value, a queue or a pipe, or use shared memory on purpose.</div>
+<div class="trap"><b>Pitfall: assuming an order.</b> Threads run in an order the scheduler chooses. A test that passes once can fail on a loaded machine. Fix: make the order explicit with locks, events or a queue, not with <code>time.sleep</code>.</div>
+<div class="trap"><b>Pitfall: forking after threads start.</b> On Linux, <code>fork()</code> copies only the calling thread. A lock held by another thread stays locked forever in the child. Fix: create workers before starting threads, or use the <code>spawn</code> or <code>forkserver</code> start method.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A <b>process</b> has its own memory and resources; a <b>thread</b> shares its process's memory.</li>
+<li>The OS <b>scheduler</b> decides which runnable thread runs on each core. Waiting threads use no CPU.</li>
+<li>A <b>context switch</b> saves and restores CPU state; direct cost is microseconds, and cache loss adds more.</li>
+<li>Threads help with <b>I/O waits</b>. For CPU-bound Python, use <b>processes</b> because of the GIL.</li>
+<li>Processes talk through <b>IPC</b>: pipes, sockets, shared memory or queues.</li>
+<li>Use bounded pools with queues, not a thread per request.</li>
+<li>Monitor run queue length and context switches per second to spot CPU contention and too many threads.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between a process and a thread?</summary><p>A process has its own virtual address space and resources. Threads inside one process share its memory and open files but each has its own stack and registers.</p></details>
+<details class="quiz"><summary>What happens during a context switch?</summary><p>The kernel saves the running thread's registers and program counter, then loads the saved state of the next thread. Caches and TLB entries may then need to warm up again.</p></details>
+<details class="quiz"><summary>Why do threads help a web server that calls a database?</summary><p>While one thread waits for the database, the scheduler runs another. The core stays busy, so many requests overlap even on one CPU.</p></details>
+<details class="quiz"><summary>Why do threads not speed up CPU-bound Python code on standard CPython?</summary><p>The global interpreter lock lets only one thread execute Python bytecode at a time. Processes, or a free-threaded build, are needed for parallel CPU work.</p></details>
+<details class="quiz"><summary>Name three IPC mechanisms.</summary><p>Pipes, sockets, shared memory, message queues, or signals. Any three of these is a correct answer.</p></details>
+<details class="quiz"><summary>What does copy-on-write mean for fork?</summary><p>After fork, parent and child share the same memory pages, marked read-only. The kernel copies a page only when one side writes to it, so forking is cheap at first.</p></details>
+<details class="quiz"><summary>Why is one thread per request a bad design under heavy load?</summary><p>Thousands of threads use lots of memory for stacks, cause constant context switching, and raise latency. A bounded pool with a queue keeps the work steady.</p></details>
+<details class="quiz"><summary>What is the round-robin scheduling policy?</summary><p>Each job gets a fixed time slice (quantum). If it has work left, it goes to the back of the queue. This is fair but gives short jobs a longer wait than shortest-job-first.</p></details>
+<details class="quiz"><summary>What does a run queue length above the core count tell you?</summary><p>More threads are ready to run than there are cores, so some wait for CPU time. The CPU is the bottleneck, not I/O.</p></details>
+<details class="quiz"><summary>Why can forking after starting threads cause a hang?</summary><p>fork copies only the calling thread. A lock held by another thread at the moment of the fork stays locked in the child, and nothing will release it.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-intro.pdf">Operating Systems: Three Easy Pieces, CPU virtualization</a>, Arpaci-Dusseau</li>
+<li><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf">OSTEP, CPU scheduling</a>, Arpaci-Dusseau</li>
+<li><a href="https://man7.org/linux/man-pages/man2/fork.2.html">fork(2) man page</a>, Linux man-pages project</li>
+<li><a href="https://man7.org/linux/man-pages/man2/clone.2.html">clone(2) man page</a>, Linux man-pages project</li>
+<li><a href="https://man7.org/linux/man-pages/man7/pipe.7.html">pipe(7) man page</a>, Linux man-pages project</li>
+<li><a href="https://docs.kernel.org/scheduler/sched-design-CFS.html">CFS scheduler design</a>, Linux kernel documentation</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading, Python documentation</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/multiprocessing.html">multiprocessing, Python documentation</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/howto/free-threading-python.html">Free-threaded CPython, Python HOWTO</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/sys.html">sys.getswitchinterval, Python documentation</a>, Python Software Foundation</li>
+</ul>

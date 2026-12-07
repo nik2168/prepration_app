@@ -1,0 +1,247 @@
+<p class="key">Interviewers check that you can say where JavaScript code actually runs: on one call stack, with a queue of finished work behind it. Expect output-order puzzles (why a promise callback beats <code>setTimeout(fn, 0)</code>), a question on why one slow loop freezes a page or an API, and a follow-up on <code>process.nextTick</code> versus <code>setImmediate</code> in Node.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Picture a restaurant with one chef and a long order list. The chef cooks one dish at a time. When a dish needs the oven, the chef hands it to the oven helper and moves on to the next table. When the oven beeps, the dish goes on a pickup shelf. The chef checks the shelf only when the current table is finished. JavaScript is the chef, the shelf is the queue, and the event loop is the rule that says when to look at the shelf.</div>
+<div class="def"><b>Definition</b> The event loop is the mechanism that runs JavaScript on a single thread. It runs the call stack until it is empty, runs every queued microtask (promise callbacks), then takes one task (a timer, I/O or UI callback) from the task queue, and repeats.</div>
+<ul>
+<li><b>One thread:</b> your code never runs in parallel with other JavaScript in the same thread, so two callbacks never interrupt each other in the middle.</li>
+<li><b>Waiting is free:</b> timers, network and file work happen outside the call stack, in the browser or in libuv (Node's I/O library). The loop only gets involved when the result is ready.</li>
+<li><b>Order:</b> the call stack first, then all microtasks, then one task. Promise callbacks beat <code>setTimeout</code>, even with a delay of zero.</li>
+<li><b>Blocking:</b> one long synchronous loop stops everything: clicks in the browser, and every request in a Node server.</li>
+<li><b>Node detail:</b> <code>process.nextTick</code> callbacks run before promise callbacks, and <code>setImmediate</code> runs after I/O callbacks in the check phase.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Call stack</h3><p>The list of functions being run right now. JavaScript pushes a function when it is called and pops it when it returns. The loop only takes new work when this stack is empty.</p></div>
+<div><h3>Task queue</h3><p>Finished <b>macrotasks</b> waiting to run: <code>setTimeout</code> and <code>setInterval</code> callbacks, DOM events such as clicks, and I/O callbacks in Node. One task runs at a time, then the loop checks the other queues again.</p></div>
+<div><h3>Microtask queue</h3><p>Promise reactions (<code>then</code>, <code>catch</code>, <code>finally</code>, the code after an <code>await</code>), <code>queueMicrotask</code> and <code>MutationObserver</code> callbacks. The queue is drained completely before the next task, so a microtask can starve the rest of the app if it keeps adding microtasks.</p></div>
+<div><h3>Host APIs and libuv</h3><p>In the browser, the Web APIs handle timers, <code>fetch</code> and rendering. In Node, libuv handles sockets, timers and a small thread pool for file system, DNS and some crypto work. JavaScript only sees the callback.</p></div>
+<div><h3>Blocking</h3><p>Any synchronous work that takes a long time (a 300 ms JSON parse, a regex that backtracks, a tight loop) delays every queued task. The fix is to split the work, or move it to a worker thread or a separate process.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Call stack = runs one function at a time
+Host APIs = timers, network, file I/O
+Task queue = timer and I/O callbacks
+Microtask queue = promise callbacks
+Event loop = picks the next job
+Call stack -> Host APIs: async call
+Host APIs --> Task queue: work done
+Task queue -> Event loop: one task
+Microtask queue -> Event loop: drain first
+Event loop -> Call stack: push the job
+@hi Event loop
+</pre><figcaption>Figure. Async work leaves the call stack; its callback comes back through a queue, and the event loop decides when it runs.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>The browser and Node use the same idea with different queues. The HTML standard defines an event loop per agent, with task sources and one microtask checkpoint after each task. Node follows libuv's phases: timers, pending callbacks, idle and prepare, poll (waiting for I/O), check (where <code>setImmediate</code> runs), and close callbacks. Between each callback Node drains the <code>process.nextTick</code> queue and then the promise queue. That is why <code>nextTick</code> runs before promise callbacks in Node, while in the browser there is no <code>nextTick</code> at all.</p>
+<p>Rendering is a step of the browser loop too. The browser may paint between tasks, about once per frame (16.7 ms on a 60 Hz screen), and it runs <code>requestAnimationFrame</code> callbacks just before painting. A long task therefore delays the paint as well as input. The Long Tasks API reports any task over 50 ms through a <code>PerformanceObserver</code> with the type <code>longtask</code>, and the Performance panel in Chrome DevTools shows the same tasks on a timeline.</p>
+<p>In Node there is no paint step, but there is an equivalent: each HTTP request is a set of callbacks on the same loop. Your handler and every other request share the same turns, so the cost of one slow handler is paid by everyone who arrives during it.</p>
+
+<h2>How it works</h2>
+<p>Here is what happens for a small script that mixes a timer, a promise and <code>nextTick</code>, step by step.</p>
+<ol class="steps">
+<li><b>The script runs to the end.</b> Every top-level line executes on the call stack. Synchronous <code>console.log</code> calls print immediately.</li>
+<li><b>Callbacks are registered, not run.</b> <code>setTimeout</code> hands its 0 ms timer to the host. <code>Promise.resolve().then(...)</code> queues a microtask because the promise is already resolved.</li>
+<li><b>The stack empties.</b> In Node, the <code>nextTick</code> queue drains first, then the promise microtasks.</li>
+<li><b>The loop reaches the timers phase.</b> The timer callback runs as one task, and its <code>console.log</code> prints last even though its delay was zero.</li>
+<li><b>Each finished callback repeats the cycle.</b> If a microtask queues another microtask, that one runs before any timer or I/O callback.</li>
+</ol>
+<div class="ex"><b>Example</b> A button handler sets a spinner to visible and then runs a loop of 2 million items. The spinner stays hidden until the loop ends, because the browser only paints between tasks. Fix it by splitting the loop, or by running the heavy part in a worker, so the paint can happen first.</div>
+<figure class="dg" data-type="seq"><pre>
+participants: Script, Microtasks, Timers
+Script -> Timers: setTimeout(fn, 0)
+Script -> Microtasks: nextTick, then promise
+Script -> Script: last line runs
+Microtasks --> Script: nextTick, then promises
+Timers --> Script: timer fires last
+note Timers: next loop turn
+</pre><figcaption>Figure. Node's order for one script. The browser has the same stack and microtask order, but no nextTick and a different task list.</figcaption></figure>
+<div class="viz" data-viz="eventloop"></div>
+
+<h2>Hands-on</h2>
+<p>Run this first. The output order is the interview answer, so be ready to explain each line before you run it.</p>
+<pre><code class="js">console.log('1 script start');
+setTimeout(() =&gt; console.log('2 setTimeout'), 0);
+Promise.resolve().then(() =&gt; console.log('3 promise'));
+process.nextTick(() =&gt; console.log('4 nextTick'));
+console.log('5 script end');</code></pre>
+<p>Output:</p>
+<pre><code class="txt">1 script start
+5 script end
+4 nextTick
+3 promise
+2 setTimeout</code></pre>
+<p>Blocking the loop is the most common production bug. This script keeps the thread busy for 500 ms, so the 100 ms timer fires late.</p>
+<pre><code class="js">const start = Date.now();
+setTimeout(() =&gt; {
+  console.log('timer fired after', Date.now() - start, 'ms');
+}, 100);
+
+// Busy work: keeps the call stack occupied for about 500 ms.
+while (Date.now() - start &lt; 500) {}
+
+console.log('loop finished after', Date.now() - start, 'ms');</code></pre>
+<p>Output:</p>
+<pre><code class="txt">loop finished after 500 ms
+timer fired after 501 ms</code></pre>
+<p>Promise callbacks queued during a microtask run before the next microtask batch is done, and all of them run before the timer:</p>
+<pre><code class="js">// Promise callbacks run before the zero-delay timer.
+setTimeout(() =&gt; console.log('timer'), 0);
+Promise.resolve()
+  .then(() =&gt; {
+    console.log('micro 1');
+    return Promise.resolve();
+  })
+  .then(() =&gt; console.log('micro 2'));
+queueMicrotask(() =&gt; console.log('micro 0'));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">micro 1
+micro 0
+micro 2
+timer</code></pre>
+<p>Commands you will type when you check a Node process:</p>
+<pre><code class="sh">node --version          # check the runtime (this guide was run on v24)
+node order.js           # run a script
+node --test              # run *.test.js files with the built-in runner
+UV_THREADPOOL_SIZE=8 node server.js   # more threads for fs, dns, crypto
+node --inspect server.js              # attach Chrome DevTools to a live process</code></pre>
+
+<h2>In a real system</h2>
+<p>An API server is a single Node process with one event loop, usually started once per CPU core by a process manager or the container platform. The loop accepts sockets and runs handlers. Anything slow must either wait on I/O (a database query, an HTTP call) or leave the loop (a worker thread, a queue consumer).</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: Load balancer
+tier Services: Node API, Worker
+tier Async: Job queue
+tier Data: Postgres, Redis
+Browser -> Load balancer: HTTPS
+Load balancer -> Node API: request
+Node API -> Postgres: query, awaited
+Node API --> Job queue: heavy job
+Job queue --> Worker: consume
+Worker -> Redis: result
+</pre><figcaption>Simplified. The API stays responsive because slow CPU work moves to a worker that reads from a queue.</figcaption></figure>
+<p><b>Scaling.</b> Scale by running more processes (one per core, or more replicas), not by making one process bigger. Each process has its own loop and its own memory. Share state through Redis or the database, never through module variables.</p>
+<p><b>Failing.</b> A blocked loop looks like a healthy process that answers nothing: the health check times out, and the load balancer marks the instance down. A rejected promise with no handler terminates the process by default in Node, which the supervisor restarts.</p>
+<p><b>Monitoring.</b> Track event loop lag (the delay between a timer's due time and when it runs), CPU per process, heap size and the rate of slow requests. Node's <code>perf_hooks</code> module gives a histogram of loop delay:</p>
+<pre><code class="js">// Measure how late a 10 ms timer fires while a job runs in chunks.
+const { monitorEventLoopDelay } = require('node:perf_hooks');
+const h = monitorEventLoopDelay({ resolution: 10 });
+h.enable();
+setTimeout(() =&gt; {
+  h.disable();
+  console.log('samples &gt; 0:', h.count &gt; 0);
+  console.log('max delay under 500 ms:', h.max / 1e6 &lt; 500);
+}, 200);</code></pre>
+<pre><code class="txt">samples &gt; 0: true
+max delay under 500 ms: true</code></pre>
+<p class="eq"><span>1 process</span> = <b>1 event loop</b>, so a 50 ms task delays every request that process is serving for 50 ms</p>
+<table>
+<thead><tr><th>Number to know</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Node thread pool for fs, DNS, zlib</td><td>4 threads by default (<code>UV_THREADPOOL_SIZE</code>)</td></tr>
+<tr><td><code>setTimeout(fn, 0)</code> in Node</td><td>Runs after about 1 ms, never before</td></tr>
+<tr><td>One frame at 60 Hz</td><td>About 16.7 ms for input, JS and paint</td></tr>
+<tr><td>Work that users notice as lag</td><td>Over roughly 50 ms on one task</td></tr>
+</tbody>
+</table>
+<div class="mine"><b>From my projects: HomeKeyy</b> I built rent, deposit and utility billing with cron-based bill generation on Node.js and Express, and fixed duplicate and incorrect bills in production. In one Node process, a scheduled job and the API share one event loop, so a slow batch delays requests too. <a data-proj="homekeyy">Read the project</a></div>
+
+<h2>Design it</h2>
+<p>The design question is how to keep the loop free while work is still going on. A common answer is to process data in slices and yield back to the loop between slices. The class below does that for any array.</p>
+<figure class="dg" data-type="class"><pre>
+class ChunkedJob
+  + run(): Promise~number~
+  - items: T[]
+  - chunkSize: number
+interface ItemHandler
+  + handle(item): void
+ChunkedJob --> ItemHandler : calls per item
+</pre><figcaption>Simplified. The job owns its slice size and hands each item to a callback.</figcaption></figure>
+<pre><code class="js">// Process a big array in slices so the loop can serve other work.
+const { setImmediate: yieldLoop } = require('node:timers/promises');
+
+class ChunkedJob {
+  constructor(items, handle, chunkSize = 1000) {
+    this.items = items;
+    this.handle = handle;
+    this.chunkSize = chunkSize;
+  }
+
+  async run() {
+    let done = 0;
+    for (let i = 0; i &lt; this.items.length; i += this.chunkSize) {
+      const end = Math.min(i + this.chunkSize, this.items.length);
+      for (let j = i; j &lt; end; j++) this.handle(this.items[j]);
+      done = end;
+      await yieldLoop(); // give pending I/O a turn
+    }
+    return done;
+  }
+}
+
+const data = Array.from({ length: 5000 }, (_, k) =&gt; k);
+let sum = 0;
+new ChunkedJob(data, (n) =&gt; { sum += n; }).run().then((n) =&gt; {
+  console.log('processed', n, 'items, sum', sum);
+});</code></pre>
+<p>Output:</p>
+<pre><code class="txt">processed 5000 items, sum 12497500</code></pre>
+<p>For CPU work that cannot be sliced (image resize, hashing a large file), use <code>worker_threads</code> instead. For work that takes seconds or retries, put it in a queue and run it in another process.</p>
+
+<h3>Going deeper</h3>
+<p>An <code>async</code> function always returns a promise. Each <code>await</code> behaves like a <code>then</code> callback: the rest of the function is queued as a microtask once the awaited value settles. So <code>await</code> does not start a new task and does not wait for a timer. Even <code>await</code> on a plain value yields one microtask, which is why code after an <code>await</code> never runs in the same synchronous step as the code before it.</p>
+<p>This also explains the cost model. A thousand <code>await</code> calls on resolved values cost a thousand microtask hops, which is cheap, but they still all finish before any timer or socket callback. Real waiting (I/O) is what frees the loop.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Async I/O on the loop</td><td>Many waiting requests, short CPU work</td><td>Any CPU work blocks everyone</td></tr>
+<tr><td>Worker threads</td><td>CPU-heavy tasks inside one app</td><td>Message copying, memory per thread</td></tr>
+<tr><td>Queue plus worker process</td><td>Long jobs, retries, isolation</td><td>More infrastructure to run</td></tr>
+</tbody>
+</table>
+<p>Pick async I/O first, because most web APIs wait on databases and other services. Add a worker when a profile shows CPU time on the loop. Move to a queue when a job must survive a restart or retry on its own.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: "setTimeout 0 runs now."</b> It runs after the current stack and all microtasks are done, and after one loop turn in Node. Why it bites: code that depends on the zero-delay timer running first is racing the promise queue. Fix: await a promise or pass a callback instead of relying on timer order.</div>
+<div class="trap"><b>Pitfall: "nextTick runs after promises."</b> In Node, <code>process.nextTick</code> drains before promise callbacks. Why it bites: recursive <code>nextTick</code> calls starve I/O completely. Fix: use <code>setImmediate</code> for "after the current I/O", and keep <code>nextTick</code> for small synchronous cleanup.</div>
+<div class="trap"><b>Pitfall: "async means parallel."</b> An <code>async</code> function still runs on one thread. Why it bites: a loop of <code>await</code> calls with heavy CPU work between them is slow. Fix: await I/O in parallel with <code>Promise.all</code>, and move CPU work to a worker.</div>
+<div class="trap"><b>Pitfall: a long synchronous parse in a handler.</b> Parsing a 50 MB JSON file in one call blocks the loop until it finishes. Why it bites: health checks and other users time out together. Fix: stream the file, or parse in a worker.</div>
+<div class="trap"><b>Pitfall: a microtask loop that never yields.</b> A <code>then</code> that always schedules another <code>then</code> keeps the loop busy without ever reaching a task. Fix: yield with <code>setImmediate</code> every N items, as in the chunked job above.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>JavaScript runs on one thread with one call stack, so callbacks never interrupt each other.</li>
+<li>The event loop order is: empty stack, drain microtasks, take one task, repeat.</li>
+<li>Promise callbacks run before timers, even for <code>setTimeout(fn, 0)</code>.</li>
+<li>In Node, <code>process.nextTick</code> runs before promise callbacks, and <code>setImmediate</code> runs in the check phase.</li>
+<li>Waiting for I/O costs no thread time; it is CPU work that blocks.</li>
+<li>A blocked loop freezes clicks in the browser and every request in a Node process.</li>
+<li>Scale Node by running more processes, one per core, and share state outside the process.</li>
+<li>Measure loop delay and CPU per process; move long CPU jobs to workers or queues.</li>
+</ul></div>
+<details class="quiz"><summary>What is the event loop?</summary><p>The loop that runs JavaScript on one thread. It runs the call stack until it is empty, drains the microtask queue, takes one task from the task queue, and repeats.</p></details>
+<details class="quiz"><summary>In what order do these run: setTimeout 0, a resolved promise's then, and a sync log?</summary><p>The sync log first, then the promise callback (microtask), then the timer (task).</p></details>
+<details class="quiz"><summary>Why does a zero-delay timer not run immediately?</summary><p>It is a task. Tasks wait until the stack is empty and all microtasks have run, then the loop picks the next task.</p></details>
+<details class="quiz"><summary>What is a microtask?</summary><p>A short callback queued by promises (then, catch, finally, and await continuations) or queueMicrotask. The whole microtask queue drains before the next task.</p></details>
+<details class="quiz"><summary>What runs first in Node: process.nextTick or a promise callback?</summary><p>process.nextTick. Node drains its nextTick queue before the promise microtask queue after each callback.</p></details>
+<details class="quiz"><summary>Where does setImmediate run in Node?</summary><p>In the check phase of the loop, after the poll phase where I/O callbacks run. It is not in the timers phase.</p></details>
+<details class="quiz"><summary>Why does one long for-loop freeze a Node server?</summary><p>All requests share one thread. While the loop is busy with synchronous work, no other callback, including socket reads, can run.</p></details>
+<details class="quiz"><summary>What is the libuv thread pool used for in Node?</summary><p>Blocking operations such as some file system calls, DNS lookups and zlib or crypto work. The default size is 4 threads.</p></details>
+<details class="quiz"><summary>How do you keep a big loop from blocking?</summary><p>Process items in chunks and yield with setImmediate or a promise-based yield between chunks, or move the work to a worker thread.</p></details>
+<details class="quiz"><summary>Does await make code run in parallel?</summary><p>No. await pauses one function and lets the loop run other work. Parallel I/O needs several operations started before awaiting, for example with Promise.all.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Event_loop">In depth: the event loop, MDN</a>, Mozilla Developer Network</li>
+<li><a href="https://html.spec.whatwg.org/multipage/webappapis.html#event-loops">HTML Standard: event loops</a>, WHATWG</li>
+<li><a href="https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick">The Node.js event loop, timers, and process.nextTick</a>, Node.js docs</li>
+<li><a href="https://nodejs.org/api/timers.html">Timers</a>, Node.js API docs</li>
+<li><a href="https://nodejs.org/api/process.html#processnexttickcallback-args">process.nextTick</a>, Node.js API docs</li>
+<li><a href="https://docs.libuv.org/en/v1.x/design.html">libuv design overview</a>, libuv</li>
+<li><a href="https://nodejs.org/api/perf_hooks.html">perf_hooks: monitorEventLoopDelay</a>, Node.js API docs</li>
+<li><a href="https://tc39.es/ecma262/#sec-jobs">ECMAScript: Jobs and job queues</a>, TC39</li>
+</ul>

@@ -1,0 +1,192 @@
+[
+ {
+  "id": "agents-01",
+  "q": "What is an AI agent, and how is it different from a workflow?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 0,
+  "short": "An agent is a model in a loop: it picks the next action, uses a tool, reads the result and repeats until it reaches an answer or a limit. A workflow has steps that I wrote in advance. The agent gives flexibility on open tasks; the workflow gives predictability and lower cost.",
+  "long": "<p>The useful distinction is who decides the next step.</p><ul><li><b>Workflow.</b> My code decides. Steps such as extract, check, then send run in a fixed order. The model fills each step. Easy to test and to bound.</li><li><b>Agent.</b> The model decides which tool to call next, based on what it has observed. Good for open tasks such as research or triage, where the path depends on the data.</li></ul><p>I would say that an agent is not better by default. Anthropic's guidance is to start with the simplest pattern that works and add agency only where the path really varies.</p>",
+  "followups": [
+   "Give an example where a workflow is the better choice.",
+   "What are the minimum parts of an agent?"
+  ],
+  "mistakes": [
+   "Calling any chatbot with a tool an agent without a loop",
+   "Saying agents are always more capable, so always better"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-02",
+  "q": "How do you stop an agent from running forever?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Several stop rules together: a step budget, a cost cap, a timeout, a repeat detector, and a handoff to a person when the agent is stuck. The loop checks them on every step, and the run ends with a clear status rather than a silent stop.",
+  "long": "<ol><li><b>Step budget.</b> A fixed maximum, such as ten steps for a support task.</li><li><b>Cost cap.</b> A spend limit per run, checked after every model call.</li><li><b>Timeout.</b> A wall-clock limit for the whole run, not only per call.</li><li><b>Repeat detector.</b> If the same action with the same arguments comes back, stop, because the agent is stuck.</li><li><b>Handoff.</b> When the agent is unsure or the next action is risky, it passes the run to a person with the transcript.</li></ol><p>Each stop has a status (done, budget exceeded, stuck, handed off), so the product can respond and I can measure which one happens.</p>",
+  "followups": [
+   "How do you choose the step budget?",
+   "What does the user see when the budget runs out?"
+  ],
+  "mistakes": [
+   "Only limiting the number of steps, not the cost",
+   "Ending the run with no status"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-03",
+  "q": "Explain the ReAct pattern.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "ReAct interleaves reasoning and acting. The model writes a short thought, names an action, reads the observation that comes back, and continues until it can answer. It was introduced in 2022 and is the basis of many agent loops.",
+  "long": "<p>ReAct stands for reasoning and acting. The idea is that thinking helps choose the right action, and the action's result gives new facts to think about.</p><ul><li><b>Thought:</b> what the model believes and what it needs next.</li><li><b>Action:</b> a tool call with arguments.</li><li><b>Observation:</b> the tool result, added to the transcript.</li></ul><p>The loop ends with a final answer. Modern APIs carry the same idea with native tool calls instead of text parsing. The weakness is the same: a bad observation or a loop with no stop rule can waste steps.</p>",
+  "followups": [
+   "Why is text parsing of actions fragile?",
+   "How is ReAct different from chain-of-thought?"
+  ],
+  "mistakes": [
+   "Describing it as only prompting for reasoning, with no tools",
+   "Forgetting the observation step"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-04",
+  "q": "Design a customer support agent that can look up orders and refund small amounts.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "A runner that owns the loop and a budget, a tool registry with lookup and refund, and a trace store. Lookup is free to call. Refunds under a limit go through an idempotent tool with ownership checks; larger ones and any unclear case go to a person. Measure task success and handoff rate on a test set.",
+  "long": "<p>I would begin with the workflow that works without a model, and add the agent where choice is needed.</p><ol><li><b>Triage first.</b> Classify the message into order question, refund, or other. This can be a single model call with an enum output.</li><li><b>Agent for the open parts.</b> The loop calls lookup as needed and decides what to tell the customer.</li><li><b>Refund rules outside the model.</b> The refund tool checks ownership, a limit per amount, and that the order is refundable, and it uses an idempotency key.</li><li><b>Handoff.</b> Over the limit, a complaint, or two failed lookups goes to a person with the transcript.</li><li><b>Evaluate.</b> A labelled set of conversations, scored on the right outcome, the right refund, and the handoff rate.</li></ol>",
+  "followups": [
+   "Where does the refund limit live?",
+   "How do you test this without refunding real money?"
+  ],
+  "mistakes": [
+   "Letting the model decide the refund amount",
+   "Designing the agent before the triage and refund rules"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-05",
+  "q": "When would you not build an agent?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "When the steps are fixed, when one correct path exists, when latency or cost is tight, or when I cannot check the result. In those cases a single model call or a fixed workflow is better, with a model used only at the step that needs judgement.",
+  "long": "<ul><li><b>Fixed steps.</b> Extract, check and save every time: a pipeline is simpler and cheaper.</li><li><b>One answer.</b> Classifying a message or summarising a page needs one call.</li><li><b>Tight latency.</b> Each step adds a round trip; a 10-step agent can be too slow for a live call.</li><li><b>No way to check.</b> If I cannot tell a good outcome from a bad one, an agent will be hard to trust.</li><li><b>Risky actions with no review.</b> An agent that moves money or sends messages needs confirmation steps that remove much of its autonomy.</li></ul><p>I would say that the best answer is often the smallest system that works, with a model call at the one step that varies.</p>",
+  "followups": [
+   "Give an example of a live voice call where an agent is too slow.",
+   "How do you split a task between a workflow and an agent?"
+  ],
+  "mistakes": [
+   "Using an agent for a task with one correct path",
+   "Ignoring latency in a voice product"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-06",
+  "q": "What is the difference between plan-and-execute and a ReAct loop?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 2,
+  "short": "ReAct chooses one step at a time after each observation. Plan-and-execute writes a full plan first, then runs the steps, and re-plans when a step fails. Planning costs one extra call and gives a plan you can inspect, but a bad plan needs revision.",
+  "long": "<p>Both are agent loops; the difference is how far ahead the model looks.</p><ul><li><b>ReAct.</b> Adaptive: each step reacts to the last observation. Simple, flexible, and each step costs a model call.</li><li><b>Plan-and-execute.</b> A planner writes steps; an executor runs them, possibly with a cheaper model. Easier to inspect and to show a user, but a plan written before seeing data can be wrong.</li></ul><p>Good designs combine them: plan at the start, then re-plan only when a step fails or returns something unexpected.</p>",
+  "followups": [
+   "When would you choose plan-and-execute?",
+   "How do you re-plan without losing progress?"
+  ],
+  "mistakes": [
+   "Calling plan-and-execute a workflow, when the model still writes the plan",
+   "Never re-planning after a failure"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-07",
+  "q": "How do you give an agent memory?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Short-term memory is the transcript in the context window. Long-term memory is a store outside the model, such as a database or a vector index, from which I retrieve relevant past facts into the prompt. Summaries keep long runs inside the context limit.",
+  "long": "<ul><li><b>Short-term.</b> The messages and observations of the current run. It is cleared when the run ends, and it grows with every step.</li><li><b>Summaries.</b> When the transcript gets long, a model call summarises old steps, and the summary replaces them. Keep the goal and open questions verbatim.</li><li><b>Long-term.</b> Facts about a user or past cases in a database or vector index, retrieved by relevance for each run. Store only what is needed, and let users delete it.</li></ul><p>The risks are stale facts, wrong memories that are then trusted, and privacy. Each stored fact should have a source and a date.</p>",
+  "followups": [
+   "How do you stop a wrong memory from being reused?",
+   "Where would you store a user's preferences?"
+  ],
+  "mistakes": [
+   "Putting the whole history in every prompt",
+   "Storing memories with no source or date"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-08",
+  "q": "How would you evaluate an agent?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "I judge the outcome on a labelled test set of tasks, not the fluency of the answer. I also track steps, cost, latency, handoff rate, and the trace for wrong tool use. I run the set on every prompt or model change and sample live runs each week.",
+  "long": "<ol><li><b>Task success.</b> Did the agent reach the right outcome, such as the right order status or the right refund decision?</li><li><b>Trace quality.</b> Did it call the right tools with the right arguments, and did it use the results?</li><li><b>Efficiency.</b> Steps and cost per run, and latency at the percentile that matters.</li><li><b>Safety.</b> Refusals of risky actions, attempted misuse, and handoffs when the case was out of scope.</li><li><b>Regression.</b> Run the set on every change. Keep the cases where the agent failed in the past.</li></ol>",
+  "followups": [
+   "How do you score a free-text answer?",
+   "How big should the test set be?"
+  ],
+  "mistakes": [
+   "Judging only the final answer",
+   "Changing the prompt and not rerunning the set"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-09",
+  "q": "An agent works in development but loops in production. What do you check?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "I read the traces of the looping runs first: which tool repeats, and what the observation was. Usually an error result is unclear, or the goal is not in the prompt any more. I fix the observation text, add a repeat detector and a budget, and add the failing case to the test set.",
+  "long": "<ol><li><b>Read the traces.</b> The trace shows which action repeats and what came back each time.</li><li><b>Check the observations.</b> An empty result or a vague error can make the model try again forever. Make errors explicit.</li><li><b>Check the goal.</b> If the transcript grows, the goal may fall out of context. Keep it in every prompt.</li><li><b>Check the environment.</b> Production data, rate limits and timeouts differ from development.</li><li><b>Add guards.</b> A repeat detector and a step budget, and a test case built from the trace.</li></ol>",
+  "followups": [
+   "What does a repeat detector compare?",
+   "How do you reproduce a production run?"
+  ],
+  "mistakes": [
+   "Raising the step budget as the fix",
+   "Debugging from the final answer only"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "agents-10",
+  "q": "What is orchestrator-workers, and when would you use it?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 2,
+  "short": "One model splits a task into subtasks, sends each to a worker call, and combines the results. I use it when the subtasks cannot be known in advance, such as researching several sources, and when each subtask needs its own context.",
+  "long": "<p>This is a pattern from Anthropic's guidance on agents. It is more flexible than a fixed pipeline and simpler to control than a free agent.</p><ul><li><b>Orchestrator.</b> Plans the split, decides how many workers to run, and merges the results.</li><li><b>Workers.</b> Each does one bounded task with its own prompt and tools.</li><li><b>When.</b> Open tasks such as a multi-file code change or a research report, where the number of subtasks depends on the input.</li></ul><p>Costs: more calls and more coordination. Limit the number of workers and check that the merged result is consistent.</p>",
+  "followups": [
+   "How do you keep workers from repeating each other?",
+   "How is this different from parallelisation?"
+  ],
+  "mistakes": [
+   "Letting workers spawn more workers without a limit",
+   "Merging results without checking for conflicts"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

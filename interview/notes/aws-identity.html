@@ -1,0 +1,213 @@
+<p class="key">Interviewers check that you can explain how AWS decides allow or deny for a request, that you know why roles beat long-lived keys, and that you can say what least privilege looks like in a real policy. Expect a concept question on policy evaluation, then a follow-up on cross-account access or a leaked access key.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a building with a security desk. Every person gets a badge, the badge lists which floors they may enter, and some doors are always locked for certain badges even if another card says yes. IAM (Identity and Access Management) is that desk for AWS: it checks who is asking and whether a rule allows the action on that resource.</div>
+<div class="def"><b>Definition</b> IAM is the AWS service that controls who (a user, a role or a service) can do what (an action such as <code>s3:GetObject</code>) on which resource, using JSON <b>policies</b> that are evaluated on every API call.</div>
+<ul>
+<li><b>Default is deny.</b> A request with no matching allow is refused. An explicit <b>Deny</b> always beats an <b>Allow</b>.</li>
+<li><b>Prefer roles to users.</b> Roles give temporary credentials that expire. Long-lived access keys for IAM users are the usual cause of leaked-key incidents.</li>
+<li><b>Least privilege.</b> Grant only the actions and resources a job needs, then widen only when a real error asks for it.</li>
+<li><b>Identity policies and resource policies</b> are two halves of the same decision. A cross-account call needs both sides to allow it.</li>
+<li><b>Organizations guardrails.</b> Service control policies (SCPs) set the outer limit for every account in an organization, even for the root user of that account.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Principal</h3><p>The <b>who</b>: an IAM user (a person or app with long-term credentials), a role (temporary credentials taken by a person, service or another account), or an AWS service such as Lambda. Every request has a principal.</p></div>
+<div><h3>Policy</h3><p>A JSON document with <b>Effect</b> (Allow or Deny), <b>Action</b> (what), <b>Resource</b> (on what) and optional <b>Condition</b> (when, from where, with which tags). Policies are attached to identities or to resources such as an S3 bucket.</p></div>
+<div><h3>Role and trust</h3><p>A role has two policies: a <b>trust policy</b> that says who may assume it, and a <b>permissions policy</b> that says what it can do. Assuming a role returns short-lived keys through STS (Security Token Service).</p></div>
+<div><h3>Evaluation</h3><p>The <b>explicit deny</b> check runs first, then the <b>organization SCP</b> and boundaries, then whether any <b>allow</b> matches. No allow means implicit deny.</p></div>
+<div><h3>Credentials</h3><p>Access keys are long-lived and can leak. Temporary role credentials expire, usually in one hour by default for assumed roles. Prefer short-lived credentials everywhere, including CI pipelines via OIDC federation.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Principal = user, role or service
+Principal -> Policy check: API call
+Policy check -> Resource: allowed
+Policy check --> Denied: no allow, or any deny
+SCP = org guardrail
+SCP --> Policy check
+@hi Policy check
+</pre><figcaption>Figure. Every API call is checked against the caller's policies, and the organization's SCPs set the outer limit. One explicit deny ends the check.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>This is the order AWS uses to decide one request, as described in the IAM policy evaluation logic documentation.</p>
+<ol class="steps">
+<li><b>Authenticate.</b> AWS confirms the caller's identity from the signed request (access key and signature, or a session token from a role).</li>
+<li><b>Look for an explicit deny.</b> If any policy that applies to the request has a matching <code>Deny</code>, the request is refused. Nothing else can override it.</li>
+<li><b>Check the organization and boundaries.</b> SCPs, permissions boundaries and session policies can each remove permissions. If one of them does not allow the action, the request is refused.</li>
+<li><b>Look for an allow.</b> If an identity policy or a resource policy (for example an S3 bucket policy) allows the action on that resource, the request passes. Cross-account access needs an allow on both sides.</li>
+<li><b>Otherwise deny implicitly.</b> No allow means refused, which is why a new user can do nothing until you grant something.</li>
+</ol>
+<div class="ex"><b>Example</b> A developer's user has <code>s3:*</code> allowed on all buckets. The company SCP only allows S3 in <code>ap-south-1</code>. A call to a bucket in <code>us-east-1</code> is refused, because the SCP does not allow it, even though the user policy says yes.</div>
+<div class="ex"><b>Example</b> A CI job assumes a deploy role with a 1-hour session. The job needs no stored secret; its credentials expire when the job ends, so a leaked log line is much less harmful.</div>
+
+<h2>Hands-on</h2>
+<p>A least-privilege policy that lets one Lambda read objects under one prefix of one bucket, and write its logs. Here is the policy as the console or Terraform would hold it.</p>
+<pre><code class="json">{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadInvoicesPrefix",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": "arn:aws:s3:::acme-invoices/incoming/*"
+    },
+    {
+      "Sid": "WriteOwnLogs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:ap-south-1:123456789012:log-group:/aws/lambda/invoice-parser:*"
+    },
+    {
+      "Sid": "DenyInsecureTransport",
+      "Effect": "Deny",
+      "Action": "s3:*",
+      "Resource": "*",
+      "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+    }
+  ]
+}</code></pre>
+<p>The commands people actually type when checking what a principal can do:</p>
+<pre><code class="sh"># Who am I right now (confirms which principal the CLI is using)
+aws sts get-caller-identity
+
+# Assume a role for one session, without storing keys
+aws sts assume-role --role-arn arn:aws:iam::123456789012:role/deploy \
+  --role-session-name ci-check --duration-seconds 3600
+
+# Simulate a call against a policy before you ship it
+aws iam simulate-principal-policy \
+  --policy-source-arn arn:aws:iam::123456789012:role/invoice-parser \
+  --action-names s3:GetObject \
+  --resource-arns arn:aws:s3:::acme-invoices/incoming/a.pdf
+
+# Find access keys that have not been used for 90 days
+aws iam generate-credential-report
+aws iam get-credential-report --query Content --output text | base64 -d | head</code></pre>
+<p>In Python, the same role idea from application code. boto3 picks up the role's credentials automatically on Lambda or EC2, so no keys are written in code.</p>
+<pre><code class="py">import boto3
+
+# On Lambda or EC2 with an attached role, no keys are needed here.
+s3 = boto3.client("s3", region_name="ap-south-1")
+
+resp = s3.get_object(
+    Bucket="acme-invoices",
+    Key="incoming/a.pdf",
+)
+print(resp["ContentLength"], "bytes")
+
+# Locally, assume a role explicitly for one task.
+sts = boto3.client("sts")
+creds = sts.assume_role(
+    RoleArn="arn:aws:iam::123456789012:role/deploy",
+    RoleSessionName="local-check",
+    DurationSeconds=900,
+)["Credentials"]
+print(creds["Expiration"])</code></pre>
+
+<h2>In a real system</h2>
+<p>IAM sits in front of every AWS API, not in your application. In a typical setup a multi-account layout is used: a management account, a few workload accounts (dev, staging, prod) and a security account for logs. Humans sign in through IAM Identity Center (SSO) and get short-lived role sessions. Services get roles attached to their compute: a Lambda execution role, an ECS task role, an EC2 instance profile.</p>
+<figure class="dg" data-type="arch"><pre>
+tier People: Engineer, CI pipeline
+tier Access: Identity Center, OIDC federation
+tier Accounts: Prod account, Dev account
+tier Services: Lambda role, ECS task role
+Engineer -> Identity Center: sign in
+CI pipeline -> OIDC federation: short token
+Identity Center -> Dev account: role session
+OIDC federation -> Prod account: deploy role
+Lambda role -> Prod account: scoped calls
+@hi Identity Center
+</pre><figcaption>Figure. Humans and pipelines get short-lived role sessions, and services use roles attached to their compute. Nothing long-lived is needed in a healthy setup.</figcaption></figure>
+<p><b>How it scales.</b> IAM itself is a managed, global service; you do not size it. The real limits are per-account quotas (for example the number of roles and policies per account, and the size of a policy document). Large orgs use managed policies and tags (attribute-based access control) instead of thousands of per-person policies.</p>
+<p><b>How it fails.</b> The usual failures are an accidental explicit deny in an SCP that blocks every team, a trust policy that is too wide (anyone in the account can assume the role), and a leaked access key with admin rights. The fix is to review trust policies, rotate or remove keys, and keep admin use to break-glass roles.</p>
+<p><b>How you monitor it.</b> Turn on CloudTrail in every account, so each API call records the principal, the action and the source. Alert on root-account logins, on new access keys, on <code>AccessDenied</code> spikes and on changes to IAM policies. Access Analyzer reports resources shared outside the account or organization.</p>
+<div class="mine"><b>From my projects: VoiceLens</b> I worked on the AWS infrastructure with Terraform for VoiceLens, so access to ECS, RDS and CloudWatch was set up as code. The exact role and policy layout is not in my sources, so check it before you claim it. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which roles did the ECS tasks and the deploy pipeline use, and what did each allow? Have the policy names and their Resource lines ready to describe, from memory.</div>
+
+<h3>Going deeper</h3>
+<p><b>Permissions boundaries</b> cap the most a role or user can ever get, even if a later policy is broader. They are the usual tool when a team lead may create roles but must not hand out more than their own rights.</p>
+<p><b>Resource-based policies and cross-account access.</b> For a call from account A into a bucket in account B, B's bucket policy must allow account A's principal, and A's role or user must allow the same action. Missing either side is the most common "why is it denied" bug.</p>
+<p><b>Condition keys.</b> <code>aws:SourceIp</code>, <code>aws:SecureTransport</code>, <code>aws:RequestedRegion</code> and tag conditions narrow a permission to a network path, a region or an owner. They are checked at request time, not when the policy is saved.</p>
+
+<h2>Design it</h2>
+<p>An IAM design is an assignment of roles to workloads and a set of rules that bound them. There are no classes to write, but the design has clear parts.</p>
+<figure class="dg" data-type="class"><pre>
+interface Principal
+  + assume_role(role_arn): Credentials
+class Role
+  + trust_policy: Policy
+  + permissions_policy: Policy
+  + max_session_seconds: int
+class Policy
+  + statements: Statement[]
+  + evaluate(request): Effect
+class Statement
+  + effect: Allow|Deny
+  + actions: string[]
+  + resources: string[]
+  + conditions: map
+Principal <|.. Role
+Role *-- Policy : has
+Policy *-- Statement : contains
+</pre><figcaption>Figure. The parts of an IAM decision: a principal assumes a role, and the role's policies hold statements that the evaluator checks.</figcaption></figure>
+<p>A skeleton for a small service role in Terraform:</p>
+<pre><code class="yaml">resource: aws_iam_role invoice_parser
+  name: invoice-parser-exec
+  trust: lambda.amazonaws.com may assume it
+  permissions:
+    - s3:GetObject on acme-invoices/incoming/*
+    - logs:CreateLogStream, logs:PutLogEvents on its own log group
+  max_session: 3600 seconds
+  boundary: dev-team-boundary  # optional cap set by the platform team</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>IAM user with access keys</td><td>A legacy tool that cannot assume roles</td><td>Keys leak and do not expire by default</td></tr>
+<tr><td>IAM role (temporary credentials)</td><td>Services, CI and most people</td><td>Needs STS setup; session length is capped</td></tr>
+<tr><td>Identity Center (SSO)</td><td>Humans across many accounts</td><td>Set up once per organization</td></tr>
+</tbody>
+</table>
+<p>Pick roles for anything that runs. Use Identity Center for people. Keep IAM users only where a tool truly cannot assume a role, and rotate their keys on a schedule.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: wildcards everywhere.</b> <code>"Action": "*"</code> and <code>"Resource": "*"</code> work until a leaked key reaches your whole account. Fix: name the actions and the resources, and use Access Analyzer to find unused permissions.</div>
+<div class="trap"><b>Pitfall: "it works in the console".</b> Console users often have admin rights, so a policy tested there hides gaps. Fix: test as the real role with <code>simulate-principal-policy</code> or a CI check.</div>
+<div class="trap"><b>Pitfall: an explicit deny you forgot.</b> An SCP or a bucket policy with a deny beats every allow. Fix: when a call fails with AccessDenied, check SCPs and resource policies before the identity policy.</div>
+<div class="trap"><b>Pitfall: access keys in code or CI logs.</b> A key in a repo gets scanned by bots within minutes. Fix: use roles and OIDC, rotate any key that was exposed, and deactivate it first to see what breaks.</div>
+<div class="trap"><b>Pitfall: trust policy too broad.</b> A trust policy that trusts the whole account lets any principal there assume the role. Fix: name the exact principal and add an <code>sts:ExternalId</code> condition for third-party access.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>IAM decides allow or deny on each API call, using a principal, an action, a resource and conditions.</li>
+<li>Default is deny; an explicit Deny beats any Allow, including the organization's SCP limits.</li>
+<li>Roles give temporary credentials; prefer them over long-lived IAM user keys.</li>
+<li>Cross-account access needs an allow on both sides: the caller's policy and the resource's policy.</li>
+<li>Least privilege means named actions and resources, widened only when a real error asks for it.</li>
+<li>Permissions boundaries cap what a delegated admin can grant.</li>
+<li>Monitor with CloudTrail; alert on root logins, new keys and AccessDenied spikes.</li>
+</ul></div>
+<details class="quiz"><summary>What happens when no policy allows a request?</summary><p>It is denied implicitly. IAM denies by default, so a new principal can do nothing until a policy allows it.</p></details>
+<details class="quiz"><summary>Does an Allow override an explicit Deny?</summary><p>No. An explicit Deny in any applicable policy always wins, and no Allow can override it.</p></details>
+<details class="quiz"><summary>Why are roles better than IAM user access keys?</summary><p>Roles issue temporary credentials that expire, so a leaked credential has a short life and no permanent secret sits in code or CI.</p></details>
+<details class="quiz"><summary>What does a trust policy do?</summary><p>It says which principals may assume the role. The permissions policy says what the role may do; both are needed.</p></details>
+<details class="quiz"><summary>How do you allow a call from account A into a bucket in account B?</summary><p>Allow it on both sides: the bucket policy in B must allow A's principal, and A's identity policy must allow the same action.</p></details>
+<details class="quiz"><summary>What is an SCP?</summary><p>A service control policy in AWS Organizations. It sets the maximum permissions for accounts in the organization, even for their root users.</p></details>
+<details class="quiz"><summary>What is a permissions boundary?</summary><p>A managed policy that caps the maximum permissions a role or user can have. It does not grant anything by itself.</p></details>
+<details class="quiz"><summary>What does least privilege mean in practice?</summary><p>Grant only the named actions on the named resources a job needs, then widen only when a real error shows the gap.</p></details>
+<details class="quiz"><summary>How would you find an access key nobody uses?</summary><p>Generate and read the IAM credential report, which lists last-used dates for keys and passwords, then deactivate keys unused for about 90 days.</p></details>
+<details class="quiz"><summary>What is the first thing to check on an unexpected AccessDenied?</summary><p>Whoami with sts get-caller-identity to confirm the principal, then check explicit denies in SCPs, boundaries and resource policies.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html">What is IAM?</a>, AWS IAM User Guide</li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">Policy evaluation logic</a>, AWS IAM User Guide</li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html">IAM roles</a>, AWS IAM User Guide</li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html">Security best practices in IAM</a>, AWS IAM User Guide</li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html">Permissions boundaries for IAM entities</a>, AWS IAM User Guide</li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">Service control policies</a>, AWS Organizations User Guide</li>
+<li><a href="https://docs.aws.amazon.com/STS/latest/APIReference/welcome.html">AWS Security Token Service API reference</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-getting-started.html">IAM Access Analyzer</a>, AWS IAM User Guide</li>
+</ul>

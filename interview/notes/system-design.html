@@ -1,0 +1,217 @@
+<p class="key">Interviewers check whether you run the hour as a conversation, not a monologue: you clarify requirements, estimate scale, draw a simple design first, then go deep where the hard part is, and say the trade-offs out loud. They also check that you name the bottleneck before anyone asks.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a home renovation. You do not start laying tiles. First you ask what rooms, what budget, how many people live there, and what must not break. Then you sketch the plan, and only then you pick the tiles for the bathroom. A system design interview works the same way: the interviewer gives you one vague prompt, such as "design WhatsApp", and your job is to turn it into a plan you can defend.</div>
+<div class="def"><b>Definition</b> A system design interview is a 35 to 60 minute open discussion in which you turn a vague product into an architecture. You state requirements, estimate load and storage, define the API and data, draw the high-level design, and go deep on one or two parts, naming trade-offs as you go.</div>
+<ul>
+<li><b>Order matters:</b> requirements, then estimates, then the API and data model, then the high-level design, then deep dives, then bottlenecks and scaling.</li>
+<li><b>Ask before you design:</b> the first five minutes decide the rest. Functional needs are what the system does; non-functional needs are how well (latency, availability, durability, cost).</li>
+<li><b>Draw early, then iterate:</b> a boxes-and-arrows sketch in minute 10 beats a perfect diagram in minute 35.</li>
+<li><b>Name the bottleneck yourself:</b> say which part breaks first at ten times the load and what you would do about it.</li>
+<li><b>Say the trade-off:</b> every choice gives something up. "I chose X over Y because Z, and the cost is W" is the sentence that scores.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Requirements</h3><p>What the system must do (<b>functional</b>) and how well it must do it (<b>non-functional</b>: latency, availability, consistency, durability). Also what is <b>out of scope</b>. Writing these down in your own words shows the interviewer you can scope a problem.</p></div>
+<div><h3>Estimates</h3><p>Users, requests per second, storage and bandwidth, rounded to one or two significant figures. Estimates decide the design: 100 requests a second and 100,000 requests a second need different architectures. See the Back-of-envelope estimates topic.</p></div>
+<div><h3>High-level design</h3><p>The boxes: clients, an entry point, services, storage, caches and queues, and the arrows between them. Start with the simplest version that works, then add parts that the estimates demand.</p></div>
+<div><h3>Deep dives</h3><p>The one or two parts that are hard for this product: the feed ranking, the seat-locking, the rate limiter. Ask the interviewer which part they want first; they usually have a view.</p></div>
+<div><h3>Trade-offs and failure</h3><p>Where it fails (a single database, a hot key, a region outage), what you do about it (replicas, retries with backoff, graceful degradation) and what each choice costs.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Clarify = requirements, scope
+Clarify -> Estimate: users, QPS, storage
+Estimate -> API and data: endpoints, schema
+API and data -> High-level design: boxes, arrows
+High-level design -> Deep dive: 1 or 2 hard parts
+Deep dive --> Bottlenecks: what breaks first
+@hi Deep dive
+</pre><figcaption>Figure. The usual order. Each step uses the output of the one before, so skipping one leaves the later steps guessing.</figcaption></figure>
+<figure class="dg" data-type="timeline"><pre>
+0-5 min: clarify requirements and scope
+5-10 min: estimates and the API
+10-20 min: high-level design, iterate on the sketch
+20-38 min: deep dives on the hard parts
+38-45 min: bottlenecks, scaling, what you would do next
+</pre><figcaption>Figure. A typical split of a 45-minute round. Companies differ, and the interviewer may steer you, so keep an eye on the clock rather than the slide.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is a repeatable plan that works for most prompts. Say the steps out loud so the interviewer can follow and redirect you.</p>
+<ol class="steps">
+<li><b>Clarify (about 5 minutes).</b> Ask who the users are, the core use cases (usually three to five), the scale (users, daily actions, peak), and the non-functional targets such as "reads under 200 ms" or "no lost messages". Write the list where both of you can see it.</li>
+<li><b>Set scope.</b> Say what you will not design today ("payments and analytics are out, I will mention them at the end"). Interviewers reward candidates who cut scope on purpose.</li>
+<li><b>Estimate (about 3 minutes).</b> Turn daily actions into QPS by dividing by 86,400, apply a peak factor, and size storage as items times size times retention. Keep the numbers and say which ones drive the design.</li>
+<li><b>Define the API.</b> List five to eight endpoints with the method, the path, the main inputs and what comes back. Mention pagination for lists and idempotency keys for writes.</li>
+<li><b>Sketch the data model.</b> Name the main entities, their keys and the access patterns: "feed read by user, newest first" decides the index. Pick SQL or NoSQL here and give one reason.</li>
+<li><b>Draw the high-level design.</b> Clients, load balancer, stateless services, cache, database, and a queue for slow work. Explain one request end to end, step by step.</li>
+<li><b>Go deep (about 15 minutes).</b> Pick the hard part, draw it in detail, and cover what happens on failure. Offer two options and say which you would choose and why.</li>
+<li><b>Close.</b> Name the bottleneck, the single points of failure, how you would monitor it, and what you would build next.</li>
+</ol>
+
+<div class="ex"><b>Example: a URL shortener in five minutes</b> Clarify: 100 million new links a month, reads 100 times more than writes, links kept five years, redirects under 100 ms. Estimate: 100 million a month is about 40 writes a second on average (a month is about 2.6 million seconds), so reads are about 4,000 a second. Storage is 100 million times 12 times 5, about 6 billion rows at about 500 bytes, roughly 3 TB. Design: a stateless redirect service behind a load balancer, a key-value store keyed by the short code, a cache in front for hot links, and an ID generator that avoids collisions. Bottleneck: viral links that miss the cache at the same moment; the fix is more cache replicas and a short TTL on hot keys.</div>
+<p>Notice what the example does. The estimate, 40 writes and 4,000 reads, is small enough that one database with a cache is enough, and the answer says so instead of adding a queue and shards by habit.</p>
+
+<h3>Phrases that keep the conversation moving</h3>
+<ul>
+<li>"Before I draw anything, let me confirm the scale and the top three use cases."</li>
+<li>"At this scale a single database handles the writes, so I will not add sharding yet."</li>
+<li>"The option I would pick is X. The cost is Y, and I would revisit it if Z changes."</li>
+<li>"I have covered the happy path. Next I want to check what happens when the cache is down."</li>
+</ul>
+
+<h2>Hands-on</h2>
+<p>The estimate is the part you can do live, and it is quick to check with a few lines of Python. The helper below turns daily actions into average and peak requests per second.</p>
+<pre><code class="py">SECONDS_PER_DAY = 86_400
+
+def qps(per_day, peak=3):
+    avg = per_day / SECONDS_PER_DAY
+    return round(avg), round(avg * peak)   # (average, peak)
+
+print(qps(10_000_000))   # 10M actions a day
+print(qps(50_000_000))   # 50M actions a day</code></pre>
+<pre><code class="py">(116, 347)
+(579, 1736)</code></pre>
+<p>Keep the answer in a short template, and fill it in as the interview moves. The headings are the ones the interviewer will listen for.</p>
+<pre><code class="yaml">requirements:
+  functional: [post message, read timeline, follow user]
+  non_functional: [read p99 under 200 ms, 99.9% availability]
+  out_of_scope: [ads, search]
+estimates:
+  writes_per_s: 579 avg, 1,736 peak   # from the helper above
+  storage: 1 KB x 50M/day x 365 x 5 years
+api: [POST /messages, GET /timeline?cursor=, POST /follow]
+design: client -> LB -> stateless API -> cache + DB + queue
+deep_dive: fan-out on write vs on read
+bottleneck: hot accounts with millions of followers</code></pre>
+
+<h2>In a real system</h2>
+<p>A typical large web product has the same shape in every design. Most interview answers are a variation of this picture, with the parts that the requirements demand added or removed.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app
+tier Edge: CDN, Load balancer
+tier Services: API service, Feed service, Auth service
+tier Async: Job queue, Workers
+tier Data: Primary DB, Read replicas, Cache, Object store
+Web app -> CDN: static files
+Mobile app -> Load balancer: HTTPS
+Load balancer -> API service: route
+API service -> Cache: read first
+API service -> Primary DB: write
+Primary DB -> Read replicas
+API service --> Job queue: slow work
+Job queue -> Workers
+Workers -> Object store: files
+@hi API service
+</pre><figcaption>Figure. A generic product layout. Most arrows in a real design exist to protect the database from load it cannot take.</figcaption></figure>
+<p><b>How it scales.</b> Services are stateless, so you add instances behind the load balancer. Reads move to caches and replicas. Writes are the hard part, and you handle them with sharding, queues, or a database that scales writes natively.</p>
+<p><b>How it fails.</b> Expect a server, a zone, a dependency or a deploy to fail. Use timeouts, retries with exponential backoff and jitter, circuit breakers, and a fallback such as a cached or partial response. Say which features degrade and which must stay correct.</p>
+<p><b>How you monitor it.</b> Latency at p50, p95 and p99; error rate; saturation of the database and queues; and business metrics such as orders per minute. Alert on symptoms users feel, not on every metric.</p>
+<h3>Going deeper</h3>
+<p>Be ready to explain why the design is not larger. Ask yourself what the simplest system is that meets the stated requirements. A single well-indexed PostgreSQL instance serves many products well, and a candidate who adds a message broker to a system with 50 users a day loses points.</p>
+<h3>Reading the interviewer</h3>
+<ul>
+<li><b>Short answers and checking the clock:</b> move faster and offer fewer options.</li>
+<li><b>Questions about one component:</b> that is the deep dive they want; go there after a short sketch.</li>
+<li><b>Pushback on a choice:</b> ask what concern lies behind it before you defend or drop the choice.</li>
+<li><b>Silence:</b> it often means they are letting you think. Say what you are weighing out loud.</li>
+</ul>
+<table>
+<thead><tr><th>Number to know</th><th>Value (about)</th></tr></thead>
+<tbody>
+<tr><td>Seconds in a day</td><td>86,400, or 10<sup>5</sup> for rough work</td></tr>
+<tr><td>Seconds in a year</td><td>3.15 × 10<sup>7</sup></td></tr>
+<tr><td>Round trip inside one datacenter</td><td>0.5 ms</td></tr>
+<tr><td>Round trip between continents</td><td>150 ms</td></tr>
+<tr><td>Read from main memory</td><td>100 ns</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>1 KB</span> × <span>10<sup>6</sup> items</span> = <b>1 GB</b> &nbsp; and &nbsp; <span>2<sup>10</sup></span> ≈ <b>1 thousand</b>, <span>2<sup>30</sup></span> ≈ <b>1 billion</b></p>
+<span class="fx">Average QPS = daily requests ÷ 86,400; peak is often 2 to 3 times the average.</span>
+
+<h2>Design it</h2>
+<p>For the method itself, the "design" is the answer outline you keep in your head. Four parts hold it together: the requirements list, the estimates, the design sketch and the list of risks. Each one has a clear owner in the interview, so you can update it when the interviewer changes a constraint.</p>
+<figure class="dg" data-type="class"><pre>
+class Requirements
+  + scope: Text
+  + nfr: Text
+class Estimates
+  + qps_avg: Int
+  + qps_peak: Int
+  + storage: Text
+class Design
+  + api: Text
+  + data: Text
+class Risk
+  + bottleneck: Text
+  + failure: Text
+Design *-- Risk
+Requirements ..> Estimates : sizes
+Estimates ..> Design : drives
+Requirements ..> Risk : exposes
+</pre><figcaption>Figure. The four parts of an answer. Estimates size the design, and the requirements expose the risks.</figcaption></figure>
+
+<h3>Going deeper: how the round is usually judged</h3>
+<p>Most rubrics ask the same four questions, whatever the company. Did the candidate clarify before designing? Did the numbers drive the choices? Did the design work for the normal path and for failures? Did the candidate reason about trade-offs without being pushed? A round can go well with an imperfect design if these four are visible. It can go badly with a polished diagram that skipped requirements.</p>
+<p>Senior candidates add two signals: they name the operational side (deploys, on-call, cost, migration from the current system) and they change their design when the interviewer changes a constraint, saying which parts of the design moved and which stayed.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Good when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Sketch first, then deepen</td><td>Vague prompts, unknown scope</td><td>Can run out of time on detail</td></tr>
+<tr><td>Deep dive early</td><td>The interviewer wants a specific part</td><td>Misses the whole picture</td></tr>
+<tr><td>Assume and state it</td><td>Time is short, the detail does not change the design</td><td>Wrong if the assumption is the crux</td></tr>
+</tbody>
+</table>
+<p>Pick by the interviewer's signal. If they ask about one part, go there after a one-minute sketch. If they say "design it end to end", sketch first. When in doubt, ask one question that tells you which mode they want.</p>
+
+<h3>Common prompts and their hard part</h3>
+<table>
+<thead><tr><th>Prompt</th><th>Likely deep dive</th></tr></thead>
+<tbody>
+<tr><td>Chat app</td><td>Delivery guarantees, ordering, presence fan-out</td></tr>
+<tr><td>Ride booking</td><td>Matching drivers, location updates at scale</td></tr>
+<tr><td>Payments</td><td>Idempotency, the ledger, reconciliation</td></tr>
+<tr><td>Video streaming</td><td>Transcoding pipeline, CDN caching, adaptive bitrate</td></tr>
+</tbody>
+</table>
+<p>The prompt suggests the deep dive, but confirm it. The interviewer may want the one you did not expect.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: designing before asking.</b> You build a chat app for 10 users when the prompt meant 10 million. Fix: spend the first five minutes on requirements and scale, and write the numbers down.</div>
+<div class="trap"><b>Pitfall: adding boxes without a reason.</b> A cache, a queue and a microservice appear with no number behind them. Fix: attach each component to a requirement or an estimate ("the queue absorbs the 3x peak on email sends").</div>
+<div class="trap"><b>Pitfall: ignoring failure.</b> The diagram works only when nothing breaks. Fix: for each tier, say what happens when it is down, slow or returns errors.</div>
+<div class="trap"><b>Pitfall: one long monologue.</b> Ten minutes without a question leaves the interviewer guessing what you are doing. Fix: check in every few minutes ("Does this scope work for you?").</div>
+<div class="trap"><b>Pitfall: false precision.</b> You write 578.7 requests a second and then build a plan around the decimal. Fix: round to one or two significant figures and say "about". The point is the order of magnitude.</div>
+<div class="trap"><b>Pitfall: estimating without the peak.</b> An average of 100 a second hides a spike of 1,000 at lunchtime. Fix: always state the peak next to the average.</div>
+<div class="trap"><b>Pitfall: no trade-offs.</b> Every choice is presented as the only choice. Fix: give the alternative you rejected and the reason in one sentence.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>The order is requirements, estimates, API and data, high-level design, deep dives, then bottlenecks.</li>
+<li>Ask about functional and non-functional requirements, and write out-of-scope items down.</li>
+<li>Estimates turn daily actions into QPS with a divide by 86,400 and a peak factor of about 2 to 3.</li>
+<li>Draw a simple design first, then add components that a requirement or an estimate forces.</li>
+<li>Go deep on one or two hard parts, and ask the interviewer which one they want.</li>
+<li>Name the bottleneck and the failure modes before the interviewer does.</li>
+<li>Say the trade-off for each choice: what you chose, what you rejected, and what it costs.</li>
+</ul></div>
+<details class="quiz"><summary>What are the usual steps of a system design interview, in order?</summary><p>Requirements, then estimates, then the API and data model, then the high-level design, then deep dives, then bottlenecks and scaling. Each step uses the output of the one before it.</p></details>
+<details class="quiz"><summary>What is the difference between functional and non-functional requirements?</summary><p>Functional requirements say what the system does, such as "users can post a message". Non-functional requirements say how well it does it, such as latency, availability, durability and cost.</p></details>
+<details class="quiz"><summary>How do you turn daily actions into peak requests per second?</summary><p>Divide daily actions by 86,400 to get average QPS, then multiply by a peak factor of about 2 to 3 for the busy hour.</p></details>
+<details class="quiz"><summary>Why should you sketch a high-level design before going deep?</summary><p>A rough sketch shows the whole system and gives the interviewer a shared picture. It also tells you which part is hardest, so the deep dive goes to the right place.</p></details>
+<details class="quiz"><summary>What is a good first question to ask the interviewer?</summary><p>Who are the users and what are the three to five core use cases. Then ask about the scale and which non-functional targets matter most.</p></details>
+<details class="quiz"><summary>What should you say about failure when you draw a design?</summary><p>For each tier, say what happens when it is down, slow or returns errors. Mention timeouts, retries with backoff, and a fallback that keeps the core feature working.</p></details>
+<details class="quiz"><summary>When is it fine to assume a detail rather than ask?</summary><p>When the detail does not change the design, and time is short. State the assumption out loud so the interviewer can correct it.</p></details>
+<details class="quiz"><summary>Why keep a trade-off sentence for each choice?</summary><p>It shows you understood the options. The useful form is "I chose X over Y because Z, and the cost is W".</p></details>
+<details class="quiz"><summary>Why not add a message broker or microservices by default?</summary><p>Each adds operating cost and failure modes. Add one only when a requirement or an estimate needs it, and say so.</p></details>
+<details class="quiz"><summary>What is the bottleneck question interviewers like?</summary><p>What breaks first at ten times the load, and what you would do about it. A typical answer names one component, such as the database writes or a hot key, and a fix.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.educative.io/blog/step-by-step-framework-to-ace-a-system-design-interview">Step-by-step framework to ace a system design interview</a>, Educative</li>
+<li><a href="https://github.com/donnemartin/system-design-primer">System Design Primer</a>, Donne Martin (GitHub)</li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html">AWS Well-Architected Framework</a>, Amazon Web Services</li>
+<li><a href="https://gist.github.com/jboner/2841832">Latency numbers every programmer should know</a>, widely circulated list (values vary by hardware and year)</li>
+</ul>

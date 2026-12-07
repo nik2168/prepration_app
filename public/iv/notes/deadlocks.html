@@ -1,0 +1,267 @@
+<p class="key">Interviewers check three things: that you can name the four conditions that must all hold for a deadlock, that you can break one of them on purpose (usually with a fixed lock order), and that you know what a database does when two transactions deadlock. Expect a concept question first, then "how would you fix this code?" with two locks, and a SQL follow-up about row locks.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Two people meet on a narrow staircase. Each one holds the railing on their side and waits for the other to step back so they can pass. Neither will move, so both wait forever. Nobody did anything wrong by themselves. The trap is in the order they each took things. A <b>deadlock</b> is that same freeze with threads or transactions instead of people.</div>
+<div class="def"><b>Definition</b> A <b>deadlock</b> is a set of threads (or transactions) where each one waits for a resource that another one in the set holds, so none of them can ever continue. It needs four conditions at the same time: <b>mutual exclusion</b>, <b>hold and wait</b>, <b>no preemption</b> and <b>circular wait</b>.</div>
+<ul>
+<li><b>Lock:</b> a mutex gives one thread exclusive access. A semaphore gives up to N threads a permit.</li>
+<li><b>Symptom:</b> the process is alive, uses no CPU, and requests never finish. A thread dump shows threads blocked on locks.</li>
+<li><b>Cure you will use most:</b> every thread takes locks in the same global order. That breaks circular wait.</li>
+<li><b>Other cures:</b> timeouts with retry, or grabbing all locks at once. Databases detect deadlocks and roll one transaction back.</li>
+<li><b>Interview line:</b> "I prevent deadlock by design, with lock ordering, and I bound any wait with a timeout so a bug shows up as an error, not a hang."</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Mutual exclusion</h3><p>A resource can be held by only one thread at a time. A mutex (short for mutual exclusion lock) is the usual example. Without this, there is no race to protect against, and no lock to wait on.</p></div>
+<div><h3>Hold and wait</h3><p>A thread holds one resource and waits for another while still holding the first. Taking one lock and then asking for a second is the normal case in real code, which is why this condition is so common.</p></div>
+<div><h3>No preemption</h3><p>The system cannot take a resource away from a thread. Only the holder releases it, when it finishes. A thread cannot be forced to give up a lock it is holding.</p></div>
+<div><h3>Circular wait</h3><p>A chain of threads, each waiting for the next, closes into a loop: T1 waits for T2, T2 waits for T1. This is the condition you can break most easily, by ordering the locks.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Thread 1 -> Lock B: waits for
+Lock B -> Thread 2: held by
+Thread 2 -> Lock A: waits for
+Lock A -> Thread 1: held by
+@hi Lock A, Lock B
+</pre><figcaption>Figure. Circular wait: each thread holds one lock and waits for the lock the other holds. Nothing can move, so the loop never breaks.</figcaption></figure>
+
+<h3>Locks, semaphores and monitors</h3>
+<p>A <b>mutex</b> lets one holder in. A <b>semaphore</b> counts permits: a pool of 5 database connections is a semaphore with 5 permits. A <b>condition variable</b> lets a thread sleep until another thread signals that something changed. Deadlocks can involve any of them, because all of them block a thread until something else happens.</p>
+
+<h2>How it works</h2>
+<p>Here is how the classic two-lock deadlock forms. Both threads do nothing wrong on their own.</p>
+<ol class="steps">
+<li><b>T1 takes lock A.</b> The lock is free, so T1 gets it at once.</li>
+<li><b>T2 takes lock B.</b> Also free, also granted. The two threads now each hold one lock.</li>
+<li><b>T1 asks for lock B.</b> B is held by T2, so T1 blocks. It keeps holding A.</li>
+<li><b>T2 asks for lock A.</b> A is held by T1, so T2 blocks. It keeps holding B.</li>
+<li><b>Nobody can move.</b> The four conditions now all hold. The threads wait forever unless something outside them intervenes.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: T1, Lock A, Lock B, T2
+T1 -> Lock A: acquire (granted)
+T2 -> Lock B: acquire (granted)
+T1 -> Lock B: acquire (blocked)
+T2 -> Lock A: acquire (blocked)
+note T1, T2: both wait forever
+</pre><figcaption>Figure. The order of acquisition is the bug. If both threads asked for A first, one would simply wait its turn.</figcaption></figure>
+
+<h3>Detection in databases</h3>
+<p>A database cannot stop every deadlock by design, so it finds them at run time. It keeps a <b>wait-for graph</b>: an arrow from each waiting transaction to the one holding what it needs. A cycle in that graph is a deadlock. PostgreSQL waits for <code>deadlock_timeout</code> (default 1 second) before it runs the check, so short waits are not disturbed. The database then aborts one transaction, the victim, and reports an error. The application must retry it.</p>
+<p>MySQL InnoDB checks for deadlocks as soon as a lock wait starts, and rolls back one of them, usually the transaction that has changed fewer rows. The client sees error 1213. Both systems show the cycle in their logs, which is how you debug it.</p>
+
+<h3>Going deeper</h3>
+<p><b>Prevention, detection and avoidance.</b> Prevention breaks one of the four conditions in advance. Detection lets the deadlock happen and then fixes it, which is what databases do. Avoidance (Dijkstra's banker's algorithm) checks each request against a safe state before granting it. Avoidance needs the maximum demand of every thread up front, so it is rare in application code.</p>
+<p><b>Why ordering works.</b> If every thread takes locks in the order 1, then 2, then 3, a cycle would need some thread to hold 2 and wait for 1. But that thread would have taken 1 first, so the cycle cannot form. This is a proof, not a hope, as long as every code path follows the order.</p>
+<p><b>Livelock.</b> Threads can keep backing off and retrying in step, so they make no progress even though nothing is blocked forever. Random back-off with jitter breaks the rhythm.</p>
+<p><b>Two-phase locking.</b> Databases usually use two-phase locking (2PL) for correctness. A transaction acquires row locks as it goes and releases them all only at commit or rollback. 2PL guarantees that concurrent transactions behave as if they ran one after another. It does not prevent deadlock, which is why the database still needs detection and why your transactions should be short.</p>
+<p><b>Retrying the whole unit of work.</b> When a database aborts a victim, only the transaction can be replayed safely, because the rows it read may have changed. A retry wrapper keeps this in one place:</p>
+<pre><code class="py">import random
+import time
+
+
+class Retryable(Exception):
+    """Raised by the data layer when the database reports a deadlock."""
+
+
+def with_retries(work, attempts=4, base_delay=0.05):
+    for n in range(attempts):
+        try:
+            return work()          # the whole transaction, not one statement
+        except Retryable:
+            if n == attempts - 1:
+                raise
+            # exponential back-off with jitter avoids livelock
+            time.sleep(base_delay * (2 ** n) * random.random() + 0.01)
+</code></pre>
+<p>The wrapper is small on purpose: the work inside must be safe to run again, so do not send emails or charge cards inside it without an idempotency key.</p>
+
+<h2>Hands-on</h2>
+<p>This Python program builds the deadlock on purpose, then fixes it with a single lock order. The unordered version uses a timeout so the program ends and tells you what happened.</p>
+<pre><code class="py">import threading
+import time
+
+lock_a = threading.Lock()
+lock_b = threading.Lock()
+
+
+def unordered(name, first, second):
+    with first:
+        time.sleep(0.2)  # let the other thread take its first lock
+        if second.acquire(timeout=1):
+            print(f"{name}: got both locks")
+            second.release()
+        else:
+            print(f"{name}: waited 1 s, likely deadlock")
+
+
+def ordered(name):
+    with lock_a:  # every thread takes A before B
+        time.sleep(0.2)
+        with lock_b:
+            print(f"{name}: got both locks")
+</code></pre>
+<pre><code class="py">def run(*targets):
+    threads = [threading.Thread(target=t, args=a) for t, a in targets]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+if __name__ == "__main__":
+    print("-- unordered --")
+    run((unordered, ("T1", lock_a, lock_b)),
+        (unordered, ("T2", lock_b, lock_a)))
+    print("-- ordered --")
+    run((ordered, ("T1",)), (ordered, ("T2",)))
+</code></pre>
+<pre><code class="txt">Output (one run; the line order and which thread gives up can vary):
+-- unordered --
+T1: waited 1 s, likely deadlock
+T2: got both locks
+-- ordered --
+T1: got both locks
+T2: got both locks
+</code></pre>
+<p>The timeout turns a silent hang into a visible error. In production, use the timeout to log the failure and retry with back-off. It is a safety net, not the fix.</p>
+<p>Next, a bank transfer that is safe because it always locks the lower account id first. It also refuses a transfer to the same account, which would otherwise try to lock one lock twice and hang.</p>
+<pre><code class="py">import threading
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Account:
+    id: int
+    balance: int
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+def transfer(src: Account, dst: Account, amount: int) -> None:
+    if src.id == dst.id:
+        raise ValueError("same account")  # would lock one lock twice
+    # always lock the lower id first: one global order
+    first, second = sorted((src, dst), key=lambda a: a.id)
+    with first.lock, second.lock:
+        if src.balance < amount:
+            raise ValueError("insufficient funds")
+        src.balance -= amount
+        dst.balance += amount
+</code></pre>
+<pre><code class="txt">Output of the __main__ check (a=500, b=100, then 200 a to b, then 50 b to a):
+350 250
+</code></pre>
+<p>The same idea in SQL. Two transactions that update the same two rows in opposite orders can deadlock. Updating them in one agreed order (here, by id) prevents it.</p>
+<pre><code class="sql">-- Transaction 1 (bad): locks row 1, then row 2
+BEGIN;
+UPDATE accounts SET bal = bal - 100 WHERE id = 1;
+UPDATE accounts SET bal = bal + 100 WHERE id = 2;
+COMMIT;
+
+-- Transaction 2 (bad): locks row 2, then row 1
+BEGIN;
+UPDATE accounts SET bal = bal - 50 WHERE id = 2;
+UPDATE accounts SET bal = bal + 50 WHERE id = 1;
+COMMIT;
+
+-- Fix: both transactions touch id 1 first, then id 2
+</code></pre>
+<p>Commands for looking at deadlocks on a real database:</p>
+<pre><code class="sh"># PostgreSQL: how long a waiter sleeps before the cycle check
+psql -c "SHOW deadlock_timeout;"          # default 1s
+# PostgreSQL log line when it fires (SQLSTATE 40P01)
+grep -i "deadlock detected" /var/log/postgresql/*.log
+# MySQL: last deadlock with both transactions and the locks
+mysql -e "SHOW ENGINE INNODB STATUS\G" | grep -A 40 "LATEST DETECTED"
+</code></pre>
+
+<h2>In a real system</h2>
+<p>Deadlocks show up in three places: inside one process (threads and locks), across services that call each other while holding resources, and in the database. The fix for each is the same idea: one order, bounded waits, and retries.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app
+tier Services: Payments API, Ledger worker
+tier Data: Postgres accounts table, Redis lock
+Web app -> Payments API: transfer
+Payments API -> Postgres accounts table: two updates
+Ledger worker -> Postgres accounts table: two updates
+Payments API -> Redis lock: lock key
+</pre><figcaption>Simplified. Two services update the same rows, so both must follow the same order, or the database must detect the cycle.</figcaption></figure>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Typical value</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>PostgreSQL <code>deadlock_timeout</code></td><td>1 second (default)</td><td>Lower it only with care; it is the wait before the check</td></tr>
+<tr><td>App lock timeout</td><td>a few seconds</td><td>Long enough for normal work, short enough to alert</td></tr>
+<tr><td>Retry count on a deadlock</td><td>2 to 5, with jitter</td><td>Retry the whole transaction, not one statement</td></tr>
+<tr><td>Uncontended mutex</td><td>tens of nanoseconds</td><td>Locks are cheap; the waiting is the cost</td></tr>
+</tbody>
+</table>
+<p><b>How it fails.</b> A deadlock looks like a hang: CPU is near zero, latency climbs, and queues back up. A database deadlock is often silent to the user, except for an error. If the app does not retry, the user sees a 500.</p>
+<p><b>What to monitor.</b> Count deadlock errors (PostgreSQL SQLSTATE <code>40P01</code>, MySQL error <code>1213</code>) per minute. Watch lock wait time and the number of threads blocked in lock acquire. Take a thread dump when latency spikes and look for a cycle.</p>
+
+<h2>Design it</h2>
+<p>Design the lock order before writing the code, and put it in one place. A shared helper that sorts the locks is safer than asking every caller to remember.</p>
+<figure class="dg" data-type="class"><pre>
+class Account
+  - id: int
+  - balance: int
+  - lock: Lock
+class TransferService
+  + transfer(src: Account, dst: Account, amount: int): None
+  - order(a: Account, b: Account): tuple
+TransferService ..&gt; Account : locks in id order
+</pre><figcaption>Figure. The service owns the order rule, so callers cannot get it wrong.</figcaption></figure>
+<p>The skeleton is the transfer function above. The rule lives in one place (<code>sorted(... key=id)</code>), and every caller goes through it. For a database, the same rule means one <code>ORDER BY id</code> step in the application code that picks the rows to update.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Strategy</th><th>Idea</th><th>Cost</th><th>Use when</th></tr></thead>
+<tbody>
+<tr><td>Lock ordering</td><td>One global order for all locks</td><td>Discipline across the codebase</td><td>Default for in-process locks</td></tr>
+<tr><td>Timeout and retry</td><td>Give up after t, back off, try again</td><td>Retries, possible livelock</td><td>External locks, network calls</td></tr>
+<tr><td>Detect and abort</td><td>Find the cycle, roll back one victim</td><td>Work lost, retries needed</td><td>Databases (built in)</td></tr>
+<tr><td>Take all at once</td><td>Acquire every lock before any work</td><td>Less concurrency, must know them up front</td><td>Small, fixed sets of resources</td></tr>
+</tbody>
+</table>
+<p>To pick, start with lock ordering for code you control, because it costs nothing at run time. Add a timeout on every blocking wait, because a bug in another team's code will eventually hold a lock too long. Rely on the database's own detection for row locks, and make sure your transactions are short and retried. Avoid holding a lock across a network call; that turns a slow service into a stuck one.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: two paths, two orders.</b> One function locks account then ledger; another locks ledger then account. The bug appears only under load. Fix: one helper that sets the order, used by every path.</div>
+<div class="trap"><b>Pitfall: locking the same lock twice.</b> A plain lock is not reentrant, so a thread that acquires it again waits for itself forever. Fix: use <code>threading.RLock</code> only if the design needs it; otherwise refactor so the lock is taken once.</div>
+<div class="trap"><b>Pitfall: a network call inside a lock.</b> A lock held for a 3-second HTTP call makes every other waiter wait 3 seconds. Under load this looks like a deadlock. Fix: copy the data, release the lock, then call out.</div>
+<div class="trap"><b>Pitfall: forgetting to release on error.</b> An exception between acquire and release leaves the lock held for good. Fix: <code>with lock:</code>, which releases on every exit path.</div>
+<div class="trap"><b>Pitfall: a timeout with no plan.</b> Catching the timeout and retrying at once, in the same rhythm, can cause livelock. Fix: back off with random jitter and cap the number of retries.</div>
+<div class="trap"><b>Pitfall: ORM row order.</b> An ORM may flush updates in an order you did not write. Two requests then lock rows in different orders. Fix: sort the rows in code before updating, or lock them explicitly in one order.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A <b>deadlock</b> needs four conditions at once: mutual exclusion, hold and wait, no preemption and circular wait.</li>
+<li>The fix you should reach for first is a <b>global lock order</b>. It breaks circular wait by construction.</li>
+<li>Bound every wait with a <b>timeout</b>, and retry with back-off and jitter.</li>
+<li>Databases <b>detect</b> deadlocks with a wait-for graph and roll back one transaction, the victim. The app must retry.</li>
+<li>PostgreSQL waits <code>deadlock_timeout</code> (1 second by default) before checking; MySQL reports error 1213.</li>
+<li>Never hold a lock across a slow network call, and always release with <code>with</code>.</li>
+<li>A deadlock looks like a hang: low CPU, rising latency, and threads blocked on lock acquire.</li>
+</ul></div>
+<details class="quiz"><summary>What are the four conditions for a deadlock?</summary><p>Mutual exclusion, hold and wait, no preemption, and circular wait. All four must hold at the same time for a deadlock to occur.</p></details>
+<details class="quiz"><summary>Which condition does lock ordering break?</summary><p>Circular wait. If every thread takes locks in the same order, no cycle of waiting threads can form.</p></details>
+<details class="quiz"><summary>What is the difference between prevention and detection?</summary><p>Prevention breaks one of the four conditions in advance, for example with lock ordering. Detection lets the deadlock happen, finds the cycle, and aborts a victim, as databases do.</p></details>
+<details class="quiz"><summary>How does PostgreSQL find a deadlock?</summary><p>A waiting transaction checks, after deadlock_timeout (1 second by default), whether the wait-for graph has a cycle. If so, it aborts one transaction and reports SQLSTATE 40P01.</p></details>
+<details class="quiz"><summary>Why does a plain Python Lock deadlock if the same thread acquires it twice?</summary><p>threading.Lock is not reentrant. The second acquire waits for the lock to be released, but the only thread that could release it is the one waiting. Use RLock if re-entry is needed.</p></details>
+<details class="quiz"><summary>What is a semaphore, and how can it cause a deadlock?</summary><p>A semaphore counts permits. If threads hold permits from one pool and wait for permits from another pool in the opposite order, they can deadlock just like locks.</p></details>
+<details class="quiz"><summary>What is livelock?</summary><p>Threads keep changing state in response to each other, for example by backing off and retrying in step, so no progress is made, though none is blocked forever. Random jitter helps.</p></details>
+<details class="quiz"><summary>What does a deadlock look like in production?</summary><p>Low CPU, rising latency, growing queues, and threads blocked on lock acquire in a thread dump. A database shows errors 40P01 or 1213 instead.</p></details>
+<details class="quiz"><summary>Why is a lock timeout useful even if your lock order is correct?</summary><p>Code you do not control, or a slow dependency, can hold a lock too long. A timeout turns a silent hang into an error you can log, alert on and retry.</p></details>
+<details class="quiz"><summary>How would you fix two SQL transactions that update the same rows in opposite orders?</summary><p>Make both update the rows in one agreed order, such as ascending id, and retry the whole transaction if the database still reports a deadlock.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/threads-bugs.pdf">OSTEP, Common Concurrency Problems (deadlock)</a>, Arpaci-Dusseau</li>
+<li><a href="https://pubs.opengroup.org/onlinepubs/9699919799/functions/pthread_mutex_lock.html">pthread_mutex_lock, POSIX.1-2024 specification</a>, The Open Group</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading, Python documentation</a>, Python Software Foundation</li>
+<li><a href="https://www.postgresql.org/docs/current/explicit-locking.html">Explicit Locking, PostgreSQL documentation</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://www.postgresql.org/docs/current/runtime-config-locks.html">Lock Management, PostgreSQL documentation</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://dev.mysql.com/doc/refman/8.0/en/innodb-deadlocks.html">How to Minimize and Handle Deadlocks, MySQL 8.0 reference</a>, Oracle</li>
+</ul>

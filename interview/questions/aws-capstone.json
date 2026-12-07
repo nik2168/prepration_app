@@ -1,0 +1,218 @@
+[
+ {
+  "id": "aws-capstone-01",
+  "q": "Design a highly available web application architecture using AWS services.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 1,
+  "short": "Route 53 and CloudFront at the edge, an Application Load Balancer across two AZs, stateless ECS Fargate tasks in private subnets, RDS Multi-AZ and ElastiCache for data, S3 for files, SQS for slow work, and CloudWatch alarms. Everything defined in Terraform.",
+  "long": "<p><b>Requirements first.</b> Users and peak requests per second, read and write mix, data size, the availability target (for example 99.9%), and the RTO and RPO. Ask these before you draw.</p><p><b>Layers.</b> The edge (Route 53, CloudFront, WAF) takes traffic. An Application Load Balancer in public subnets across two AZs routes to healthy tasks. ECS Fargate runs stateless API tasks in private subnets, at least two, spread across AZs. RDS Multi-AZ holds the relational data; ElastiCache takes hot reads; S3 holds files behind presigned URLs. Slow work goes to SQS with a worker service and a DLQ.</p><p><b>Operations.</b> CloudWatch metrics, logs and alarms per service; X-Ray for slow routes; the stack in Terraform, reviewed and applied by CI.</p><p><b>Failure.</b> One AZ fails: the other AZ carries the traffic and the RDS standby takes over in about a minute or two. A bad deploy: the circuit breaker rolls back. A region fails: only if the RPO and budget justify a warm standby.</p>",
+  "followups": [
+   "How do you handle a region outage?",
+   "Where would you cache, and what would you not cache?"
+  ],
+  "mistakes": [
+   "Single AZ for the database",
+   "Drawing services without the load balancer health check"
+  ],
+  "sources": [
+   {
+    "label": "AWS Well-Architected Framework",
+    "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-capstone-02",
+  "q": "What are the six pillars of the AWS Well-Architected Framework?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Operational excellence, security, reliability, performance efficiency, cost optimisation and sustainability. Use them as a checklist, and name the trade-off each design choice makes between them.",
+  "long": "<p>The framework gives a common vocabulary for reviewing a design. The six pillars are: <b>operational excellence</b> (run and improve systems with code, runbooks and observability); <b>security</b> (identity, data protection, detection and response); <b>reliability</b> (recover from failure, scale to demand, and test recovery); <b>performance efficiency</b> (pick the right resource types and scale them, and review as technology changes); <b>cost optimisation</b> (match spend to value, with the right pricing model and visibility); and <b>sustainability</b> (reduce the energy and resources a workload needs).</p><p>In an interview, pick two or three pillars that matter for the product and show one decision for each. A payment flow puts security and reliability first; an analytics batch puts cost first.</p>",
+  "followups": [
+   "Which pillar would you sacrifice first, and why?",
+   "How would you apply the framework to an existing system?"
+  ],
+  "mistakes": [
+   "Listing the pillars without any decision attached",
+   "Treating cost as the only pillar"
+  ],
+  "sources": [
+   {
+    "label": "AWS Well-Architected Framework",
+    "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-capstone-03",
+  "q": "How do you design for high availability versus disaster recovery?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "High availability keeps the service up through a failure inside a region, using multiple AZs. Disaster recovery restores service after a region or large failure, with a plan that sets RTO and RPO and picks backup and restore, pilot light, warm standby or active-active.",
+  "long": "<p>These are related but not the same. <b>High availability</b> is about small, frequent failures: a task crashes, an AZ loses power. Multi-AZ deployments, health checks, auto-scaling and automatic failover handle them with no human step.</p><p><b>Disaster recovery</b> is about rare, large failures: a region is down, data is corrupted, an account is compromised. You set an RTO (how long the service may be down) and an RPO (how much data may be lost), then choose a strategy: backup and restore (cheapest, slowest), pilot light (core data replicated, compute off), warm standby (scaled-down copy running), or active-active (full copy serving traffic, most costly).</p><p>Say the cost ladder out loud: the faster the recovery, the more you pay all the time.</p>",
+  "followups": [
+   "What is the cheapest DR option that still meets a 4-hour RTO?",
+   "How do you test DR?"
+  ],
+  "mistakes": [
+   "Calling multi-AZ a disaster recovery plan",
+   "Choosing active-active without a stated RTO"
+  ],
+  "sources": [
+   {
+    "label": "Disaster recovery options in the cloud",
+    "url": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-capstone-04",
+  "q": "How would you reduce an AWS bill by about 30% without hurting reliability?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Find the top cost lines first (compute, database, NAT and data transfer, logs), right-size instances and tasks using utilisation data, use Savings Plans for steady compute and Spot for interruptible workers, cut log retention and volume, add S3 lifecycle rules, and set budgets and anomaly alerts.",
+  "long": "<p>Start by measuring. Use Cost Explorer grouped by service and tag, and find the top three lines. Most stacks spend on compute, the database, NAT gateway processing and data transfer, and logs.</p><p><b>Right-size.</b> Use CPU and memory utilisation over a few weeks to shrink oversized tasks and database instances, one step at a time, with a load test after each change.</p><p><b>Commit to the floor.</b> Savings Plans for the steady compute baseline; leave peaks on-demand. Reserved capacity for the database if it runs all year.</p><p><b>Spot.</b> Move restartable workers to Spot, with a queue so interruptions only delay work.</p><p><b>Remove waste.</b> VPC endpoints instead of NAT for S3 and other AWS calls, log retention and fewer verbose logs, S3 lifecycle rules to move old files to cheaper classes, and delete unused resources with tags.</p><p><b>Guardrails.</b> Budgets with alerts and Cost Anomaly Detection, so a surprise shows up in a day, not at month end.</p>",
+  "followups": [
+   "Which saving would you do first?",
+   "How do you show the saving to finance?"
+  ],
+  "mistakes": [
+   "Buying commitments before right-sizing",
+   "Cutting database capacity to save money"
+  ],
+  "sources": [
+   {
+    "label": "AWS Pricing Calculator",
+    "url": "https://calculator.aws/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-capstone-05",
+  "q": "ECS, EKS or Lambda for a new service on AWS?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Lambda for event-driven, short and spiky work; ECS on Fargate for containers without cluster upkeep; EKS when the team needs Kubernetes and its ecosystem. Start with ECS on Fargate unless a specific need points elsewhere, and name the trigger that would change the choice.",
+  "long": "<p><b>Lambda</b> runs functions for events (queue messages, API requests through API Gateway, file uploads). You pay per request and duration, and you do not manage servers. Limits: a maximum run time, memory limits, cold starts, and awkward long-running jobs.</p><p><b>ECS on Fargate</b> runs containers without servers. You define tasks and services; AWS places them. It suits long-running APIs and workers with the normal container workflow, and the team needs no Kubernetes skills.</p><p><b>EKS</b> is managed Kubernetes. It fits a team with Kubernetes skills, many services, and tooling that depends on Kubernetes (Helm, operators, service mesh). It costs more to run and needs more platform work.</p><p>Answer with the trigger: a need for the Kubernetes API or a shared platform points to EKS; a need for one-off event code points to Lambda; a plain API on containers points to ECS on Fargate.</p>",
+  "followups": [
+   "How do you handle Lambda cold starts for an API?",
+   "What would make you move from ECS to EKS?"
+  ],
+  "mistakes": [
+   "Choosing EKS for a team with no Kubernetes experience",
+   "Running long jobs on Lambda"
+  ],
+  "sources": [
+   {
+    "label": "AWS Fargate for Amazon ECS",
+    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-capstone-06",
+  "q": "How do you keep a database available when an AZ fails?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Use RDS Multi-AZ, which keeps a synchronous standby in another AZ and fails over automatically, typically in a minute or two. The application retries connections, and read replicas and caches handle read load. Test failover before you need it.",
+  "long": "<p>Multi-AZ is the availability feature: the primary writes to a standby in another AZ synchronously, and if the primary fails, RDS switches the DNS endpoint to the standby. The failover takes about a minute or two, so the application sees dropped connections for that time.</p><p>Make the app ready for it: connection pools must reconnect, writes need retries with backoff where they are safe, and health checks should not mark every task unhealthy during failover. Use the cluster endpoint or the instance endpoint that RDS keeps up to date.</p><p>Read replicas are different: they scale reads and can be promoted, but replication is asynchronous, so a promoted replica can miss the last writes. Say so when asked about zero data loss.</p>",
+  "followups": [
+   "Does Multi-AZ make reads faster?",
+   "What happens to in-flight transactions during failover?"
+  ],
+  "mistakes": [
+   "Calling a read replica high availability",
+   "Not testing failover"
+  ],
+  "sources": [
+   {
+    "label": "Multi-AZ deployments for Amazon RDS",
+    "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-capstone-07",
+  "q": "How do you keep secrets and access secure in an AWS stack?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Least-privilege IAM roles per service, secrets in Secrets Manager with rotation, KMS encryption on data stores, private subnets with tight security groups, CloudTrail for audit, and no long-lived access keys in code or CI.",
+  "long": "<p>Start with identity. Each service runs under its own IAM role with only the actions it uses. CI uses OIDC federation rather than stored access keys. Humans use SSO with MFA.</p><p>Secrets such as database passwords and API keys go in Secrets Manager, read at start by the task role, with rotation where supported. Never bake them into images or put them in environment files in the repo.</p><p>Data is encrypted at rest with KMS keys (RDS, S3, SQS), and in transit with TLS from CloudFront and the load balancer. Network: databases in private subnets, security groups that reference the app's security group, and VPC endpoints for AWS APIs.</p><p>Audit and detect: CloudTrail for API activity, GuardDuty for threats, Config rules for drift, and alarms on unusual IAM changes.</p>",
+  "followups": [
+   "How would you rotate the database password without downtime?",
+   "Why avoid long-lived access keys?"
+  ],
+  "mistakes": [
+   "Access keys in CI secrets that never rotate",
+   "One broad role shared by all services"
+  ],
+  "sources": [
+   {
+    "label": "What is AWS Secrets Manager",
+    "url": "https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-capstone-08",
+  "q": "Describe how you would structure Terraform for a multi-environment AWS stack.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Split the code into modules per layer (network, edge, services, data, ops), and create one state and one variable file per environment. CI runs plan on every pull request and apply only after review, so dev, staging and production differ only by variables.",
+  "long": "<p>Modules hold the reusable definitions: the VPC, an ECS service, an RDS instance. Environments hold the values: instance sizes, desired counts, domain names and account IDs. The same module code then creates dev, staging and production.</p><p>Each environment has its own remote state (S3 with state locking through a lock table or S3 native locking, depending on the Terraform version), so a change in dev cannot touch production state. Keep the layers as separate root modules when they change at different rates, and pass outputs between them through remote state or data sources.</p><p>CI runs <code>terraform plan</code> on each pull request and posts the diff for review. <code>apply</code> runs only from the main branch after approval. Protect production with a manual approval step and drift detection.</p>",
+  "followups": [
+   "How do you handle secrets in Terraform?",
+   "What if someone changes a resource in the console?"
+  ],
+  "mistakes": [
+   "One state file for all environments",
+   "Running apply from a laptop against production"
+  ],
+  "sources": [
+   {
+    "label": "Terraform documentation",
+    "url": "https://developer.hashicorp.com/terraform/docs",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ }
+]

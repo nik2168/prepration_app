@@ -1,0 +1,193 @@
+[
+ {
+  "id": "ml-data-01",
+  "q": "What is data leakage, and how do you prevent it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Leakage is any information the model could not have at prediction time reaching training or feature building. The score then looks better than real performance. I prevent it by splitting first, fitting every preprocessing step on training rows only (inside a pipeline), keeping entities and time order intact, and checking that each feature is known before the prediction is made.",
+  "long": "<p>Leakage means the model learns from something it will not have in production. The usual forms are:</p>\n<ul>\n<li><b>Train-test contamination.</b> The same or near-duplicate rows on both sides, or statistics such as means computed over all rows.</li>\n<li><b>Target leakage.</b> A feature that is only known after the outcome, such as \"refund issued\" when predicting a return.</li>\n<li><b>Temporal leakage.</b> Future values used to predict the past, such as a random split on time-ordered data.</li>\n</ul>\n<p>Prevention is a sequence: split first, put preprocessing into a pipeline so cross-validation refits it per fold, use grouped or time splits where rows are linked, and ask of every feature, \"when is this recorded?\" A perfect score on a hard task is the signal to look harder, not to celebrate.</p>",
+  "followups": [
+   "How would you find a leak after the model is already trained?",
+   "Why does a random split fail for time-ordered data?"
+  ],
+  "mistakes": [
+   "Fitting the scaler before splitting",
+   "Trusting a very high validation score without checking features"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-data-02",
+  "q": "How do you split data for a model that predicts future events?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 1,
+  "short": "Use a time-based split: train on older rows and test on newer ones, so the test set is the future relative to training. For model selection use forward-chaining folds, where each fold trains only on the past. Do not shuffle, and do not let any feature use values from after the prediction time.",
+  "long": "<p>A random split mixes past and future rows. The model can then learn patterns that only exist because it saw nearby future rows, and the test score is too high. A time split matches production, where the model predicts from history.</p>\n<pre><code class=\"py\">from sklearn.model_selection import TimeSeriesSplit\n\ntscv = TimeSeriesSplit(n_splits=5)\nfor train_idx, test_idx in tscv.split(X):\n    model.fit(X[train_idx], y[train_idx])\n    print(model.score(X[test_idx], y[test_idx]))</code></pre>\n<p>Also check the feature windows. A \"30-day order count\" must be computed as of each row's timestamp, not as of today. If the data drifts, report the score per time period so the reader sees the trend, not one average.</p>",
+  "followups": [
+   "What if you have only three months of data?",
+   "How do you handle seasonality in the split?"
+  ],
+  "mistakes": [
+   "Shuffling rows before a time split",
+   "Computing rolling features with the full dataset's end date"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-data-03",
+  "q": "Why must the scaler be fitted on training data only?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "A scaler stores the mean and standard deviation it sees. If it sees the test rows, the test rows affect the numbers used for training, and the evaluation is optimistic. Fit on training rows, then apply the same fitted scaler to validation and test rows.",
+  "long": "<p>Standardising a column subtracts its mean and divides by its standard deviation. Those two numbers are parameters learned from data. When they include the test rows, information about the test set reaches the model. The leak is small for scaling but the same mistake appears with imputers (median), encoders (category lists) and target encoders, where it is large.</p>\n<p>The clean way is a pipeline: <code>make_pipeline(StandardScaler(), LogisticRegression())</code>. Calling <code>fit</code> on the pipeline fits the scaler on the rows it is given, and cross-validation refits the whole pipeline inside each fold, so every fold has its own statistics.</p>",
+  "followups": [
+   "Does this apply to tree models?",
+   "What about a scaler fitted on the whole dataset during exploration?"
+  ],
+  "mistakes": [
+   "Calling fit_transform on the full dataset before splitting"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-data-04",
+  "q": "Your dataset has 1% positives. How do you train and evaluate a model?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Keep the class ratio in every split with a stratified split. Use class weights or threshold tuning first; resample only the training folds if needed. Evaluate with precision, recall, PR-AUC or per-class F1 instead of accuracy, and pick the threshold from the costs of false alarms and misses.",
+  "long": "<p>Start by writing down what each error costs. Then:</p>\n<ol>\n<li>Split with <code>stratify=y</code> so the test set keeps about 1% positives.</li>\n<li>Try <code>class_weight=\"balanced\"</code> in linear and tree models. This changes the loss, not the data.</li>\n<li>If the model is weak, resample the <b>training</b> folds only (for example with SMOTE from imbalanced-learn, inside an imbalanced-learn pipeline). Resampling the full dataset before splitting leaks.</li>\n<li>Tune the decision threshold on validation data. The default 0.5 is rarely right for a rare class.</li>\n<li>Report precision, recall and PR-AUC. A model that always says \"no\" has 99% accuracy here and zero recall.</li>\n</ol>",
+  "followups": [
+   "Why is PR-AUC more informative than ROC-AUC at 1% positives?",
+   "When would you use SMOTE and when would you avoid it?"
+  ],
+  "mistakes": [
+   "Reporting accuracy only",
+   "Oversampling before the split, which copies test rows into training"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-data-05",
+  "q": "How do you handle missing values?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "First find out why values are missing, since missingness itself can be a signal. Then impute inside the pipeline with a value learned from training data (median for skewed numbers, most frequent for categories), and add an indicator column when missingness carries information.",
+  "long": "<p>There are three common reasons: the value was not collected, it does not apply, or it was lost in a join. The reason changes the fix.</p>\n<ul>\n<li><b>Numeric:</b> median imputation is robust to outliers. Add a \"was missing\" flag if missingness predicts the target.</li>\n<li><b>Categorical:</b> fill with a special \"unknown\" category, so new or missing values are handled the same way.</li>\n<li><b>Dropping rows:</b> only when few rows are affected and the reason is random. Dropping can bias the data when missingness depends on the outcome.</li>\n</ul>\n<p>Use <code>SimpleImputer</code> inside the pipeline so the median comes from training data only. Also check that the missing rate is similar in training and production, because a change there is an early drift warning.</p>",
+  "followups": [
+   "Why can dropping rows bias a model?",
+   "How is a missing value different in a tree model?"
+  ],
+  "mistakes": [
+   "Imputing with the mean of the full dataset"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-data-06",
+  "q": "Why do tree models not need feature scaling, but logistic regression does?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A decision tree splits a column at a threshold, and any monotonic rescaling keeps the same ordering, so the splits are the same. Logistic regression learns one weight per feature, and with regularization the penalty treats large and small scales differently. Scaling also helps gradient-based training converge.",
+  "long": "<p>Trees ask questions such as \"is order value above 500?\" Multiplying the column by 100 changes the number 500 but not which rows are above it, so the tree is unchanged.</p>\n<p>Linear and logistic models multiply each feature by a weight. A feature in lakhs and one in single digits get very different weights for the same effect, and an L2 penalty shrinks the big-scale feature more than it should. Standardised inputs make the penalty fair and make gradient descent converge faster.</p>\n<p>The same is true for k-nearest neighbours (distance) and support vector machines (margins).</p>",
+  "followups": [
+   "Does scaling matter for gradient boosting?",
+   "What is the effect of scaling on PCA?"
+  ],
+  "mistakes": [
+   "Scaling a tree model and expecting different results"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-data-07",
+  "q": "How do you encode a categorical feature with thousands of values, such as a merchant ID?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 2,
+  "short": "One-hot encoding makes thousands of sparse columns and fails on new values. Better options are target encoding computed out-of-fold (so each row's own label never feeds its feature), hashing into a fixed number of buckets, or grouping rare values into an \"other\" bucket. I would test each one on a time or grouped validation split.",
+  "long": "<p>The options trade accuracy, memory and leakage risk:</p>\n<ul>\n<li><b>One-hot:</b> exact, but with 5,000 merchants you get 5,000 sparse columns and no answer for a new merchant unless you set an \"unknown\" option.</li>\n<li><b>Target encoding:</b> replace each value with a smoothed mean of the label. The risk is leakage: if a row's own label is in its encoding, the model learns the encoding. Compute it out-of-fold, or use <code>TargetEncoder</code>, which cross-fits during <code>fit_transform</code>.</li>\n<li><b>Hashing:</b> fixed width and no vocabulary to store, with collisions as the cost.</li>\n<li><b>Rare grouping:</b> keep the top values and map the long tail to one bucket.</li>\n</ul>\n<p>Check the choice on a grouped split, so a merchant seen in training is not trivially found in validation.</p>",
+  "followups": [
+   "How do you handle a merchant that appears only in production?",
+   "Why is smoothing used in target encoding?"
+  ],
+  "mistakes": [
+   "Target encoding with the row's own label included"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-data-08",
+  "q": "What does a stratified split do, and when would you use a grouped split instead?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "A stratified split keeps the class ratio the same in train and test, which matters for rare classes. A grouped split keeps all rows of one entity (a customer, patient or device) on one side, which matters when entities repeat. The two can be combined with a stratified group k-fold.",
+  "long": "<p>Stratification is about the target. With 2% positives and a 500-row test set, a random split can give 5 or 15 positives by chance. Stratified splitting fixes the ratio, which makes the estimate steadier.</p>\n<p>Grouping is about the rows' identity. If a customer has 40 orders, a random split puts some in training and some in test, and the model can learn the customer rather than the pattern. A grouped split holds the customer out entirely.</p>\n<pre><code class=\"py\">from sklearn.model_selection import StratifiedGroupKFold\n\nsgkf = StratifiedGroupKFold(n_splits=5)\nfor tr, te in sgkf.split(X, y, groups=customer_id):\n    pass  # each fold keeps customers together and the class ratio</code></pre>",
+  "followups": [
+   "When would a time split and a group split both apply?",
+   "What does stratification not protect against?"
+  ],
+  "mistakes": [
+   "Assuming a random split is always representative"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-data-09",
+  "q": "What does pandas groupby do, and where can it cause leakage?",
+  "kind": "coding",
+  "level": "junior",
+  "sec": 4,
+  "short": "groupby splits rows by key, applies an aggregation, and combines the results. A group mean used as a feature is an example of an aggregation. It leaks if the aggregate is computed over all rows, including the row's own outcome or future rows. Compute it as of the prediction time, using only earlier rows.",
+  "long": "<p>Example: average order value per customer. <code>df.groupby(\"customer_id\")[\"amount\"].mean()</code> returns one value per customer. Attached to every row with <code>transform</code>, it keeps the row count, which is how you add a feature. Aggregation reduces the rows; transform keeps them.</p>\n<p>The leak comes from the time window. An average over all of a customer's history includes orders after the one you are predicting. A cumulative or rolling aggregate with the timestamp as the cutoff avoids that.</p>",
+  "followups": [
+   "How does transform differ from agg in groupby?",
+   "How would you compute a rolling 30-day sum per customer?"
+  ],
+  "mistakes": [
+   "Attaching a full-history aggregate to earlier rows"
+  ],
+  "sources": [
+   {
+    "label": "Data science candidate report",
+    "url": "https://leetcode.com/discuss/post/6740564/swiggy-data-scientist-1-interview-by-kus-uba1/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "ml-data-10",
+  "q": "What is training-serving skew, and how do you prevent it?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "Training-serving skew is when features are computed differently in training and in production, so the model sees inputs it was not trained on. Prevent it with one shared feature definition used by both paths, a feature store or a single library, and features computed as of each prediction time. Monitor feature distributions in production.",
+  "long": "<p>A common cause is a feature written twice: once in a notebook with pandas for training and once in a service in another language for live scoring. Small differences in rounding, time zones, or null handling accumulate into a model that scores well offline and poorly online.</p>\n<ul>\n<li>One feature definition, versioned, shared by batch training and online serving.</li>\n<li>Point-in-time joins for training data so each row sees only the values known then.</li>\n<li>Monitoring of null rates, ranges and category mixes, compared with training statistics.</li>\n</ul>",
+  "followups": [
+   "How would you detect skew after launch?",
+   "What is a point-in-time join?"
+  ],
+  "mistakes": [
+   "Two independent implementations of the same feature"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

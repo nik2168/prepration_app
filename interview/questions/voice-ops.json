@@ -1,0 +1,291 @@
+[
+ {
+  "id": "voice-ops-01",
+  "q": "When and how should a voice agent hand off to a human?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Hand off when the caller asks for a person, when the bot fails to understand twice, for sensitive topics, or when a rule says so. Send the summary, transcript and collected fields with the transfer, and offer a callback if nobody is free.",
+  "long": "<p>Answer in two parts: when, then how.</p><p><b>When.</b> Write explicit triggers: an explicit request for a person; two failed attempts to understand the same thing; a sensitive or high-risk topic (a complaint, a legal question, a medical symptom, a payment dispute); a flow rule (large refunds need a person); and a caller who sounds distressed. Do not rely on the model's guess alone.</p><p><b>How.</b></p><ol><li>Check that an agent is available before offering the transfer.</li><li>Send a short summary, the transcript, the fields already collected and the trigger reason.</li><li>Connect the call (a warm transfer if you can, which means the agent hears the summary first).</li><li>If nobody answers or the queue is full, offer a callback inside the calling window and log it.</li><li>Record the outcome, so you can see handoff rates per topic.</li></ol>",
+  "followups": [
+   "What is a warm transfer, and when is it worth the cost?",
+   "How do you keep handoff rates from hiding a bad bot?"
+  ],
+  "mistakes": [
+   "Transferring without the transcript",
+   "No fallback when all agents are busy"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-02",
+  "q": "A voicebot in production shows containment down from 72% to 58% after an ASR upgrade. How do you diagnose and fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 4,
+  "short": "Compare the two versions on the same call set, look for where calls now end in handoffs, and check ASR accuracy on the failing intents, especially numbers and regional accents. Roll back or fix the specific problem, then re-test before any new rollout.",
+  "long": "<p>Treat it as an experiment with a before and an after.</p><ol><li><b>Confirm the drop is real.</b> Check the sample size, the traffic mix and the date. A new campaign can change the caller mix.</li><li><b>Find where calls end.</b> Group the handoffs and failed calls by intent and by step of the flow. A clear cluster points to one problem.</li><li><b>Compare ASR output.</b> Replay the same recorded calls through the old and new ASR. Look at word error rate on numbers, names and entities, not only overall WER.</li><li><b>Check the downstream effect.</b> An entity misread (an account number) can make the tool fail, and the bot then hands off.</li><li><b>Fix.</b> Options: a vocabulary or boosting list for the entities, a different ASR for that language, a confirmation step for numbers, or a rollback.</li><li><b>Re-test.</b> Replay the failing set, then roll out to a small share of traffic and watch containment before going wider.</li></ol><p>Say that the rollout should have had a containment guardrail and a canary from the start.</p>",
+  "followups": [
+   "Which metric would you add to the release checklist?",
+   "How do you test ASR on Telugu-English code-mixed calls?"
+  ],
+  "mistakes": [
+   "Judging the ASR by overall WER only",
+   "Rolling back without replaying the failing calls"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-03",
+  "q": "Design a voicebot that handles 10,000 concurrent calls with a sub-500 ms response time.",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "Capacity is set by sessions per worker, so split the fleet into regional pools of voice workers with sticky sessions, managed model services with quotas and warm connections, and a carrier trunk sized for the call rate. Measure time to first audio per region before promising 500 ms.",
+  "long": "<p><b>Requirements first.</b> Clarify whether 10,000 is simultaneous calls or calls per hour, the languages, the peak shape and what 'response time' means (time to first audio).</p><p><b>Estimate.</b> If one worker handles 100 sessions, 10,000 calls need 100 workers, plus headroom for failure and deploys (say 130). Each call also needs trunk channels and model quota: check the provider's concurrent-session limits early, because they are often the real ceiling.</p><p><b>Design.</b></p><ul><li><b>Regional pools:</b> voice workers and the media edge in two or three regions, near callers.</li><li><b>Sticky sessions:</b> a call stays on one worker. A router picks the worker when the call starts.</li><li><b>Model services:</b> streaming ASR, LLM and TTS, or a speech-to-speech model, with warm connections and quota monitoring.</li><li><b>Trunks and pacing:</b> carrier channels sized for peak, with a cap on call setup rate.</li><li><b>Overload:</b> when the pool is full, queue, offer a callback, or play a short message. Never accept a call and go silent.</li></ul><p><b>Latency.</b> Budget the 500 ms across endpointing, ASR, first token and TTS, and measure P95 per region. Be honest: 500 ms is hard for a classic cascade, so say which architecture you would use.</p>",
+  "followups": [
+   "How do you deploy without dropping live calls?",
+   "What happens when a worker crashes mid-call?"
+  ],
+  "mistakes": [
+   "Sizing only the workers, not the trunk channels or the model quota",
+   "Promising 500 ms with no per-region measurement"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-04",
+  "q": "How do you evaluate a voice agent before and after launch?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Before launch, run a test set of scripted and simulated calls covering the flows, accents and edge cases, with pass criteria for task success and handoff rules. After launch, sample real calls, track containment, complaints and latency, and add every failure to the test set.",
+  "long": "<p><b>Before launch.</b></p><ul><li>Build a test set: the main flows, the hard cases (noise, numbers, accents, interruptions, voicemail) and the forbidden behaviour (promising a refund it cannot give).</li><li>Run simulated callers with scripts, and check the outcome, not only the words: did the bot book the slot, did it hand off when it should?</li><li>Measure transcription accuracy on recorded calls, and latency at P50 and P95.</li><li>Set pass criteria in advance, such as task success above a target and zero forbidden actions.</li></ul><p><b>After launch.</b></p><ul><li>Sample real calls every day, and review the failures with the team.</li><li>Track containment, handoff reasons, complaints, repeat calls and time to first audio.</li><li>Turn every failure into a test case, so the same problem cannot return unnoticed.</li><li>Re-run the test set before every prompt or model change.</li></ul>",
+  "followups": [
+   "How do you judge a voice conversation automatically?",
+   "How many calls must you sample to trust a rate?"
+  ],
+  "mistakes": [
+   "Judging only the transcript, not the outcome",
+   "No link between production failures and the test set"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-05",
+  "q": "Describe a production incident with a voicebot you were responsible for. How did you respond?",
+  "kind": "behavioural",
+  "level": "mid",
+  "sec": 7,
+  "short": "Use a real incident from your own work: say what the symptom was, how you found it, what you rolled back or fixed, and what you changed so it cannot happen the same way again. Keep the numbers you actually have.",
+  "long": "<p>Structure the answer as a short story with a clear order.</p><ol><li><b>Situation.</b> One sentence: the product, the users and the symptom, for example duplicate calls or a bot that stopped after the first word.</li><li><b>Detection.</b> How you noticed: an alert, a complaint, a dashboard drop.</li><li><b>Response.</b> The first containment step (stop the campaign, roll back the release, switch to a callback message), then the diagnosis with logs and call traces.</li><li><b>Root cause.</b> One sentence that names the real cause, not the symptom.</li><li><b>Prevention.</b> The test, guard or monitor you added, and how you checked it.</li></ol><p>Use only facts you can stand behind. If you do not have a number, say that you did not measure it, rather than inventing one. This question rewards calm, specific answers.</p>",
+  "followups": [
+   "What would you do differently next time?",
+   "Who did you tell, and when?"
+  ],
+  "mistakes": [
+   "Blaming the model or the vendor without evidence",
+   "Inventing numbers for the story"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-06",
+  "q": "How do you build a monitoring and observability stack that helps you debug individual calls?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "Give each call an id and write one trace per call with timings per stage, the ASR and LLM results, tool calls, handoffs and the end reason. Keep dashboards for rates, and drill from a rate to the calls behind it.",
+  "long": "<p>Start from the question an on-call engineer asks: why did this call go wrong?</p><ul><li><b>One call id everywhere:</b> telephony, the bot, the model calls and the handoff share it.</li><li><b>Per-turn trace:</b> the audio duration, endpoint time, ASR final time, LLM first token, TTS first audio, tool calls and the reply.</li><li><b>Outcome:</b> the end reason (completed, handoff, hang-up, error) and the handoff trigger.</li><li><b>Audio and text:</b> recordings where consent allows, and transcripts with personal data redacted.</li><li><b>Dashboards:</b> rates by campaign, region and model version, with alerts on containment, time to first audio and error rate.</li></ul><p>Drill-down matters more than the charts. A rate that moves should link to the calls that make it.</p>",
+  "followups": [
+   "How do you keep recordings and transcripts within privacy rules?",
+   "Which alert would wake someone up?"
+  ],
+  "mistakes": [
+   "Logging the full transcript with personal data",
+   "Dashboards with no way to reach the calls behind them"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-07",
+  "q": "How do you manage conversation state across turns in a voicebot without a visual interface?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Keep the state in a store keyed by the call id: the flow step, the collected fields, the transcript and the heard text. Each turn reads and writes that state, and the prompt includes only what the model needs.",
+  "long": "<p>A voice conversation has no screen to show what was collected, so the state must be explicit.</p><ul><li><b>Flow step:</b> where the caller is in the script (asked name, asked date).</li><li><b>Collected fields:</b> validated values, each with a confirmation flag.</li><li><b>Transcript:</b> what the caller said and what the bot actually said, including the words heard before an interruption.</li><li><b>Summary:</b> a rolling summary for long calls, so the prompt stays short.</li></ul><p>Write the state after each turn, so a reconnect or a handoff can read it. Keep the model's prompt focused on the current step, and keep validation in code, not in the prompt.</p>",
+  "followups": [
+   "How do you handle a caller who changes a field mid-call?",
+   "Where does the state live when the worker crashes?"
+  ],
+  "mistakes": [
+   "Keeping state only in the prompt history",
+   "Trusting the model to validate an account number"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-08",
+  "q": "A voicebot in production sometimes states wrong business hours or policy details. How do you fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 4,
+  "short": "Stop the bot from inventing facts: answer policy and hours only from a retrieved source or a tool, cite the source internally, ask for a human when no source matches, and add a test set of policy questions that runs before every release.",
+  "long": "<ol><li><b>Find the cases.</b> Pull the calls with wrong facts and list the questions asked.</li><li><b>Ground the answers.</b> Put the hours and policies in a source the bot reads (a tool or retrieval), and tell the model to answer only from it.</li><li><b>Say when you do not know.</b> If the source has no answer, the bot offers a callback or a handoff, not a guess.</li><li><b>Add checks.</b> A test set of policy questions with the expected answers, run on every prompt or model change.</li><li><b>Watch the rate.</b> Sample answers about policy each week, and track the corrections made by staff.</li></ol><p>Explain the limit: retrieval reduces wrong facts but does not remove them, so the design must give the bot a safe way out.</p>",
+  "followups": [
+   "How does this change in a RAG setup?",
+   "How do you keep the hours correct across holidays?"
+  ],
+  "mistakes": [
+   "Fixing it only by changing the prompt",
+   "No safe fallback when the source has no answer"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-09",
+  "q": "A model upgrade improves average latency, but complaints rise. What happened?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "The average hid a worse tail or a behaviour change: the new model may give shorter or different answers, interrupt differently, or handle a flow badly. Check P95 latency, the answer quality on the test set and the complaint reasons before the rollout.",
+  "long": "<p>An average is a poor release metric for voice. Check the other numbers.</p><ol><li><b>Tail latency.</b> The average can improve while the P95 gets worse, and the slow calls are the ones that generate complaints.</li><li><b>Behaviour.</b> A new model may be terser, more formal, or better at some intents and worse at others. Compare answers on the same test set.</li><li><b>Turn-taking.</b> A change in reply length or first-word timing can change barge-in and endpointing outcomes.</li><li><b>Complaint reasons.</b> Read the complaints. They point to the behaviour that changed.</li></ol><p>Fix: roll back or pin the old model for the affected flow, add P95 and complaint rate to the release gate, and re-test before a wider rollout.</p>",
+  "followups": [
+   "Which metrics go in the release gate?",
+   "How do you compare two models fairly on voice?"
+  ],
+  "mistakes": [
+   "Judging a release by average latency",
+   "Rolling out to all calls on day one"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-10",
+  "q": "Do you have to tell callers they are talking to an AI? What should a voice agent say?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Whether you must disclose depends on the law where the calls happen and the rules of your sector, so check them. As a design default, a voice agent should say that it is an AI when asked, and never claim to be a human.",
+  "long": "<p>Answer carefully: the legal rule depends on the jurisdiction and the use case, and it changes. Say that you check the rules that apply to your calls, and what the team has decided.</p><p>A sound design default is clear disclosure at the start, or at least when the caller asks. The bot must not claim to be a human when asked directly. Test that case: a caller who asks 'am I talking to a real person?' should get an honest answer, and the flow should offer a human if the caller wants one.</p>",
+  "followups": [
+   "What does the EU AI Act say about this?",
+   "How do you test the 'are you a person' case?"
+  ],
+  "mistakes": [
+   "Assuming no rule applies",
+   "Letting the bot deny being an AI"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "voice-ops-11",
+  "q": "Calls keep going to voicemail and the bot reads its full script to the machine. How do you fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 5,
+  "short": "Turn on answering machine detection before the script starts, play a short message or hang up when a machine answers, and log the classifier result so you can measure false positives.",
+  "long": "<p>The bug is an order problem: the script starts before the call type is known.</p><ol><li><b>Check the order.</b> The script should wait for the AMD result or a short greeting window before it starts the main flow.</li><li><b>Use a short message.</b> On a machine, leave one sentence with a callback option, and end.</li><li><b>Measure errors.</b> Count humans classified as machines and the reverse. A high false-positive rate means the rule is too strict.</li><li><b>Retry sensibly.</b> Schedule a retry in a later window, with the usual caps.</li></ol>",
+  "followups": [
+   "What if AMD is slow in the first seconds?",
+   "How do you avoid calling a voicemail repeatedly?"
+  ],
+  "mistakes": [
+   "Starting the script before the AMD result",
+   "Retrying voicemail calls in the same hour"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

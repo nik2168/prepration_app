@@ -1,0 +1,174 @@
+[
+ {
+  "id": "lld-call-scheduler-01",
+  "q": "Design a scheduler that calls a list of contacts only within allowed hours and daily limits.",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Model each rule as a small class with one method that takes a request and a time and returns the next allowed time. Keep booked slots in a history the rules read. A scheduler finds the earliest slot by looping the rules until none moves the time, then books it and dials when due.",
+  "long": "<p>Start with requirements: a request has a number, the contact's time zone and an earliest time. Rules are calling window, holidays, a daily cap per number and a minimum gap. The scheduler books the earliest slot that passes all of them and dials when it is due, and a dry run must be possible.</p><p>Classes: <code>CallRequest</code>, <code>History</code> (booked slots per number), a <code>Rule</code> interface with four implementations, <code>Scheduler</code>, and a <code>Dialer</code> interface with a dry-run version. Rules never write; only the scheduler books.</p><p>The key point is the fixed-point loop. A cap moves a call to tomorrow, and the window then moves it to opening time, so one pass is not enough. Each rule only moves time later, so the loop ends.</p>",
+  "followups": [
+   "How do you handle two requests for the same number at the same moment?",
+   "How do you test it?"
+  ],
+  "mistakes": [
+   "Checking the rules once in order and assuming that is enough",
+   "Using the server's time zone for a window"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-02",
+  "q": "How do you combine several scheduling rules into one answer?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Every rule takes a time and returns a time that is not earlier. Apply each rule in turn, and repeat the whole list until no rule changes the time. Each rule is a Strategy, so the combination is a list you can change.",
+  "long": "<p>The contract is what makes combination work. A rule answers the question: if a call is at time t, is it allowed, and if not, what is the next allowed time? It returns t or a later time. Because every rule only moves time forward, applying rules in sequence and repeating until stable gives a time that passes all of them.</p><p>A guard counter stops a broken rule set that never settles, and the error tells the operator which rules conflict. Say that a rule that ever returned an earlier time would break termination, which is why the contract is written in the docstring.</p>",
+  "followups": [
+   "Could you order the rules so one pass is enough?"
+  ],
+  "mistakes": [
+   "Returning a boolean from each rule, which cannot say how far to move the call"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-03",
+  "q": "How do calling windows work across time zones?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "The window is in the contact's local time, not the server's. Convert the candidate time to the contact's zone, check the hours there, and if it is too early or late, move to the next opening time in that zone and convert back to UTC. Store every booked time in UTC.",
+  "long": "<p>Store and compare in UTC: that avoids ambiguity in logs and databases. Only the rules convert, using the contact's IANA zone such as <code>Asia/Kolkata</code>. Python's <code>zoneinfo</code> module, which came in 3.9, handles the zone rules.</p><p>A window such as 09:00 to 21:00 is a local rule. If the candidate is at 08:30 local, the rule returns 09:00 local on the same day, converted to UTC. If it is at 21:30, it returns 09:00 the next local day. Name the edge case: a window that crosses midnight needs two ranges.</p>",
+  "followups": [
+   "What happens during a daylight-saving change?"
+  ],
+  "mistakes": [
+   "Converting the window to a fixed UTC offset, which breaks when the zone changes its offset"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-04",
+  "q": "How do you cap calls per number per day?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Count the bookings for that number whose local date matches the candidate's local date. If the count has reached the limit, return the next local midnight. Booking at submit time makes the count include calls already queued.",
+  "long": "<p>The rule is short:</p><pre><code class=\"py\">def next_ok(self, req, t, history):\n    tz = ZoneInfo(req.tz)\n    day = t.astimezone(tz).date()\n    booked = sum(1 for c in history.calls.get(req.number, [])\n                 if c.astimezone(tz).date() == day)\n    return t if booked &lt; self.limit else next_midnight(t, tz)</code></pre><p>Two points. The day is the contact's local day, the same zone as the window. And the count includes bookings not yet dialed, because the scheduler reserves a slot when it accepts the request. Without the reservation, a burst of requests would all see zero and exceed the cap.</p>",
+  "followups": [
+   "Where would you store counts if you have several servers?"
+  ],
+  "mistakes": [
+   "Counting dialed calls only, so queued calls exceed the cap"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-05",
+  "q": "Why use a dry-run preview, and how would you build one?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "A dry run shows the planned call times before anything is dialed, so an operator can check the rules. Build it by running the same submit code on a fresh scheduler with a fixed clock and a dialer that only prints or records.",
+  "long": "<p>The preview answers: if I upload this list, when will each contact be called, and which rule moved it? It uses the same code path as the real run, so it cannot drift from the real behaviour. That matters more than a separate estimator, which would be wrong as soon as the rules changed.</p><p>Build it with dependency injection: the clock and the dialer are parameters. The real run uses the wall clock and a provider dialer. The preview uses a fixed start time and a recording dialer. Output the slots and the rule that caused each deferral if you can.</p>",
+  "followups": [
+   "How does the operator trust that the preview matches the live run?"
+  ],
+  "mistakes": [
+   "Writing a second scheduling function for the preview that slowly diverges from the real one"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-06",
+  "q": "How would you keep two workers from double-booking or double-dialing?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 5,
+  "short": "Guard the read-check-write of each booking per number, with a lock, a row lock or a unique key on (number, slot). Before dialing, claim the due row with a conditional update so only one worker wins. The in-process dict is not enough for several servers.",
+  "long": "<p>There are two races. Double booking: two requests read the same history, both see a free slot, and both book it. Guard the check and the write together, with a lock in one process or a database transaction with a row lock on the number. A unique key on (number, slot) turns a missed race into a retryable error.</p><p>Double dialing: two workers both see a due slot and both dial. Claim the row first with an update such as <code>UPDATE ... SET status='dialing' WHERE id=? AND status='booked'</code> and dial only if one row changed. Name the failure: if a worker crashes after claiming, the call is stuck, so use a lease with an expiry.</p>",
+  "followups": [
+   "What if the dialer call succeeds but the status update fails?"
+  ],
+  "mistakes": [
+   "Checking for a due call in one query and dialing in another without a claim"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-07",
+  "q": "How do you add retries after a failed call?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "After a failed attempt, submit the request again with not_before set to now plus a backoff. Count attempts and stop at a limit. The retry goes through the same rules, so it never breaks a cap or a window.",
+  "long": "<p>Keep the rules untouched. A retry is just a new request with a later earliest time and an incremented attempt count. The scheduler computes the slot from the rules, so a retry landing after the window closes moves to the next opening.</p><p>Choose the backoff: a fixed delay, or exponential with jitter so many failed calls do not return together. Cap the attempts. Decide whether a retry should reuse the old booking: release the old slot from the history first, or the cap will count it twice.</p>",
+  "followups": [
+   "Which failures should not be retried?"
+  ],
+  "mistakes": [
+   "Retrying immediately, which can hit the same caller twice in the minimum gap"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-08",
+  "q": "A holiday is added after calls were already booked. What happens?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Booked slots stay in the history, so they are still in the schedule. Before dialing, re-check each due slot against the current rules. Any slot that now fails moves to its next allowed time and is re-booked.",
+  "long": "<p>Two choices. Either you re-check at dial time, which catches every rule change but needs the history to be updated when a slot moves, or you re-plan all future bookings when a rule changes, which is more work but gives the operator a clear preview. Name the trade-off and pick one.</p><p>Either way, the holiday does not delete the call. It shifts it, and the minimum gap and cap have to be re-applied, because moving one call can cross another's limit. Say that a dry run is the easy way to show the operator the shifted plan before it takes effect.</p>",
+  "followups": [
+   "How would you tell the operator which contacts moved?"
+  ],
+  "mistakes": [
+   "Dropping the affected calls instead of moving them"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-09",
+  "q": "Write the core rule engine: a rule that returns the next allowed time.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Write one class with a next_ok method that takes the request, the candidate time and the history, and returns the candidate if allowed, else the next allowed time. Use a helper that returns next local midnight for the day-based rules.",
+  "long": "<p>The calling window is the clearest example:</p><pre><code class=\"py\">def next_ok(self, req, t, history):\n    tz = ZoneInfo(req.tz)\n    local = t.astimezone(tz)\n    if self.start &lt;= local.time() &lt; self.end:\n        return t\n    day = local.date() if local.time() &lt; self.start else local.date() + timedelta(days=1)\n    return datetime.combine(day, self.start, tzinfo=tz).astimezone(timezone.utc)</code></pre><p>Explain the three cases: inside the window returns t; before the opening returns today's opening; after the closing returns tomorrow's opening. Every case returns a time not earlier than t, which keeps the loop correct.</p>",
+  "followups": [
+   "What does the code do if start is later than end?"
+  ],
+  "mistakes": [
+   "Returning None for not allowed, which the loop cannot use"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-call-scheduler-10",
+  "q": "How would you test time-dependent rules without waiting for real time?",
+  "kind": "behavioural",
+  "level": "mid",
+  "sec": 6,
+  "short": "Inject the clock. Pass a function that returns a fixed time, such as 08:30 on a Monday in the contact's zone, and assert the slots. Test each rule alone, then the combined scheduler, including the cross-rule case where a cap pushes the window.",
+  "long": "<p>The scheduler takes a clock parameter, so tests set the time. Write one test per rule with a boundary: just before the window opens, exactly at opening, just after closing. Write one combined test for the case that needs the loop: a cap reached late in the day, followed by a window that moves the call to morning. Add a holiday test and a time-zone test using a zone with a non-UTC offset, so a server-zone bug shows up.</p><p>Say what the tests cannot cover: real dialer timing and daylight changes near a boundary. Name a replay of production requests as the next check.</p>",
+  "followups": [
+   "How would you test the dry run matches the live run?"
+  ],
+  "mistakes": [
+   "Using datetime.now() inside the rules, which makes the tests flaky"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

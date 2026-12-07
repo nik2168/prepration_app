@@ -1,0 +1,214 @@
+<p class="key">Interviewers check that you choose a database by access pattern, not by fashion: what you read and write together, how the data is related, how much consistency you need, and how it has to scale. They want you to name the trade-off each choice makes and to say what you would not use it for. Expect "which database for this feature, and why not the others?" in design rounds and "when would you not use MongoDB?" in backend rounds.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a cupboard versus a filing cabinet. A relational database is a cabinet with labelled drawers: every file has the same fields, and you can pull files from several drawers and match them up. A document or key-value store is a pile of folders: each folder holds everything about one thing, and you fetch a folder by its name very quickly. Neither is better. The right one depends on what you ask for most often.</div>
+<div class="def"><b>Definition</b> A <b>relational (SQL) database</b> stores data in tables with a fixed schema and relates them with keys and joins, usually with ACID transactions. <b>NoSQL</b> is a loose family of non-relational stores: <b>document</b> (MongoDB), <b>key-value</b> (Redis, DynamoDB), <b>wide-column</b> (Cassandra) and <b>graph</b> (Neo4j) stores, each optimised for a different access pattern.</div>
+<ul>
+<li><b>Relational:</b> strong consistency, joins, constraints, flexible queries after the fact. Scales up well and out with effort (replicas, then sharding).</li>
+<li><b>Document:</b> nested data in one record, schema flexibility, scales out by design. You pay for joins and cross-document consistency in application code or in special features.</li>
+<li><b>Key-value:</b> fastest for "get by key", simplest model, often in memory. Poor at ad hoc queries.</li>
+<li><b>Wide-column:</b> very high write rates across many nodes; you design one table per query.</li>
+<li><b>The rule that decides most cases:</b> list your top five queries first, then pick the store whose data layout makes those queries one step, not many.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Schema</h3><p><b>Schema-on-write</b> (relational) means the shape is enforced when data is saved. <b>Schema-on-read</b> (many NoSQL stores) means each record can differ, and the app handles the variation. Flexible schema speeds up early changes and moves the mistakes to the application.</p></div>
+<div><h3>Relationships</h3><p>In SQL, a relationship is a foreign key and a join: data is stored once and joined at read time. In document stores you either <b>embed</b> the related data (one read, duplicated copies to keep in sync) or <b>reference</b> it (no duplication, several reads).</p></div>
+<div><h3>Transactions</h3><p>Relational databases give <b>ACID</b> across many rows and tables by default. MongoDB supports multi-document transactions on replica sets and sharded clusters, but they cost more than a single-document write, so designs keep most writes inside one document.</p></div>
+<div><h3>Scaling</h3><p>Relational stores scale vertically first, then add read replicas, then shard, which adds application or proxy complexity. Many NoSQL stores were built to partition by key from the start, so their scale-out is more automatic but their query shape is fixed by the key.</p></div>
+<div><h3>Consistency</h3><p>Distributed stores choose how replicas agree. Many offer tunable reads and writes (eventual, or strong at a latency cost). The CAP theorem says that during a network partition you choose consistency or availability; PACELC adds that without a partition you still trade latency for consistency.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+Access pattern = what you read and write together, how often
+Relational = tables, joins, ACID, schema on write
+Document = one nested record per entity, embed or reference
+Key-value = get and put by key, often in memory
+Wide-column = partitioned by key, many writes, one table per query
+@hi Access pattern
+</pre><figcaption>Figure. Start from the access pattern; the store follows from it, not the other way round.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Write down the entities and the top queries.</b> For an order system: "orders for this user, newest first", "order by ID", "all orders today for reporting".</li>
+<li><b>Mark the relationships and the transaction needs.</b> Does a payment and an order change have to succeed or fail together? If yes, that is a strong point for a relational database or a store with real transactions.</li>
+<li><b>Estimate the size and the write rate.</b> Hundreds of writes a second is trivial for PostgreSQL. Hundreds of thousands per second across regions points to a partitioned store.</li>
+<li><b>Choose the layout that serves the top queries in one step.</b> For example, a document per order with its line items embedded, so "show this order" is one read.</li>
+<li><b>Check the failure and the consistency story.</b> What happens to the write when a replica is down? Can a user see an order they just placed?</li>
+<li><b>Plan the escape hatch.</b> Often the right answer is two stores: PostgreSQL for orders, Redis for carts and sessions, and a columnar store for analytics.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>Relational: a table with an index, and a grouped query. Standard library only, so you can run it anywhere.</p>
+<pre><code class="py">import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INT, amount INT)")
+db.execute("CREATE INDEX idx_user ON orders(user_id)")
+db.executemany("INSERT INTO orders VALUES (?, ?, ?)",
+               [(1, 7, 250), (2, 7, 400), (3, 9, 120)])
+
+rows = db.execute(
+    "SELECT user_id, SUM(amount) FROM orders GROUP BY user_id ORDER BY user_id"
+).fetchall()
+print(rows)
+</code></pre>
+<pre><code class="txt">[(7, 650), (9, 120)]
+</code></pre>
+<p>The same engine in PostgreSQL, with a JSONB column for flexible attributes and a GIN index so containment queries stay fast.</p>
+<pre><code class="sql">CREATE TABLE products (
+  id    bigserial PRIMARY KEY,
+  name  text NOT NULL,
+  attrs jsonb NOT NULL          -- binary JSON, can be indexed
+);
+
+CREATE INDEX products_attrs_gin ON products USING gin (attrs);
+
+-- containment: rows whose attrs include this fragment
+SELECT id, name
+FROM products
+WHERE attrs @&gt; '{"brand": "Acme", "color": "red"}';
+</code></pre>
+<p>Key-value: Redis for a session or a cart, with an expiry so idle sessions clear themselves.</p>
+<pre><code class="sh">redis-cli SET session:abc123 '{"user_id":7}' EX 1800
+redis-cli GET session:abc123
+redis-cli TTL session:abc123
+</code></pre>
+<pre><code class="txt">OK
+{"user_id":7}
+1798
+</code></pre>
+<p>Document: MongoDB, where the order and its items are one document and the query asks for the fields it needs.</p>
+<pre><code class="js">db.orders.insertOne({
+  user_id: 7,
+  placed_at: new Date(),
+  items: [{ sku: "A1", qty: 2, price: 125 }],
+  status: "placed"
+});
+
+// one read, no join: newest orders for a user
+db.orders.find({ user_id: 7 }, { items: 1, status: 1 })
+         .sort({ placed_at: -1 })
+         .limit(10);
+</code></pre>
+<p>Notice what the document design gives up: a query such as "every SKU ever sold" has to scan the <code>items</code> array unless you add an index on <code>items.sku</code>, and the price in each item is a copy, not a reference to a product record.</p>
+
+<h2>In a real system</h2>
+<p>Most real systems use more than one store. A typical e-commerce split: PostgreSQL for orders, payments and inventory (transactions matter); Redis for carts, sessions and rate limits (speed and expiry matter); a search index for product text; a columnar store for reports. The application owns the rules for keeping copies in sync, usually with events from the primary store.</p>
+<div class="mine"><b>From my projects: PGRS</b> PGRS ran on PostgreSQL, with ClickHouse in the stack. On a 14M+ record dataset, dashboard API response times went from 90s to 4s through database indexing and API, LLM-response and frontend caching. <b>Say it this way:</b> "I fixed the slow reads with indexes first and caches second, and I kept the records in the relational store." <a data-proj="pgrs">Read the project</a></div>
+<p><b>Scaling.</b> Relational: vertical scale, then read replicas, then sharding by a key such as tenant ID. NoSQL: add nodes and the store repartitions by key, but a query that does not include the key becomes a scatter-gather or is not allowed.</p>
+<p><b>Failure.</b> Replicas lag behind the primary, so a read after a write can miss the new row unless you read from the primary. Failover can lose the last few acknowledged writes in asynchronous replication. Know what your store does here.</p>
+<p><b>Monitoring.</b> Track query latency at p95 per query shape, slow query logs, replication lag, connection pool usage, cache hit rate and the size of the largest documents or partitions.</p>
+<table>
+<thead><tr><th>Store</th><th>Hard limit or number</th></tr></thead>
+<tbody>
+<tr><td>MongoDB document</td><td>16 MB maximum BSON size</td></tr>
+<tr><td>DynamoDB item</td><td>400 KB maximum item size</td></tr>
+<tr><td>Redis key</td><td>Holds one value; strings up to 512 MB</td></tr>
+<tr><td>PostgreSQL</td><td>Field values up to 1 GB; JSONB is binary and indexable</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The LLD view is an interface for the order data, so the rest of the code does not care which store holds it, and a clear split between the store for correct records and the store for fast, expiring state.</p>
+<figure class="dg" data-type="class"><pre>
+interface OrderRepository
+  + save(order: Order)
+  + get(order_id: str): Order
+  + list_recent(user_id: str, limit: int): Order[]
+class PostgresOrderRepository
+  - conn: Connection
+class CartStore
+  + add(user_id: str, sku: str, qty: int)
+  + items(user_id: str): dict
+  + clear(user_id: str)
+class Order
+  + id: str
+  + user_id: str
+  + items: OrderItem[]
+  + status: str
+OrderRepository &lt;|.. PostgresOrderRepository
+OrderRepository ..> Order
+PostgresOrderRepository *-- Order
+CartStore ..> Order : checkout
+</pre><figcaption>Figure. Orders have a strict store behind an interface; carts are a separate fast store that expires.</figcaption></figure>
+<pre><code class="py">import redis
+
+class CartStore:
+    TTL_SECONDS = 7 * 24 * 3600  # carts expire after a week
+
+    def __init__(self, client: redis.Redis):
+        self.r = client
+
+    def add(self, user_id: str, sku: str, qty: int) -> None:
+        key = f"cart:{user_id}"
+        self.r.hincrby(key, sku, qty)
+        self.r.expire(key, self.TTL_SECONDS)
+
+    def items(self, user_id: str) -> dict[str, int]:
+        raw = self.r.hgetall(f"cart:{user_id}")
+        return {k: int(v) for k, v in raw.items()}
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Store</th><th>Choose when</th><th>Costs and limits</th></tr></thead>
+<tbody>
+<tr><td>Relational (PostgreSQL, MySQL)</td><td>Relations, transactions, ad hoc queries, correctness first</td><td>Schema changes need migrations; scale-out needs sharding work</td></tr>
+<tr><td>Document (MongoDB)</td><td>Nested records read together, evolving shape</td><td>Joins and cross-document transactions cost more; document size limit</td></tr>
+<tr><td>Key-value (Redis, DynamoDB)</td><td>Get and put by key, caches, sessions, counters, rate limits</td><td>Only key lookups are cheap; memory-bound (Redis) or key-design-bound (DynamoDB)</td></tr>
+<tr><td>Wide-column (Cassandra)</td><td>Very high write rates, known query patterns, multi-region</td><td>One table per query; weak ad hoc queries; careful key design needed</td></tr>
+<tr><td>Graph (Neo4j)</td><td>Many-hop relationship queries as the main workload</td><td>Narrow fit; scaling and tooling differ from the rest</td></tr>
+</tbody>
+</table>
+<h3>Going deeper: key design in DynamoDB and wide-column stores</h3>
+<p>In DynamoDB a table has a partition key, and optionally a sort key. A query must give the partition key; the sort key lets you read a range within it, such as "this user's orders between two dates". Any other access pattern needs a global secondary index (a second copy of the data under a different key) or a scan, which reads the whole table and is expensive. So the design starts with the list of queries, and each query gets a key or an index.</p>
+<p>A common pitfall is a hot partition: one key receives most of the traffic, such as a celebrity account or a single day's date used as the partition key. The fix is to add a suffix or bucket to spread the writes, and to accept that reading all of them now takes more than one query.</p>
+<p>The same idea holds for Cassandra: the partition key decides where the data lives, the clustering columns decide the order within a partition, and each table serves one query shape.</p>
+
+<p>To pick, answer in this order: which queries dominate, whether multi-record transactions are needed, how large the data and write rate are, and what must survive a failure. Then choose the simplest store that meets all four. For most product teams that is PostgreSQL, with Redis added for speed-sensitive state. Say why you are not choosing the others, because that is what the interviewer is testing.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: choosing NoSQL because it scales</b> Most products never need more than one PostgreSQL primary with replicas. <b>Fix:</b> estimate the load first; reach for a partitioned store when the numbers demand it.</div>
+<div class="trap"><b>Pitfall: embedding data that changes often</b> A product price copied into a million orders must be updated everywhere. <b>Fix:</b> embed what is a snapshot (the price at purchase), reference what changes (the product record).</div>
+<div class="trap"><b>Pitfall: unbounded arrays inside a document</b> A user with ten thousand events can hit the 16 MB limit and slow every write. <b>Fix:</b> bucket by time period, or move the events to their own collection.</div>
+<div class="trap"><b>Pitfall: a query that does not use the partition key</b> On a sharded or partitioned store this scans everything or is rejected. <b>Fix:</b> model the table around the query, or add a second index or table keyed by the other field.</div>
+<div class="trap"><b>Pitfall: treating Redis as the only copy</b> Restarts and evictions can lose data you thought was durable. <b>Fix:</b> keep Redis for state you can rebuild or accept losing, and keep the record of truth in a durable store.</div>
+<div class="mine"><b>From my projects: PGRS</b> Caching made the dashboards fast, but a cache is a copy, so a stale value can show up until it expires. <b>Prepare</b> Which queries were slow before the indexes and the cache, and which indexes fixed them; have the before and after EXPLAIN plans ready. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Choose a database by access pattern: list the top queries, then pick the layout that answers them in one step.</li>
+<li>Relational gives relations, constraints and ACID transactions; the default for records that must be correct.</li>
+<li>Documents keep one nested record together; embed what is a snapshot, reference what changes.</li>
+<li>Key-value stores are fastest for get and put by key; good for caches, sessions and counters.</li>
+<li>Wide-column stores take heavy writes across many nodes, with one table per query.</li>
+<li>CAP: during a partition choose consistency or availability; PACELC adds the latency trade-off otherwise.</li>
+<li>Most systems combine stores; the application keeps the copies in sync.</li>
+<li>Name the store you would not use and why. It shows you understood the trade-off.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between SQL and NoSQL in one sentence?</summary><p>SQL (relational) stores data in tables with a fixed schema, joins and ACID transactions; NoSQL is a family of non-relational stores, such as document, key-value, wide-column and graph, each built around one access pattern.</p></details>
+<details class="quiz"><summary>When would you choose MongoDB over PostgreSQL?</summary><p>When each record is a nested document read as one unit, the shape changes often, and you do not need many joins or heavy multi-record transactions. PostgreSQL with JSONB is often a strong alternative.</p></details>
+<details class="quiz"><summary>What does embedding versus referencing mean in a document database?</summary><p>Embedding stores related data inside the same document, so one read returns it all but copies may need updates. Referencing stores an ID to another document, avoids copies, and costs extra reads.</p></details>
+<details class="quiz"><summary>What does CAP say, and where does PACELC add to it?</summary><p>CAP says that during a network partition a distributed system must choose consistency or availability. PACELC adds that when there is no partition, the choice is between latency and consistency.</p></details>
+<details class="quiz"><summary>Why is Redis a good fit for sessions and carts?</summary><p>Reads and writes by key are very fast, keys can expire with a TTL, and the data is small and often rebuildable. It is not a good sole store for records that must never be lost.</p></details>
+<details class="quiz"><summary>What is wrong with an unbounded array inside a document?</summary><p>It grows without limit, can hit the document size limit (16 MB in MongoDB), and makes every update rewrite more data. Bucket the data or move it to its own collection.</p></details>
+<details class="quiz"><summary>Why do wide-column stores need one table per query?</summary><p>Data is partitioned by a key and sorted within a partition, so efficient reads depend on the key design. A different query usually needs a different table with its own key.</p></details>
+<details class="quiz"><summary>What is the difference between vertical and horizontal scaling for a relational database?</summary><p>Vertical scaling adds CPU, memory and disk to one machine. Horizontal scaling adds machines, usually through read replicas first and then sharding, which adds complexity to the application or the proxy.</p></details>
+<details class="quiz"><summary>Why would you keep orders in PostgreSQL even if Redis is faster?</summary><p>Orders need durability, constraints and transactions across related rows. Redis is fast but its data is memory-bound and its durability depends on configuration, so it is kept for state that can be rebuilt.</p></details>
+<details class="quiz"><summary>What does a relational foreign key give you that a document store often does not?</summary><p>The database enforces that the referenced row exists and can block deletes that would break the link. In a document store, the application must enforce that rule.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.postgresql.org/docs/current/datatype-json.html">JSON types</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/limits.html">PostgreSQL limits</a>, PostgreSQL documentation</li>
+<li><a href="https://www.mongodb.com/docs/manual/data-modeling/">Data modeling introduction</a>, MongoDB documentation</li>
+<li><a href="https://www.mongodb.com/docs/manual/core/transactions/">Transactions</a>, MongoDB documentation</li>
+<li><a href="https://www.mongodb.com/docs/manual/reference/limits/">Operational limits</a>, MongoDB documentation (16 MB document limit)</li>
+<li><a href="https://redis.io/docs/latest/develop/data-types/">Redis data types</a>, Redis documentation</li>
+<li><a href="https://redis.io/docs/latest/commands/expire/">EXPIRE command</a>, Redis documentation</li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-general-nosql-design.html">General guidelines for NoSQL design</a>, AWS DynamoDB Developer Guide</li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ServiceQuotas.html">DynamoDB service quotas</a>, AWS documentation (400 KB item size)</li>
+<li><a href="https://dl.acm.org/doi/10.1145/564585.564601">Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services</a>, Gilbert and Lynch, ACM SIGACT News 2002</li>
+<li><a href="https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf">Consistency Tradeoffs in Modern Distributed Database System Design</a>, Abadi, IEEE Computer 2012 (PACELC)</li>
+</ul>

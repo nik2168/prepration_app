@@ -1,0 +1,377 @@
+[
+ {
+  "id": "lld-rate-limiter-01",
+  "q": "How would you design a rate limiter class?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Define one interface, allow(key), that returns a decision with allowed, remaining and retry_after. Put each algorithm behind it as a subclass, keep per-key state in a dict guarded by a lock, and route tiers through a small service. Inject the clock so tests are exact.",
+  "long": "<p>Work top-down and name each choice.</p>\n<ol>\n<li><b>Requirements.</b> Key (user, API key, route), limit and window, bursts or not, tiers.</li>\n<li><b>Interface.</b> allow(key) returns a Decision, not a bare boolean, because callers need the wait and the quota.</li>\n<li><b>Algorithms.</b> Token bucket by default, sliding window log for exact counts; each is a subclass.</li>\n<li><b>State.</b> A dict from key to state, one lock per limiter. The check and the spend are one locked step.</li>\n<li><b>Routing.</b> A service maps tier to limiter, so the rules live in one place.</li>\n<li><b>Testing.</b> Time is an argument, so tests need no sleep.</li>\n</ol>",
+  "followups": [
+   "Why a dict and not one object per key?",
+   "Where does the tier map get its data?"
+  ],
+  "mistakes": [
+   "Returning a boolean and losing the retry time",
+   "Putting the algorithm inside the service"
+  ],
+  "sources": [
+   {
+    "label": "Hyring: low-level design interview questions",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to: most frequently asked LLD interview questions",
+    "url": "https://dev.to/the_lazy_coder/most-frequently-asked-low-level-design-interview-questions-for-software-engineers-3p40",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "vamsilabs: LLD interview questions",
+    "url": "https://vamsilabs.netlify.app/interview/lld-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 5
+ },
+ {
+  "id": "lld-rate-limiter-02",
+  "q": "Which rate limiting algorithm handles burst traffic best?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "The token bucket. It lets a burst up to the bucket capacity through at once and then holds the average at the refill rate. A fixed window also allows bursts but lets up to twice the limit through at a window boundary, and a sliding log is exact but expensive in memory.",
+  "long": "<p>Compare the options by what a burst does.</p>\n<ul>\n<li><b>Token bucket:</b> the burst is capped by the capacity, and the long-run rate by the refill rate. Good for a page that loads 20 calls at once.</li>\n<li><b>Fixed window:</b> the burst can be the full limit at the end of one window plus the full limit at the start of the next.</li>\n<li><b>Sliding window log:</b> bursts are limited exactly, but one timestamp is stored per call.</li>\n<li><b>Leaky bucket:</b> no bursts at all; output is smooth, which suits a fragile downstream.</li>\n</ul>\n<p>Answer: token bucket handles bursts best while protecting the average, and it costs two numbers per key.</p>",
+  "followups": [
+   "How big should the capacity be?",
+   "What is the boundary problem?"
+  ],
+  "mistakes": [
+   "Calling the fixed window best because it is simplest"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "techinterview.org: rate limiter",
+    "url": "https://www.techinterview.org/post/3233460467/system-design-rate-limiter/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "lld-rate-limiter-03",
+  "q": "When would you choose a token bucket over a sliding window?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Choose a token bucket when short bursts are normal and should pass, and when memory per key must stay small. Choose a sliding window when the limit is small and exact, such as OTP sends or login attempts, and no burst should ever pass.",
+  "long": "<p>Make the choice from the traffic and the cost of being wrong.</p>\n<ul>\n<li><b>Token bucket:</b> API traffic that comes in bursts; two numbers per key; the average is held at the rate.</li>\n<li><b>Sliding window log:</b> exact counts; a limit like 3 OTPs in 10 minutes; memory is one timestamp per allowed call, which is fine for small limits.</li>\n<li><b>Sliding window counter:</b> a close approximation of the log with two counters per key; a good middle ground at scale.</li>\n</ul>\n<p>Say the rule out loud: exact and small, log; bursty and large, bucket.</p>",
+  "followups": [
+   "What is the memory of a sliding window log for a 1,000 per hour limit?"
+  ],
+  "mistakes": [
+   "Using a sliding log for a high limit per user without costing the memory"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-rate-limiter-04",
+  "q": "How do you avoid memory leaks from clients who stop calling?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Remove the state of keys that have been idle long enough. For a token bucket, a key idle for capacity divided by rate seconds is full again, so deleting it changes nothing. Run the sweep periodically under the same lock as allow.",
+  "long": "<p>Name the leak first: each new key adds an entry, and a key that never returns keeps its entry forever.</p>\n<ol>\n<li><b>Choose the idle rule.</b> For a token bucket, idle time equal to capacity over rate means the bucket is full; the key can go.</li>\n<li><b>Run a sweep.</b> A timer or a periodic call walks the dict and removes idle keys.</li>\n<li><b>Keep it safe.</b> The sweep takes the same lock as allow, so a key cannot be removed mid-decision.</li>\n<li><b>Bound the total.</b> For an attacker who creates many keys, also cap the dict size and evict the least recently seen keys (the LRU idea from this section).</li>\n</ol>",
+  "followups": [
+   "Why is deleting a full bucket safe?",
+   "How would you sweep without a long pause?"
+  ],
+  "mistakes": [
+   "Never removing keys",
+   "Sweeping without the lock"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-rate-limiter-05",
+  "q": "How would you support different limits for different users or APIs?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Put the rules in configuration: a map from tier, or from route and tier, to a limiter. The service looks up the caller's tier and the route, and asks that limiter. A new plan is a config entry, not a code change.",
+  "long": "<p>Describe the data first, then the lookup.</p>\n<ul>\n<li><b>Rule table:</b> (tier, route) to a limiter with its rate and capacity.</li>\n<li><b>Lookup:</b> the caller's tier comes from the auth token or a stored map; the route comes from the request. Fall back to a default rule for unknown combinations.</li>\n<li><b>Key:</b> include the user and the route in the key, so one route's traffic does not use another's quota.</li>\n<li><b>Changes:</b> rebuild the limiters from new config; in-flight calls finish on the old objects.</li>\n</ul>",
+  "followups": [
+   "How do you apply both a per-user and a per-IP limit?",
+   "How do you change a plan's limit without a restart?"
+  ],
+  "mistakes": [
+   "Using one shared key for all routes"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "aced.io: rate limiter system design",
+    "url": "https://www.aced.io/blog/rate-limiter-system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "lld-rate-limiter-06",
+  "q": "How would you expose the remaining quota and the reset time to the client?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Return them in the Decision object: remaining for the quota left and retry_after for the wait. The HTTP layer turns them into headers and a 429 response with Retry-After when denied. Clients use these to slow down rather than retry at once.",
+  "long": "<p>Keep the decision and the response separate.</p>\n<ul>\n<li><b>Decision:</b> allowed, remaining and retry_after, computed inside the limiter where the state is.</li>\n<li><b>HTTP:</b> on allow, send the remaining quota in a header; on deny, send 429 Too Many Requests and a Retry-After header with whole seconds.</li>\n<li><b>Reset time:</b> for a fixed window, the reset is the window end; for a token bucket, the time to refill one token is the retry, and the time to full is capacity over rate.</li>\n</ul>",
+  "followups": [
+   "Should a denied request count against the quota?",
+   "Which header names do you use?"
+  ],
+  "mistakes": [
+   "Computing remaining outside the lock"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-rate-limiter-07",
+  "q": "How would you benchmark the rate limiter under high concurrency?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 5,
+  "short": "Run many threads calling allow for one shared key and for many keys, measure throughput and tail latency, and check the invariant: with no refill, exactly capacity calls pass. The correctness check matters more than the speed number.",
+  "long": "<p>A plan that a senior candidate would describe:</p>\n<ol>\n<li><b>Correctness first:</b> 50 threads race for 10 tokens with no refill. Exactly 10 pass, every run.</li>\n<li><b>Throughput:</b> one hot key versus many keys. The hot key shows the lock cost.</li>\n<li><b>Latency:</b> p99, not only the average, because a lock queue shows up in the tail.</li>\n<li><b>Scaling:</b> double the threads and see whether throughput grows. If it does not, the lock is the limit.</li>\n</ol>\n<p>In Python, the default build's GIL limits CPU-bound threads, so say which build you measure.</p>",
+  "followups": [
+   "What would you change if the lock is the bottleneck?",
+   "How do you make the benchmark itself fair?"
+  ],
+  "mistakes": [
+   "Measuring only speed"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-rate-limiter-08",
+  "q": "How would you implement rate limiting in Redis?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Keep the token bucket state in a Redis hash per key, and run the read, refill, spend and write as one Lua script, so Redis runs it atomically. Use Redis's TIME for the clock, and set a TTL so idle keys expire.",
+  "long": "<p>The class design carries over unchanged; only the storage moves.</p>\n<ul>\n<li><b>State:</b> a hash with tokens and last time, one per key.</li>\n<li><b>Atomicity:</b> a Lua script does the refill and the spend in one step, so two servers cannot both spend the last token.</li>\n<li><b>Clock:</b> redis.call('TIME') inside the script, so every server uses the same clock.</li>\n<li><b>Expiry:</b> an EXPIRE on each key set to about the time to refill a full bucket. Idle keys vanish by themselves, which is the sweep done by the store.</li>\n</ul>",
+  "followups": [
+   "What if Redis is down?",
+   "Why not use INCR with EXPIRE for a fixed window?"
+  ],
+  "mistakes": [
+   "Doing the read and the write in two round trips"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-rate-limiter-09",
+  "q": "How would you implement a distributed rate limiter?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Move the state from the process into a shared store, usually Redis, and run each decision as one atomic script. Each server then asks the same store, so the limit holds across all servers. Name the failure policy (fail open or closed) and the latency cost of the extra round trip.",
+  "long": "<p>Structure the answer in layers.</p>\n<ol>\n<li><b>Where the state lives:</b> a shared store, not each server's memory. Otherwise a limit of 100 becomes 100 times the number of servers.</li>\n<li><b>How a decision is made:</b> one atomic script per call; the class interface stays the same.</li>\n<li><b>Failure:</b> a short timeout, and a per-rule choice: fail open for ordinary reads, fail closed for OTP or payments, with a local fallback limiter.</li>\n<li><b>Cost:</b> one network round trip per request, usually well under a millisecond inside one data centre.</li>\n<li><b>Scale:</b> shard keys across Redis nodes; a key's script runs on one node, so it stays atomic.</li>\n</ol>",
+  "followups": [
+   "What if one customer sends most of the traffic?",
+   "How do the servers agree on the clock?"
+  ],
+  "mistakes": [
+   "Keeping counts in each server's memory and calling the limit global"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp: REST API interview questions",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "roadmap.sh: system design questions",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 3
+ },
+ {
+  "id": "lld-rate-limiter-10",
+  "q": "How do you decide which callers to rate limit: user, IP or both?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 1,
+  "short": "Limit by the most specific identity you can trust: the API key or user ID for logged-in callers, and the IP only for anonymous traffic. IP alone blocks many honest users behind one shared address, such as a mobile carrier's NAT.",
+  "long": "<p>Walk through the options.</p>\n<ul>\n<li><b>User or API key:</b> fair, specific, and tied to a plan. Use it whenever the request is authenticated.</li>\n<li><b>IP:</b> the only choice before login. Many users share one IP behind carrier NAT or an office gateway, so use a higher limit and watch for false positives.</li>\n<li><b>Both:</b> an IP limit to stop floods before authentication, and a user limit after it. This is the usual layered design.</li>\n<li><b>Trust:</b> take the client IP from headers only when your own proxy writes them.</li>\n</ul>",
+  "followups": [
+   "Which header do you trust for the client IP?",
+   "What about rate limiting by geography?"
+  ],
+  "mistakes": [
+   "Using IP alone for logged-in users"
+  ],
+  "sources": [
+   {
+    "label": "aced.io: rate limiter system design",
+    "url": "https://www.aced.io/blog/rate-limiter-system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "techinterview.org: rate limiter",
+    "url": "https://www.techinterview.org/post/3233460467/system-design-rate-limiter/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "lld-rate-limiter-11",
+  "q": "Why does allow take the current time as an argument?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "So tests can set exact times and check refill and expiry without sleeping. In production the argument is omitted and the limiter reads the monotonic clock.",
+  "long": "<p>This is a testing decision, and it is worth saying as one.</p>\n<ul>\n<li><b>Without it,</b> a test must sleep to let tokens refill, which is slow and flaky.</li>\n<li><b>With it,</b> a test calls allow with now equal to 0.0 and then 1.0, and the answer is exact.</li>\n<li><b>Production:</b> time.monotonic() never moves backwards, so refill maths stays correct.</li>\n</ul>",
+  "followups": [
+   "What if the caller passes an earlier time than the last call?"
+  ],
+  "mistakes": [
+   "Reading the wall clock inside allow"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-rate-limiter-12",
+  "q": "What happens to a request that is denied: does it use up quota?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "No. A denied request spends no token and adds no timestamp, so the client can retry after the wait without making the situation worse. The state is still written, so the refill time is stored.",
+  "long": "<p>State the rule and its reason.</p>\n<ul>\n<li><b>Token bucket:</b> a denied call leaves the token count alone; it only updates the last time.</li>\n<li><b>Sliding log:</b> a denied call does not append a timestamp, so the window does not fill with refused attempts.</li>\n<li><b>Why it matters:</b> if denied calls counted, a client that retries every second would never get back under the limit.</li>\n<li><b>Exception:</b> some abuse rules count every attempt on purpose, such as login attempts. Say which kind you are building.</li>\n</ul>",
+  "followups": [
+   "Should a bot that keeps retrying be penalised more?"
+  ],
+  "mistakes": [
+   "Counting denied attempts by accident"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-rate-limiter-13",
+  "q": "What happens if the clock goes backwards between two calls?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 4,
+  "short": "Elapsed time becomes negative, so a token bucket would lose tokens. Clamp the elapsed time at zero, and use the monotonic clock so it cannot happen in one process.",
+  "long": "<p>Describe the bug, then the fix.</p>\n<ul>\n<li><b>The bug:</b> tokens = tokens + (now - last) times rate, with a negative difference, removes tokens.</li>\n<li><b>The fix:</b> max(0, now - last). The limiter never removes tokens for elapsed time.</li>\n<li><b>The root cause:</b> the wall clock is adjusted by time sync. The monotonic clock is not.</li>\n<li><b>Across servers:</b> each server's clock may disagree. Use the shared store's clock instead.</li>\n</ul>",
+  "followups": [
+   "Why not just reject the call?"
+  ],
+  "mistakes": [
+   "Trusting the wall clock for refill"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

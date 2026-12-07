@@ -1,0 +1,245 @@
+<p class="key">Interviewers check that you know an index is a second, sorted structure the database keeps in step with the table, that you can name the index type for a given query, and that you know why an index is sometimes ignored. Expect "why is this query slow, and what index would you add?" and a follow-up on the cost of writes.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A textbook has an index at the back. To find "Normalisation", you do not read every page. You go to the index, see "page 214", and turn straight there. A database index does the same for a column: it keeps the values in sorted order with a pointer to each row, so a lookup jumps to the right rows instead of reading the whole table.</div>
+<div class="def"><b>Definition</b> A database index is an extra data structure on one or more columns that lets the database find rows matching a condition without scanning the whole table. In PostgreSQL the default index is a <b>B-tree</b>, a balanced tree of sorted keys with row pointers at the leaves.</div>
+<ul>
+<li><b>What it buys:</b> fast lookups for <code>=</code>, <code>&lt;</code>, <code>BETWEEN</code>, <code>ORDER BY</code> and joins on the indexed column, usually in a few page reads instead of a full scan.</li>
+<li><b>What it costs:</b> disk space, and extra work on every <code>INSERT</code>, <code>UPDATE</code> of an indexed column, and <code>DELETE</code>.</li>
+<li><b>Types:</b> B-tree (the default, for most things), Hash (equality only), GIN (for values with many parts, such as <code>jsonb</code>, arrays and full-text search), GiST and SP-GiST (geometry, ranges, nearest-neighbour), BRIN (very small, for large tables stored in order).</li>
+<li><b>Variants:</b> multi-column (composite), partial (only some rows), expression (on a function of a column), covering (carries extra columns so the table is not read).</li>
+<li><b>Ignored when:</b> the table is small, the condition matches most rows, the query wraps the column in a function, or the statistics are stale.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Sorted keys, row pointers</h3><p>A B-tree keeps the indexed values sorted in pages, and each leaf entry points to a row in the table (the heap). Finding one value takes a few steps down the tree, often 3 or 4 page reads for a table with millions of rows. That is why a lookup does not grow with the table size the way a scan does.</p></div>
+<div><h3>Selectivity decides</h3><p><b>Selectivity</b> is the fraction of rows a condition keeps. An index on <code>is_active</code> where 95% of rows are active is nearly useless: reading the index and then 95% of the table costs more than one sequential scan. Indexes pay off when the condition keeps a small share of rows.</p></div>
+<div><h3>Composite order matters</h3><p>An index on <code>(customer_id, created_at)</code> serves <code>WHERE customer_id = 7</code> and <code>WHERE customer_id = 7 AND created_at &gt; ...</code>. It does not help a filter on <code>created_at</code> alone, because the leftmost column is what the tree is sorted by first.</p></div>
+<div><h3>Partial and covering</h3><p>A <b>partial index</b> covers only rows matching a condition, such as <code>WHERE status = 'pending'</code>, so it stays small. A <b>covering index</b> stores extra columns with <code>INCLUDE (...)</code>, which can let Postgres answer the query from the index alone (an index-only scan).</p></div>
+<div><h3>The write tax</h3><p>Every index on a table is updated on every insert and on updates to its columns. Five indexes mean five extra writes per row. Postgres can skip index updates for some updates (HOT updates) when no indexed column changes, which is one more reason not to index columns you rarely filter on.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+Root page: keys 40, 80
+  Leaf 1: 10, 20, 30 -> rows
+  Leaf 2: 40, 50, 60 -> rows
+  Leaf 3: 80, 90 -> rows
+@hi Leaf 2
+</pre><figcaption>Figure. A lookup for 50 reads the root, then Leaf 2, then the row. The leaves are linked in order, so a range scan reads neighbouring leaves without going back up.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens when you run a filtered query on an indexed column, step by step.</p>
+<ol class="steps">
+<li><b>The planner estimates.</b> It reads table statistics (row counts, how common each value is) and estimates how many rows the condition keeps. It compares an index scan with a sequential scan and picks the cheaper one.</li>
+<li><b>The index is searched.</b> The B-tree is walked from the root to the first matching leaf, then the leaves are read in order while the condition holds.</li>
+<li><b>Row pointers are followed.</b> Each leaf entry points to a row's location in the table. For a plain index scan Postgres fetches each row from the table. For a bitmap scan it first collects the locations from one or more indexes, sorts them, and then reads the table pages in order.</li>
+<li><b>Visibility is checked.</b> A row version may be dead or not yet visible to your transaction. Postgres checks this per row. An index-only scan can skip the table only for pages the visibility map marks as all-visible, which is why a freshly loaded table often needs a VACUUM before it shows index-only scans.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Query, Index, Table
+Query -> Index: search key = 50
+Index -> Index: walk root to leaf
+Index --> Query: row pointer
+Query -> Table: fetch row by pointer
+Table --> Query: row
+note Table: a sequential scan reads every page here instead
+@num
+</pre><figcaption>Figure. An index scan does a few index reads plus one table read per matching row. A sequential scan reads every table page instead.</figcaption></figure>
+<h3>Going deeper: HOT updates and the visibility map</h3>
+<p>Postgres never changes a row in place. An update writes a new row version, and every index that points at the row normally gets a new entry too. A <b>HOT (heap-only tuple) update</b> avoids that when no indexed column changes and the new version fits on the same table page: the index keeps pointing at the old chain, and no index is touched. That is why indexing a column that is updated constantly is costlier than indexing a stable one.</p>
+<p>The <b>visibility map</b> keeps one bit per table page that says "every row here is visible to everyone". VACUUM sets the bits. Index-only scans trust the bit and skip the table for those pages, so a table with many recent changes gets more heap fetches until it is vacuumed.</p>
+<div class="viz" data-viz="idxscan"></div>
+
+<h2>Hands-on</h2>
+<h3>Index versus full scan, in Python</h3>
+<p>This uses the built-in <code>sqlite3</code> module. SQLite is not Postgres, but its <code>EXPLAIN QUERY PLAN</code> makes the same choice visible. The plan text varies by version; the output below came from SQLite 3.54.</p>
+<pre><code class="py">import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, "
+           "customer_id INTEGER, amount INTEGER)")
+db.executemany("INSERT INTO orders (customer_id, amount) VALUES (?, ?)",
+               [(i % 1000, i) for i in range(100000)])
+db.execute("ANALYZE")
+
+def plan(sql):
+    for row in db.execute("EXPLAIN QUERY PLAN " + sql):
+        print("  ", row[3])
+
+q = "SELECT * FROM orders WHERE customer_id = 42"
+print("Without index:"); plan(q)
+db.execute("CREATE INDEX idx_orders_customer ON orders (customer_id)")
+db.execute("ANALYZE")
+print("With index:"); plan(q)
+print("Rows:", len(db.execute(q).fetchall()))</code></pre>
+<pre><code class="txt">Without index:
+   SCAN orders
+With index:
+   SEARCH orders USING INDEX idx_orders_customer (customer_id=?)
+Rows: 100</code></pre>
+<p>The same query now uses the index and touches only the 100 matching rows out of 100,000. The table and the query did not change; only the physical structure did.</p>
+
+<h3>Creating and checking indexes in Postgres</h3>
+<pre><code class="sql">-- Plain B-tree on a foreign key, built without blocking writes
+CREATE INDEX CONCURRENTLY orders_customer_idx
+  ON orders (customer_id);
+
+-- Partial index: only the rows the queue reads
+CREATE INDEX orders_pending_idx
+  ON orders (created_at)
+  WHERE status = 'pending';
+
+-- Covering index: the query reads only the index
+CREATE INDEX orders_cust_cover
+  ON orders (customer_id) INCLUDE (amount_paise);
+
+-- Expression index: case-insensitive email lookup
+CREATE INDEX users_email_lower
+  ON users (lower(email));</code></pre>
+<pre><code class="sql">-- See which plan Postgres chose and what it really did
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT amount_paise FROM orders WHERE customer_id = 42;
+
+-- Indexes that are never used (check after a few weeks of traffic)
+SELECT relname, indexrelname, idx_scan
+FROM pg_stat_user_indexes
+ORDER BY idx_scan ASC
+LIMIT 10;</code></pre>
+<p>Illustrative output of the first <code>EXPLAIN</code> (the numbers depend on your data):</p>
+<pre><code class="txt">Index Only Scan using orders_cust_cover on orders
+  Index Cond: (customer_id = 42)
+  Heap Fetches: 0
+  Buffers: shared hit=4
+Execution Time: 0.060 ms</code></pre>
+<p><code>Index Only Scan</code> means the table was not read. <code>Heap Fetches: 0</code> means the visibility map let Postgres skip the table entirely. A large number there means the table needs a VACUUM.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="flow"><pre>
+App -> Postgres: INSERT order
+Postgres -> Table: write row
+Postgres -> Index 1: add key (customer_id)
+Postgres -> Index 2: add key (created_at)
+Postgres --> App: committed
+@hi Index 1
+</pre><figcaption>Figure. One insert writes the table and then every index on it. More indexes mean more write work on the same request path.</figcaption></figure>
+<p>How indexes scale and fail in production:</p>
+<ul>
+<li><b>Scaling reads:</b> indexes on the join and filter columns first. Then cover the hot dashboard queries, and move heavy reports to a replica so their scans do not compete with customer writes.</li>
+<li><b>Scaling writes:</b> keep the index count small on write-heavy tables. A BRIN index on an append-only timestamp column is tiny and cheap to maintain.</li>
+<li><b>Failure modes:</b> a bloated index (many dead entries after many updates) is slower and larger. Fix it with <code>REINDEX CONCURRENTLY</code> (Postgres 12 and later). A failed <code>CREATE INDEX CONCURRENTLY</code> leaves an invalid index that must be dropped and rebuilt.</li>
+<li><b>Monitoring:</b> <code>pg_stat_user_indexes</code> for usage (<code>idx_scan</code>), <code>EXPLAIN (ANALYZE, BUFFERS)</code> for plans, and the slow query log or <code>pg_stat_statements</code> to find which queries to fix.</li>
+</ul>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Postgres page size</td><td>8 KB</td><td>Each index and table read is a page</td></tr>
+<tr><td>B-tree depth, millions of rows</td><td>About 3 to 4 levels</td><td>Lookups take a few page reads</td></tr>
+<tr><td>Default <code>random_page_cost</code></td><td>4.0</td><td>Makes the planner favour scans; lower on SSD</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>B-tree lookup</span> ≈ <b>log</b> (base fan-out) <b>of rows</b>, so 1 million rows with about 300 keys per page takes 3 levels</p>
+
+<h2>Design it</h2>
+<p>Design indexes from the queries, not from the columns. List the hot queries, write the index each one needs, then drop anything that serves no query. The table below is the usual starting point for an orders table.</p>
+<table>
+<thead><tr><th>Query</th><th>Index</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Orders of one customer</td><td>(customer_id, created_at)</td><td>Equality, then sort by date</td></tr>
+<tr><td>Pending queue, oldest first</td><td>partial on created_at WHERE pending</td><td>Small, matches the query exactly</td></tr>
+<tr><td>Email lookup, any case</td><td>expression on lower(email)</td><td>The query uses the function</td></tr>
+</tbody>
+</table>
+<figure class="dg" data-type="class"><pre>
+class Query
+  + sql: text
+  + filter_columns: list
+class IndexDef
+  + name: text
+  + columns: list
+  + predicate: text
+  + method: text
+Query ..> IndexDef : served by
+</pre><figcaption>Figure. Each hot query points to the index definition that serves it. A query with no index is a candidate for a new index, and an index with no query is a candidate for removal.</figcaption></figure>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass
+class IndexDef:
+    name: str
+    columns: tuple
+    method: str = "btree"     # btree, hash, gin, gist, brin
+    predicate: str | None = None   # partial index WHERE clause
+
+    def ddl(self, table: str) -> str:
+        cols = ", ".join(self.columns)
+        where = f" WHERE {self.predicate}" if self.predicate else ""
+        return (f"CREATE INDEX CONCURRENTLY {self.name} "
+                f"ON {table} USING {self.method} ({cols}){where};")
+
+pending = IndexDef("orders_pending_idx", ("created_at",),
+                   predicate="status = 'pending'")
+print(pending.ddl("orders"))</code></pre>
+<pre><code class="txt">CREATE INDEX CONCURRENTLY orders_pending_idx ON orders USING btree (created_at) WHERE status = 'pending';</code></pre>
+<p>The skeleton is about the design vocabulary: an index is a definition with a method, columns and an optional predicate, tied to the queries it serves.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Type</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>B-tree</td><td>Equality, ranges, sorting, most columns</td><td>Default; moderate write cost</td></tr>
+<tr><td>GIN</td><td>jsonb containment, arrays, full-text search</td><td>Larger and slower to write than B-tree</td></tr>
+<tr><td>BRIN</td><td>Huge append-only tables ordered by a column</td><td>Only useful when rows are physically ordered</td></tr>
+</tbody>
+</table>
+<p>Start with a B-tree on the columns of your most important equality and range filters. Use a partial index when one value dominates the queries (such as "pending"), a composite index for multi-column filters, and GIN only for jsonb and text search. Check each choice with <code>EXPLAIN ANALYZE</code>, and drop an index when <code>idx_scan</code> stays at zero.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a function on the column</b> <code>WHERE lower(email) = 'x'</code> cannot use an index on <code>email</code>. Fix: an expression index on <code>lower(email)</code>, or store the normalised value.</div>
+<div class="trap"><b>Pitfall: leading wildcard</b> <code>LIKE '%shah'</code> cannot use a B-tree, because the tree is sorted from the left. <code>LIKE 'sha%'</code> can, if the collation allows it (use <code>text_pattern_ops</code> for non-C collations). For substring search, use a trigram GIN index.</div>
+<div class="trap"><b>Pitfall: low selectivity</b> An index on a boolean or a status with two values often loses to a sequential scan. Fix: a partial index on the rare value, or no index.</div>
+<div class="trap"><b>Pitfall: partial index does not match</b> A partial index on <code>status = 'pending'</code> is used only when the query's WHERE implies that condition. Fix: put the same predicate in the query.</div>
+<div class="trap"><b>Pitfall: stale statistics</b> After a bulk load, the planner may still think a table is small and choose a scan. Fix: run <code>ANALYZE</code>, and check that autovacuum is keeping up.</div>
+<div class="trap"><b>Pitfall: index on every column</b> Each index slows writes and uses space. Fix: index from the query list, and remove indexes with zero scans.</div>
+<div class="mine"><b>From my projects: PGRS</b> The dashboard API went from 90s to 4s on a 14M+ record dataset, and the fix included database indexing alongside caching. In an interview, name the slow query and the index that served it. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which indexes were added to the PGRS dashboard tables, on which columns, and what did the EXPLAIN plan change from and to? Have the before and after plans ready, and say which share of the speed-up came from the index and which from the cache.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>An index is a sorted structure with row pointers that turns a full scan into a few page reads.</li>
+<li>The default B-tree handles =, ranges, ORDER BY and joins on the indexed column.</li>
+<li>Selectivity decides: an index helps when the condition keeps a small share of rows.</li>
+<li>Composite indexes work from the leftmost column; a filter on a later column alone does not use them.</li>
+<li>Partial indexes cover a subset of rows; covering indexes (INCLUDE) can enable index-only scans.</li>
+<li>Indexes are ignored for functions on the column, leading wildcards, stale statistics and low selectivity.</li>
+<li>Every index costs write time and space, so index from the queries and remove unused ones.</li>
+<li>Build indexes on live tables with CREATE INDEX CONCURRENTLY, and read plans with EXPLAIN ANALYZE.</li>
+</ul></div>
+<details class="quiz"><summary>What is the purpose of an index?</summary><p>To let the database find rows that match a condition without reading the whole table. It keeps the values sorted with pointers to the rows, so a lookup takes a few page reads.</p></details>
+<details class="quiz"><summary>What are the main index types in Postgres?</summary><p>B-tree (the default, for equality, ranges and sorting), Hash (equality only), GIN (values with many parts such as jsonb, arrays and full-text), GiST and SP-GiST (geometry, ranges, nearest-neighbour), and BRIN (small, for large tables ordered by a column).</p></details>
+<details class="quiz"><summary>Why is a B-tree better than a hash index for ranges?</summary><p>A B-tree keeps keys sorted, so it can read a range of neighbouring leaves. A hash index maps each value to a bucket and has no order, so it only serves equality.</p></details>
+<details class="quiz"><summary>When does the planner ignore an index?</summary><p>When the condition keeps most of the rows, when the table is small, when the column is wrapped in a function, when a leading wildcard is used with LIKE, or when statistics are stale and the estimate is wrong.</p></details>
+<details class="quiz"><summary>In an index on (customer_id, created_at), which queries benefit?</summary><p>Filters on customer_id alone, and filters on customer_id plus created_at. A filter on created_at alone cannot use the tree efficiently, because the leftmost column is the primary sort key.</p></details>
+<details class="quiz"><summary>What is a partial index and when would you use one?</summary><p>An index built only on rows that match a WHERE condition, such as status = 'pending'. Use it when one value is queried constantly and the rest rarely, so the index stays small and fast to maintain.</p></details>
+<details class="quiz"><summary>What is a covering index?</summary><p>An index that stores extra columns with INCLUDE, so a query can be answered from the index alone. With an up-to-date visibility map this gives an index-only scan that does not read the table.</p></details>
+<details class="quiz"><summary>Why does an index on a column not help WHERE lower(col) = ...?</summary><p>The index stores the raw values, not the function's results. The fix is an expression index on lower(col) with the same expression in the query.</p></details>
+<details class="quiz"><summary>Why do too many indexes slow down writes?</summary><p>Each insert writes the table row and an entry in every index, and updates to indexed columns rewrite the affected index entries. More indexes mean more work per write and more space.</p></details>
+<details class="quiz"><summary>Why use CREATE INDEX CONCURRENTLY on a live table?</summary><p>A normal CREATE INDEX blocks writes to the table while it builds. CONCURRENTLY allows reads and writes during the build, at the cost of a slower build, and it cannot run inside a transaction block.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.postgresql.org/docs/current/indexes.html">Indexes</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/indexes-types.html">Index types</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/btree.html">B-tree indexes</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/indexes-multicolumn.html">Multicolumn indexes</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/indexes-partial.html">Partial indexes</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/indexes-expressional.html">Indexes on expressions</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/indexes-index-only-scans.html">Index-only scans and covering indexes</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/indexes-bitmap-scans.html">Combining multiple indexes (bitmap scans)</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/gin.html">GIN indexes</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/gist.html">GiST indexes</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/brin.html">BRIN indexes</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/sql-createindex.html">CREATE INDEX</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/using-explain.html">Using EXPLAIN</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/monitoring-stats.html">Cumulative statistics system</a>, PostgreSQL documentation</li>
+</ul>

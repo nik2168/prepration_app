@@ -1,0 +1,283 @@
+[
+ {
+  "id": "load-balancing-01",
+  "q": "What is a load balancer, and why do we use one?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "A load balancer sits in front of several servers, accepts client requests and forwards each one to a healthy server. It spreads load, removes failed servers from rotation, and lets you add capacity by adding servers behind it.",
+  "long": "<p>A load balancer is the traffic director for a pool of servers. Clients connect to one address, and the balancer chooses which backend handles each request. This gives three benefits. Load is shared, so no single server becomes the bottleneck. Failures are hidden, because a server that stops responding is removed from the pool and clients keep getting answers. And capacity grows by adding servers, which is horizontal scaling.</p><p>The balancer also gives one place to put TLS termination, health checks, connection limits and logs. Without it, clients must know every server address, and a crashed server means errors for the users who were sent to it.</p><p>In a design answer I say where it sits (edge or internal), which layer it works at, which algorithm I pick and why, and that the balancer itself is made redundant.</p>",
+  "followups": [
+   "Where in the architecture would you put a load balancer?",
+   "What happens to users when the load balancer itself fails?"
+  ],
+  "mistakes": [
+   "Describing the balancer without saying what happens on server failure",
+   "Forgetting that the balancer needs redundancy"
+  ],
+  "sources": [
+   {
+    "label": "Load balancers, and why they are used",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-02",
+  "q": "How does a load balancer distribute traffic?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "It applies an algorithm to choose a backend for each request. Common ones are round robin, least connections and hashing on a key. The choice depends on whether requests are similar in cost and whether the same client must hit the same server.",
+  "long": "<p>The balancer keeps a list of backends and a rule for choosing among them. Round robin takes them in turn, which is simple and fair when servers are identical and requests are similar. Weighted round robin gives bigger servers more requests. Least connections sends the next request to the server with the fewest open connections, which copes better when some requests are slow. Hashing on a key, such as the client IP or a user id, sends the same key to the same server, which helps caches and sessions, and consistent hashing keeps that mapping stable when servers join or leave.</p><p>The balancer only chooses among servers it believes are healthy. So the algorithm and the health checks work together: the algorithm decides the fairness, and the health checks decide the eligibility.</p><p>In an interview I name the algorithm, say what the requests look like, and say what would make me change it.</p>",
+  "followups": [
+   "When would you choose least connections over round robin?",
+   "Why does consistent hashing matter for a load balancer?"
+  ],
+  "mistakes": [
+   "Naming an algorithm without a reason",
+   "Using IP hash behind a carrier NAT, where many users share one address"
+  ],
+  "sources": [
+   {
+    "label": "How does load balancer distribute traffic?",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-03",
+  "q": "How does a load balancer know whether a server is working or failed?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Through health checks. Active checks send a probe such as GET /health on a timer, and passive checks count errors or timeouts on real requests. A server is removed after several consecutive failures and added back after several passes.",
+  "long": "<p>There are two kinds of check. An active check runs on a timer: the balancer sends a request to a health endpoint, expects a fast success, and counts the misses. Typical settings are a probe every few seconds with two to five misses before the server is marked down. A passive check watches real traffic: if a server returns 5xx errors or times out several times in a short window, it is taken out for a while.</p><p>The endpoint matters. A check that returns 200 whenever the process is alive will keep sending traffic to a server whose database connection is broken. A better check tests the dependencies the request needs, with a short timeout, and stays cheap enough to run often.</p><p>Recovery matters too. A server should return to the pool only after several successful checks, so a flapping server does not cause repeated failures.</p>",
+  "followups": [
+   "How do you avoid marking every server down because of one shared dependency?",
+   "What is the difference between a liveness and a readiness check?"
+  ],
+  "mistakes": [
+   "A single failed probe removing a healthy server",
+   "A health check that never touches the dependencies"
+  ],
+  "sources": [
+   {
+    "label": "How does a load balancer know whether a server is working or failed?",
+    "url": "https://www.geeksforgeeks.org/system-design/high-level-design-hld-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-04",
+  "q": "What is a sticky session in load balancing, and what is the cost?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A sticky session keeps a client on the same backend, usually with a cookie or a hash of the client IP. It is simple, but load becomes uneven and sessions are lost when that server fails. I prefer a shared session store such as Redis.",
+  "long": "<p>Some applications keep session state in the memory of the server that handled the login. For those apps, every later request from that user must reach the same server. The balancer enforces this with a cookie it sets, or with a hash of the client IP.</p><p>The cost has three parts. Load is uneven, because a heavy user or a busy group behind one address stays on one server. Failover is harder: when that server dies, its sessions are gone and users are logged out. And scaling down needs care, because a server with active sessions cannot be removed cleanly.</p><p>The better design is to make the servers stateless: keep sessions in Redis or a database, sign tokens so any server can verify them, and let any backend take any request. Sticky sessions then become a fallback for legacy apps, not the design.</p>",
+  "followups": [
+   "How would you move a legacy app off sticky sessions?",
+   "Why is IP hashing unreliable for mobile users?"
+  ],
+  "mistakes": [
+   "Using sticky sessions to hide state that should be shared",
+   "Forgetting that a failed server takes its sessions with it"
+  ],
+  "sources": [
+   {
+    "label": "What is Sticky Session in Load Balancing?",
+    "url": "https://www.geeksforgeeks.org/system-design/high-level-design-hld-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-05",
+  "q": "What is the role of a reverse proxy, and how is it different from a load balancer?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "A reverse proxy sits in front of servers and forwards client requests on their behalf. It can do load balancing, TLS, caching and compression. A load balancer is a reverse proxy whose main job is spreading traffic across a pool.",
+  "long": "<p>A reverse proxy is the server clients talk to, which then talks to the real backend. The client sees one address and never the internal layout. Reverse proxies terminate TLS, cache responses, compress them, serve static files, and hide the backend addresses, which is a small security gain.</p><p>A load balancer is a reverse proxy with the balancing as its main job. The terms overlap in practice: NGINX and HAProxy are reverse proxies that also balance. The distinction is what you care about in the design. If the point is spreading load across identical servers, call it a load balancer. If the point is caching, TLS or routing, call it a reverse proxy, and say which feature you rely on.</p><p>A forward proxy is the opposite: it sits in front of clients, for example a corporate proxy that filters outbound traffic. Interviewers sometimes ask the difference to check the direction.</p>",
+  "followups": [
+   "What does a forward proxy do that a reverse proxy does not?",
+   "Which features would you put in NGINX rather than in the application?"
+  ],
+  "mistakes": [
+   "Confusing forward and reverse proxies",
+   "Treating the terms as unrelated when most products are both"
+  ],
+  "sources": [
+   {
+    "label": "Explain the role of reverse proxies",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-06",
+  "q": "How do Auto Scaling and a load balancer work together?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "The load balancer registers and deregisters instances in a target group, and health checks decide which ones get traffic. Auto Scaling adds or removes instances based on a metric such as CPU or requests per target. New instances join only after they pass health checks.",
+  "long": "<p>The two components have separate jobs. Auto Scaling decides how many instances should run, based on a policy: target CPU utilisation, request count per instance, or a queue length. The load balancer decides where each request goes, among the instances that are registered and healthy.</p><p>The link between them is the target group. When Auto Scaling launches an instance, it is registered in the group. It receives traffic only after it passes health checks, which gives the new instance time to warm up its cache or load its code. When an instance is removed, it is deregistered first, and connection draining lets in-flight requests finish.</p><p>In a design I say the scaling metric, the minimum and maximum size, how fast it scales up, and how the health check path is chosen so that a warming instance is not killed. I also say that the database must scale too, or the new instances just move the bottleneck.</p>",
+  "followups": [
+   "What metric would you scale on for a request-heavy API?",
+   "What goes wrong if the health check fails during warm-up?"
+  ],
+  "mistakes": [
+   "Scaling the stateless tier while the database stays fixed",
+   "Scaling on CPU alone for an I/O-bound service"
+  ],
+  "sources": [
+   {
+    "label": "How do Auto Scaling and Elastic Load Balancing work together?",
+    "url": "https://ophyai.com/blog/interview-tips/aws-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-07",
+  "q": "What types of load balancers are there in AWS, and when would you use each?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "The Application Load Balancer works at Layer 7 for HTTP and HTTPS, routing by host and path. The Network Load Balancer works at Layer 4 for TCP and UDP with very high throughput and static addresses. The Gateway Load Balancer sends traffic through virtual appliances such as firewalls.",
+  "long": "<p>AWS offers several elastic load balancers. The Application Load Balancer (ALB) is the default for web APIs. It reads HTTP, routes by host, path and headers, terminates TLS, and supports health checks on an HTTP path. Use it for most web and API services.</p><p>The Network Load Balancer (NLB) works at Layer 4. It handles TCP, UDP and TLS passthrough at very high throughput and with low latency, and it can give a fixed IP address per zone. Use it for non-HTTP protocols, for a gRPC or game server where connections are long, or when you need a static address for a partner allowlist.</p><p>The Gateway Load Balancer routes traffic through third-party virtual appliances such as firewalls and intrusion detection, transparently. It is a niche tool for network security designs.</p><p>I would say which one I picked for the case in hand, and why, and I would check the current feature list in the AWS documentation rather than trusting a memory of it.</p>",
+  "followups": [
+   "Why would you choose NLB for a WebSocket service?",
+   "Can an ALB route by request header as well as path?"
+  ],
+  "mistakes": [
+   "Using an NLB when you need path-based routing",
+   "Listing the types without a use case for each"
+  ],
+  "sources": [
+   {
+    "label": "Explain the different types of load balancers available in AWS",
+    "url": "https://www.adaface.com/blog/aws-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-08",
+  "q": "How would you design an API gateway?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "A single entry point in front of the services that handles TLS, authentication, rate limiting, routing and request logging. It is stateless and scaled out, and it reads its routing rules and keys from a config store. It forwards to services over the internal network and avoids business logic.",
+  "long": "<p><b>Requirements.</b> Route many clients to many services, check authentication once, enforce per-client rate limits, and log every call. Non-functional: adds only a few milliseconds, scales with traffic, and keeps working if one service is down.</p><p><b>Design.</b> The gateway is a fleet of stateless proxies behind a load balancer. Each request goes through a chain: TLS, identity check (validate the token or key), rate-limit check against a shared store such as Redis, route match from a cached config, then forward with a timeout. Responses are logged with a request id.</p><p><b>Data.</b> Routing rules and API keys live in a config store, cached in each gateway and refreshed every few seconds. Rate-limit counters live in Redis.</p><p><b>Failure.</b> A slow service must not slow the whole gateway, so each route has a timeout, a limit on concurrent calls, and a circuit breaker. If Redis is down, decide whether to fail open or closed for each route.</p><p><b>Trade-off.</b> The gateway is a shared dependency. Keep business logic out, or every team waits on one release. Say that in the interview; it shows you know the failure mode.</p>",
+  "followups": [
+   "How do you let one team deploy its routes without a gateway release?",
+   "What happens when the gateway itself is slow?"
+  ],
+  "mistakes": [
+   "Putting business logic in the gateway",
+   "No timeout on the forward call, so one slow service ties up every gateway thread"
+  ],
+  "sources": [
+   {
+    "label": "How would you design an API gateway?",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-09",
+  "q": "What is a health check, and what should it test?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "A health check is an automatic test that asks whether a server can do its job, usually an HTTP endpoint that the balancer calls on a timer. It should test the dependencies a real request needs, with a short timeout, and it should be cheap.",
+  "long": "<p>A health check answers the question the balancer cares about: should this server get traffic right now? A process that is running but cannot reach its database should answer no. A simple endpoint that returns 200 whenever the process is alive answers yes, which sends users to a broken server.</p><p>A practical design uses two endpoints. A liveness check says the process has not hung. A readiness check says the server can serve requests, including its database and cache connections. The balancer uses readiness for traffic decisions. Liveness is used by the orchestrator to restart a stuck process.</p><p>Keep the check cheap and fast, with a timeout shorter than the request timeout. Do not make the check call expensive downstream APIs, or the health checks themselves become load and can cause a failure cascade when a dependency is slow.</p>",
+  "followups": [
+   "Why can an overly strict health check cause an outage?",
+   "How would you test a health check in staging?"
+  ],
+  "mistakes": [
+   "Health checks that call an expensive endpoint",
+   "No separation between liveness and readiness"
+  ],
+  "sources": [
+   {
+    "label": "What is a health check in systems?",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "load-balancing-10",
+  "q": "What is the difference between Layer 4 and Layer 7 load balancing?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Layer 4 balances connections using IP address and port, without reading the request. Layer 7 reads the HTTP request, so it can route by host, path, header or cookie, and it can terminate TLS. Layer 7 costs more CPU per request.",
+  "long": "<p>The layers come from the OSI model. A Layer 4 balancer works with the transport protocol, TCP or UDP. It chooses a backend for each connection using the addresses and ports and forwards packets, usually with very little work per packet. It cannot see the URL, so it cannot send <code>/images</code> to one pool and <code>/api</code> to another, and its health checks are usually TCP connects.</p><p>A Layer 7 balancer terminates the HTTP connection, reads the request, and decides using its content. It can route by host or path, rewrite headers, retry safe requests, and check health with an HTTP request. The price is more CPU and memory per request, and some extra latency.</p><p>In an interview I choose L7 for a web API with path routing and TLS, and L4 for raw TCP, UDP or very high throughput. Many designs use both: an L4 balancer in front for scale, and L7 proxies behind it.</p>",
+  "followups": [
+   "Why would an L4 balancer be faster for a game server?",
+   "Can an L4 balancer terminate TLS?"
+  ],
+  "mistakes": [
+   "Saying L7 is always better",
+   "Expecting an L4 balancer to route by URL"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "load-balancing-11",
+  "q": "Users report intermittent 502 errors behind the load balancer. How do you debug it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "I check whether the errors come from the balancer or from a backend, look at which instances return them, and compare the timing with deploys, scaling events and health-check failures. Then I check timeouts and keep-alive settings between the balancer and the app.",
+  "long": "<p>A 502 means the balancer got an invalid or no response from the backend. A 504 is a timeout. So I first confirm which component returned the 502, using the balancer logs and the backend access logs. If the backend never logged the request, the connection failed before the app saw it.</p><p>Next I look for patterns. Are the errors on one instance (a bad host, a full disk, a crashed process)? Do they line up with deploys, where instances are removed before draining finishes? Do they line up with scale-in events, where a server is removed while requests are in flight?</p><p>A common cause is a keep-alive mismatch: the app closes idle connections after a shorter time than the balancer keeps them, so the balancer sends a request on a connection the app has just closed. The fix is to make the app's keep-alive timeout longer than the balancer's idle timeout.</p><p>Other causes are a backend timeout shorter than the balancer's, a health check that passes while the app is overloaded, and unhealthy instances that are not removed quickly enough. I change one thing at a time and watch the 5xx rate.</p>",
+  "followups": [
+   "What is the difference between a 502 and a 504 from a balancer?",
+   "How would you prevent this during the next deploy?"
+  ],
+  "mistakes": [
+   "Restarting servers before reading the logs",
+   "Changing several timeouts at once, so the cause is unknown"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

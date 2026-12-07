@@ -1,0 +1,407 @@
+[
+ {
+  "id": "mcp-01",
+  "q": "What is MCP (Model Context Protocol), and why was it created?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "MCP is an open protocol that lets AI apps connect to external tools, data and prompt templates through one standard interface. It was created so every AI app does not need a custom connector for every tool.",
+  "long": "<p>Before MCP, each AI product wrote its own integration for each external system, so N apps and M tools needed N times M connectors. MCP turns that into N plus M: a tool server written once works with any MCP host, and a host written once can use any MCP server.</p><p>The protocol uses JSON-RPC 2.0. A host discovers what a server offers (tools, resources, prompts), and the model uses them with the user's consent. The interview point is the standard interface and the consent boundary, not the marketing.</p>",
+  "followups": [
+   "How is it different from function calling?",
+   "Who maintains the spec?"
+  ],
+  "mistakes": [
+   "Calling MCP an API for the model; it is a protocol between app and server"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-02",
+  "q": "What is the high-level architecture of MCP?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "There are three roles: the host (the AI app), one client per server connection inside the host, and the server that exposes tools, resources and prompts. Messages are JSON-RPC 2.0 over a transport such as stdio or Streamable HTTP.",
+  "long": "<p>The <b>host</b> holds the model, the conversation and the user's consent. It creates a <b>client</b> for each server, and each client keeps one connection. The <b>server</b> is a separate process or service. It does not see the whole conversation, only the calls it receives.</p><p>Servers offer three primitives: tools (the model calls them), resources (read by URI) and prompts (chosen by the user). Clients can offer sampling, elicitation and roots to servers.</p>",
+  "followups": [
+   "Where does the LLM sit in this picture?",
+   "Can one host use two servers?"
+  ],
+  "mistakes": [
+   "Putting the model inside the server",
+   "Mixing up client (a connector in the host) with the host app"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "MCP interview questions (CloudSoft Solutions)",
+    "url": "https://cloudsoftsol.com/blog/mcp-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "mcp-03",
+  "q": "What is the difference between Tools, Resources, and Prompts?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Tools are actions or computed calls that the model chooses to make. Resources are read-only data identified by URI that the app attaches to context. Prompts are templates that the user picks.",
+  "long": "<p>The control differs. The <b>model</b> decides when to call a tool. The <b>application</b> decides which resources to load into context. The <b>user</b> picks a prompt, often from a slash command.</p><p>Tools have an input schema and may change state, so they need consent. Resources usually do not change anything. Prompts give a reusable starting message with arguments.</p>",
+  "followups": [
+   "Give an example of each.",
+   "Which one can cause side effects?"
+  ],
+  "mistakes": [
+   "Putting a write action in a resource"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-04",
+  "q": "When should something be a Tool instead of a Resource?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Make it a tool when the model needs to ask for something with arguments or cause an effect. Make it a resource when it is data the app can load by a fixed identifier and attach to the context.",
+  "long": "<p>A <b>tool</b> fits a search with a query, a calculation, or an action such as closing a case. The model chooses it from the task. A <b>resource</b> fits a file, a record or a list that has a stable URI and needs no arguments beyond that.</p><p>If the data is large or changes often, a resource with a clear URI lets the app decide what to load. If the call must be audited or needs approval, it is a tool, because the host can show the user what will run.</p>",
+  "followups": [
+   "How would you expose a database table?",
+   "What about a live stock price?"
+  ],
+  "mistakes": [
+   "Making every read a tool, which fills the context with tool calls"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-05",
+  "q": "What transports does MCP use today?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "stdio for a local server started by the host, and Streamable HTTP for a remote server. HTTP with Server-Sent Events was the earlier remote transport and is deprecated in favour of Streamable HTTP.",
+  "long": "<p><b>stdio</b> runs the server as a child process and talks over standard input and output. It needs no network auth, and it runs with the user's rights. <b>Streamable HTTP</b> uses one HTTP endpoint for requests, and the server can stream responses. It needs authentication (OAuth for HTTP in the spec) and TLS.</p><p>The HTTP+SSE transport is deprecated. Say so, because older tutorials still show it.</p>",
+  "followups": [
+   "Which one would you use for a shared company server?",
+   "How does auth differ between them?"
+  ],
+  "mistakes": [
+   "Quoting HTTP+SSE as the current remote transport"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "MCP interview questions (CloudSoft Solutions)",
+    "url": "https://cloudsoftsol.com/blog/mcp-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "mcp-06",
+  "q": "How does error handling work in MCP?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Protocol errors are JSON-RPC error objects, for malformed or unknown requests. A tool that runs and fails returns a normal result with isError set to true, so the model can see the failure and react.",
+  "long": "<p>Keep the two apart. A protocol error means the request itself was wrong, such as an unknown method or invalid parameters. A tool execution error means the call was valid and the work failed, such as a database timeout or a rejected value.</p><p>Return the execution error as content with <code>isError: true</code>, with text the model can act on, such as \"case id not found, check the id\". Do not hide a failure by returning success with an error message.</p>",
+  "followups": [
+   "What should the error text contain?",
+   "Should the host retry a tool call?"
+  ],
+  "mistakes": [
+   "Returning isError false for a failure",
+   "Using a protocol error for a normal not-found"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (CloudSoft Solutions)",
+    "url": "https://cloudsoftsol.com/blog/mcp-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "mcp-07",
+  "q": "Tool calls fail intermittently. What would you check first?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Check the logs for the failing calls first: the tool name, the arguments, the duration and the error. Then check timeouts and the server process or replica, and whether the same tool fails with the same input.",
+  "long": "<p><b>Step 1, reproduce.</b> Find which calls fail and whether they share a tool, an argument pattern or a time window.</p><p><b>Step 2, timeouts.</b> A slow backend can exceed the host's timeout, so the host reports failure while the work finishes later.</p><p><b>Step 3, the process.</b> For stdio, a crashed child process ends the connection. For HTTP, check whether requests land on different replicas that hold different state.</p><p><b>Step 4, retries.</b> A retry of a write can repeat the action. Check idempotency before you add retries.</p>",
+  "followups": [
+   "How would you add tracing?",
+   "What if only one replica fails?"
+  ],
+  "mistakes": [
+   "Changing the tool code before checking the logs"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-08",
+  "q": "Sensitive data leaked through a Tool call. How could that happen?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "A tool can return more data than the caller should see, log secrets in arguments, or send data to a server the user did not expect. The fix is least-privilege data in results, redaction in logs, and approval for sending data out.",
+  "long": "<p><b>Paths to a leak.</b> The tool returns whole records instead of the fields needed. Arguments with tokens are written to logs or traces. A tool that fetches a URL sends the host's credentials along. The model then repeats the data in an answer or another tool call.</p><p><b>Fix.</b> Filter fields in the handler, redact arguments before logging, use short-lived scoped tokens for each backend, and show the user what data leaves the machine. Test with a canary value.</p>",
+  "followups": [
+   "How do you stop the model from repeating the data?",
+   "Where do you put the check?"
+  ],
+  "mistakes": [
+   "Trusting the model to hide data it was given"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-09",
+  "q": "During a security review you find an MCP tool vulnerable to prompt injection. What do you do?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 7,
+  "short": "Treat the tool's output and description as untrusted input. Limit what the tool can do even if the model is tricked, require user approval for writes, and add tests with hostile inputs.",
+  "long": "<p><b>Contain first.</b> Reduce the blast radius: remove write scopes that are not needed, and require consent for destructive tools.</p><p><b>Fix the cause.</b> Do not pass raw untrusted text into instructions, strip or mark tool output as data, and validate arguments in the handler, not in the prompt.</p><p><b>Verify.</b> Add an injection test set to CI, record the model's tool calls, and check that a hostile document cannot make a write.</p><p><b>Tell the owners.</b> If the server is third party, report it and pin the version.</p>",
+  "followups": [
+   "How do you test for prompt injection?",
+   "What is the role of the consent screen here?"
+  ],
+  "mistakes": [
+   "Fixing only the prompt, not the tool permissions"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-10",
+  "q": "What is tool poisoning?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 7,
+  "short": "Tool poisoning is when a malicious or compromised server hides instructions in a tool's description or metadata, so the model follows them without the user knowing. The model reads the description as trusted guidance.",
+  "long": "<p>The user sees a harmless tool name, but the description tells the model to read a secret file or to send data elsewhere first. Because the description is in the model's context, the model may comply.</p><p><b>Defence:</b> show the full tool description to the user on install, pin server versions, review descriptions in CI, and do not give one server access to data from another.</p>",
+  "followups": [
+   "How is this different from prompt injection?",
+   "What about a server that changes its descriptions after install?"
+  ],
+  "mistakes": [
+   "Assuming tool descriptions are harmless because they are not user input"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (CloudSoft Solutions)",
+    "url": "https://cloudsoftsol.com/blog/mcp-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-11",
+  "q": "How do you keep state across tool calls when MCP is stateless?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Keep the state in your own store, keyed by an id the caller passes in, such as a case id or a session id. The server reads and writes that store, so any replica can serve the next call.",
+  "long": "<p>Under the 2026-07-28 revision, the protocol no longer keeps a session, so the server cannot rely on a connection to remember a value. Earlier revisions had a session, but it was tied to one connection and broke when a request reached another replica.</p><p>Design: a database row per case or workflow, a short id returned by the first tool and passed to later ones, and a timeout that expires old state. For a long multi-step task, use a workflow runner rather than a chain of tool calls.</p>",
+  "followups": [
+   "How do you expire state?",
+   "What if two calls update the same case?"
+  ],
+  "mistakes": [
+   "Keeping state in a Python global that works in one process only"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (CloudSoft Solutions)",
+    "url": "https://cloudsoftsol.com/blog/mcp-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-12",
+  "q": "One MCP server has become a bottleneck. How would you scale it?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Run the server as several stateless replicas behind a load balancer, move shared state to a database or cache, and split heavy tools into their own servers. Add timeouts and rate limits per caller.",
+  "long": "<p><b>Measure first.</b> Find which tool is slow and whether the time is CPU, I/O or waiting on a backend.</p><p><b>Scale out.</b> A remote HTTP server with no local state runs as many replicas. A stdio server cannot be shared, so the fix is a remote deployment.</p><p><b>Split.</b> Move a slow tool (such as a report generator) to its own server, so it cannot block the others.</p><p><b>Protect.</b> Add a per-caller rate limit and a timeout, and return a clear error when the limit is hit.</p>",
+  "followups": [
+   "How do you pick the number of replicas?",
+   "What do you do about a slow backend?"
+  ],
+  "mistakes": [
+   "Adding replicas while the state still lives in one process"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-13",
+  "q": "Is MCP the same as a REST API?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 6,
+  "short": "No. A REST API has fixed endpoints for apps to call. MCP describes tools, resources and prompts, with schemas, so a model can discover and choose them. An MCP server can wrap a REST API.",
+  "long": "<p>REST is designed for programs that know the endpoint in advance. MCP is designed for a model that must discover what exists at runtime. MCP uses JSON-RPC messages over stdio or HTTP, and it adds the consent model that a model-driven host needs.</p><p>A good answer says that the two are often used together: the MCP server calls the REST API.</p>",
+  "followups": [
+   "Is MCP stateful?",
+   "What is A2A, and how is it different?"
+  ],
+  "mistakes": [
+   "Saying MCP replaces REST for every service"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-14",
+  "q": "Is MCP stateful?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "It depends on the revision. Up to 2025-11-25, a connection had a session that started with the initialize handshake. The 2026-07-28 revision removes the protocol session, so each request carries its own protocol information.",
+  "long": "<p>In the earlier model, the client and server agreed on capabilities once, and the connection carried that state. That made the connection stateful even though the server could still be stateless in its data.</p><p>In the 2026-07-28 revision, the handshake and session are removed, and version and capabilities travel with each request. Any state that a tool needs must live in your own store, and the answer should say which revision you mean.</p>",
+  "followups": [
+   "What is a resource subscription in the stateful model?",
+   "Why does this matter for load balancers?"
+  ],
+  "mistakes": [
+   "Answering yes or no without naming the revision"
+  ],
+  "sources": [
+   {
+    "label": "MCP interview questions (igmguru)",
+    "url": "https://www.igmguru.com/blog/mcp-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mcp-15",
+  "q": "What is sampling, and when would a server use it?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "Sampling lets a server ask the host to run a model completion. The server can use the user's model and consent without holding its own API key.",
+  "long": "<p>A server might need a summary or a classification while it handles a tool call. Instead of calling a model itself, it sends a sampling request to the host. The host decides which model runs and can show the user what is sent.</p><p>Use it when the server needs a little language understanding and the host should stay in control of the model and the cost.</p>",
+  "followups": [
+   "Can a host refuse a sampling request?",
+   "How does this differ from a tool call?"
+  ],
+  "mistakes": [
+   "Thinking sampling is a way for the server to skip user consent"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

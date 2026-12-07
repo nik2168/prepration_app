@@ -1,0 +1,319 @@
+[
+ {
+  "id": "hld-rate-limiter-01",
+  "q": "Design a rate limiter for a shared API across many servers.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Pick the key (API key plus route), the algorithm (token bucket), a shared Redis store with one atomic script per check, the 429 response with Retry-After, and a failure mode. Then shard the counters by key.",
+  "long": "<p>Start with requirements: the key, the rule, the scale (about a million checks a second at peak), and the failure mode. Then draw the flow. The gateway checks a shared store before it forwards the request.</p><p>The store holds one token bucket per key, in Redis. Each check is one Lua script, so read, refill, decide and write happen as one atomic step, and no two servers can both spend the last token. Use the Redis clock, not each server's.</p><p>Scale by sharding the keys with consistent hashing, so each key lives on one shard. Return 429 with Retry-After when a caller is over the limit. Pick fail open for public APIs and fail closed for login or OTP endpoints, and say why.</p>",
+  "followups": [
+   "Why not count in each server's memory?",
+   "What if Redis is down?",
+   "How do you handle a hot key?"
+  ],
+  "mistakes": [
+   "Reading the count and writing it back in two separate calls"
+  ],
+  "sources": [
+   {
+    "label": "aced.io",
+    "url": "https://www.aced.io/blog/rate-limiter-system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "roadmap.sh",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to: top 30 system design questions",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 3
+ },
+ {
+  "id": "hld-rate-limiter-02",
+  "q": "What are the non-functional requirements of a rate limiter?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 1,
+  "short": "Low added latency (a few milliseconds at p99), high throughput (about a million checks a second), accuracy with small overshoot under races, and availability: the limiter must not become the outage.",
+  "long": "<p>Name each one with a number and a reason. Latency: the check sits on every request, so a few milliseconds at the 99th percentile. Throughput: about a million checks a second at peak across all APIs. Accuracy: the limit holds across servers, and a small overshoot under a race is acceptable. Availability: the limiter must degrade in a chosen way, so it must not take the product down.</p><p>Say which ones matter most. For a public API, latency and availability. For login and payment limits, accuracy and fail-closed behaviour.</p>",
+  "followups": [
+   "Which requirement matters most, and why?"
+  ],
+  "mistakes": [
+   "Listing requirements with no numbers"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-03",
+  "q": "Is this for a startup API with thousands of requests a day, or a platform with millions of requests a second? Why does it matter?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 1,
+  "short": "It decides the design. Thousands a day can use a database row or an in-memory counter. Millions a second need a sharded shared store, a local cache and a hot-key plan.",
+  "long": "<p>Ask before you draw. At low scale, a single Redis node or even a database counter is simple and correct, and that is the answer you should give first. At a million checks a second, one node cannot hold the load, so the design needs shards, batched or leased counters for hot keys, and a clear failure mode.</p><p>Name the scale you design for, and say what changes at the next order of magnitude. That shows you can size a system instead of over-engineering it.</p>",
+  "followups": [
+   "What would you build first, for a 100-user product?"
+  ],
+  "mistakes": [
+   "Designing for a million requests a second without asking"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-04",
+  "q": "Are all users authenticated? Do you use API keys?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 1,
+  "short": "The answer sets the key. With API keys, limit per key and route. For anonymous traffic, fall back to IP address, with higher limits for shared IPs.",
+  "long": "<p>Ask this because it chooses the key. A developer API that issues keys should limit per key, because the key identifies the customer and the plan. A consumer app with logins should limit per user ID. Anonymous traffic can only use the IP address.</p><p>An IP is a weak key. Many users share one public IP behind carrier NAT, so a strict IP limit can block many honest users. Use IP limits as a backstop with generous numbers, and trust <code>X-Forwarded-For</code> only from your own load balancer.</p>",
+  "followups": [
+   "How do you limit a botnet that rotates IPs?"
+  ],
+  "mistakes": [
+   "Using IP addresses as the only key for a logged-in API"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-05",
+  "q": "Where should the rate limiter be placed: in the gateway, in the service, or in the client?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "At the gateway for coarse limits such as per key per route, in the service for business limits that need its data, and never only in the client, which the caller controls.",
+  "long": "<p>The gateway is the natural place for coarse, cross-service limits: one check covers every API behind it, and rejected requests never reach your services. Put business limits in the service, because only it knows that a user may redeem three coupons a day. Both use the same library and store.</p><p>A client-side limit is only a courtesy. Anyone can call your API directly, so it cannot be the protection. Mention it, then say the server must enforce it.</p>",
+  "followups": [
+   "What if the gateway is a bottleneck?"
+  ],
+  "mistakes": [
+   "Relying on the client to stop itself"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-06",
+  "q": "How do you identify the client that you are rate limiting?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "The most specific identity you trust: API key, then user ID, then tenant, then IP address. Combine it with the route. IP alone breaks for shared networks.",
+  "long": "<p>Pick the most specific trusted identity. An API key identifies a customer; a user ID identifies a person after login; a tenant identifies a company with many users. Fall back to the IP only for anonymous routes.</p><p>Remember the route. A key with a login limit and a search limit should have two buckets, so heavy searching does not block logins. Name the composite key in the answer, for example <code>apikey:9f2a:orders.create</code>.</p>",
+  "followups": [
+   "Two users behind one office IP. What happens?"
+  ],
+  "mistakes": [
+   "Using IP for every route of a logged-in API"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-07",
+  "q": "Should you drop requests or queue them when the limit is hit?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 8,
+  "short": "Drop with 429 for synchronous APIs, because a queued request holds a connection. Queue only background work, with a deadline, so the queue cannot grow without limit.",
+  "long": "<p>A synchronous request is waiting for an answer. If you queue it, the caller's connection and a worker sit idle, and latency climbs for everyone. Reject it with 429 and Retry-After, and the client can retry later.</p><p>Queues fit background work such as sending emails, where a delay is fine. Give the queue a maximum length or a deadline, so a flood does not build an unbounded backlog. That is the leaky bucket idea in a production system.</p>",
+  "followups": [
+   "When is a leaky bucket the right answer?"
+  ],
+  "mistakes": [
+   "Queueing user-facing requests until they time out"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-08",
+  "q": "How do you scale a rate limiter to handle a million requests a second?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 7,
+  "short": "Shard counters by key across many Redis nodes, keep each check to one atomic round trip, put a few gateways in each data centre, and use leases for hot keys so one shard is not the bottleneck.",
+  "long": "<p>Do the arithmetic. A million checks a second, at about 100,000 operations a second per Redis node (a planning figure to benchmark), needs about ten nodes, and about twenty for headroom and failover.</p><p>Shard by key with consistent hashing, so every check for a key reaches one shard and the atomic script still works. Keep the check to one round trip, and run the shards in the same data centre as the gateways. For a hot key, split its bucket into sub-buckets or give gateways short leases.</p>",
+  "followups": [
+   "What changes when you add a shard?",
+   "What is the memory cost?"
+  ],
+  "mistakes": [
+   "Sharding by request ID instead of by key, which splits one caller's count"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-09",
+  "q": "How do you ensure high availability and fault tolerance for the limiter?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "Choose the failure mode per rule: fail open for public APIs, fail closed for abuse-prone endpoints. Use Redis replicas for failover, a short timeout, a local fallback limiter, and alerts on fallback use.",
+  "long": "<p>The limiter is in the request path, so its failure becomes the product's failure. Set a timeout of a few milliseconds on the Redis call. On timeout, apply the rule's failure mode: allow for public read APIs, reject for login and OTP.</p><p>Give each shard a replica, and accept that a failover can lose the last few counter updates, which makes the limit slightly loose for a moment. Keep an in-memory fallback in each gateway, so one node still limits its own traffic. Alert on fallback use, because a quiet fallback hides an outage.</p>",
+  "followups": [
+   "Why would you ever fail closed?"
+  ],
+  "mistakes": [
+   "Letting a Redis timeout block every request"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-10",
+  "q": "How do you handle hot keys, such as one viral tenant?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Split the hot key into sub-buckets, each with a share of the rate, so the load spreads across shards. Or use short local leases, which are fast but approximate.",
+  "long": "<p>A hot key sends most of its traffic to one shard, and that shard becomes the bottleneck. Split the bucket: a key with a limit of 1,000 a second becomes ten keys with 100 each. Each request picks one at random. The total still holds, and the load spreads out.</p><p>For even more speed, let each gateway hold a short lease of tokens and spend them locally. The total can overshoot by the leases still out, so keep leases small. Use exact counting for money or login attempts, and approximate counting for general quotas.</p>",
+  "followups": [
+   "How do you know a key is hot?"
+  ],
+  "mistakes": [
+   "Ignoring hot keys until one shard fails"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-11",
+  "q": "How do you change rules without a deploy, and roll back a bad rule?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Store rules as versioned config in a database, push new versions to gateways over pub/sub, refresh periodically as a backup, and keep the previous version to roll back.",
+  "long": "<p>Rules are small and change rarely, so keep them in a config database with a version number. When product changes a rule, the new version is written and published on a pub/sub channel. Each gateway caches the rules in memory.</p><p>Because a message can be missed, also refresh the full rule set every 30 to 60 seconds. For rollback, keep the previous version and make the switch a single pointer change, so a bad rule can be undone in seconds.</p>",
+  "followups": [
+   "What if a gateway has an old version for a minute?"
+  ],
+  "mistakes": [
+   "Reading the rules database on every request"
+  ],
+  "sources": [
+   {
+    "label": "hellointerview: distributed rate limiter",
+    "url": "https://hellointerview.com/learn/system-design/problem-breakdowns/distributed-rate-limiter",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-rate-limiter-12",
+  "q": "What is the boundary burst problem, and how do you avoid it?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 6,
+  "short": "A fixed window lets a caller send the full limit at 0:59 and again at 1:00, which is twice the limit in two seconds. A sliding window counter or a token bucket avoids it.",
+  "long": "<p>With a fixed window of one minute and a limit of 100, a caller can send 100 requests at 0:59 and 100 more at 1:00. Both batches fall in different windows, so both pass, and 200 requests land in two seconds.</p><p>A sliding window counter weights the previous window by its overlap, so the requests at 0:59 still count at 1:00. A token bucket limits the burst by its capacity and refills slowly, so it also prevents a double burst.</p>",
+  "followups": [
+   "Is the sliding window counter exact?"
+  ],
+  "mistakes": [
+   "Calling a fixed window counter strict"
+  ],
+  "sources": [
+   {
+    "label": "aced.io",
+    "url": "https://www.aced.io/blog/rate-limiter-system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

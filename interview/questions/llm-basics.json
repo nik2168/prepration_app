@@ -1,0 +1,403 @@
+[
+ {
+  "id": "llm-basics-01",
+  "q": "What is a large language model, and how does it generate text?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "An LLM is a neural network trained to predict the next token given the tokens before it. It generates text by sampling one token, appending it to the input, and repeating until a stop condition is met.",
+  "long": "<p>Start with the mechanism, then the consequences. The model reads the tokens so far, produces a score for every token in its vocabulary, converts those scores into probabilities with a softmax, and samples one token. That token is appended to the input and the process repeats.</p><p>Consequences a senior interviewer will probe: the model does not look up facts, so its answers are fluent but not checked; it has no state between calls, so the application must resend context; and the length of the output is limited by a token budget and the context window. Training is the expensive part: the weights are learned from large text corpora by predicting the next token, and then tuned with instruction data and human or AI feedback so that it follows requests.</p>",
+  "followups": [
+   "Why is it called autoregressive?",
+   "What stops generation?"
+  ],
+  "mistakes": [
+   "Saying the model searches a database for the answer",
+   "Forgetting that generation is one token at a time"
+  ],
+  "sources": [
+   {
+    "label": "Analytics Vidhya, LLM interview questions 2026",
+    "url": "https://www.analyticsvidhya.com/blog/2026/01/llm-interview-questions-and-answers/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "llm-basics-02",
+  "q": "What is a token, and why does it matter more than the number of words?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "A token is a piece of text from the model's fixed vocabulary, often part of a word. Cost, speed and the context limit are all counted in tokens, so word counts give a poor estimate.",
+  "long": "<p>A tokenizer splits text into pieces it learned from a large corpus, usually with byte-pair encoding. Common words such as 'the' are one token, while rare words, numbers, code and many non-English scripts take several. As a rough rule for English, one token is about four characters or about three-quarters of a word.</p><p>This matters in three places. The bill is per input and output token. The context window is a token limit, so a 2,000-word document may be 2,500 to 3,000 tokens, more for Indian languages. The output limit (<code>max_tokens</code>) is also in tokens. The right answer is to read the token counts from the API's usage fields and set budgets on those, not on words.</p>",
+  "followups": [
+   "How would you estimate tokens before sending a request?",
+   "Why do Indian-language prompts often cost more?"
+  ],
+  "mistakes": [
+   "Budgeting by word count",
+   "Assuming one word equals one token"
+  ],
+  "sources": [
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "OpenAI tokenizer guidance",
+    "url": "https://platform.openai.com/tokenizer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "llm-basics-03",
+  "q": "What is the context window, and what happens when your input is too long?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "The context window is the maximum number of tokens the model handles in one call, input and output together. If the input is too long, the request is rejected or text must be cut, so you budget for the prompt plus the answer.",
+  "long": "<p>Everything the model can use must fit in one window: the system prompt, the conversation, retrieved documents, the user's question and the answer being written. The window is a hard limit set by the model, and the API returns an error if the request exceeds it.</p><p>In practice you do three things. Estimate the input tokens and subtract them from the window to find the room left for output. Trim or summarise the oldest history first, keeping the system prompt and the latest question. And choose between stuffing more text in and retrieving only the relevant chunks. Research on long contexts shows models use information at the start and end of a long input better than information in the middle, so a bigger window is not a free fix.</p>",
+  "followups": [
+   "How would you keep a long chat within the window?",
+   "What does 'lost in the middle' mean?"
+  ],
+  "mistakes": [
+   "Treating the window as only the input size",
+   "Assuming a large window removes the need for retrieval"
+  ],
+  "sources": [
+   {
+    "label": "Liu et al., Lost in the Middle",
+    "url": "https://arxiv.org/abs/2307.03172",
+    "company": "",
+    "year": 2023,
+    "reported": false
+   },
+   {
+    "label": "DataCamp, GenAI interview questions",
+    "url": "https://www.datacamp.com/blog/genai-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "llm-basics-04",
+  "q": "Explain temperature, top-k and top-p. When would you change them?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Temperature rescales the scores before the softmax: low makes output more repeatable, high makes it more varied. Top-k keeps the k most likely tokens; top-p keeps the smallest set whose probabilities add to p. Use low settings for extraction and higher ones for drafting.",
+  "long": "<p>The model gives every token a score, and the softmax turns scores into probabilities. Temperature T divides the scores before the softmax. At T near 0 the top token almost always wins. At T above 1 the distribution flattens and rare tokens get picked more often.</p><p>Top-k keeps only the k highest-probability tokens and renormalises. Top-p (nucleus sampling) keeps the smallest group whose probabilities add up to p, so the group size adapts to how confident the model is. Most providers expose temperature and top-p; many advise changing one at a time.</p><p>Choose by task. For classification, JSON extraction or code, use low temperature so the same input gives the same kind of output. For drafting or brainstorming, use a higher value and accept more variety. Test the choice on a fixed set of cases, because the effect is task-specific.</p>",
+  "followups": [
+   "What is the difference between greedy decoding and sampling?",
+   "Why does temperature 0 not guarantee identical output?"
+  ],
+  "mistakes": [
+   "Saying temperature changes how smart the model is",
+   "Setting temperature high for structured output"
+  ],
+  "sources": [
+   {
+    "label": "Holtzman et al., nucleus sampling",
+    "url": "https://arxiv.org/abs/1904.09751",
+    "company": "",
+    "year": 2019,
+    "reported": false
+   },
+   {
+    "label": "Analytics Vidhya, LLM interview questions 2026",
+    "url": "https://www.analyticsvidhya.com/blog/2026/01/llm-interview-questions-and-answers/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "llm-basics-05",
+  "q": "Why are LLM outputs non-deterministic?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Generation samples from a probability distribution at each step, so the same prompt can lead to different tokens. Temperature, top-p and the random seed control how much this happens, and providers' hardware and batching can add small differences even at temperature 0.",
+  "long": "<p>At each step the model outputs probabilities, not a single answer. If the sampler picks randomly among likely tokens, the path through the text differs from run to run, and one early difference changes everything after it.</p><p>Even with temperature 0 the output can vary slightly. Floating-point arithmetic on GPUs is not always order-independent, and servers batch requests differently, so the numbers can change in the last digits and occasionally flip a close choice. Some APIs accept a seed as a best-effort control; it does not promise identical results across model versions.</p><p>For a product, design for variation. Validate outputs against a schema, run evaluations on a fixed test set, and avoid tests that compare exact wording.</p>",
+  "followups": [
+   "How would you write a test for a non-deterministic LLM feature?",
+   "Does a seed make output reproducible?"
+  ],
+  "mistakes": [
+   "Saying temperature 0 is fully deterministic",
+   "Ignoring the effect of batching and hardware"
+  ],
+  "sources": [
+   {
+    "label": "Analytics Vidhya, LLM interview questions 2026",
+    "url": "https://www.analyticsvidhya.com/blog/2026/01/llm-interview-questions-and-answers/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Hugging Face, generation strategies",
+    "url": "https://huggingface.co/docs/transformers/generation_strategies",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "llm-basics-06",
+  "q": "Why do LLMs hallucinate, and how do you reduce it?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 7,
+  "short": "The model produces the most likely continuation, not a verified fact, so it can state false things fluently. Reduce it by grounding answers in retrieved text, asking for citations or an 'I don't know' option, validating outputs, and evaluating on known answers.",
+  "long": "<p>Hallucination means fluent output that is not supported by facts. It happens because next-token prediction rewards plausible text. Knowledge from training is compressed into weights, so rare facts are blurred, and the model has no built-in check against a source.</p><p>Reduction is layered. Grounding: put the facts in the prompt (for example by retrieval) and instruct the model to answer only from them. Permission to abstain: an explicit 'say unknown' path reduces invented answers. Verification: ask for quotes or citations and check that they exist. Validation: schema checks and business rules catch impossible values. Evaluation: measure the rate on a labelled set, so you see the change when you edit a prompt.</p><p>Be honest in the interview: none of these removes hallucination; they lower its rate and make the remainder detectable.</p>",
+  "followups": [
+   "What is the difference between factual and logic errors?",
+   "How do you measure hallucination rate?"
+  ],
+  "mistakes": [
+   "Saying a better prompt fixes it completely",
+   "Forgetting to measure the result"
+  ],
+  "sources": [
+   {
+    "label": "Analytics Vidhya, LLM interview questions 2026",
+    "url": "https://www.analyticsvidhya.com/blog/2026/01/llm-interview-questions-and-answers/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "llm-basics-07",
+  "q": "What problem did the Transformer solve compared with older NLP models, and what is its main bottleneck?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Recurrent models read text one step at a time, which is slow to train and forgets long-range links. Transformers process all positions in parallel with attention, so they train well on GPUs. Their main bottleneck is attention cost, which grows with the square of the input length.",
+  "long": "<p>Before transformers, RNNs and LSTMs passed a hidden state from word to word. Training could not run the steps in parallel, and information from far back in the sentence faded. Transformers replace the recurrence with self-attention, where each token can look at every other token directly.</p><p>That gives parallel training and short paths between distant tokens. The bottleneck is memory and compute for attention: the score matrix has one entry per pair of tokens, so doubling the input length roughly quadruples the attention work in the standard form. Efficient attention kernels, KV caching and sparse or linear variants all target this cost. Say it in one breath: parallel training, direct links, quadratic attention cost.</p>",
+  "followups": [
+   "What are the alternatives to attention for long inputs?",
+   "What is FlashAttention in one sentence?"
+  ],
+  "mistakes": [
+   "Saying transformers have no cost limit",
+   "Describing RNNs without mentioning parallel training"
+  ],
+  "sources": [
+   {
+    "label": "Vaswani et al., Attention Is All You Need",
+    "url": "https://arxiv.org/abs/1706.03762",
+    "company": "",
+    "year": 2017,
+    "reported": false
+   },
+   {
+    "label": "DataCamp, GenAI interview questions",
+    "url": "https://www.datacamp.com/blog/genai-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "llm-basics-08",
+  "q": "What is the difference between autoregressive and masked language models?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Autoregressive models predict the next token from the left context only, which suits text generation. Masked models hide some tokens and predict them from both sides, which suits understanding tasks such as classification and search.",
+  "long": "<p>An autoregressive model (GPT-style, and most chat models) uses a causal mask: each position sees only earlier tokens. It is trained to predict the next token and generates text by repeating that step.</p><p>A masked language model (BERT-style) hides a fraction of tokens and predicts them from the words on both sides. Because it sees the whole sentence, its representations suit tasks such as classification, entity recognition and embeddings. It does not generate fluent text on its own in the same way.</p><p>In an interview, link it to the product: chat and summarisation need autoregressive generation; a semantic search index usually needs an encoder that produces good embeddings.</p>",
+  "followups": [
+   "Why are most chat LLMs autoregressive?",
+   "Which one would you use for search embeddings?"
+  ],
+  "mistakes": [
+   "Saying BERT generates text the way GPT does",
+   "Forgetting the causal mask"
+  ],
+  "sources": [
+   {
+    "label": "Devlin et al., BERT",
+    "url": "https://arxiv.org/abs/1810.04805",
+    "company": "",
+    "year": 2018,
+    "reported": false
+   },
+   {
+    "label": "DataCamp, LLM interview questions",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "llm-basics-09",
+  "q": "How would you increase the context length of an LLM?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "Usually you do not retrain; you use a model with a longer window from the provider, retrieve only relevant chunks, or summarise history. Techniques such as positional-encoding scaling extend windows in open models, but quality at the new length needs testing.",
+  "long": "<p>First ask whether you need more context at all. Most products do better with retrieval (fetch the few relevant chunks) or with rolling summaries of old turns, because cost and latency grow with input length and models use the middle of long inputs less reliably.</p><p>If you must extend the window in an open model, the usual route is to adjust the positional encoding (for example RoPE scaling or continued training on longer sequences) and then fine-tune. That costs compute and needs long training data, and quality at the new length must be measured with long-context tests, not assumed.</p><p>The answer a senior gives: decide on the product need, prefer retrieval and summaries, use a provider model with a larger window when justified, and test accuracy against the length you actually use.</p>",
+  "followups": [
+   "What is RoPE and why is it used?",
+   "How would you test long-context quality?"
+  ],
+  "mistakes": [
+   "Assuming a longer window means better answers",
+   "Proposing retraining before trying retrieval"
+  ],
+  "sources": [
+   {
+    "label": "Su et al., RoFormer (RoPE)",
+    "url": "https://arxiv.org/abs/2104.09864",
+    "company": "",
+    "year": 2021,
+    "reported": false
+   },
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "llm-basics-10",
+  "q": "How do you control cost and latency for an LLM feature?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Measure tokens per feature first. Then shorten prompts and history, cap max_tokens, route simple requests to a smaller model, cache repeated answers, use prompt caching for stable prefixes, and stream the output so the first words appear quickly.",
+  "long": "<p>Start with measurement: log input and output tokens, cost and latency per feature, and the p95. Without that, optimisation is guesswork.</p><p>Then the levers, in order of usual payoff. Cut input: shorten the system prompt, summarise old turns, and retrieve only what the question needs. Cap output: set <code>max_tokens</code> and ask for concise formats. Route: send easy classification to a smaller, cheaper model and reserve the large one for hard requests. Cache: store answers to repeated questions with a key that includes the prompt version, and use provider prompt caching for long stable prefixes. Stream: users perceive latency by the first token, so streaming helps even when total time is the same.</p><p>Check quality after each change with the evaluation set, because a cheaper route can lose accuracy.</p>",
+  "followups": [
+   "How would you decide when a cheaper model is good enough?",
+   "What belongs in a cache key?"
+  ],
+  "mistakes": [
+   "Optimising cost without measuring quality",
+   "Caching without the prompt version in the key"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp, LangChain interview questions",
+    "url": "https://www.datacamp.com/blog/langchain-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Anthropic Messages API reference",
+    "url": "https://docs.anthropic.com/en/api/messages",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "llm-basics-11",
+  "q": "What are the main limitations of LLMs in production?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 7,
+  "short": "Hallucination, stale knowledge, limited context, non-deterministic output, cost and latency, sensitivity to prompt wording, and security risks such as prompt injection. Each needs a design answer, not just a warning.",
+  "long": "<p>Name the limitation, then the design that handles it. Stale knowledge: add retrieval or tools for current facts. Hallucination: ground answers, validate output, and allow abstention. Limited context: summarise and retrieve. Non-determinism: validate schemas and test on sets, not exact strings. Cost and latency: measure, cap output, route and cache. Prompt sensitivity: version prompts and run them through evaluations. Security: treat user and retrieved text as untrusted, separate it from instructions, and limit what tools the model can call.</p><p>A strong answer is a short list of limits, each with its guard. That shows you have run one in production.</p>",
+  "followups": [
+   "Which limitation hurts you most in a government or regulated product?",
+   "How do you handle an answer you cannot trust?"
+  ],
+  "mistakes": [
+   "Listing limits with no mitigation",
+   "Forgetting security"
+  ],
+  "sources": [
+   {
+    "label": "Analytics Vidhya, LLM interview questions 2026",
+    "url": "https://www.analyticsvidhya.com/blog/2026/01/llm-interview-questions-and-answers/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "OWASP Top 10 for LLM Applications",
+    "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "llm-basics-12",
+  "q": "What is the role of tokenization in LLM processing, and how do models handle words they have never seen?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Tokenization turns text into IDs from a fixed vocabulary. Unseen words are not lost: subword tokenizers split them into known pieces, so the model can still process them, though with more tokens and less precise meaning.",
+  "long": "<p>The model never sees letters or words directly; it sees token IDs and their embeddings. Byte-pair encoding builds the vocabulary by merging frequent character pairs, so common words become single tokens and rare words break into several subwords. Byte-level tokenizers can represent any string, so there is no true out-of-vocabulary failure.</p><p>The choice of tokenizer affects prompts: the same instruction can cost different amounts in different languages, and counting or truncating text by characters can cut a token in half. Numbers and code also tokenize unevenly, which is one reason arithmetic is error-prone.</p>",
+  "followups": [
+   "Why can a model struggle to count letters in a word?",
+   "How does tokenizer choice affect a fixed budget?"
+  ],
+  "mistakes": [
+   "Saying unseen words cause an error",
+   "Ignoring the cost difference across languages"
+  ],
+  "sources": [
+   {
+    "label": "Sennrich et al., byte-pair encoding",
+    "url": "https://arxiv.org/abs/1508.07909",
+    "company": "",
+    "year": 2016,
+    "reported": false
+   },
+   {
+    "label": "DataCamp, LLM interview questions",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

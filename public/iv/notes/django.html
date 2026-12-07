@@ -1,0 +1,251 @@
+<p class="key">Interviewers check that you understand the ORM well enough to keep queries fast and correct: lazy querysets, select_related against prefetch_related, when a query runs, how migrations stay in step with models, and how transactions and row locks protect money or stock. Expect a question on the request cycle, then a debugging question about slow pages caused by N+1 queries.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a library. Django gives you the building (URLs, views, templates, an admin panel), a catalogue system that talks to the database for you (the ORM), and rules for changing the building safely over time (migrations). You describe the shelves in Python; Django builds them in the database, fetches the books you ask for, and keeps a log of each change to the shelves.</div>
+<div class="def"><b>Definition</b> Django is a batteries-included Python web framework. Its ORM maps Python model classes to database tables and turns queryset calls into SQL, its migration system records schema changes as code, and its request cycle runs each request through middleware, a URL resolver, and a view. Django REST Framework (DRF) adds serialisers and API views on top.</div>
+<ul>
+<li><b>Models</b> are classes; each field is a column. <code>python manage.py makemigrations</code> writes the change, <code>migrate</code> applies it.</li>
+<li><b>QuerySets are lazy.</b> <code>Book.objects.filter(...)</code> builds SQL but runs nothing until you iterate, slice, count or print it.</li>
+<li><b>Relations need planning.</b> <code>select_related</code> joins in one query; <code>prefetch_related</code> runs a second query and joins in Python.</li>
+<li><b>Money and stock need locks.</b> <code>select_for_update()</code> inside <code>transaction.atomic()</code> stops two requests from taking the last item.</li>
+<li><b>Admin, auth and forms</b> ship in the box, which is why many teams choose Django for internal tools and products with many pages.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The ORM and querysets</h3><p>A queryset describes rows; Django compiles it to one SQL statement when you evaluate it. Chaining filter, exclude and order_by adds to the same statement.</p></div>
+<div><h3>select_related</h3><p>For forward foreign keys and one-to-one fields. It adds a SQL JOIN, so the related objects come back in the same query. Use it when you will touch the related field on each row.</p></div>
+<div><h3>prefetch_related</h3><p>For many-to-many and reverse foreign keys. It runs one extra query for all the related rows, then attaches them in Python. Two queries total, not one per row.</p></div>
+<div><h3>Middleware</h3><p>Callables that wrap every request and response: sessions, auth, CSRF, security headers. They run in the order listed in MIDDLEWARE on the way in and in reverse on the way out.</p></div>
+<div><h3>Transactions and locks</h3><p><code>transaction.atomic()</code> groups statements so they commit or roll back together. <code>select_for_update()</code> locks the selected rows until that transaction ends.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Browser -> WSGI or ASGI handler: HTTP request
+WSGI or ASGI handler -> Middleware: request phase (top to bottom)
+Middleware -> URL resolver: match urls.py patterns
+URL resolver -> View: call with request and kwargs
+View -> ORM: querysets, transactions
+View -> Response: template or JSON
+Response -> Middleware: response phase (bottom to top)
+Middleware -> Browser: HTTP response
+@hi Middleware
+</pre><figcaption>Figure. Middleware wraps the view twice: once on the way in, once on the way out.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>The server hands over the request.</b> A WSGI server (Gunicorn) or ASGI server (Uvicorn, Daphne) calls Django's handler with the request.</li>
+<li><b>Middleware runs its request phase.</b> Each middleware in MIDDLEWARE can read or change the request, or return a response early (for example, a redirect from the auth middleware).</li>
+<li><b>The URL resolver matches a route.</b> It walks urls.py patterns and finds a view and its captured arguments.</li>
+<li><b>The view runs.</b> It reads the request, runs querysets and business logic, and returns an HttpResponse, a template render or a JsonResponse.</li>
+<li><b>Middleware runs its response phase.</b> Each one gets the response back, in reverse order.</li>
+<li><b>Signals and commits fire during the view.</b> post_save, for example, runs when an object is saved; if the view is inside atomic, the signal runs before the commit.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Middleware, URL resolver, View, ORM
+Client -> Middleware: GET /books/5
+Middleware -> URL resolver: request
+URL resolver -> View: book_detail(pk=5)
+View -> ORM: Book.objects.select_related("author").get(pk=5)
+ORM --> View: book with author
+View --> Middleware: HttpResponse
+Middleware --> Client: 200 OK
+</pre><figcaption>Figure. One request, one view, and one query for the book and its author.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>Models for a small bookshop, followed by the commands people type.</p>
+<pre><code class="py"># shop/models.py
+from django.db import models
+
+class Author(models.Model):
+    name = models.CharField(max_length=100)
+
+class Book(models.Model):
+    title = models.CharField(max_length=200)
+    author = models.ForeignKey(Author, on_delete=models.CASCADE,
+                               related_name="books")
+    price_paise = models.PositiveIntegerField()
+    stock = models.PositiveIntegerField(default=0)</code></pre>
+<pre><code class="sh">python manage.py makemigrations shop
+# Migrations for 'shop':
+#   shop/migrations/0001_initial.py
+#     + Create model Author
+#     + Create model Book
+
+python manage.py migrate
+python manage.py showmigrations shop
+python manage.py shell</code></pre>
+<p>In the shell, the queries show what each method does. The SQL is trimmed.</p>
+<pre><code class="py">from shop.models import Author, Book
+from django.db.models import F, Q
+
+qs = Book.objects.select_related("author")   # no query yet
+print(qs.query)                               # SQL, trimmed
+# SELECT "shop_book"."id", ..., "shop_author"."name"
+#   FROM "shop_book" INNER JOIN "shop_author" ON ...
+
+Book.objects.get(pk=999)     # raises Book.DoesNotExist
+Book.objects.filter(pk=999).first()   # None, no exception
+
+# F() updates in the database, which avoids a read-modify-write race
+Book.objects.filter(pk=5).update(stock=F("stock") - 1)
+
+# Q() combines conditions with | (or), & (and), ~ (not)
+Book.objects.filter(Q(stock__gt=0) | Q(price_paise__lt=10000))</code></pre>
+<p>Buying the last copy, safely. The row lock makes the second buyer wait until the first commits.</p>
+<pre><code class="py">from django.db import transaction
+from shop.models import Book
+
+class OutOfStock(Exception):
+    pass
+
+def buy(book_id: int) -&gt; Book:
+    with transaction.atomic():
+        book = Book.objects.select_for_update().get(pk=book_id)
+        if book.stock &lt; 1:
+            raise OutOfStock(book.title)
+        book.stock -= 1
+        book.save(update_fields=["stock"])
+        return book</code></pre>
+<p><b>Output</b> from two concurrent calls on a book with one copy (PostgreSQL). The first succeeds; the second raises OutOfStock after it waits for the lock.</p>
+<pre>buy(5) -&gt; Book(title='Clean Code', stock=0)
+buy(5) -&gt; OutOfStock: Clean Code</pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: Load balancer, CDN for static files
+tier Services: Django app (Gunicorn workers), Celery worker
+tier Data: PostgreSQL, Redis (cache and broker)
+Browser -> Load balancer: HTTPS
+Load balancer -> Django app: HTTP
+Django app -> PostgreSQL: ORM queries
+Django app -> Redis: cache
+Django app --> Celery worker: enqueue task
+Celery worker -> PostgreSQL: ORM queries
+</pre><figcaption>Figure. A typical Django deployment: stateless app workers, a task queue for slow jobs, and PostgreSQL behind the ORM.</figcaption></figure>
+
+<p><b>How it scales.</b> Scale the number of Gunicorn workers and app servers, since each worker handles one request at a time (sync workers) or many (async workers or ASGI). Keep sessions and uploads out of local disk. Put a cache in front of hot reads, and read replicas behind the database router for heavy reporting.</p>
+<p><b>How it fails.</b></p>
+<ul>
+<li>N+1 queries: a list page makes 1 + N queries. It works in development with 5 rows and times out with 5,000.</li>
+<li>A migration that locks a big table for minutes. Add columns with defaults in steps, and build indexes concurrently on PostgreSQL.</li>
+<li>Signals firing unseen work during a bulk update. Some bulk methods skip signals by design.</li>
+<li>Workers exhaust database connections. Use CONN_MAX_AGE and a pooler such as PgBouncer.</li>
+</ul>
+<p><b>How you monitor it.</b> Use Django Debug Toolbar or query logging in staging to count queries per page; in production, watch database query time, the slow query log, p95 response time per view, and the number of workers busy.</p>
+
+<p class="eq"><span>queries for N books, select_related</span> = 1</p>
+<p class="eq"><span>queries for N books, prefetch_related("reviews")</span> = 2</p>
+<p class="eq"><span>queries for N books, no prefetch, reading book.author</span> = 1 + N</p>
+<p><span class="fx">select_related joins; prefetch_related adds one query; neither helps for a field you do not read.</span></p>
+
+<h2>Design it</h2>
+<p>The data model is the first design decision. Each book belongs to one author, and reviews belong to a book. The tables stay normalised; the API and the views read them with the right relation helpers.</p>
+<figure class="dg" data-type="class"><pre>
+class Author
+  + name: CharField
+class Book
+  + title: CharField
+  + price_paise: PositiveIntegerField
+  + stock: PositiveIntegerField
+class Review
+  + rating: PositiveSmallIntegerField
+  + body: TextField
+Book --> Author : author (FK, many books per author)
+Review --> Book : book (FK, related_name reviews)
+</pre><figcaption>Figure. Foreign keys sit on the "many" side. related_name is what makes book.reviews.all() read well.</figcaption></figure>
+<pre><code class="py">from django.db import models
+
+class Review(models.Model):
+    book = models.ForeignKey("shop.Book", on_delete=models.CASCADE,
+                             related_name="reviews")
+    rating = models.PositiveSmallIntegerField()
+    body = models.TextField(blank=True)     # form may leave it empty
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["book", "-created_at"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(rating__gte=1) &amp; models.Q(rating__lte=5),
+                name="rating_1_to_5",
+            )
+        ]</code></pre>
+<p>An API for the same data, with Django REST Framework: a serialiser declares the output, and a viewset does the rest. The queryset uses select_related, so the author name is not one query per row.</p>
+<pre><code class="py">from rest_framework import serializers, viewsets
+from shop.models import Book
+
+class BookSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Book
+        fields = ["id", "title", "author", "price_paise", "stock"]
+
+class BookViewSet(viewsets.ModelViewSet):
+    queryset = Book.objects.select_related("author")
+    serializer_class = BookSerializer
+
+# urls.py: router = DefaultRouter(); router.register("books", BookViewSet)</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose it when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Django with DRF</td><td>Admin, auth, forms and many models; a CRUD-heavy API</td><td>Heavier per request; sync by default</td></tr>
+<tr><td>FastAPI</td><td>An API-first service, async I/O, small surface</td><td>No admin or ORM built in; you assemble them</td></tr>
+<tr><td>Plain Django views</td><td>Server-rendered pages with little API work</td><td>More hand-written JSON code</td></tr>
+</tbody>
+</table>
+<p>To choose, ask what the app needs beyond the API. If it needs an admin, permissions and a lot of models, Django pays off. If it is an API for one service with heavy async I/O, FastAPI is simpler. Either way, the query plan matters more than the framework.</p>
+<p><b>Class-based or function-based views.</b> Generic class-based views (ListView, CreateView) remove boilerplate for standard CRUD, but the inheritance chain is harder to read. Function-based views are explicit and easy to follow. Pick the one your team can read in six months.</p>
+<p><b>Signals or explicit calls.</b> Signals (post_save) decouple code, but the control flow becomes hard to see, and they do not run for bulk_create or update(). For core business rules, call a function explicitly from the view or a service.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: N+1 queries.</b> A loop that reads book.author runs one query per book. Fix: select_related("author") for forward relations, or prefetch_related("reviews") for reverse ones, and check with the query log.</div>
+<div class="trap"><b>Pitfall: select_for_update outside a transaction.</b> Django raises TransactionManagementError when select_for_update runs in autocommit mode, because a lock that releases at once protects nothing. Fix: wrap the read and write in transaction.atomic().</div>
+<div class="trap"><b>Pitfall: read-modify-write races.</b> Reading stock, subtracting in Python and saving lets two requests both see 1. Fix: F() in an update, or select_for_update inside atomic.</div>
+<div class="trap"><b>Pitfall: null=True on text fields.</b> A CharField with null=True stores two kinds of empty value (NULL and ""). Fix: use blank=True without null for text; reserve null for real absence of data.</div>
+<div class="trap"><b>Pitfall: editing migrations after they ship.</b> Changing a migration that another environment already applied causes a mismatch. Fix: add a new migration; for two branches with conflicting migrations, run makemigrations --merge.</div>
+<div class="mine"><b>From my projects: PGRS</b> PGRS ran a dashboard on PostgreSQL that went from 90s to 4s on a dataset of over 14M records, through database indexing and caching. The same N+1 and index reasoning applies to Django querysets: find the query, then make the database do the join or the index work. <a data-proj="pgrs">Read the project</a></div>
+
+<h3>Going deeper</h3>
+<p><b>Async views and the ORM.</b> Django supports async views under ASGI, and most ORM methods now have async twins with an "a" prefix: aget, afirst, acreate, aiterator. Use them inside async views. Calling a sync ORM method from async code raises SynchronousOnlyOperation, which is a useful safety net rather than a bug to silence. Wrap truly blocking work with sync_to_async or asgiref's helpers.</p>
+<p><b>Transactions per request.</b> Setting ATOMIC_REQUESTS to True wraps every view in a transaction. It is simple and correct for most write endpoints, but it holds the transaction open for the whole view, including slow external calls. For views that call a payment gateway, use atomic() around the database part only.</p>
+<p><b>Connections.</b> CONN_MAX_AGE keeps a database connection open between requests for reuse. Set it to a number of seconds, or None for unlimited; with many workers, count the connections against the database limit, or add a pooler in front.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A request passes through middleware, the URL resolver, the view and back out through middleware.</li>
+<li>QuerySets are lazy. They run when evaluated.</li>
+<li>select_related joins forward relations in one query; prefetch_related adds one query for reverse and many-to-many.</li>
+<li>get() raises when no row matches; filter() returns a queryset, possibly empty.</li>
+<li>F() updates in the database; Q() combines conditions with and, or, not.</li>
+<li>select_for_update() needs atomic(), and it locks until the transaction ends.</li>
+<li>Migrations are files: makemigrations writes them, migrate applies them, and you never edit an applied one.</li>
+<li>Signals hide control flow; use them sparingly.</li>
+</ul></div>
+<details class="quiz"><summary>What does select_related do?</summary><p>It follows forward foreign keys and one-to-one fields with a SQL JOIN, so related objects arrive in the same query. It avoids one query per row when you read the related field.</p></details>
+<details class="quiz"><summary>How does prefetch_related differ?</summary><p>It runs a separate query for the related rows, for many-to-many and reverse foreign keys, and attaches them in Python. It is two queries total, not one per parent row.</p></details>
+<details class="quiz"><summary>What is the N+1 problem?</summary><p>One query fetches N parent rows, then one more query per row fetches a related object. Fix it with select_related or prefetch_related, and check the number of queries in the log.</p></details>
+<details class="quiz"><summary>What is the difference between get() and filter()?</summary><p>get() returns exactly one object and raises DoesNotExist or MultipleObjectsReturned otherwise. filter() returns a queryset, which may be empty and is evaluated lazily.</p></details>
+<details class="quiz"><summary>When would you use F() and Q()?</summary><p>F() refers to a field's value in the database, for example stock = F("stock") - 1, which avoids a race. Q() builds complex conditions with OR, AND and NOT.</p></details>
+<details class="quiz"><summary>What does select_for_update() do?</summary><p>It locks the selected rows until the surrounding transaction commits or rolls back, so other transactions wait. It must run inside transaction.atomic() to be useful.</p></details>
+<details class="quiz"><summary>What is the difference between null=True and blank=True?</summary><p>null=True allows NULL in the database. blank=True allows an empty value in forms and validation. They are independent; text fields normally use blank=True alone.</p></details>
+<details class="quiz"><summary>What is a migration, and how do you handle a conflict?</summary><p>A migration is a Python file that records a schema change. When two branches create migrations from the same parent, makemigrations reports a conflict; resolve it with makemigrations --merge and commit the merge file.</p></details>
+<details class="quiz"><summary>What are middleware and where do they run?</summary><p>Middleware are classes that wrap every request and response, listed in settings.MIDDLEWARE. They run top to bottom on the request and bottom to top on the response, and can return a response early.</p></details>
+<details class="quiz"><summary>Why be careful with signals?</summary><p>They run hidden code from another module, which makes control flow hard to follow. They do not fire for bulk_create or queryset update(). Prefer explicit service calls for core business rules.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.djangoproject.com/en/stable/topics/db/queries/">Making queries</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/ref/models/querysets/#select-related">QuerySet API: select_related and prefetch_related</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/topics/db/optimization/">Database access optimization</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/ref/models/querysets/#select-for-update">QuerySet API: select_for_update</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/topics/db/transactions/">Database transactions</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/topics/migrations/">Migrations</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/topics/http/middleware/">Middleware</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/topics/signals/">Signals</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/topics/cache/">The cache framework</a>, Django documentation</li>
+<li><a href="https://docs.djangoproject.com/en/stable/topics/async/">Asynchronous support</a>, Django documentation</li>
+<li><a href="https://www.django-rest-framework.org/api-guide/serializers/">Serializers</a>, Django REST Framework documentation</li>
+<li><a href="https://www.django-rest-framework.org/api-guide/viewsets/">ViewSets</a>, Django REST Framework documentation</li>
+</ul>

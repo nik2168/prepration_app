@@ -1,0 +1,200 @@
+[
+ {
+  "id": "ml-metrics-01",
+  "q": "Explain precision and recall, and give an example where each matters more.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Precision is the share of predicted positives that are right: TP over TP plus FP. Recall is the share of real positives that I find: TP over TP plus FN. Precision matters when a false alarm is costly, such as blocking a genuine payment. Recall matters when a miss is costly, such as failing to flag a fraud or a cancer.",
+  "long": "<p>Both come from the confusion matrix. With 40 true positives, 20 false positives and 10 false negatives, precision is 40 / 60 = 0.67 and recall is 40 / 50 = 0.80.</p>\n<ul>\n<li><b>Spam filter:</b> precision matters, since a wrongly blocked email (a job offer, an OTP) is painful.</li>\n<li><b>Fraud screening:</b> recall matters, since a missed fraud is a direct loss, and the flagged rows can be reviewed.</li>\n</ul>\n<p>The two trade off through the threshold. Say which error is worse before picking a number.</p>",
+  "followups": [
+   "Which one is the metric for a search engine's first page?",
+   "What is the trade-off in a single number?"
+  ],
+  "mistakes": [
+   "Describing precision as recall's mirror image"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-metrics-02",
+  "q": "What is F1, and when is it misleading?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "F1 is the harmonic mean of precision and recall, so it is high only when both are high. It is misleading when the two errors have very different costs, because F1 hides which side is weak. It also ignores true negatives, so it can look fine while the false alarm count is large in absolute terms.",
+  "long": "<p>F1 = 2PR / (P + R). Because a harmonic mean is pulled toward the smaller number, a model with precision 0.95 and recall 0.10 gets F1 about 0.18, which correctly signals a problem. But two models with the same F1 can have very different profiles: one might be precise and miss many cases, the other flags everything.</p>\n<p>When costs differ, use F-beta with beta set to the cost ratio, or report precision and recall separately at a chosen threshold. F1 is a comparison tool, not a deployment rule.</p>",
+  "followups": [
+   "What is F-beta?",
+   "Why does F1 ignore true negatives, and when does that matter?"
+  ],
+  "mistakes": [
+   "Comparing F1 across datasets with different positive rates"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-metrics-03",
+  "q": "Your fraud model has 99% accuracy. What do you say?",
+  "kind": "scenario",
+  "level": "junior",
+  "sec": 1,
+  "short": "I would ask for the fraud rate. If it is 1%, a model that never flags fraud also scores 99%, so accuracy says nothing. I would check recall and precision on the fraud class, compare with the trivial baseline, and look at PR-AUC and the false alarms per thousand transactions.",
+  "long": "<p>This is the classic rare-class trap. The first move is to compute the baseline: the best trivial model's accuracy equals the majority rate. Then report:</p>\n<ol>\n<li>Recall on fraud: the share of fraud caught.</li>\n<li>Precision on fraud: the share of flags that are fraud.</li>\n<li>PR-AUC, with its baseline equal to the fraud rate.</li>\n<li>Alerts per thousand transactions, which the review team feels directly.</li>\n</ol>\n<p>Then choose the threshold from the cost of a missed fraud against the cost of a blocked good customer.</p>",
+  "followups": [
+   "How would you explain this to a non-technical manager?",
+   "What if the fraud rate is 0.1%?"
+  ],
+  "mistakes": [
+   "Declaring the model good because accuracy is high"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-metrics-04",
+  "q": "When can ROC-AUC mislead you, and what do you use instead?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "ROC-AUC measures ranking across all thresholds, and it looks strong on rare classes because the false positive rate divides by a large number of negatives. Use PR-AUC, which tracks precision and recall directly, when positives are rare. Also report precision at the operating threshold, since AUC does not say where to cut.",
+  "long": "<p>ROC plots true positive rate against false positive rate. With 100,000 negatives and 100 positives, 500 false alarms give an FPR of 0.5%, which looks small, while precision could be only a few percent. PR-AUC divides by predicted positives, so the same 500 alarms show up immediately.</p>\n<p>PR-AUC has a baseline equal to the positive rate, so compare it with that, not with 0.5. ROC-AUC is still useful for comparing ranking quality on balanced problems, and it has a probabilistic meaning: the chance a random positive outranks a random negative.</p>",
+  "followups": [
+   "What is the baseline for PR-AUC?",
+   "Does ROC-AUC depend on the threshold?"
+  ],
+  "mistakes": [
+   "Comparing PR-AUC to 0.5 as if it were the random baseline"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-metrics-05",
+  "q": "How would you choose the classification threshold for a model?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "I would start from costs and constraints, then sweep thresholds on a validation set. For example, the business might need recall at least 0.9 and then want the highest precision that allows. I choose the threshold on validation data, confirm on the test set once, and recheck it per segment and over time.",
+  "long": "<p>The process, in order:</p>\n<ol>\n<li>Write the cost of each error in rupees, minutes or customer trust.</li>\n<li>State a constraint, such as \"recall of at least 0.9\" or \"review queue under 200 per day\".</li>\n<li>Sweep thresholds on validation data and plot precision and recall (the precision-recall curve).</li>\n<li>Pick the point that meets the constraint with the best precision, or the best expected cost if costs are known.</li>\n<li>Check the chosen threshold on the test set once, and by segment.</li>\n</ol>\n<p>Revisit the threshold when the class mix or the score distribution changes, because a fixed number can drift out of its target.</p>",
+  "followups": [
+   "What if the scores are not calibrated?",
+   "How do you handle a threshold that differs by segment?"
+  ],
+  "mistakes": [
+   "Using 0.5 without looking at the curve",
+   "Tuning the threshold on the test set"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-metrics-06",
+  "q": "Why is recall usually more important than precision when you retrieve context for a language model?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Retrieval feeds the model only what it is given. If a relevant chunk is missed, the model cannot use it, so recall sets the ceiling on answer quality. Extra irrelevant chunks cost tokens and can distract the model, but a reranker or a token budget can filter them. So I tune for recall at k first, then use reranking to recover precision.",
+  "long": "<p>Think of the retriever as the first filter, not the final answer. Recall at k asks whether the right document appears in the top k results. If it does not, nothing downstream can fix it.</p>\n<ul>\n<li><b>Low recall:</b> the answer is missing facts, or the model says it does not know even though the data exists.</li>\n<li><b>Low precision:</b> extra chunks add noise, cost tokens and latency, and can pull the answer off track.</li>\n</ul>\n<p>The usual design retrieves a generous top k (for example 50) for recall, then reranks to a small set for the model. Measure recall@k on a labelled set of questions, and measure answer quality end to end, since a high recall can still produce a poor answer when the context is noisy.</p>",
+  "followups": [
+   "How do you label a retrieval test set?",
+   "What is the difference between recall@k and precision@k?"
+  ],
+  "mistakes": [
+   "Judging retrieval only by the final answer",
+   "Setting k so small that the right chunk is never retrieved"
+  ],
+  "sources": [
+   {
+    "label": "techinterview.org: RAG evaluation interview questions",
+    "url": "https://www.techinterview.org/rag-evaluation-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "ml-metrics-07",
+  "q": "How would you measure recall against latency for a vector search index?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 4,
+  "short": "Build a sample of query vectors, compute exact nearest neighbours by brute force as ground truth, then run the approximate index with different settings and measure recall@k against the truth and p95 latency. Plot the curve and choose the cheapest setting that meets the recall target. Measure with the same filters and load as production.",
+  "long": "<p>Approximate search trades accuracy for speed, so recall needs a ground truth. Brute force over a sample gives the true top k for each query. The steps:</p>\n<ol>\n<li>Take a few thousand real queries and their true top 10 from exact search.</li>\n<li>Run the index with each candidate setting (for HNSW, the search breadth parameter; for IVF, the number of probes).</li>\n<li>Compute recall@10 as the overlap with the true top 10.</li>\n<li>Measure p95 latency under production concurrency.</li>\n<li>Pick the point on the curve that meets the recall target at the lowest latency and memory.</li>\n</ol>\n<p>Filtered search is a separate case: a strict metadata filter can cut recall sharply, so measure with filters on.</p>",
+  "followups": [
+   "What changes if the index is updated every hour?",
+   "How would a stale ground truth mislead you?"
+  ],
+  "mistakes": [
+   "Measuring recall with unfiltered queries only"
+  ],
+  "sources": [
+   {
+    "label": "PracHub: vector database interview questions",
+    "url": "https://prachub.com/resources/vector-database-interview-questions-hnsw-ivf-filtering-and-recall-vs-latency",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "ml-metrics-08",
+  "q": "MAE or RMSE for predicting delivery time? Explain the difference.",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 1,
+  "short": "Both are in minutes. MAE is the average miss, and it treats a 30-minute miss as three times a 10-minute miss. RMSE squares the misses, so a few very late deliveries dominate. If the business cares about the average customer experience, I pick MAE. If very late deliveries are disproportionately costly, I pick RMSE and report both.",
+  "long": "<p>Take three predictions with errors of +10, −10 and +30 minutes. MAE is (10 + 10 + 30) / 3 = 16.7 minutes. MSE is (100 + 100 + 900) / 3 = 366.7, and RMSE is its square root, 19.1 minutes. The single large miss pulls RMSE up.</p>\n<p>Two practical notes: RMSE is the default loss for many regression models, so training and reporting metrics should match, and MAE is easier to explain to a product manager. Reporting both shows whether the error is steady or driven by outliers.</p>",
+  "followups": [
+   "Which one is more robust to outliers?",
+   "What metric would you use if the target is always positive and spans orders of magnitude?"
+  ],
+  "mistakes": [
+   "Reporting only RMSE without saying why"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-metrics-09",
+  "q": "What is R-squared, and can it be negative?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "R-squared is 1 minus the sum of squared errors divided by the sum of squared deviations from the mean. It is the share of variance the model explains. A model that always predicts the mean scores 0. On training data it is between 0 and 1, but on held-out data it can be negative when the model is worse than the mean.",
+  "long": "<p>Formula: R² = 1 − SS_res / SS_tot. SS_res is the sum of squared errors of the model. SS_tot is the sum of squared deviations of the actual values from their mean. If the model is perfect, SS_res is 0 and R² is 1. If it predicts the mean, SS_res equals SS_tot and R² is 0.</p>\n<p>A negative value means the model's squared errors exceed those of the simple mean prediction, which happens on new data when the model overfits. R-squared also does not tell you whether the errors are acceptable in size; a high R-squared can still hide errors of several minutes.</p>",
+  "followups": [
+   "Why is adjusted R-squared used for linear regression?",
+   "Is a high R-squared enough to deploy?"
+  ],
+  "mistakes": [
+   "Reading R-squared as the percent error"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-metrics-10",
+  "q": "What is log loss, and why does calibration matter?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "Log loss is the average negative log of the probability the model gave to the true class. It punishes confident wrong answers heavily. Calibration means the predicted probabilities match real frequencies: among rows scored 0.8, about 80% are positive. Ranking metrics like AUC ignore calibration, but a price, a bid or a risk limit uses the number directly.",
+  "long": "<p>For a binary label y and predicted probability p, log loss is the average of −[y·log(p) + (1 − y)·log(1 − p)]. Predicting 0.99 for a case that is negative costs about 4.6, while predicting 0.6 costs about 0.9.</p>\n<p>To check calibration, bin the predictions and compare the mean prediction with the observed positive rate in each bin (a reliability diagram). If the model is poorly calibrated, methods such as Platt scaling or isotonic regression can fix it on validation data. The Brier score, the mean squared error of the probability, is a simpler companion.</p>",
+  "followups": [
+   "What is Platt scaling?",
+   "When is a good AUC with bad calibration a problem?"
+  ],
+  "mistakes": [
+   "Treating a high AUC as proof the probabilities are usable"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

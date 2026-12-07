@@ -1,0 +1,234 @@
+[
+ {
+  "id": "hld-voice-agent-01",
+  "q": "Design a voice agent platform that handles thousands of concurrent phone calls.",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 5,
+  "short": "Telephony gateway brings SIP and RTP audio into stateful voice workers. Each turn streams through VAD, STT, an LLM and TTS, with barge-in. A dialer applies consent, calling windows and caps, with attempt keys to stop duplicate dials. Handoff and AMD run in the call path. Monitor time to first audio.",
+  "long": "<p><b>1. Requirements.</b> Outbound and inbound calls, a script per agent, a live handoff to a person, voicemail detection, and consent and calling-hour rules. Target about one second from end of speech to first audio.</p><p><b>2. Estimates.</b> 2,000 concurrent calls of 3 minutes is about 11 calls a second. Audio is 128 kbps per call, about 256 Mbps in total. About 10 to 20 media workers at 200 sessions each.</p><p><b>3. Media path.</b> SIP signals the call and RTP carries audio. The telephony gateway hands frames to a voice worker that owns the call for its life.</p><p><b>4. Turn loop.</b> Voice activity detection finds the end of speech, streaming STT produces the text, the LLM streams tokens, and TTS starts on the first sentence. Barge-in cancels playback and generation.</p><p><b>5. Dialer.</b> Contacts pass consent, do-not-call, window, cap and gap checks. Each attempt has a unique key so a retry cannot dial twice.</p><p><b>6. Failures and monitoring.</b> Dropped sockets resume from state in Redis or end cleanly. Provider timeouts fall back. Track time to first audio, AMD accuracy, handoff wait and duplicate dials.</p>",
+  "followups": [
+   "Where does the one-second budget go?",
+   "How does a call survive a dropped socket?"
+  ],
+  "mistakes": [
+   "Treating the call as stateless HTTP requests",
+   "Moving a live call to another worker",
+   "No barge-in, so the agent talks over the caller"
+  ],
+  "sources": [
+   {
+    "label": "Voice AI interview questions",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-voice-agent-02",
+  "q": "Walk me through the components of a voice agent pipeline.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 5,
+  "short": "Audio arrives through telephony, voice activity detection finds the end of speech, speech-to-text produces the words, a language model writes the reply, text-to-speech turns it into audio, and the audio goes back to the caller. Each stage streams.",
+  "long": "<p>A cascade voice agent has five parts in a loop. The telephony layer (SIP and RTP, or WebRTC in a browser) carries the audio in both directions and sets up and ends the call.</p><p>Voice activity detection (VAD) decides when the caller is speaking and when they have stopped. A short silence timeout decides the end of the turn: too short and the agent cuts the caller off, too long and it feels slow.</p><p>Speech-to-text (STT) turns the audio into words. Streaming STT returns partial text while the caller speaks, so the final step is quick.</p><p>The language model reads the conversation and the script, and streams its reply token by token. Tools and knowledge lookups run here too.</p><p>Text-to-speech (TTS) turns the reply into audio, and streaming TTS starts with the first sentence. Barge-in means stopping playback when the caller speaks.</p>",
+  "followups": [
+   "What is the difference from a traditional IVR?",
+   "What is a speech-to-speech model?"
+  ],
+  "mistakes": [
+   "Waiting for the full reply before speaking",
+   "Ignoring barge-in"
+  ],
+  "sources": [
+   {
+    "label": "Voice AI interview questions",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null
+   },
+   {
+    "label": "Gemini Live API documentation",
+    "url": "https://ai.google.dev/gemini-api/docs/live",
+    "company": "",
+    "year": null
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-voice-agent-03",
+  "q": "Build a latency budget for one turn of a cascade voice agent.",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Add the stages: end-of-speech detection, final STT, LLM first token and TTS first audio, plus the network. Aim for about one second end to end, measured per turn at p50 and p95. Then name the lever for each stage and what it costs.",
+  "long": "<p>Start from what the caller notices: the silence between the end of their sentence and the first word of the reply. Everything before that counts.</p><p>An illustrative budget: end-of-speech detection 200 to 300 ms, final STT 100 to 200 ms, LLM first token 300 to 500 ms, TTS first audio 100 to 200 ms. That is about one second before network time. These are planning numbers; measure your own.</p><p>Levers. End-of-speech: a shorter silence timeout, which risks cutting the caller off. STT: streaming recognition, so the final result is quick. LLM: a smaller model, a shorter prompt and a cached prefix, which lower time to first token. TTS: streaming synthesis that starts on the first sentence. Network: keep the model and the speech services close to the media workers.</p><p>Report percentiles, not averages. A p95 of three seconds is what a few callers hear every ten calls, and that is the complaint you will get.</p>",
+  "followups": [
+   "Which stage would you cut first?",
+   "How do you measure each stage?"
+  ],
+  "mistakes": [
+   "Quoting only an average",
+   "Forgetting the time spent before the first token"
+  ],
+  "sources": [
+   {
+    "label": "Voice AI interview questions",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-voice-agent-04",
+  "q": "How do you stop an agent from calling the same person twice, or outside allowed hours?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Check consent, do-not-call status, the calling window in the contact's time zone, holidays, the daily cap and the minimum gap before each dial. Insert a unique attempt key first, so a repeat dial finds the existing attempt. Keep the rules in configuration reviewed by compliance.",
+  "long": "<p>Two failures matter: a second dial to the same person, and a dial at the wrong time. Both are fixed in the dialer, not in the operator's head.</p><p>Eligibility comes first: consent, do-not-call and active-call checks. Then the window: convert the current time to the contact's time zone and check the calling window and the holiday calendar. Then caps and gaps: counters for the day, and the time since the last dial. These counters can live in Redis for speed, with the database as the record.</p><p>Duplicates are stopped by a unique attempt key, made of contact, campaign and date. Inserting it is the claim. If a worker retries after a timeout, the insert fails and the worker skips the dial.</p><p>Finally, a dry run shows the planned dials for the next day, so an operator sees problems before anything is placed. Calling rules in India, including the DND registry, change, so keep them in configuration that the compliance team owns.</p>",
+  "followups": [
+   "What if the telephony provider times out after the call was placed?",
+   "How do you handle time zones for a national campaign?"
+  ],
+  "mistakes": [
+   "Checking the window in server time instead of the contact's time zone",
+   "Checking for a previous attempt in code without a unique key"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-voice-agent-05",
+  "q": "How does a voicemail or answering machine get detected, and why does it matter?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Answering machine detection (AMD) classifies the first seconds of audio as a human or a machine, using greeting length, a beep, and silence patterns. It matters because a pitch to a mailbox wastes the call and annoys the people who check voicemail.",
+  "long": "<p>When a call connects, the first few seconds decide the next step. A person says hello, or a machine plays a greeting, often long, sometimes followed by a tone. Answering machine detection (AMD) listens for these patterns and returns human or machine, often with a confidence score.</p><p>The platform uses the result. For a human, the agent starts the script. For a machine, it leaves a short message, if the rules allow it, or ends the call and records the outcome as voicemail. Leaving a pitch that starts mid-greeting is the failure users notice most.</p><p>AMD is a probability, not a fact. Measure its accuracy against sampled, labelled calls, and tune the threshold: a false machine verdict drops a real customer, and a false human verdict plays a pitch to a mailbox. Telephony providers offer AMD as a feature, and many platforms also run their own classifier on the audio.</p>",
+  "followups": [
+   "What do you do on a low-confidence result?",
+   "How do you measure AMD accuracy?"
+  ],
+  "mistakes": [
+   "Starting the script before the verdict",
+   "Treating the verdict as certain"
+  ],
+  "sources": [
+   {
+    "label": "Answering machine detection",
+    "url": "https://www.twilio.com/docs/voice/answering-machine-detection",
+    "company": "",
+    "year": null
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-voice-agent-06",
+  "q": "How do you hand a call from the AI agent to a human without losing the customer?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Trigger handoff on a clear signal (the caller asks, or the agent cannot answer twice). Tell the caller, send a summary to the agent's screen, bridge the call, and keep the recording. If no one is free, offer a scheduled callback that is queued as a new attempt.",
+  "long": "<p>A handoff goes wrong when the caller repeats everything to the person. Design for the summary, not only the transfer.</p><p>Triggers: the caller asks for a person, the agent fails to understand twice, a policy says a person must decide, or a sentiment signal turns negative. Each trigger is logged with its reason.</p><p>Steps: the agent tells the caller it is connecting them to a person. The platform sends a summary (the intent, the answers so far, the transcript link) to the agent's screen. It then bridges the call through the telephony provider. A warm transfer means the person hears the summary first, and the caller joins after.</p><p>If nobody is available within a set time, offer a callback at a chosen time, inside the calling window, and create a scheduled attempt so the promise is kept. Measure handoff rate, wait time and the share of handoffs that end well.</p>",
+  "followups": [
+   "What if the transfer fails halfway?",
+   "How do you keep the summary accurate?"
+  ],
+  "mistakes": [
+   "Transferring with no context",
+   "Promising a callback that no system will make"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-voice-agent-07",
+  "q": "How do SIP and RTP work together in a phone call?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 5,
+  "short": "SIP sets up, changes and ends the call: it is the signalling. RTP carries the audio packets over UDP, with timing and sequence numbers. The two are separate: SIP says who talks, RTP carries what they say.",
+  "long": "<p>A phone call needs two kinds of traffic. Signalling decides that a call exists, who is calling, and when it ends. The Session Initiation Protocol (SIP) does this with request and response messages, such as INVITE to start a call and BYE to end it. The session description inside those messages says which codec and which ports to use.</p><p>Audio travels separately, in packets of the Real-time Transport Protocol (RTP), normally over UDP. Each packet carries a sequence number and a timestamp, so the receiver can reorder and time the audio. Loss is tolerated: a lost packet is a small gap, not a retransmission delay.</p><p>On the public phone network, audio is commonly G.711, which uses 64 kbps per direction. WebRTC is a browser standard that also carries audio over RTP, with its own setup and encryption. For an interview, say that signalling and media are separate paths, and that the media path is where latency and loss matter.</p>",
+  "followups": [
+   "Why UDP for audio?",
+   "Where does NAT cause trouble?"
+  ],
+  "mistakes": [
+   "Treating SIP as the audio itself",
+   "Assuming TCP is better for audio"
+  ],
+  "sources": [
+   {
+    "label": "RFC 3261: SIP",
+    "url": "https://www.rfc-editor.org/rfc/rfc3261",
+    "company": "",
+    "year": 2002
+   },
+   {
+    "label": "RFC 3550: RTP",
+    "url": "https://www.rfc-editor.org/rfc/rfc3550",
+    "company": "",
+    "year": 2003
+   },
+   {
+    "label": "ITU-T G.711",
+    "url": "https://www.itu.int/rec/T-REC-G.711",
+    "company": "",
+    "year": null
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-voice-agent-08",
+  "q": "A voice agent has to take an OTP or identity check on a call. How do you design that safely?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Verify the identity of the person you called before sharing anything, send a one-time code to the number on file, and limit attempts. Never read full account data aloud, and log the check without the code.",
+  "long": "<p>A voice channel can be spoofed or overheard, so the agent must not reveal sensitive data just because someone answered.</p><p>Design: first confirm the callee is the expected contact with a non-sensitive question, then send a one-time code to the number or channel on file, and ask the caller to read it back. Limit attempts per call, and lock the check after a few failures. The code expires within minutes and works once. Never read the code, account numbers or full identifiers aloud to a caller you have not verified.</p><p>Logging: record that a check happened and its result, not the code. Keep the recording policy in mind, since a call recording can capture a code.</p><p>Handoff: if the check fails twice, pass the call to a person with the proper process rather than retrying forever.</p>",
+  "followups": [
+   "What if the number on file is wrong?",
+   "How do you stop someone guessing codes?"
+  ],
+  "mistakes": [
+   "Reading account details before verification",
+   "Logging the one-time code"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-voice-agent-09",
+  "q": "How do you measure whether a voice agent is good, and what would you monitor in production?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Measure task success on labelled calls, word error rate on sampled audio, time to first audio at p50 and p95, barge-in success, AMD accuracy and handoff quality. Run an evaluation suite of scripted scenarios on each change, and review a sample of real calls every week.",
+  "long": "<p>A voice agent has several quality axes, and each needs its own measure.</p><p>Recognition: word error rate (WER) on sampled calls, with transcripts checked by people. Note that WER treats every word equally, so a wrong name or amount can hurt more than a wrong filler word; add a check on the entities that matter.</p><p>Speed: time to first audio at p50 and p95, per turn. Barge-in: the share of interruptions that stopped playback within a short time. Outcome: task success on labelled calls, such as a booking made or a correct answer given.</p><p>Automated tests: a suite of scripted scenarios, including silences, noise and a caller changing their mind, run on every change to prompts, models or thresholds. Real calls: review a sample every week, and feed bad calls back into the suite. Production alerts: duplicate dials (should be zero), dropped calls per hour, handoff wait time, and AMD disagreement on sampled calls.</p>",
+  "followups": [
+   "Why is WER not enough?",
+   "How do you test a change to the prompt safely?"
+  ],
+  "mistakes": [
+   "Judging quality only by the average word error rate",
+   "No scripted tests for bad audio"
+  ],
+  "sources": [
+   {
+    "label": "Voice AI interview questions",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null
+   }
+  ],
+  "freq": 1
+ }
+]

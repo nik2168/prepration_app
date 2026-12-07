@@ -1,0 +1,192 @@
+[
+ {
+  "id": "langchain-01",
+  "q": "Why use LangChain instead of calling the model API directly?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 0,
+  "short": "LangChain gives me a shared interface for prompts, models, parsers and retrievers, so I can chain them and swap a provider or a component without rewriting the glue. For one simple call, I would skip it and use the provider SDK, because the abstraction has a cost.",
+  "long": "<p>The honest answer has a benefit and a cost.</p><ul><li><b>Benefit.</b> Each component implements the Runnable interface, so prompts, models, parsers and retrievers join with the pipe operator. Provider packages give a common model class, so switching vendors is a configuration change. The framework also brings tools, agents, streaming and tracing that I would otherwise build.</li><li><b>Cost.</b> More layers to read when something fails, version changes between releases, and retries or defaults hidden in the framework.</li></ul><p>My rule: one call, use the SDK; several components that change, or a RAG pipeline with many parts, use LangChain.</p>",
+  "followups": [
+   "When is the abstraction a problem?",
+   "What would you use for a single call?"
+  ],
+  "mistakes": [
+   "Saying it is always needed for LLM apps",
+   "Not mentioning the cost of abstraction"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-02",
+  "q": "What is the Runnable interface and why does it matter?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "It is the shared contract for LangChain components: invoke for one input, batch for many, stream for output as it arrives, and async versions of each. Because every component implements it, they can be composed with the pipe operator into chains that behave the same way.",
+  "long": "<p>The Runnable is the design idea behind LCEL, the LangChain expression language.</p><ul><li><b>invoke</b> runs one input through the whole chain.</li><li><b>batch</b> runs many inputs, with concurrency handled for you.</li><li><b>stream</b> yields partial output, which matters for voice and chat UIs.</li><li><b>async</b> versions suit web servers.</li></ul><p>Since a chain is also a Runnable, I can nest chains, and I can add my own function with a wrapper such as RunnableLambda.</p>",
+  "followups": [
+   "Why does streaming matter for a voice agent?",
+   "How would you add your own step to a chain?"
+  ],
+  "mistakes": [
+   "Describing Runnable as only a class name",
+   "Forgetting that batch and stream exist"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-03",
+  "q": "What changed in LangChain 1.0, and what should you use for an agent now?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "LangChain 1.0 (October 2025) made create_agent the standard agent entry point, built on LangGraph. The older create_react_agent in LangGraph is deprecated. In migration, the prompt argument became system_prompt. I would check the migration guide before copying older examples.",
+  "long": "<p>The release focused the framework on a few stable concepts.</p><ul><li><b>create_agent</b> is the agent builder in the langchain package. It runs the tool-calling loop on LangGraph, so state and durability come with it.</li><li><b>create_react_agent</b> in LangGraph is deprecated in favour of it.</li><li><b>Naming.</b> The <code>prompt</code> argument is now <code>system_prompt</code>.</li><li><b>Middleware</b> adds hooks around the agent loop.</li></ul><p>If I were asked about the change, I would say: pin the versions, read the migration guide, and test the agent on a labelled set after the upgrade.</p>",
+  "followups": [
+   "What is LangGraph, in one sentence?",
+   "What breaks first when you upgrade?"
+  ],
+  "mistakes": [
+   "Recommending create_react_agent for new code",
+   "Upgrading without a test set"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-04",
+  "q": "How do you get structured output from a LangChain chain?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 2,
+  "short": "Use with_structured_output on the chat model with a Pydantic class, then pipe the prompt into it. The chain returns the typed object. The provider's schema mode does the shaping; I still validate business rules in code.",
+  "long": "<pre><code class=\"py\">class Ticket(BaseModel):\n    category: str\n    urgent: bool\n\nchain = prompt | model.with_structured_output(Ticket)\nticket = chain.invoke({\"question\": \"...\", \"context\": \"...\"})</code></pre><p>I would mention two points. First, the model must support structured output; check the provider's docs for the model version. Second, the output still deserves checks: an enum for the category is better than a free string, and the same validation and retry ideas apply.</p>",
+  "followups": [
+   "What if the model does not support schema mode?",
+   "How do you test the chain without calling the model?"
+  ],
+  "mistakes": [
+   "Assuming the result is always valid for business use",
+   "Using str for every field"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-05",
+  "q": "How would you build a RAG chain in LangChain?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "A retriever fetches the top chunks for the question, a prompt puts the chunks and the question together, the chat model answers, and a parser returns the text. The chain is retriever plus prompt plus model plus parser, joined with pipes, with the sources kept for citations.",
+  "long": "<p>The chain shape is the answer; the quality comes from the retriever and the evaluation.</p><ol><li><b>Retriever.</b> A vector store with an embedding model; it returns the top chunks with their source IDs.</li><li><b>Prompt.</b> The question and the chunks, with an instruction to answer only from the context and say when the context is missing.</li><li><b>Model and parser.</b> A chat model and a parser for the text or a typed answer.</li><li><b>Sources.</b> Return the chunk IDs with the answer, so the product can cite them.</li><li><b>Evaluate.</b> Check retrieval (did the right chunk come back) separately from generation (did the answer use it).</li></ol>",
+  "followups": [
+   "How do you choose the value of k?",
+   "How would you reduce hallucinations?"
+  ],
+  "mistakes": [
+   "Tuning the prompt while the retriever returns the wrong chunks",
+   "Dropping the source IDs"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-06",
+  "q": "What is LCEL, and what is the pipe doing?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "LCEL is LangChain Expression Language. The pipe operator joins Runnables so the output of one becomes the input of the next, and the result is itself a Runnable. It makes chains easy to read and to run with invoke, batch or stream.",
+  "long": "<p>Writing <code>prompt | model | parser</code> is shorthand for a sequence. Each piece receives the previous output and returns the next input. The benefit is uniform behaviour: a chain supports the same methods as its parts. The cost is that a complex chain can be hard to debug without tracing, so I keep parts small and named.</p>",
+  "followups": [
+   "What does a dictionary input to a chain do?",
+   "When is LCEL not enough?"
+  ],
+  "mistakes": [
+   "Thinking the pipe runs the steps in parallel",
+   "Ignoring that a chain is also a Runnable"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-07",
+  "q": "When would you move from LangChain chains to LangGraph?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "When the flow needs state across steps, branches or loops, checkpoints that let a run resume, or a human approval before an action. A straight chain of components is simpler in LCEL. LangGraph is the lower-level library that models these flows as a graph.",
+  "long": "<ul><li><b>Straight line.</b> Prompt, model, parser: use a chain.</li><li><b>Branches and loops.</b> Route by intent, retry a step, or loop until a check passes: use a graph.</li><li><b>State.</b> Values that persist across nodes and across requests need a checkpoint store.</li><li><b>Human approval.</b> Pause the graph, wait for a person, and resume: this is a graph feature.</li></ul><p>I would say that LangGraph adds design work, so use it when the flow really has these properties.</p>",
+  "followups": [
+   "What is a checkpoint?",
+   "How does a graph node differ from a chain step?"
+  ],
+  "mistakes": [
+   "Using LangGraph for a straight pipeline",
+   "Keeping state in a global variable instead of graph state"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-08",
+  "q": "What are the risks of a framework like LangChain in production?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "Version churn and deprecated imports, retries hidden in layers that multiply cost, errors that are hard to trace, and business rules tangled with framework code. I control them by pinning versions, setting retries in one place, tracing every run, and keeping rules in plain functions.",
+  "long": "<ol><li><b>Version churn.</b> Pin versions, read migration notes, and test before an upgrade.</li><li><b>Hidden retries.</b> A provider call can retry inside the framework and again in my code. Find each retry setting and keep one.</li><li><b>Opaque errors.</b> Turn on tracing, so each step's input and output are recorded.</li><li><b>Tangled logic.</b> Keep rules and validation in plain functions that I can test without the framework.</li><li><b>Exit path.</b> Keep the provider calls behind my own interface, so I could move off the framework if needed.</li></ol>",
+  "followups": [
+   "How do you test a chain without calling the model?",
+   "What would you put in a trace?"
+  ],
+  "mistakes": [
+   "Treating the framework as a black box",
+   "Coupling the whole app to one framework class"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-09",
+  "q": "How do you test a LangChain chain without calling a real model?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Replace the model with a fake Runnable, using RunnableLambda or a fake chat model class, so the chain runs offline and returns fixed output. Test the prompt rendering and the parser separately, and use live calls only in a small evaluation set.",
+  "long": "<p>A chain is a set of Runnables, so any of them can be swapped for a test double.</p><ul><li><b>Fake model.</b> A function wrapped with RunnableLambda that returns a fixed answer or a fixed tool request.</li><li><b>Test the prompt.</b> Render the template with sample values and check the messages.</li><li><b>Test the parser</b> with sample model outputs, including bad ones.</li><li><b>Live evaluation</b> is separate: a labelled set run against the real model on each change.</li></ul><p>Offline tests catch wiring bugs for free; only the live set tells you about quality.</p>",
+  "followups": [
+   "How do you test a chain that calls a tool?",
+   "What would you check in the prompt test?"
+  ],
+  "mistakes": [
+   "Testing only with live calls, which are slow and cost money",
+   "Asserting on exact model wording"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langchain-10",
+  "q": "Explain the difference between LangChain, LangGraph and a provider SDK.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "A provider SDK talks to one vendor's API. LangChain provides components and a shared interface across vendors, plus agents. LangGraph provides stateful graphs for flows with branches, loops and checkpoints. They layer: the SDK is at the bottom, LangChain components above it, and LangGraph for complex control flow.",
+  "long": "<ul><li><b>Provider SDK.</b> Calls one vendor's model directly, with full control of the request and the response.</li><li><b>LangChain.</b> Prompts, models, parsers, retrievers, tools and <code>create_agent</code>, all sharing the Runnable interface. Provider packages wrap the SDKs.</li><li><b>LangGraph.</b> A lower-level library for stateful graphs; <code>create_agent</code> is built on it.</li></ul><p>In practice, a team may use the SDK for one feature, LangChain for a RAG pipeline, and LangGraph for an approval workflow in the same product.</p>",
+  "followups": [
+   "Can you use LangGraph without LangChain?",
+   "Which would you pick for a team new to LLMs?"
+  ],
+  "mistakes": [
+   "Saying LangGraph replaces LangChain",
+   "Thinking the SDK is never needed"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

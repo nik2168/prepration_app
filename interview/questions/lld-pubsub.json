@@ -1,0 +1,197 @@
+[
+ {
+  "id": "lld-pubsub-01",
+  "q": "Design a pub-sub system.",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "A broker holds a topic table of subscribers. publish() copies the subscriber list under a lock and puts the message on each subscriber's queue. Each subscriber has a worker thread that runs its handler. Name the three roles, the bounded queue, and what happens when a queue is full.",
+  "long": "<p>Start with the requirements: topics, subscribe and unsubscribe, publish returns a count, every subscriber gets every message on its topic in order, and one bad handler must not stop the others. Then the classes: <code>PubSub</code> owns the topic table, <code>Subscriber</code> owns a bounded queue and a worker thread, and <code>Message</code> is an immutable value.</p><p>The rule to state: the broker routes and never runs a handler. Publishing is non-blocking because it only does a put on each queue. Unsubscribe removes the subscriber under the lock and closes it outside the lock, after its queued messages.</p><p>Finish with the trade-off: a full queue can drop the new message, drop the oldest, or block the publisher. Also say what an in-process design does not give you: persistence, delivery across machines, and redelivery after a crash.</p>",
+  "followups": [
+   "What if one subscriber is very slow?",
+   "How would you add wildcard topics?"
+  ],
+  "mistakes": [
+   "Calling each handler directly from publish(), so a slow handler blocks the publisher",
+   "Holding the broker lock while a handler runs, which can deadlock"
+  ],
+  "sources": [
+   {
+    "label": "awesome-low-level-design",
+    "url": "https://github.com/ashishps1/awesome-low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "System design: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "lld-pubsub-02",
+  "q": "What is the difference between pub-sub and the observer pattern?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 3,
+  "short": "Observer is usually one object notifying its observers directly, often on the same thread. Pub-sub adds a broker and a topic, so publishers and subscribers never know each other and each subscriber runs at its own speed. Pub-sub can also cross process boundaries; Observer usually does not.",
+  "long": "<p>Both have a publisher-like side and a subscriber-like side, and both decouple them. The difference is in the middle. In Observer, the subject holds references to its observers and calls <code>update()</code> on each, synchronously. In pub-sub, the publisher names a topic, a broker holds the subscriptions, and delivery goes through queues.</p><p>Consequences: Observer is simpler and faster for one process, but a slow observer slows the subject. Pub-sub adds latency and a queue, but isolates publishers from subscribers and can be backed by a network broker. Say which you would use: Observer for a UI model inside one app, pub-sub for events between services or between threads that must not block each other.</p>",
+  "followups": [
+   "Does pub-sub guarantee delivery?"
+  ],
+  "mistakes": [
+   "Saying they are the same thing, or that pub-sub always means Kafka"
+  ],
+  "sources": [
+   {
+    "label": "Design patterns interview questions",
+    "url": "https://www.educative.io/blog/design-patterns-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-pubsub-03",
+  "q": "What happens when a subscriber is slow?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "Its own queue fills. The publisher and other subscribers are not held up, because each subscriber has a worker thread and a bounded queue. When the queue is full, apply the policy you chose: drop, drop oldest, or block briefly. Count the drops so the loss is visible.",
+  "long": "<p>The design isolates the slowness. Publish puts a message on each subscriber's queue using <code>put_nowait()</code>, so the publisher returns immediately. A slow handler takes longer to empty its own queue, and nothing else waits for it.</p><p>The consequence is back-pressure. When the queue fills, the subscriber is behind by its maximum size. The policy decides the loss: dropping keeps the system moving but loses data, blocking keeps data but slows publishers. For a stock tick, drop is right; for a payment event, neither is right, and you would use a durable queue with acknowledgements.</p>",
+  "followups": [
+   "How would you know a subscriber is falling behind?"
+  ],
+  "mistakes": [
+   "Using an unbounded queue, which hides the problem until memory runs out"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-pubsub-04",
+  "q": "Do subscribers receive messages in order?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 5,
+  "short": "Within one publisher and one subscriber on one topic, yes: the queue is first in, first out and one worker reads it. Across subscribers, or across topics, no order is promised. If you need order across a key such as an order ID, partition by that key.",
+  "long": "<p>Order comes from two things. The queue is FIFO, and each subscriber has one worker thread, so a subscriber handles its messages in the order they were queued. The publisher queues in order because it publishes in a single thread.</p><p>Order does not hold across subscribers: the email worker and the audit worker run at different speeds. It does not hold across topics either. With several publisher threads, the order between their messages is the order in which they reached the broker lock, which is not a promise you should rely on.</p><p>For order per entity across a cluster, use an ordering key or a partition. All messages for one order ID go to one partition or one worker. Other orders still run in parallel.</p>",
+  "followups": [
+   "Does the answer change with several worker threads per subscriber?"
+  ],
+  "mistakes": [
+   "Assuming global order because a single test happened to print in order"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-pubsub-05",
+  "q": "How do you unsubscribe safely while messages are still in flight?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 5,
+  "short": "Remove the subscriber from the table under the lock, then close it outside the lock. close() puts a sentinel after the queued messages, so they are handled first, and then joins the worker. Never join a thread while holding the lock it may need.",
+  "long": "<p>Two steps. First, remove the subscriber from the table, so no new message reaches its queue. Second, close the subscriber: enqueue a sentinel, which the worker reads after the messages already queued, and join the worker thread so the caller knows it has finished.</p><p>The lock order matters. If <code>close()</code> ran under the broker lock, and a handler published back to the broker, the handler would wait for the lock while the closer waits for the handler. That is a deadlock. Doing the join outside the lock avoids it.</p>",
+  "followups": [
+   "What if a handler never returns?"
+  ],
+  "mistakes": [
+   "Joining the worker while holding the broker lock"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-pubsub-06",
+  "q": "How would you add retries and a dead-letter queue?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Remove a message only after its handler returns successfully. On failure, requeue it with an attempt counter. After a limit, publish it to a dead-letter topic. Handlers must be idempotent, because a retry can run a handler twice.",
+  "long": "<p>Changes to the model: a message carries an attempt count. The worker calls the handler, and on an exception increments the count and puts the message back, perhaps after a delay. When the count passes a limit, the worker publishes the message to a dead-letter topic with the error text, so an operator can inspect and replay it.</p><p>The hard part is acknowledgement. In the in-process design, a message is considered done once the handler returns. Across machines, the broker needs an explicit ack, and a crash between the handler's side effect and the ack causes a redelivery. That is why handlers must be idempotent: keep a record of processed message IDs, or make the side effect a conditional write.</p>",
+  "followups": [
+   "How do you pick the delay between retries?"
+  ],
+  "mistakes": [
+   "Retrying forever, which hides a poison message and blocks its queue"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-pubsub-07",
+  "q": "How do you support wildcard topics such as order.*?",
+  "kind": "coding",
+  "level": "senior",
+  "sec": 6,
+  "short": "Split each topic on dots and store subscriptions in a trie. Match the pattern once, when subscribing, so publish() does not check every pattern. Say that exact-match topics are simpler and faster, and that wildcards cost memory.",
+  "long": "<p>Store each subscription under its pattern. On subscribe, split <code>order.*</code> into parts and insert them in a trie, with a node for <code>*</code>. On publish, walk the trie for the topic's parts: at each level follow both the exact child and any wildcard child. Collect the subscribers at the nodes you reach.</p><p>The cost is in the publish path, which now walks the trie instead of doing one dictionary lookup. For a few hundred patterns this is cheap. For millions, say that you would cache the match per topic and invalidate on subscribe.</p>",
+  "followups": [
+   "Should order.* match order.placed.v2?"
+  ],
+  "mistakes": [
+   "Matching every pattern with a regular expression on every publish"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-pubsub-08",
+  "q": "How would you make the broker survive a restart?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Write each message to an append-only log before it is delivered, and keep a per-subscriber offset. After a restart, each subscriber resumes from its offset. This is the model Kafka uses: a topic is a log and consumers track their own position.",
+  "long": "<p>The in-memory queues are lost on a crash, so durability needs the message on disk first. The broker appends each message to a log with a sequence number. Each subscriber stores the last sequence number it finished. On restart, it reads from that offset.</p><p>This changes the guarantees. A message is never lost once appended, and a subscriber can replay from any offset. The cost is storage, retention, and the duty to commit offsets only after the handler succeeds. Name Kafka's topic partitions and consumer groups as the production form of this design.</p>",
+  "followups": [
+   "When do you commit the offset: before or after the handler?"
+  ],
+  "mistakes": [
+   "Committing the offset before the handler runs, which loses the message if the handler crashes"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-pubsub-09",
+  "q": "Write subscribe and publish for an in-memory broker.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Keep a dict from topic to subscribers. Subscribe adds a handler to the list. Publish loops over a copy of the list and calls each handler. For a real answer, add a lock, and move each handler call onto its own queue and worker.",
+  "long": "<p>The minimal version is a few lines:</p><pre><code class=\"py\">from collections import defaultdict\n\nclass PubSub:\n    def __init__(self):\n        self._subs = defaultdict(list)\n\n    def subscribe(self, topic, handler):\n        self._subs[topic].append(handler)\n\n    def publish(self, topic, payload):\n        for handler in list(self._subs[topic]):\n            handler(payload)</code></pre><p>Say what this does wrong: a slow handler blocks the publisher, a raising handler stops the loop, and concurrent subscribe calls can race. Then show the fixes: a lock for the table, a copy before the loop, a try around each handler, and a queue per subscriber. The full version is on this page.</p>",
+  "followups": [
+   "Why copy the list before iterating?"
+  ],
+  "mistakes": [
+   "Iterating the live list while a handler unsubscribes itself"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-pubsub-10",
+  "q": "How is in-process pub-sub different from a message broker across machines?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "In process, the queue is memory and a crash loses it; delivery is at most once. Across machines, a network can fail after delivery but before the ack, so the broker retries, which means duplicates. A managed broker adds acks, retries, persistence and ordering keys.",
+  "long": "<p>The in-process broker has one failure domain. If the process dies, every queue dies with it, and no message is half delivered. That makes delivery simple: at most once, with no ack.</p><p>A networked broker has several failure domains. The message can be delivered, the handler can run, and the ack can be lost on the way back. The broker cannot tell this from a lost message, so it retries. The result is at-least-once delivery, with duplicates. Redis Pub/Sub, by contrast, does not persist messages: a subscriber that is offline misses them. Name the trade-off for each option: Redis is fast and simple, a managed queue is durable with duplicates, and a log such as Kafka keeps messages for replay.</p>",
+  "followups": [
+   "How would you make a handler safe under duplicates?"
+  ],
+  "mistakes": [
+   "Calling a Redis Pub/Sub subscription durable"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

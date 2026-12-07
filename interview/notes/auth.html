@@ -1,0 +1,345 @@
+<p class="key">Interviewers check that you can choose between server-side sessions and signed tokens (JWT) and say what each one can and cannot do, that you know the parts of an OAuth 2.0 flow and why PKCE is needed, and that you can say what OpenID Connect adds on top. They also check the basics people get wrong: how passwords are stored, where tokens live in the browser, and how a stolen token is limited. Expect "walk me through Login with Google" as a follow-up.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a hotel. A <b>session</b> is the room key card the front desk keeps a record for: to cancel your access, they deactivate the card in their system. A <b>JWT</b> is a signed wristband that lists your name, room and the time it expires: any staff member can check the signature without calling the desk, but once it is on your wrist, you cannot take it back before it expires. <b>OAuth 2.0</b> is the rule that lets a travel app book a room on your behalf without you giving it your passport. <b>OpenID Connect</b> is the part that says who you are, using a signed ID card from the same desk.</div>
+<div class="def"><b>Definition</b> <b>Authentication</b> proves who the user is. <b>Authorisation</b> decides what that user may do. A <b>session</b> stores the user's state on the server and gives the browser a random id in a cookie. A <b>JWT</b> (JSON Web Token, RFC 7519) is a signed, self-contained set of claims. <b>OAuth 2.0</b> (RFC 6749) lets a client get limited access to a user's resources, and <b>OpenID Connect (OIDC)</b> adds a standard identity token on top.</div>
+<ul>
+<li><b>Sessions</b> are easy to revoke (delete the record) and keep data on the server. They need a shared store when you run many servers.</li>
+<li><b>JWTs</b> are stateless: any server with the key can check them. They are hard to revoke before expiry, and they are readable by anyone who holds them.</li>
+<li><b>Never store passwords</b> in plain text or with fast hashes. Use a slow, salted password hash (Argon2id first, then scrypt or bcrypt).</li>
+<li><b>OAuth 2.0 is about delegated access</b>, not login. Login (identity) is what OIDC adds.</li>
+<li><b>For a browser app today:</b> authorization code flow with PKCE, tokens kept out of JavaScript, short-lived access tokens and rotated refresh tokens.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Session id</h3><p>A long random string (at least 128 bits, usually 256) kept in a cookie. The server maps it to the user. The cookie is <b>HttpOnly</b> (JavaScript cannot read it), <b>Secure</b> (HTTPS only) and <b>SameSite</b> (not sent on most cross-site requests).</p></div>
+<div><h3>JWT structure</h3><p>Three base64url parts separated by dots: a <b>header</b> (the algorithm), a <b>payload</b> (the claims) and a <b>signature</b>. The payload is readable by anyone; the signature only proves it was not changed.</p></div>
+<div><h3>Claims that matter</h3><p><code>sub</code> (who), <code>exp</code> (expiry time), <code>iat</code> (issued at), <code>aud</code> (which API it is for), <code>iss</code> (who issued it). A verifier must check <code>exp</code>, <code>aud</code> and <code>iss</code>, not just the signature.</p></div>
+<div><h3>Roles in OAuth</h3><p>The <b>resource owner</b> is the user; the <b>client</b> is the app asking; the <b>authorization server</b> logs the user in and issues tokens; the <b>resource server</b> is the API that accepts the access token.</p></div>
+<div><h3>PKCE</h3><p><b>Proof Key for Code Exchange</b> (RFC 7636). The client makes a random secret, sends only its hash in the first request, and proves the secret in the second. A stolen authorization code is then useless to an attacker.</p></div>
+</div>
+<figure class="dg" data-type="seq"><pre>
+participants: Browser, App server, Auth server, API
+@num
+Browser -> Auth server: /authorize (client_id, redirect_uri, state, code_challenge)
+Auth server --> Browser: login page, user signs in
+Browser --> App server: redirect back with code and state
+App server -> Auth server: POST /token (code, code_verifier)
+Auth server --> App server: access token (short), refresh token, ID token
+App server -> API: request with Authorization: Bearer token
+API --> App server: 200 OK
+note App server, Auth server: the verifier proves the same client started the flow
+</pre><figcaption>Figure. Authorization code flow with PKCE. The browser only ever carries the code; the tokens travel server to server.</figcaption></figure>
+<figure class="dg" data-type="flow"><pre>
+Session cookie -> Server: sid (HttpOnly, Secure)
+Server -> Session store: lookup sid, check idle timeout
+Session store = Redis, key per session, TTL
+JWT -> API: Bearer token
+API -> Signature check: key, alg pinned to HS256 or RS256
+Signature check -> Claims check: exp, aud, iss
+Claims check -> Handler: sub becomes the user
+@hi Session store
+</pre><figcaption>Figure. The two ways a request proves who it is. A session needs a store lookup; a JWT needs only the key, which is why it scales without shared state.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>How a session login works on a single web app, then how a token flow differs:</p>
+<ol class="steps">
+<li><b>Check the password.</b> Look up the user by email, then verify the password against a stored salted hash in constant time. Return the same error for "no such user" and "wrong password", and rate-limit attempts.</li>
+<li><b>Create the session.</b> Generate a random id with <code>secrets.token_urlsafe(32)</code>, store <code>id -&gt; user, expiry</code> in Redis or the database, and <b>issue a new id</b> at login so an attacker-chosen id cannot be reused (session fixation).</li>
+<li><b>Set the cookie.</b> <code>Set-Cookie: sid=...; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=...</code>. Each later request sends it automatically.</li>
+<li><b>Check each request.</b> Look up the id, check the idle and absolute timeouts, and load the user. Unknown or expired ids get 401.</li>
+<li><b>Log out.</b> Delete the server-side record and clear the cookie. This takes effect everywhere at once, which is the main advantage over JWTs.</li>
+</ol>
+<p>The token path (for an API used by a web or mobile app) replaces step 2 with a signed token: the server returns a short-lived access JWT and a longer refresh token. The API verifies the JWT with the key and never touches a session store. When the access token expires, the client trades the refresh token for a new pair, and the old refresh token is revoked (rotation), so a stolen refresh token is detected when it is reused.</p>
+
+<h3>Going deeper: the OAuth 2.0 grant types</h3>
+<ul>
+<li><b>Authorization code with PKCE</b>: the default for browser apps, mobile apps and server apps. The code is exchanged on the back channel.</li>
+<li><b>Client credentials</b>: a service calls another service as itself, with no user. Used for machine-to-machine calls.</li>
+<li><b>Device code</b>: for devices with no keyboard (TVs, CLI tools). The user approves on a phone.</li>
+<li><b>Implicit and resource owner password</b>: older flows. OAuth 2.0 Security Best Current Practice (RFC 9700) says do not use them; OAuth 2.1 drops them.</li>
+</ul>
+<h3>Going deeper: what OpenID Connect adds</h3>
+<p>Add the <code>openid</code> scope and the authorization server also returns an <b>ID token</b>: a signed JWT that says who the user is, with <code>sub</code>, <code>aud</code> (your client id), <code>nonce</code> (to stop replay) and <code>iss</code>. The client verifies it, then logs the user in. The access token is for APIs; the ID token is for the client. Never send an ID token to an API as if it were an access token. The discovery document at <code>/.well-known/openid-configuration</code> lists every endpoint and the signing keys (JWKS).</p>
+
+<h2>Hands-on</h2>
+<h3>Session login, lookup and logout</h3>
+<pre><code class="py">import secrets
+import time
+
+SESSIONS = {}          # in production: Redis, with a TTL on each key
+IDLE_SECONDS = 1800    # 30 minutes without activity
+
+
+def login(user_id: str) -> str:
+    sid = secrets.token_urlsafe(32)          # 256 bits of randomness
+    SESSIONS[sid] = {"user": user_id, "last_seen": time.time()}
+    return sid                                # sent as a cookie
+
+
+def current_user(sid: str):
+    s = SESSIONS.get(sid)
+    if s is None or time.time() - s["last_seen"] &gt; IDLE_SECONDS:
+        SESSIONS.pop(sid, None)
+        return None
+    s["last_seen"] = time.time()              # sliding idle timeout
+    return s["user"]
+
+
+def logout(sid: str) -> None:
+    SESSIONS.pop(sid, None)                   # server-side revocation
+
+
+sid = login("user-42")
+print("session id length:", len(sid))
+print("lookup:", current_user(sid))
+logout(sid)
+print("after logout:", current_user(sid))</code></pre>
+<pre><code class="txt">session id length: 43
+lookup: user-42
+after logout: None</code></pre>
+<p>Logout works because the server forgets the id. Nothing the browser holds can make the id valid again.</p>
+
+<h3>Password storage: a salted, slow hash</h3>
+<pre><code class="py">import hashlib
+import hmac
+import os
+
+def hash_password(password: str) -> str:
+    salt = os.urandom(16)                     # unique per user
+    key = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000)
+    return salt.hex() + "$" + key.hex()
+
+def check_password(password: str, stored: str) -> bool:
+    salt_hex, key_hex = stored.split("$")
+    key = hashlib.pbkdf2_hmac("sha256", password.encode(),
+                              bytes.fromhex(salt_hex), 600_000)
+    return hmac.compare_digest(key.hex(), key_hex)
+
+stored = hash_password("correct horse battery")
+print("right password:", check_password("correct horse battery", stored))
+print("wrong password:", check_password("guess", stored))</code></pre>
+<pre><code class="txt">right password: True
+wrong password: False</code></pre>
+<p>PBKDF2 is in the standard library, so this runs anywhere. The OWASP Password Storage Cheat Sheet lists Argon2id first (at least 19 MiB of memory, 2 iterations, parallelism 1) and PBKDF2-HMAC-SHA256 with 600,000 iterations as an alternative. The slowness is the point: one guess costs the attacker about 0.2 seconds of CPU here, not microseconds. <code>hmac.compare_digest</code> compares in constant time, so the check does not leak how many characters matched.</p>
+
+<h3>A JWT by hand: sign, verify, reject tampering</h3>
+<p>A JWT is three base64url parts, and the signature is an HMAC over the first two. This is the whole mechanism, with only the standard library.</p>
+<pre><code class="py">import base64
+import hashlib
+import hmac
+import json
+import time
+
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def b64url_decode(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+SECRET = b"change-me-long-random-secret"
+
+
+def issue(sub: str, ttl: int = 900) -> str:
+    header = {"alg": "HS256", "typ": "JWT"}
+    now = int(time.time())
+    claims = {"sub": sub, "iat": now, "exp": now + ttl}
+    signing_input = (b64url(json.dumps(header).encode()) + "." +
+                     b64url(json.dumps(claims).encode()))
+    sig = hmac.new(SECRET, signing_input.encode(), hashlib.sha256)
+    return signing_input + "." + b64url(sig.digest())
+
+
+def verify(token: str) -> dict:
+    head_b64, body_b64, sig_b64 = token.split(".")
+    header = json.loads(b64url_decode(head_b64))
+    if header.get("alg") != "HS256":          # never trust the header alone
+        raise ValueError("unexpected alg")
+    expected = hmac.new(SECRET, f"{head_b64}.{body_b64}".encode(),
+                        hashlib.sha256).digest()
+    if not hmac.compare_digest(expected, b64url_decode(sig_b64)):
+        raise ValueError("bad signature")
+    claims = json.loads(b64url_decode(body_b64))
+    if claims["exp"] &lt; time.time():
+        raise ValueError("token expired")
+    return claims
+
+
+token = issue("user-42")
+print("token parts:", len(token.split(".")))
+print("claims:", verify(token)["sub"])
+print("header:", json.loads(b64url_decode(token.split(".")[0])))
+
+tampered = token.split(".")
+tampered[1] = b64url(json.dumps({"sub": "admin", "iat": 0,
+                                 "exp": 9999999999}).encode())
+try:
+    verify(".".join(tampered))
+except ValueError as e:
+    print("tampered:", e)
+
+expired = issue("user-42", ttl=-5)
+try:
+    verify(expired)
+except ValueError as e:
+    print("expired:", e)</code></pre>
+<pre><code class="txt">token parts: 3
+claims: user-42
+header: {'alg': 'HS256', 'typ': 'JWT'}
+tampered: bad signature
+expired: token expired</code></pre>
+<p>Three things to notice. The payload is only base64, so anyone can read it: never put secrets in claims. Changing the payload breaks the signature. And the verifier pins the algorithm instead of trusting the header, which blocks the classic <code>alg: none</code> attack. In production use a maintained library such as PyJWT, and call it with the allowed algorithms, for example <code>jwt.decode(token, key, algorithms=["RS256"], audience="orders-api")</code>, which also checks <code>exp</code> and <code>aud</code>.</p>
+
+<h3>PKCE: the challenge from the verifier</h3>
+<pre><code class="py">import base64
+import hashlib
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+# The client keeps the verifier secret until the token request.
+verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+challenge = b64url(hashlib.sha256(verifier.encode()).digest())
+print("code_challenge (S256):", challenge)</code></pre>
+<pre><code class="txt">code_challenge (S256): E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM</code></pre>
+<p>The values come from RFC 7636, Appendix B. The first request carries only the challenge. The token request carries the verifier, and the server hashes it and compares. An attacker who intercepted the code cannot produce the verifier.</p>
+
+<h3>The cookie that carries the session</h3>
+<pre><code class="txt">Set-Cookie: sid=q8Vt...43chars; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=1800
+
+GET /account HTTP/1.1
+Host: app.example.com
+Cookie: sid=q8Vt...43chars</code></pre>
+<p><code>HttpOnly</code> keeps the value away from JavaScript, which limits what an XSS bug can steal. <code>SameSite=Lax</code> stops most cross-site form posts from carrying the cookie, which is the main defence against CSRF; add a CSRF token for state-changing forms if you need stronger protection.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app
+tier Edge: API gateway, Load balancer
+tier Identity: Auth server, Social login
+tier Services: Orders API, Admin API
+tier Data: User DB, Session store
+Web app -> Load balancer: HTTPS, session cookie
+Mobile app -> Load balancer: HTTPS, Bearer token
+Load balancer -> API gateway: forward
+API gateway -> Orders API: verify JWT
+API gateway -> Admin API: verify JWT, check role
+Web app --> Auth server: OIDC login with PKCE
+Social login --> Auth server: federated sign-in
+Auth server -> User DB: credentials
+Auth server -> Session store: sessions
+@hi Auth server
+</pre><figcaption>Simplified. The auth server is the only place that checks passwords; APIs trust tokens it issues, and each API checks roles itself.</figcaption></figure>
+<p><b>How it scales.</b> JWT verification needs only the public key, so every API server verifies tokens on its own. Cache the JWKS (signing keys) and refresh it on an unknown <code>kid</code>. Sessions need a shared store such as Redis, with a TTL per key, so expiry is handled by the store.</p>
+<p><b>How it fails.</b> A stolen access token works until it expires, so keep access tokens to 5 to 15 minutes. A leaked signing key lets an attacker forge any token, so rotate keys and keep them in a secrets manager. A session store outage logs everyone out, so decide whether to fail closed. A clock skew of minutes makes valid tokens look expired or not yet valid.</p>
+<p><b>How you monitor it.</b> Failed logins per account and per IP, token verification failures by reason (expired, bad signature, wrong audience), refresh token reuse events, session count, and sign-in from new locations or devices.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Typical value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Session id entropy</td><td>128 bits or more</td><td>256 bits with token_urlsafe(32)</td></tr>
+<tr><td>Access token lifetime</td><td>5 to 15 minutes</td><td>short, so theft is time-limited</td></tr>
+<tr><td>Refresh token lifetime</td><td>days to weeks</td><td>rotated on every use</td></tr>
+<tr><td>PBKDF2-SHA256</td><td>600,000 iterations</td><td>OWASP guidance; higher if hardware allows</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>One CPU core, one hash of about 0.2 s</span> checks about 1 ÷ 0.2 = <b>5 guesses per second</b>, against billions per second for an unsalted fast hash on a GPU</p>
+
+<h2>Design it</h2>
+<p>For a product with a web app, a mobile app and an admin console, the auth design needs a user model, a session or token store, and a clear rule about where each token is accepted.</p>
+<figure class="dg" data-type="class"><pre>
+class User
+  - id: uuid
+  - email: str
+  - password_hash: str
+  - roles: list
+  - mfa_enabled: bool
+class Session
+  - sid: str
+  - user_id: uuid
+  - expires_at: datetime
+class RefreshToken
+  - token_hash: str
+  - user_id: uuid
+  - family_id: uuid
+  - revoked: bool
+AuthService ..> User : verifies
+AuthService *-- Session : creates
+AuthService *-- RefreshToken : rotates
+</pre><figcaption>Figure. Store only a hash of each refresh token, and group rotated tokens into a family: reuse of a revoked token revokes the whole family.</figcaption></figure>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass
+class TokenPair:
+    access_token: str        # JWT, 15 minutes, sent as Bearer
+    refresh_token: str       # opaque, 30 days, stored hashed
+
+def refresh(store, presented_hash: str) -> TokenPair:
+    row = store.find(presented_hash)
+    if row is None:
+        raise PermissionError("unknown refresh token")
+    if row.revoked:
+        store.revoke_family(row.family_id)   # reuse: likely theft
+        raise PermissionError("refresh token reused")
+    store.revoke(row)                         # rotate: one use only
+    return store.issue_pair(row.user_id, row.family_id)</code></pre>
+<p>The refresh function shows the important rule: a refresh token is used once. If an old one comes back, someone else has it, so the whole family is revoked and the user signs in again.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Server session</td><td>One web app, instant logout is needed</td><td>Shared store; sticky or shared state across servers</td></tr>
+<tr><td>JWT access token</td><td>Many APIs or services verify the same user</td><td>Hard to revoke before expiry; claims are readable</td></tr>
+<tr><td>OAuth with PKCE</td><td>Third-party login, or your app calls APIs for a user</td><td>More moving parts; redirect and token handling to get right</td></tr>
+<tr><td>OIDC</td><td>You need to know who the user is (login)</td><td>Use a provider or a tested library; do not hand-roll</td></tr>
+</tbody>
+</table>
+<p>To pick, ask who checks the token and whether you need to cut access immediately. A single web app with one database can use sessions and sleep well. A platform with a web app, a mobile app and several APIs usually uses OIDC for login and short-lived JWTs for the APIs, with refresh rotation. Store tokens in an HttpOnly cookie behind a backend-for-frontend if the risk of XSS is high; keeping them in JavaScript memory is the next best choice.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: storing JWTs in localStorage.</b> Any XSS bug can read them. Prefer an HttpOnly cookie through a backend for the browser, and keep access tokens short.</div>
+<div class="trap"><b>Pitfall: trusting the alg in the header, or skipping aud and iss.</b> Accepting "none" or an RSA key as an HMAC secret lets an attacker forge tokens. Pin the algorithm, check the audience and the issuer.</div>
+<div class="trap"><b>Pitfall: "logout" that only deletes the browser's token.</b> A JWT stays valid until it expires. Keep access tokens short and revoke refresh tokens on logout.</div>
+<div class="trap"><b>Pitfall: login that reveals which emails exist.</b> Different errors for "no account" and "wrong password" let attackers enumerate users. Return one message and rate-limit by account and by IP.</div>
+<div class="mine"><b>From my projects: Brihat Infotech</b> On the live session platform, I worked on the authentication and the multi-tenant, role-based authorisation in the Node.js backend. The interview point is the second half: authentication says who the user is, but each request must also check the role and the tenant, so a user of one tenant cannot act on another tenant's data. <a data-proj="brihat">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How were tokens or sessions issued and checked, where were roles stored, and how was tenant scope enforced on each query? Have the middleware and the check from the code ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A session keeps state on the server and uses a random id in an HttpOnly, Secure, SameSite cookie; logout deletes it.</li>
+<li>A JWT is header, payload and signature. The payload is readable; the signature only proves it is unchanged.</li>
+<li>Verify a JWT's signature with a pinned algorithm, then check exp, aud and iss.</li>
+<li>Passwords need a salted, slow hash: Argon2id first, then scrypt, bcrypt or PBKDF2 with a high iteration count.</li>
+<li>OAuth 2.0 delegates access; the browser flow uses the authorization code with PKCE, and the state parameter stops CSRF on the redirect.</li>
+<li>OIDC adds an ID token for login; APIs take access tokens; refresh tokens rotate and reuse revokes the family.</li>
+</ul></div>
+<details class="quiz"><summary>What is the main advantage of a server-side session over a JWT?</summary><p>Instant revocation: deleting the server record ends access everywhere at once. A JWT stays valid until it expires unless you add a denylist, which brings back state.</p></details>
+<details class="quiz"><summary>What do HttpOnly, Secure and SameSite each protect against?</summary><p>HttpOnly hides the cookie from JavaScript (limits XSS theft). Secure sends it only over HTTPS (prevents plaintext exposure). SameSite limits sending it on cross-site requests (main CSRF defence).</p></details>
+<details class="quiz"><summary>What are the three parts of a JWT, and which one proves integrity?</summary><p>Header (algorithm and type), payload (claims) and signature. The signature proves integrity: a changed header or payload no longer matches it.</p></details>
+<details class="quiz"><summary>Why must a verifier pin the algorithm?</summary><p>If it trusts the header, an attacker can set alg to none, or switch an RS256 token to HS256 and sign with the public key as the secret. Pinning the expected algorithm blocks both.</p></details>
+<details class="quiz"><summary>What does PKCE protect against?</summary><p>Interception of the authorization code. The client sends only a hash (code_challenge) in the first request and proves the secret verifier in the token request, so a stolen code cannot be exchanged.</p></details>
+<details class="quiz"><summary>What is the state parameter for in OAuth?</summary><p>It is a random value sent on the authorize request and checked on the redirect back. A mismatch means the redirect was not started by this client, which blocks CSRF-style login attacks.</p></details>
+<details class="quiz"><summary>What does OpenID Connect add to OAuth 2.0?</summary><p>An ID token (a signed JWT with the user's identity, bound to your client through aud and a nonce), the openid scope, a UserInfo endpoint, and discovery metadata at /.well-known/openid-configuration.</p></details>
+<details class="quiz"><summary>Why should passwords be hashed with a slow function?</summary><p>Each guess then costs real CPU time, so offline cracking of a leaked database is slow. A unique salt per user also stops precomputed tables from working.</p></details>
+<details class="quiz"><summary>What is refresh token rotation?</summary><p>Each refresh token works once. Using it returns a new refresh token and revokes the old one. If a revoked token is presented again, it is likely stolen, so the whole token family is revoked.</p></details>
+<details class="quiz"><summary>Why is the authorization code flow preferred over the implicit flow?</summary><p>The code is exchanged on a back channel with a client secret or PKCE verifier, so tokens never appear in the browser URL. The implicit flow returns tokens in the URL and is now discouraged.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc6749">RFC 6749: The OAuth 2.0 Authorization Framework</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc7636">RFC 7636: Proof Key for Code Exchange (PKCE)</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9700">RFC 9700: Best Current Practice for OAuth 2.0 Security</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc7519">RFC 7519: JSON Web Token (JWT)</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8725">RFC 8725: JSON Web Token Best Current Practices</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6750">RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage</a>, IETF</li>
+<li><a href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect Core 1.0</a>, OpenID Foundation</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">Session Management Cheat Sheet</a>, OWASP</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">Password Storage Cheat Sheet</a>, OWASP</li>
+<li><a href="https://docs.python.org/3/library/hashlib.html">hashlib and hmac</a>, Python docs</li>
+</ul>

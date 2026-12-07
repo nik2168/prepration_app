@@ -1,0 +1,241 @@
+<p class="key">Interviewers check that you can name the specific way plain RAG fails (the question is vague, needs two documents, the first search was poor, or the corpus is too large to fit a single pass) and that you pick the smallest advanced pattern that fixes it. They also check cost: every extra retrieval or model call adds latency and money, so a senior answer caps the loops and measures each change.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Basic RAG is a student who searches once, copies what they find, and writes an answer. Advanced RAG is a good researcher. They rephrase a vague question, split a big question into smaller ones, check whether the pages they found are any use, look somewhere else if not, and only then write. Each extra step costs time, so a good researcher stops as soon as the answer is solid.</div>
+<div class="def"><b>Definition</b> Advanced RAG is any retrieval-augmented generation pattern that changes the <b>query</b> (rewrite, split, expand), the <b>index</b> (richer chunks, metadata, a knowledge graph), or the <b>control loop</b> (route, grade, retry, let an agent decide when to search).</div>
+<ul>
+<li><b>Start from the failure:</b> name it first (vague query, multi-hop, bad first retrieval, too much context) and pick the pattern for that failure.</li>
+<li><b>Query rewriting</b> and <b>multi-query</b> fix vague or phrased-badly questions; they are cheap and usually the first thing to add.</li>
+<li><b>Corrective and agentic loops</b> fix bad first retrievals and multi-hop questions, but each round adds a model call, so cap them at two or three.</li>
+<li><b>GraphRAG and contextual chunks</b> change what the index holds; they cost more to build and must be re-run when the corpus changes.</li>
+<li><b>Measure each step</b> on the same labelled set. A pattern that does not raise recall or answer quality is extra latency with no benefit.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Query side</h3><p><b>Rewrite</b> the question into a standalone search (turn "and the fee for that?" into the full question). <b>Multi-query</b> generates three to five variants and fuses their results. <b>Step-back</b> asks a broader question first to fetch background. <b>HyDE</b> has the model write a fake answer and searches with that text.</p></div>
+<div><h3>Index side</h3><p><b>Contextual chunks</b> prepend a short summary of the document to each chunk before embedding. <b>Parent-child</b> search finds a small chunk and returns its larger parent. <b>Late chunking</b> embeds the whole document first and splits afterwards, so each chunk keeps context. <b>Metadata</b> (date, section, department) is used as a filter.</p></div>
+<div><h3>Control side</h3><p><b>Routing</b> sends a question to the right index or tool. <b>Corrective RAG</b> grades each retrieved chunk and, if the set is weak, rewrites the query or falls back to a web search. <b>Self-RAG</b> trains or prompts the model to decide when to retrieve and to critique its own answer. <b>Agentic RAG</b> gives the search as a tool and lets the model call it several times.</p></div>
+<div><h3>Structure side</h3><p><b>GraphRAG</b> extracts entities and relations from the corpus into a graph, groups them into communities, and writes summaries that answer questions about the whole collection. It is strong for "what are the main themes" and weak for simple lookups.</p></div>
+<div><h3>Context side</h3><p>A bigger context window does not remove the need for retrieval. Models use facts placed in the middle of a long prompt less reliably, so the final context should be short and ordered. <b>Cache-augmented generation (CAG)</b> loads a small, stable corpus into the prompt once and reuses the cached state, skipping retrieval altogether.</p></div>
+</div>
+
+<figure class="dg" data-type="flow"><pre>
+User question -> Rewrite: standalone query
+Rewrite -> Retrieve: hybrid search, top 20
+Retrieve -> Grade: are the chunks relevant?
+Grade -> Generate: enough evidence
+Grade --> Web search: weak evidence
+Web search --> Generate
+Generate -> Answer with citations
+Round limit = 2 searches
+@hi Grade
+</pre><figcaption>Figure. A corrective loop: grade the evidence before writing, and fall back when it is weak. Cap the number of rounds so latency stays bounded.</figcaption></figure>
+
+<h3>Which pattern for which failure</h3>
+<table>
+<thead><tr><th>Failure you measured</th><th>First thing to try</th></tr></thead>
+<tbody>
+<tr><td>Vague or follow-up question</td><td>Query rewrite with chat history</td></tr>
+<tr><td>Needs two or three facts from different documents</td><td>Decompose into sub-questions, retrieve each</td></tr>
+<tr><td>First search found nothing useful</td><td>Multi-query, or corrective grading</td></tr>
+<tr><td>Right chunk found, but cut off from its context</td><td>Parent-child or contextual chunks</td></tr>
+<tr><td>"What are the main themes across all reports"</td><td>GraphRAG or summary indexes</td></tr>
+</tbody>
+</table>
+
+<h2>How it works</h2>
+<p>Take the question "Compare the travel claim rules for Hyderabad and Bengaluru offices, and tell me which is stricter." A plain search returns chunks about one city and the model answers from that. An agentic or corrective loop runs like this.</p>
+<ol class="steps">
+<li><b>Decompose.</b> The model splits the question into two sub-questions, one per office, and notes that the final answer needs a comparison.</li>
+<li><b>Retrieve per sub-question.</b> Each sub-question runs its own hybrid search, filtered by the office metadata. Each returns its top 20.</li>
+<li><b>Grade.</b> A cheap grader scores each chunk as relevant, partly relevant or irrelevant. If one office has no relevant chunks, the loop rewrites that sub-question once, with different words, and searches again.</li>
+<li><b>Stop or loop.</b> The loop ends when both sides have evidence or after two rounds. After two rounds with weak evidence, the system says which side it could not find instead of guessing.</li>
+<li><b>Generate.</b> The model writes the comparison, citing a chunk for each claim. A final check confirms each cited chunk supports the sentence it is attached to.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: User, Agent, Search tool, Grader, LLM
+@num
+User -> Agent: compare two office rules
+Agent -> LLM: split into sub-questions
+LLM --> Agent: Hyderabad, Bengaluru
+Agent -> Search tool: Hyderabad rules, filter city
+Search tool --> Agent: 20 chunks
+Agent -> Grader: score chunks
+Grader --> Agent: weak for Bengaluru
+Agent -> Search tool: rewritten Bengaluru query
+Search tool --> Agent: 20 chunks
+Agent -> LLM: write answer from graded chunks
+LLM --> User: comparison with citations
+</pre><figcaption>Figure. The agent searches as often as needed, but each round is a visible cost, so the loop has a hard limit.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Small-to-big retrieval: search small, return the parent</h3>
+<p>Small chunks match a question precisely. Returning the parent section gives the model the sentence that says what the match is about. This runs as is; a keyword-overlap score stands in for a real search.</p>
+<pre><code class="py">CHUNKS = {
+    "c1": {"parent": "P1", "text": "Casual leave: 12 days a year, no carry forward."},
+    "c2": {"parent": "P1", "text": "Sick leave needs a doctor note after 2 days."},
+    "c3": {"parent": "P2", "text": "Travel claims are paid within 30 days."},
+}
+PARENTS = {
+    "P1": "Leave policy. Casual leave: 12 days a year, no carry forward. "
+          "Sick leave needs a doctor note after 2 days.",
+    "P2": "Travel policy. Travel claims are paid within 30 days of submission.",
+}
+
+def search(query, k=2):
+    words = set(query.lower().split())
+    ranked = sorted(CHUNKS, key=lambda c: -len(words & set(CHUNKS[c]["text"].lower().split())))
+    return ranked[:k]
+
+def small_to_big(query):
+    seen, out = set(), []
+    for cid in search(query):
+        pid = CHUNKS[cid]["parent"]
+        if pid not in seen:          # two chunks from one parent return it once
+            seen.add(pid)
+            out.append(PARENTS[pid])
+    return out
+
+for passage in small_to_big("how many casual leave days"):
+    print(passage)</code></pre>
+<pre><code class="txt">Leave policy. Casual leave: 12 days a year, no carry forward. Sick leave needs a doctor note after 2 days.</code></pre>
+<p>Both top chunks share parent P1, so the parent appears once. The model now sees the full leave rule instead of one fragment. In production, the keyword overlap is replaced by hybrid retrieval, and the parent store is a separate table.</p>
+
+<h3>A grader prompt for corrective RAG</h3>
+<p>The grader is a separate, cheap model call with a narrow job. Keep its output to a fixed label so the loop can branch on it.</p>
+<pre><code class="txt">You are checking retrieved text. Question: {question}
+Passage: {chunk}
+Does the passage contain information that helps answer the question?
+Reply with exactly one word: RELEVANT, PARTIAL or IRRELEVANT.</code></pre>
+<p>Test the grader on a labelled set before trusting it. A grader that marks everything RELEVANT silently turns corrective RAG into plain RAG.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Chat UI, Voice channel
+tier Services: Router, Rewriter, Agent loop
+tier Retrieval: Hybrid search, Graph store
+tier Models: Answer LLM, Small grader LLM
+tier Data: Document store, Vector index, Cache
+Chat UI -> Router: question
+Voice channel -> Router: question
+Router -> Rewriter: needs rewrite
+Rewriter -> Agent loop: standalone query
+Agent loop -> Hybrid search: sub-queries
+Agent loop -> Graph store: relations
+Agent loop -> Small grader LLM: grade chunks
+Agent loop -> Answer LLM: final answer
+Hybrid search -> Vector index: ANN
+Hybrid search -> Document store: keywords
+Agent loop -> Cache: rewrites and answers
+@hi Agent loop
+</pre><figcaption>Figure. The loop sits in the services tier and calls retrieval and small models; the cache removes repeated rewrites and answers.</figcaption></figure>
+
+<p><b>How it scales.</b> Each round costs a retrieval call and at least one model call. Run sub-queries in parallel, cache rewrites by normalised question, and send the grader a small model. A global budget (for example at most three searches and 8 seconds) stops a runaway loop. GraphRAG indexing is a batch job: it runs on ingest and is expensive to rebuild, so schedule it.</p>
+<p><b>How it fails.</b> The grader is wrong and keeps a bad chunk: check its labels on a sample each week. The rewrite drifts from the user's intent: keep the original question in the prompt, not only the rewrite. The web fallback returns unvetted pages: restrict it to allowed domains and show the source. The budget runs out: return the best evidence so far and say what is missing.</p>
+<p><b>How you monitor it.</b> Log the number of rounds per answer, the share of answers that used the fallback, latency at p50 and p95, and the grader's label distribution. A sudden rise in rounds usually means the index changed or a document went missing.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Typical value</th></tr></thead>
+<tbody>
+<tr><td>Searches per answer (cap)</td><td>2 to 3</td></tr>
+<tr><td>Multi-query variants</td><td>3 to 5</td></tr>
+<tr><td>Contextual chunk prefix</td><td>One or two sentences per chunk</td></tr>
+<tr><td>Anthropic's contextual retrieval results</td><td>About 49% fewer failed retrievals with contextual embeddings and BM25, about 67% with reranking, on their test sets</td></tr>
+</tbody>
+</table>
+<p>The last row is a reported result on Anthropic's own evaluation sets. Quote it as a published figure, not as a guarantee for your data.</p>
+
+<h2>Design it</h2>
+<p>The control loop is the part interviewers ask you to design. Keep each step behind a small interface so you can test the loop with fake retrievers and a fake grader.</p>
+<figure class="dg" data-type="class"><pre>
+interface Retriever
+  + search(query: str, filters: dict): list
+interface Grader
+  + grade(question: str, chunk: str): str
+class Rewriter
+  + rewrite(question: str, history: list): str
+class CorrectiveLoop
+  - max_rounds: int
+  + answer(question: str): list
+CorrectiveLoop o-- Retriever : searches
+CorrectiveLoop o-- Grader : checks
+CorrectiveLoop o-- Rewriter : rewrites
+</pre><figcaption>Figure. The loop depends on three interfaces, so the grader or the retriever can be swapped without touching the control flow.</figcaption></figure>
+<pre><code class="py">class CorrectiveLoop:
+    def __init__(self, retriever, grader, rewriter, max_rounds=2):
+        self.retriever, self.grader = retriever, grader
+        self.rewriter, self.max_rounds = rewriter, max_rounds
+
+    def answer(self, question, history=()):
+        query = self.rewriter.rewrite(question, history)
+        evidence = []
+        for _ in range(self.max_rounds):
+            chunks = self.retriever.search(query, {})
+            good = [c for c in chunks
+                    if self.grader.grade(question, c) == "RELEVANT"]
+            evidence += good
+            if evidence:
+                break
+            query = self.rewriter.rewrite(question, history + [query])
+        return evidence    # empty means: say we could not find it</code></pre>
+<p>Notice what the loop returns when evidence is empty. The caller must handle that case; it should never fall through to an answer written from nothing.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Query rewrite</td><td>Follow-ups, vague questions</td><td>One small model call</td></tr>
+<tr><td>Multi-query with RRF</td><td>Recall is low on phrasing</td><td>3 to 5 searches per question</td></tr>
+<tr><td>HyDE</td><td>Queries are short, documents are long</td><td>One generation; can invent wrong facts</td></tr>
+<tr><td>Corrective or self-RAG</td><td>Bad first retrievals are common</td><td>Grader calls and latency per round</td></tr>
+<tr><td>Agentic RAG</td><td>Multi-step questions over many sources</td><td>Unbounded cost without a budget; hard to test</td></tr>
+<tr><td>GraphRAG</td><td>Whole-corpus themes and relations</td><td>Costly indexing; rebuild on change</td></tr>
+<tr><td>CAG</td><td>Small, stable corpus that fits the context</td><td>Cache must be rebuilt on each change</td></tr>
+</tbody>
+</table>
+<p>To pick, measure plain RAG first, label where it fails, and add the one pattern that targets that failure. Put a budget on any loop. Say in the interview that agentic RAG is the most flexible and the hardest to test, so it is the last thing you add, not the first.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Rewriting without the original question</b> The rewrite can drift; after two rounds the search is about something else. Fix: keep the user's original question in the prompt and in the final answer step.</div>
+<div class="trap"><b>Pitfall: An unbounded agent loop</b> The model keeps searching when the answer is not there, and latency and cost climb. Fix: a round limit and a search budget, with a clear "I could not find this" exit.</div>
+<div class="trap"><b>Pitfall: HyDE inventing facts</b> The hypothetical answer can be wrong, and the search then finds documents that match the wrong facts. Fix: use it as one of several queries, and check recall against plain search.</div>
+<div class="trap"><b>Pitfall: A grader that always says yes</b> Corrective RAG then behaves like plain RAG but with extra cost. Fix: test the grader on labelled good and bad chunks before shipping.</div>
+<div class="trap"><b>Pitfall: Long context instead of retrieval</b> Putting the whole corpus into the prompt raises cost and can bury the fact the model needs. Fix: retrieve, order the chunks, and keep the final context short.</div>
+<p><b>Debugging order.</b> Log every rewrite, every search, every grader label and the final evidence. When an answer is wrong, find the first step where the right chunk was lost. That step is the one to fix.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Advanced RAG changes the query, the index or the control loop, and each change should target a failure you measured.</li>
+<li>Query rewriting and multi-query are the cheapest wins for vague or badly phrased questions.</li>
+<li>HyDE searches with a hypothetical answer; it helps with short queries but can invent facts.</li>
+<li>Corrective RAG grades retrieved chunks and retries or falls back when the evidence is weak.</li>
+<li>Agentic RAG lets the model search several times, so it needs a round limit and a budget.</li>
+<li>Small-to-big and contextual chunks change what each chunk carries; late chunking embeds first, then splits.</li>
+<li>GraphRAG answers corpus-wide questions but is costly to build and to rebuild.</li>
+<li>CAG skips retrieval for a small stable corpus, and works only while the corpus fits the context window.</li>
+</ul></div>
+<details class="quiz"><summary>What is query rewriting for?</summary><p>Turning a vague or follow-up question into a standalone search query, using the chat history, so retrieval finds the right chunks.</p></details>
+<details class="quiz"><summary>How does multi-query retrieval work?</summary><p>The model writes three to five phrasings of the question, each is searched, and the results are merged with a method such as Reciprocal Rank Fusion.</p></details>
+<details class="quiz"><summary>What is HyDE and what is its main risk?</summary><p>Hypothetical Document Embeddings: the model writes a fake answer and the search uses that text. The risk is that the fake answer contains wrong facts, which pulls in wrong documents.</p></details>
+<details class="quiz"><summary>What does corrective RAG add to a basic pipeline?</summary><p>A grader that checks each retrieved chunk for relevance. Weak evidence triggers a query rewrite, a retry, or a fallback source such as web search.</p></details>
+<details class="quiz"><summary>Why cap the number of agent loops?</summary><p>Each round adds retrieval and model calls, so latency and cost grow with each loop. A cap keeps the worst case bounded and forces a clear answer when evidence is missing.</p></details>
+<details class="quiz"><summary>What is small-to-big retrieval?</summary><p>Search over small chunks for precise matching, then return their larger parent section so the model sees the surrounding context.</p></details>
+<details class="quiz"><summary>What is contextual retrieval?</summary><p>Adding a short context sentence about where a chunk sits in its document before embedding and indexing it, so the chunk can be matched even when it does not name its topic.</p></details>
+<details class="quiz"><summary>What kind of question is GraphRAG built for?</summary><p>Questions about themes and relations across the whole corpus, such as main issues across many reports. It is weak for simple lookups and expensive to index.</p></details>
+<details class="quiz"><summary>When would you prefer CAG over RAG?</summary><p>When the corpus is small, changes rarely and fits in the context window, so loading it once and caching the state is simpler and faster than retrieving every time.</p></details>
+<details class="quiz"><summary>What is the first step when a multi-hop question fails?</summary><p>Check whether each needed fact is retrieved on its own. If not, decompose the question into sub-questions and retrieve for each, rather than tuning a single search.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/2312.10997">Gao et al., Retrieval-Augmented Generation for Large Language Models: A Survey (2023)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/2212.10496">Gao et al., Precise Zero-Shot Dense Retrieval without Relevance Labels (HyDE, 2022)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/2310.11511">Asai et al., Self-RAG: Learning to Retrieve, Generate and Critique (2023)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/2401.15884">Yan et al., Corrective Retrieval Augmented Generation (2024)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/2404.16130">Edge et al., From Local to Global: A Graph RAG Approach to Query-Focused Summarization (2024)</a>, arXiv</li>
+<li><a href="https://www.anthropic.com/news/contextual-retrieval">Introducing Contextual Retrieval</a>, Anthropic</li>
+<li><a href="https://arxiv.org/abs/2409.04701">Gunther et al., Late Chunking: Contextual Chunk Embeddings Using Long-Context Embedding Models (2024)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/2307.03172">Liu et al., Lost in the Middle: How Language Models Use Long Contexts (2023)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/2412.15605">Chan et al., Don't Do RAG: When Cache-Augmented Generation Is All You Need (2024)</a>, arXiv</li>
+</ul>

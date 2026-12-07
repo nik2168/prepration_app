@@ -1,0 +1,234 @@
+[
+ {
+  "id": "hld-news-feed-01",
+  "q": "How would you design a social media newsfeed service?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Start from the read-heavy shape: about 100 reads for each write. Store posts once, keep each user's feed as a list of post IDs in a Redis sorted set, and fan posts out to followers' feeds through a queue. Use a hybrid for celebrities, and hydrate only the page shown. Say the feed is eventually consistent by a few seconds.",
+  "long": "<p><b>1. Requirements.</b> Post, follow, home feed in pages, profile feed. Feed p99 under about 200 ms; new posts visible within seconds; no lost posts. Out of scope: ads, search, the ranking model.</p>\n<p><b>2. Estimates.</b> 200 M daily users, 10 feed opens each, so about 23k reads/s average and 70k at peak. 20 M posts a day is about 230 posts/s. Push turns each post into 200 feed inserts, so about 46k inserts/s.</p>\n<p><b>3. Read and write paths.</b> A post is stored and acknowledged, then a fan-out worker reads the follower list and ZADDs the post ID into each follower's feed. A feed read is one range read on the cache, then one batch read of post bodies for the page.</p>\n<p><b>4. Celebrities.</b> Above a follower threshold, a post is not pushed. Its author timeline is merged into the follower's feed when the feed is opened.</p>\n<p><b>5. Failure.</b> A queue absorbs spikes; a cache node is replicated and rebuilt from the follow graph; a retried fan-out is harmless because a ZADD of the same member is idempotent.</p>",
+  "followups": [
+   "How do you handle a celebrity with 50 million followers?",
+   "Time order or ranked?"
+  ],
+  "mistakes": [
+   "Fanning out synchronously inside the post API call",
+   "Storing full post bodies in every follower's feed"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh system design questions",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Top 30 system design interview questions 2026",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "hld-news-feed-02",
+  "q": "Compare fan-out on write and fan-out on read for a news feed. Which would you pick?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Fan-out on write copies each post into followers' feeds when it is created, so reads are cheap and writes are expensive. Fan-out on read merges posts from followed authors when the feed opens: cheap writes, expensive reads. I would pick write for normal accounts because feeds are read far more often than posts are written, and use read for celebrities.",
+  "long": "<table><thead><tr><th>Approach</th><th>Write</th><th>Read</th><th>Breaks when</th></tr></thead><tbody>\n<tr><td>Push</td><td>One insert per follower</td><td>One range read</td><td>An author has millions of followers</td></tr>\n<tr><td>Pull</td><td>One insert</td><td>One read per followed author, then a merge</td><td>A user follows thousands of accounts</td></tr>\n</tbody></table>\n<p>The read rate sets the budget. At about 23k feed reads a second against about 230 posts a second, moving work to the write side is the right trade. The write side can absorb the 46k inserts a second through a queue, and it is asynchronous, so the user never waits for it.</p>\n<p>Name the failure of push before the interviewer does: a single author with a large audience turns one post into a burst. That is why the answer is hybrid, not pure push.</p>",
+  "followups": [
+   "Where does the threshold between push and pull come from?",
+   "What does a pull read cost in latency?"
+  ],
+  "mistakes": [
+   "Saying push is always faster without mentioning the celebrity burst"
+  ],
+  "sources": [
+   {
+    "label": "Timelines at Scale, Twitter (InfoQ)",
+    "url": "https://www.infoq.com/presentations/Twitter-Timeline-Scalability/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-news-feed-03",
+  "q": "How do you handle a celebrity with 50 million followers in a feed system?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Do not push their posts. Above a follower threshold, store the post in the author's timeline only, and merge the recent posts of celebrities a user follows when that user opens the feed. Writes stay bounded; each feed open pays a few extra reads. Cache the merged page briefly if a celebrity is very popular.",
+  "long": "<p>A single post by a celebrity would need 50 million feed inserts. That is a write burst that slows every other post's fan-out behind it.</p>\n<p><b>The rule.</b> Pick a threshold, for example 1 million followers, and make it a setting. Accounts above it are not pushed.</p>\n<p><b>Read path.</b> Read the user's cached IDs, then read the recent posts of each celebrity the user follows, merge by time, and take the top page. Most users follow few celebrities, so the merge is small.</p>\n<p><b>Hot author.</b> A viral post from one celebrity is many reads of one row. Cache that author's timeline at the edge for a few seconds, so all followers share one read.</p>\n<p><b>Trade-off to state.</b> Read latency rises a little for users who follow celebrities. That is cheaper than the alternative, which is a write spike that delays everyone.</p>",
+  "followups": [
+   "How do you pick the threshold?",
+   "What if a user follows 300 celebrities?"
+  ],
+  "mistakes": [
+   "Pushing to every follower and hoping the queue absorbs it",
+   "Forgetting the merge step on read"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-news-feed-04",
+  "q": "Design Twitter's home timeline (or Instagram's feed).",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Clarify posts, follows and a paginated home feed. Use a post store sharded by post ID, a follow graph, a Redis sorted set per user for feed IDs, and a fan-out queue with workers. Explain hybrid for accounts with huge audiences, hydrate only the page, and say what you would monitor.",
+  "long": "<p><b>Scope first.</b> Posts, follows, home feed and profile feed. Ads, search and ranking models are out of scope for the first pass.</p>\n<p><b>Components.</b> A post service writes to the post store and emits an event. A fan-out worker reads followers from the graph and writes post IDs into each follower's feed in the cache. A feed service reads IDs from the cache and hydrates post bodies in one batch.</p>\n<p><b>Numbers.</b> State the assumptions: DAU, opens per day, posts per day, average followers. Show the read QPS and the fan-out inserts per second, and say why push is affordable for normal accounts.</p>\n<p><b>Pagination.</b> Cursor with a timestamp and post ID, so new posts do not shift pages.</p>\n<p><b>Celebrity path and monitoring.</b> Hybrid merge for large accounts. Watch feed p99, fan-out lag and cache hit rate.</p>",
+  "followups": [
+   "How do you show new posts without the list jumping?",
+   "Where does ranking go?"
+  ],
+  "mistakes": [
+   "Designing the post table before the read path",
+   "Using OFFSET for pagination"
+  ],
+  "sources": [
+   {
+    "label": "Design Twitter; Design Instagram",
+    "url": "https://www.aced.io/blog/rate-limiter-system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Design the Twitter timeline and search",
+    "url": "https://github.com/donnemartin/system-design-primer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "hld-news-feed-05",
+  "q": "Design a mass social media service like Facebook or Instagram.",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 7,
+  "short": "Scale in four places: shard posts and the follow graph, shard the feed cache by user ID with consistent hashing, run fan-out on a partitioned queue, and cache post bodies and counters at the edge. Say what degrades first when a region or a cache shard fails: freshness, not availability.",
+  "long": "<p><b>Data.</b> Posts sharded by post ID with time-sortable IDs. The follow graph sharded by user, with an index for reverse lookups (who follows X). Counters kept separately so likes do not lock post rows.</p>\n<p><b>Feed cache.</b> Redis sorted sets sharded by user ID with consistent hashing, each shard replicated. Capped length, so memory is bounded.</p>\n<p><b>Fan-out.</b> A partitioned log (Kafka-style) keyed by author, with consumer groups scaled to lag. Workers are stateless and retry safely.</p>\n<p><b>Read.</b> Feed reads hit the cache; post bodies come from a cache in front of the post store; media comes from a CDN.</p>\n<p><b>Failure.</b> Lost cache shard: rebuild from the graph on first read, with a replica for most cases. Slow workers: freshness drops, and an alert fires on fan-out lag. Region outage: serve the last known feed while failover runs.</p>",
+  "followups": [
+   "How do you rebalance shards without a big outage?",
+   "What is your RPO for posts?"
+  ],
+  "mistakes": [
+   "Scaling only the web tier",
+   "No cap on feed length, so memory grows without limit"
+  ],
+  "sources": [
+   {
+    "label": "Top 30 system design interview questions 2026",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-news-feed-06",
+  "q": "Why use cursor-based pagination for an infinite-scroll feed?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Offsets shift when new items arrive, so users see duplicates or miss posts. A cursor holds the position of the last item seen, usually a time and an ID, so the next page starts exactly after it. It is also an index seek, so deep pages stay fast.",
+  "long": "<p><b>Problem with offset.</b> Page 2 is rows 21 to 40. If five new posts arrive at the top, the old row 21 is now row 26, so the user sees it again on the next page. Deleted posts create gaps the other way.</p>\n<p><b>Cursor.</b> Encode the last item's sort key, for example created_at and post_id, and send it back as an opaque token. The server queries \"items older than this key\" and uses the index.</p>\n<p><b>Cost.</b> Cursors do not allow jumping to page 37. For a feed that is fine; for a search results page, offset or keyset with page numbers may still be needed.</p>\n<p><b>Opaque token.</b> Encode the cursor so clients do not parse it, and so you can change the format later.</p>",
+  "followups": [
+   "How do you add a new-posts banner?",
+   "What if two posts have the same timestamp?"
+  ],
+  "mistakes": [
+   "Sorting by time alone, so ties cause skipped rows",
+   "Exposing raw IDs as the cursor"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-news-feed-07",
+  "q": "A user deletes a post that is already in thousands of cached feeds. What do you do?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 9,
+  "short": "Mark the post deleted in the post store and in a tombstone set. Filter tombstoned IDs when hydrating the feed, and let the cached IDs age out. Do not rewrite every feed synchronously; that is a huge write for a rare event.",
+  "long": "<p><b>Why not remove it everywhere.</b> The post might be in millions of feeds. Removing it from each one is a fan-out in reverse and runs for minutes.</p>\n<p><b>What to do.</b> Write the delete to the post store. Publish a tombstone event. Hydration checks the post store (or a small tombstone cache) and drops deleted IDs before the response. The stale IDs stay in cache but never reach the user.</p>\n<p><b>Cleanup.</b> A background job trims stale IDs from hot feeds, and the feed cap also pushes old IDs out.</p>\n<p><b>Trade-off.</b> A deleted post costs a few extra lookups until it ages out. That is cheaper than a synchronous rewrite.</p>",
+  "followups": [
+   "How do you handle legal takedown with a hard deadline?",
+   "What about a repost of the deleted post?"
+  ],
+  "mistakes": [
+   "Trying to delete from every feed synchronously in the API call"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-news-feed-08",
+  "q": "How would you count likes on a viral post without overloading one row?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "Do not run one UPDATE per like on a single row. Batch likes in the app or a queue, shard the counter across several slots that are summed on read, and keep an approximate count in the cache. Store the exact set of likers separately so duplicates are rejected.",
+  "long": "<p><b>Why it hurts.</b> A viral post can get thousands of likes a second. Each one is a write to the same row, which serialises at the database and causes lock waits.</p>\n<p><b>Sharded counter.</b> Keep N slots for each post (for example 16). A like increments one random slot. Reading the count sums the slots, often from a cache that refreshes every second.</p>\n<p><b>Duplicates.</b> A separate table or set keyed by (post_id, user_id) rejects a second like, so the counter counts real likes.</p>\n<p><b>Batching.</b> Aggregate increments in memory for a short window and flush them as one update per slot.</p>\n<p><b>Accuracy.</b> The displayed count can lag by a second. Say so, because it is a product choice.</p>",
+  "followups": [
+   "How do you show 1.2 lakh instead of 120000?",
+   "What if the cache loses the counter?"
+  ],
+  "mistakes": [
+   "Locking the post row for each like",
+   "Forgetting duplicate protection"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-news-feed-09",
+  "q": "How would you show a banner of new posts while the user is scrolling?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 9,
+  "short": "Remember the newest cursor the user has seen. Poll cheaply for posts newer than it, or push a small event over a WebSocket. Show a count, and insert the new items only when the user scrolls to the top, so the list does not jump under their finger.",
+  "long": "<p><b>Two options.</b> Short polling every 30 seconds asks for posts newer than a timestamp; it is simple and cache-friendly. A WebSocket or server-sent event pushes a small \"new items: 3\" message; it is faster but holds a connection per user.</p>\n<p><b>UX rule.</b> Never insert items above the reading position. Show the banner, and merge on tap or when scrolled to the top.</p>\n<p><b>Load.</b> The count query is cheap because it reads the newest part of the feed cache. Rate-limit the poll and back off when the app is in the background.</p>",
+  "followups": [
+   "Polling or WebSocket: which would you choose?",
+   "How do you avoid duplicates when merging?"
+  ],
+  "mistakes": [
+   "Inserting new posts at the top while the user reads"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-news-feed-10",
+  "q": "A new user follows nobody. What does their feed show?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 9,
+  "short": "Show a backfill: globally popular or recent posts, plus suggested accounts to follow. Cache the backfill globally, since it is the same for many new users, and merge in real follows as they arrive.",
+  "long": "<p><b>Empty feed.</b> A feed built only from follows is empty for a new account, and an empty first screen loses the user.</p>\n<p><b>Backfill.</b> Keep a small cache of popular recent posts, ranked globally. Serve it when the follow list is short. It is the same for many new users, so one cached copy serves them all.</p>\n<p><b>Transition.</b> As real follows arrive, their posts are pushed into the user's cache, and the backfill fades out of the merge.</p>\n<p><b>Discovery.</b> Suggested accounts come from a separate service, not the feed path.</p>",
+  "followups": [
+   "How do you stop the backfill being spammy?",
+   "How do you handle a user who follows 5000 accounts in one day?"
+  ],
+  "mistakes": [
+   "Returning an empty list with no onboarding path"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

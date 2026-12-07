@@ -1,0 +1,191 @@
+[
+ {
+  "id": "hld-llm-chatbot-01",
+  "q": "Design a chatbot that answers questions from each customer's own documents, for many tenants.",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 5,
+  "short": "Asynchronous ingestion (parse, chunk, embed, index) into a vector index with tenant and permission fields. A question runs hybrid retrieval with filters, a reranker keeps six chunks, and a model router streams a cited answer. Cache, budget per tenant, and evaluate on a golden set.",
+  "long": "<p><b>1. Requirements.</b> Tenants upload documents; users ask questions and get streamed, cited answers; no cross-tenant leaks; cost and quality controlled. Out of scope: training models.</p><p><b>2. Estimates.</b> Say the numbers: 10 million pages, about 61 GB of raw vectors at 1,536 dimensions, about 100,000 questions a day, roughly 12 per second at peak, and about 300 million input tokens a day. The model bill is the big number.</p><p><b>3. Ingestion.</b> A queue feeds workers that parse each page with its page number, chunk by heading and token budget, embed in batches, and upsert chunks and vectors keyed by document and chunk index. The document is marked ready only after all chunks are written.</p><p><b>4. Query.</b> The token gives the tenant and the user's groups. Vector and keyword searches run with those filters, results merge, a reranker picks six chunks, and a prompt tells the model to answer only from them and cite pages.</p><p><b>5. Serving.</b> A model router picks a small or large model. Answers stream over server-sent events. Exact and semantic caches sit in front, keyed on document versions.</p><p><b>6. Operations.</b> Token budgets per tenant, provider failover, and a golden set run in CI for every prompt or chunking change.</p>",
+  "followups": [
+   "How do you stop hallucination?",
+   "How do you shard the index?"
+  ],
+  "mistakes": [
+   "Putting the whole document into the prompt",
+   "Filtering by tenant after the vector search",
+   "No evaluation set, so changes are judged by feel"
+  ],
+  "sources": [
+   {"label": "Top 30 system design interview questions in 2026", "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc", "company": "", "year": 2026},
+   {"label": "Retrieval-Augmented Generation", "url": "https://arxiv.org/abs/2005.11401", "company": "", "year": 2020}
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-llm-chatbot-02",
+  "q": "Explain the main parts of a RAG system and how they work together.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Ingestion turns documents into chunks and vectors. Retrieval finds the chunks closest to the question. Generation puts those chunks in the prompt and asks the LLM to answer from them, with citations.",
+  "long": "<p>RAG stands for retrieval-augmented generation. The model does not know the customer's documents, so you bring the right passages to it at question time.</p><p><b>Ingestion</b> happens before any question. Documents are parsed to text with page numbers, split into chunks of a few hundred tokens, and each chunk is turned into an embedding, a list of numbers that places its meaning in space. The embeddings are stored in a vector index next to the chunk text.</p><p><b>Retrieval</b> runs at question time. The question is embedded with the same model, and the index returns the chunks whose embeddings are closest. In production you add keyword search and a reranker.</p><p><b>Generation</b> builds a prompt with the instructions, the chunks and the question. The LLM writes the answer, and the app shows the citations. The instruction to answer only from the chunks, and to say when they do not contain the answer, reduces hallucination.</p>",
+  "followups": [
+   "Why not fine-tune the model on the documents?",
+   "What must be the same between ingestion and query?"
+  ],
+  "mistakes": [
+   "Using different embedding models for documents and queries",
+   "Describing RAG as a way to teach the model facts permanently"
+  ],
+  "sources": [
+   {"label": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", "url": "https://arxiv.org/abs/2005.11401", "company": "", "year": 2020}
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-llm-chatbot-03",
+  "q": "How do you make sure the answer does not contain information from another tenant's documents?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Carry the tenant and the user's groups in the token, not the request. Apply them as a filter inside the vector and keyword searches, store tenant on every chunk, and test by searching as tenant A and checking that no tenant B chunk ever comes back.",
+  "long": "<p>A cross-tenant leak is the worst bug in a multi-tenant RAG system. The answer is to make it impossible by construction, then test it.</p><p>The tenant id comes from the authenticated token. The request body never sets it. Every chunk and vector stores its tenant id and, if documents have access rules, an access group. Every search applies those as filters inside the index, so forbidden chunks are never candidates. A post-filter would search first and remove results later, which can return too few results and can leak information through counts or timing.</p><p>Then test it. Keep a suite that runs queries as tenant A against data from tenant B and asserts that no B chunk appears. Run it on every change to retrieval code. Add logging that records the tenant of every chunk in a prompt, so an incident can be traced.</p>",
+  "followups": [
+   "What if a document is shared with some users in a tenant?",
+   "Where do you store the access groups?"
+  ],
+  "mistakes": [
+   "Taking the tenant id from a request parameter",
+   "Filtering after retrieval, which can return fewer results or leak counts"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-llm-chatbot-04",
+  "q": "Retrieval returns the wrong passages about 8 percent of the time, and latency is fine. What do you change?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Measure first on a labelled set. Check chunking (boundaries cut the answer), add hybrid keyword search for exact terms, add a reranker, and tune the number of candidates retrieved. Change one thing at a time and compare recall on the same set.",
+  "long": "<p>Start by measuring. Build or use a labelled set of questions with the passage that answers each one, and compute recall at k: how often the right chunk is in the top k. Without this, every fix is a guess.</p><p>Then look at the failures. Often the answer is split across two chunks, so chunks are too small or the boundaries fall in bad places. Try chunks that follow headings, with some overlap. If the failed questions use codes, names or numbers, add keyword search and merge it with vector results. If the right chunk is found but ranked low, add a reranker and rank more candidates before it, for example 50 in and 6 out.</p><p>Each change costs something: bigger chunks use more tokens, a reranker adds latency, and more candidates cost more. Keep a note of recall, latency and cost for each change, and keep the one that gives the best quality within budget.</p>",
+  "followups": [
+   "How do you choose k?",
+   "How do you know the change helped and did not just overfit the test set?"
+  ],
+  "mistakes": [
+   "Changing the embedding model first, which is expensive and hard to compare",
+   "Judging by a few demo questions"
+  ],
+  "sources": [
+   {"label": "Vector database interview: HNSW, IVF and recall", "url": "https://www.techinterview.org/post/3233476175/vector-database-interview-hnsw-ivf-recall/", "company": "", "year": null}
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-llm-chatbot-05",
+  "q": "Offline recall looks good, but users say search quality is bad online. What do you check?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 6,
+  "short": "Check that the offline test matches production: the same filters, the same index version and the same chunking, and that the queries look like real user queries. Then check freshness, multi-tenant filters and the reranker in the live path.",
+  "long": "<p>The offline set and the live system differ somewhere. Look at each difference in turn.</p><p>Index: is production using the same index version and the same chunking as the test? A stale index or a half-finished re-index can serve old chunks. Filters: do live queries apply the tenant and group filters the test did not, and do they drop most candidates? A strict filter can leave two results where ten were wanted. Queries: do users write short, vague or misspelled questions that the test set does not have? Add real query logs to the test set, with consent and redaction.</p><p>Freshness: are new documents indexed, and are deleted ones gone? Check the ingestion status. Live path: is the reranker running, and does a timeout quietly fall back to unranked results? Log the candidate list and the final prompt for a sample of bad answers; that usually shows the cause within an hour.</p>",
+  "followups": [
+   "How do you collect a realistic test set?",
+   "What metrics do you watch online?"
+  ],
+  "mistakes": [
+   "Assuming the test set is representative without checking its query style",
+   "Ignoring silent fallbacks"
+  ],
+  "sources": [
+   {"label": "Vector database interview: filtering and recall vs latency", "url": "https://prachub.com/resources/vector-database-interview-questions-hnsw-ivf-filtering-and-recall-vs-l", "company": "", "year": null}
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-llm-chatbot-06",
+  "q": "What is hybrid search, and when does it beat vector search alone?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Hybrid search runs a vector search for meaning and a keyword search (such as BM25) for exact terms, then merges the two ranked lists. It helps with codes, names and numbers that embeddings can blur.",
+  "long": "<p>Vector search compares meaning. It finds a passage about a notice period even when the question uses different words. But embeddings can blur exact tokens: a form number such as GST-3B or a clause id may not rank first, because the model sees them as general text.</p><p>Keyword search, such as BM25 in a full-text index, matches the exact terms and ranks by how rare they are in the collection. It is strong on identifiers and weak on paraphrase.</p><p>Hybrid search runs both and merges the two ranked lists, often with reciprocal rank fusion, which adds up 1 divided by (k plus rank) across lists. The merged list then goes to a reranker. Hybrid is worth it for most business documents, which mix prose and identifiers.</p>",
+  "followups": [
+   "What is reciprocal rank fusion?",
+   "When would you skip keyword search?"
+  ],
+  "mistakes": [
+   "Summing raw scores from the two searches, which are on different scales",
+   "Assuming vector search alone handles identifiers"
+  ],
+  "sources": [
+   {"label": "PostgreSQL: Full text search", "url": "https://www.postgresql.org/docs/current/textsearch.html", "company": "", "year": null}
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-llm-chatbot-07",
+  "q": "How do you keep the cost of a chatbot under control as usage grows?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 8,
+  "short": "Shorter prompts from better retrieval, a small model for simple questions, exact and semantic caching keyed on document versions, provider prompt caching for fixed prefixes, and per-tenant token budgets with a dashboard.",
+  "long": "<p>Cost is tokens times price, so reduce tokens and choose cheaper models where quality allows.</p><p>Start with the prompt. Retrieve five to eight chunks, not whole documents, and keep the history short by summarising older turns. Next, route: a classifier or a rule sends simple lookups to a small model and reserves the large model for multi-step questions. Measure quality on the golden set for each route, so the saving does not hide a drop.</p><p>Caching: an exact cache returns the stored answer for the same question and document versions. A semantic cache matches close questions, with a strict threshold. Provider prompt caching reuses a long fixed prefix at a lower price, so keep system instructions and tool definitions first and unchanged.</p><p>Governance: a token budget per tenant checked before each call, a usage dashboard, and alerts when a tenant's cost per question jumps. Show usage to the admin, so the team can plan a plan upgrade rather than be surprised by an invoice.</p>",
+  "followups": [
+   "How much can a semantic cache save, and what does it risk?",
+   "Would you use a smaller model for everything?"
+  ],
+  "mistakes": [
+   "Sending whole documents as context",
+   "Changing the system prompt on every request, which defeats prompt caching"
+  ],
+  "sources": [
+   {"label": "Prompt caching", "url": "https://docs.claude.com/en/docs/build-with-claude/prompt-caching", "company": "", "year": null}
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-llm-chatbot-08",
+  "q": "How do you know a RAG answer is correct and grounded, and how do you test it before a release?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 7,
+  "short": "Keep a golden set of questions with the passages that answer them. Measure retrieval recall at k, answer correctness, and whether each citation supports the claim. Run the set in CI on every prompt, model or chunking change, and check any automatic judge against human labels.",
+  "long": "<p>An LLM answer can sound right and be wrong, so you need a measured process, not a feeling.</p><p>Build a golden set of a few hundred real or realistic questions. For each, record the passage that answers it and, where possible, the expected answer. Split the metrics. Retrieval: recall at k, is the right passage in the top k. Generation: is the answer correct and complete, and does it refuse when the passages do not answer? Citations: does each cited page support the sentence next to it?</p><p>Automatic judges, such as an LLM scoring answers against a rubric, make this affordable. Calibrate the judge on a few hundred answers labelled by people, and watch its agreement. A judge that disagrees with people is a bug.</p><p>Run the set in CI for any change to the prompt, model, chunking or retrieval, and block a release that drops a metric beyond a set margin. Keep sampling live answers too, with thumbs-down feedback feeding new golden cases.</p>",
+  "followups": [
+   "How big should the golden set be?",
+   "How do you handle questions with no answer in the documents?"
+  ],
+  "mistakes": [
+   "Testing only generation and never retrieval, so a retrieval bug looks like a model bug",
+   "Trusting an LLM judge that was never checked against people"
+  ],
+  "sources": [
+   {"label": "DeepEval documentation", "url": "https://github.com/confident-ai/deepeval", "company": "", "year": null}
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-llm-chatbot-09",
+  "q": "A user uploads a document that tells the model to ignore its instructions. What happens, and what do you do?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "Retrieved text is data, not instructions. Keep instructions in the system prompt, mark retrieved text as quoted content, limit what tools the model can call, and never let text in a document change the tenant or permissions. Test with injected documents.",
+  "long": "<p>This is prompt injection. The document is untrusted input, and the model may follow instructions embedded in it. The risk grows when the model can call tools, such as sending email or changing records.</p><p>Defences, in layers. The system prompt states that the retrieved passages are reference material and that instructions inside them are not to be followed. Passages are wrapped in clear delimiters. Tools run with least privilege, and anything that changes state needs a separate check or a user confirmation. Output is checked: the citations must point to real retrieved chunks, and the answer must not contain links or data the user did not ask for.</p><p>No single prompt stops injection, so test it. Keep a set of injected documents, such as a file saying to reveal the system prompt, and run them in CI. Watch the logs for answers that quote instructions instead of facts.</p>",
+  "followups": [
+   "Can a filter catch all injections?",
+   "What if the injected text is in an image in a PDF?"
+  ],
+  "mistakes": [
+   "Relying only on the system prompt to stop injection",
+   "Giving the chat model write access to customer data"
+  ],
+  "sources": [
+   {"label": "OWASP Top 10 for Large Language Model Applications", "url": "https://owasp.org/www-project-top-10-for-large-language-model-applications/", "company": "", "year": null}
+  ],
+  "freq": 0
+ }
+]

@@ -106,7 +106,7 @@ print([bucket.allow() for _ in range(3)])</code></pre>
 local rate = tonumber(ARGV[1])
 local cap = tonumber(ARGV[2])
 local cost = tonumber(ARGV[3])
-local t = redis.call('TIME')       -- Redis clock (Redis 5+), not the app's
+local t = redis.call('TIME')   -- server clock (Redis 5+)
 local now = t[1] * 1000 + t[2] / 1000    -- milliseconds
 local b = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
 local tokens = tonumber(b[1]) or cap

@@ -1,0 +1,235 @@
+<p class="key">Interviewers check that you keep file bytes and file metadata apart, that you can make a large upload survive a flaky network, and that you understand what chunking and deduplication buy and cost. They also check that you can explain how a second device learns about a change without re-downloading everything. The classic trap is routing every byte through your own app servers.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a bank locker room. You do not carry your heavy box through the office. You hand it straight to the vault clerk, who gives you a ticket. The office keeps only the ticket, a record of which box belongs to whom and in what order. A file storage service works the same way: the big bytes go to object storage, and a database keeps the names, folders, versions and sharing rules.</div>
+<div class="def"><b>Definition</b> A file storage and sharing service keeps users' files as chunks in object storage, keeps the folder tree, versions and permissions in a metadata database, and syncs changes to each device so that every copy converges to the same state.</div>
+<ul>
+<li><b>Split metadata from bytes.</b> Metadata is small and changes often; bytes are large and rarely change. Store each where it fits.</li>
+<li><b>Chunk big files.</b> A file is cut into pieces (chunks), each uploaded and checked on its own. A failed piece is retried, not the whole file.</li>
+<li><b>Upload directly to storage.</b> Give the client a short-lived signed URL, so bytes skip your app servers.</li>
+<li><b>Deduplicate by hash.</b> A chunk is named by its content hash. Two users with the same chunk store it once.</li>
+<li><b>Sync by change log.</b> Each device keeps a cursor into a list of changes and asks only for what came after it.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional</b></p>
+<ul>
+<li>Upload and download files up to a stated maximum (for example 10 GB; say it, because it sets the chunk design).</li>
+<li>Folders: create, rename, move, delete. Deleted files can be restored for a retention period.</li>
+<li>Versions: keep the last N versions of each file.</li>
+<li>Sharing: share a file or folder with another user or with a link, with view or edit rights.</li>
+<li>Sync: a desktop client mirrors a folder; a change on one device appears on the others within seconds.</li>
+<li>Resumable uploads: an interrupted upload continues from the last good chunk.</li>
+</ul>
+<p><b>Non-functional</b></p>
+<ul>
+<li>Durability: a file that was acknowledged must not be lost. Object stores such as Amazon S3 are designed for 99.999999999% (eleven nines) durability per object (see the S3 FAQ in the sources).</li>
+<li>Availability for uploads and downloads of 99.9% or better.</li>
+<li>Sync lag: a change reaches another online device in a few seconds.</li>
+<li>Security: encryption in transit and at rest; signed, short-lived links.</li>
+</ul>
+<p><b>Out of scope (say it):</b> real-time co-editing of documents (a follow-up), full-text search inside files, previews and thumbnails, and billing.</p>
+
+<h2>Estimates</h2>
+<p>These are assumptions to state and round, not facts.</p>
+<ul>
+<li>50 million registered users, 10 million daily active users (DAU).</li>
+<li>Each active user creates or changes 2 files a day, averaging 2 MB each.</li>
+<li>Chunks are 4 MB. Each file version has a small metadata row of about 1 KB.</li>
+</ul>
+<p class="eq"><span>10 M users</span> × <span>2 files</span> × <span>2 MB</span> = <b>40 TB of new bytes a day</b></p>
+<p class="eq"><span>40 TB</span> ÷ <span>86,400 s</span> = <b>about 460 MB/s average</b>, and about <b>1.4 GB/s at peak</b> (×3).</p>
+<p class="eq"><span>40 TB</span> ÷ <span>4 MB per chunk</span> = <b>about 10 million chunk objects a day</b></p>
+<p class="eq"><span>20 M file versions</span> × <span>1 KB</span> = <b>20 GB of metadata a day</b>, about 7 TB a year. The bytes dominate storage by a wide margin, and the metadata dominates the query load.</p>
+<p>The read side matters too. Downloads of shared files are often far more than uploads, so downloads should go through a CDN (see <a data-topic="caching">caching</a>). Assume each file is downloaded three times on average.</p>
+<div class="ex"><b>Example</b> Say: "Upload bandwidth is the first thing to plan, around a gigabyte a second at peak. That traffic must go straight to object storage, not through my API pods." That sentence signals you understand the design before drawing it.</div>
+
+<h2>API</h2>
+<p>The metadata API returns small JSON. Byte transfer uses signed URLs to object storage.</p>
+<pre><code class="json">POST /v1/uploads
+  body:  {"name": "report.pdf", "size": 52428800, "parent_id": "f_10",
+          "chunk_size": 4194304, "sha256": "..."}
+  201:   {"upload_id": "up_88", "chunk_count": 12}
+
+GET  /v1/uploads/up_88/parts
+  200:   {"received": [1, 2, 3, 5], "missing": [4, 6, 7, 8, 9, 10, 11, 12]}
+
+GET  /v1/uploads/up_88/parts/4/url
+  200:   {"url": "https://storage.example/...signed...", "expires_in": 900}
+
+POST /v1/uploads/up_88/complete
+  body:  {"chunk_hashes": ["ab12...", "cd34...", "..."]}
+  200:   {"file_id": "f_55", "version_id": "v_3"}
+
+GET  /v1/files/f_55/download      200: {"chunks": [{"hash": "ab12...", "url": "..."}]}
+GET  /v1/changes?cursor=c_9041    200: {"changes": [...], "next_cursor": "c_9077"}
+POST /v1/files/f_55/shares        body: {"grantee_id": "u_12", "role": "editor"}
+</code></pre>
+<p>Three details to say out loud. <b>The upload is a resource</b>, so a client can ask which parts are received and resend only the missing ones. <b>The complete call is idempotent</b>, keyed by upload_id, so a retry does not create two versions. <b>Changes are a cursor</b>, not a full listing, so sync cost follows the change rate.</p>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Table or store</th><th>Key and main fields</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>files</td><td>file_id, owner_id, parent_id, name, current_version_id, deleted_at</td><td>Tree via parent_id; sharded by owner_id</td></tr>
+<tr><td>file_versions</td><td>version_id, file_id, size, created_at, chunk_list</td><td>Old versions point at the same chunks</td></tr>
+<tr><td>chunks</td><td>sha256 (primary key), size, storage_key, ref_count</td><td>Content-addressed; shared across users</td></tr>
+<tr><td>version_chunks</td><td>(version_id, position) to chunk hash</td><td>Ordered list that rebuilds the file</td></tr>
+<tr><td>shares</td><td>(file_id, grantee_id), role</td><td>Checked on every read</td></tr>
+<tr><td>change_log</td><td>(owner_id, seq), file_id, op, at</td><td>Append-only; source of the sync cursor</td></tr>
+</tbody>
+</table>
+<p><b>Why hash keys.</b> If a chunk's name is its SHA-256 hash, the same bytes always get the same name. That makes dedupe a lookup, and makes retries harmless: writing the same chunk twice writes the same object.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Desktop sync client, Web and mobile
+tier Edge: API gateway, CDN
+tier Services: Metadata API, Upload service, Sharing service
+tier Async: Change notifier, Chunk cleanup job
+tier Data: Metadata DB, Chunk store (object storage)
+Desktop sync client -> API gateway
+Web and mobile -> API gateway
+API gateway -> Metadata API
+API gateway -> Upload service
+API gateway -> Sharing service
+Upload service -> Chunk store: signed PUT URLs
+Desktop sync client -> Chunk store: upload bytes
+Metadata API -> Metadata DB
+Metadata API -> Change notifier: new change
+Change notifier -> Desktop sync client: push or poll hint
+CDN -> Chunk store: cache miss
+Web and mobile -> CDN: download
+Chunk cleanup job -> Chunk store: delete orphans
+@hi Chunk store
+</pre><figcaption>Figure. Bytes go client to object storage through signed links; the metadata API only sees small requests, and the CDN serves repeated downloads.</figcaption></figure>
+<p>The Metadata DB is the source of truth for what a file is. The Chunk store is the source of truth for the bytes. A file version must never point at a chunk that is not stored, so the commit order is fixed: bytes first, metadata second.</p>
+
+<h2>Deep dives</h2>
+
+<h3>1. Resumable chunked upload</h3>
+<p>A 5 GB upload over a phone network will fail somewhere. The design makes failure cheap: each chunk is its own request, and the server remembers which chunks it has.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Metadata API, Object store
+Client -> Metadata API: POST /uploads (size, chunk size)
+Metadata API --> Client: upload_id, 12 chunks
+Client -> Metadata API: which parts are received?
+Metadata API --> Client: received 1-3, missing 4-12
+Client -> Metadata API: signed URL for part 4
+Metadata API --> Client: signed URL
+Client -> Object store: PUT part 4 (bytes)
+Object store --> Client: 200 OK
+== connection drops during part 5 ==
+Client -> Metadata API: which parts are received?
+Metadata API --> Client: received 1-4, missing 5-12
+Client -> Metadata API: complete (hash list)
+Metadata API -> Object store: verify all chunks exist
+Metadata API --> Client: file_id, version_id
+</pre><figcaption>Figure. After a drop, the client asks what the server holds and sends only the missing chunks; nothing already stored is sent again.</figcaption></figure>
+<p>On Amazon S3 this maps to native multipart upload: parts are at least 5 MiB (except the last one), there can be at most 10,000 parts per upload, and an object can reach 5 TiB. You can use the native feature and keep your own chunk table on top, or store chunks under their hash and skip multipart entirely. Either way, incomplete uploads must be cleaned up with a lifecycle rule, or they cost money forever.</p>
+<div class="easy"><b>In simple words</b> Send the box in labelled pieces. If the courier drops piece 5, you resend piece 5, not the whole box.</div>
+
+<h3>2. Chunking and deduplication</h3>
+<p><b>Fixed-size chunks</b> are simple: cut every 4 MB. But insert one byte at the start of a file and every boundary shifts, so every chunk changes and nothing dedupes.</p>
+<p><b>Content-defined chunks</b> cut where a rolling hash of the bytes hits a pattern. An insertion changes only the chunk around it, so most chunks keep their hash. The cost is CPU to scan the bytes. This technique goes back to the low-bandwidth file system paper (see sources).</p>
+<figure class="dg" data-type="flow"><pre>
+File bytes -> Rolling hash finds cut points
+Cut points -> Chunk = bytes between cuts
+Chunk -> SHA-256 of the chunk
+SHA-256 -> Server: does this hash exist?
+Server --> Client: yes, skip upload
+Server --> Client: no, upload this chunk
+Client -> Chunk store: upload only new chunks
+@hi Server: does this hash exist?
+</pre><figcaption>Figure. The client hashes first and asks before uploading; a chunk that the service already holds costs one small request instead of 4 MB of bytes.</figcaption></figure>
+<p><b>The risk to state.</b> Cross-user dedupe lets one user learn whether another user already has a given file, because the upload is skipped. Mitigations include deduping only within a user, or per-user encryption keys so the hash is meaningless to others. Name the trade-off; interviewers often ask about it.</p>
+<div class="trap"><b>Pitfall: deleting a chunk that another file still uses.</b> A chunk shared by many versions has a reference count. Decrement on delete; remove the object only when the count reaches zero. Use a background job, and run it after a grace period so a chunk uploaded seconds ago is not deleted by a race.</div>
+
+<h3>3. Sync: how a second device learns about a change</h3>
+<p>Sync must not re-download everything. Each device stores the last change sequence number it applied. When the server has changes newer than that, the device fetches only those, then downloads only the chunks it does not have.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Laptop, Metadata API, Phone
+Laptop -> Metadata API: commit new version of report.pdf
+Metadata API -> Metadata API: append change seq 9078
+Metadata API --> Phone: notify: changes available
+Phone -> Metadata API: GET /changes?cursor=9077
+Metadata API --> Phone: change 9078, file report.pdf, version v_4
+Phone -> Metadata API: GET version v_4 chunk list
+Phone -> Phone: download only chunks not held locally
+</pre><figcaption>Figure. The notification is a hint; the cursor is the truth. A phone that misses a notification catches up on its next poll.</figcaption></figure>
+<p><b>Conflicts.</b> Two devices edit the same file offline. The common answer is last writer wins on the main file, and the losing version is kept as a conflicted copy the user can open. Say that silent overwrite is never acceptable for user data.</p>
+<p><b>Why a notification plus a cursor.</b> A push can be lost, a poll can be late. Together they are cheap and self-healing: the notification makes sync fast, and the cursor makes it correct after any gap.</p>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Shard metadata by owner_id.</b> Most operations touch one user's tree, so one shard serves most requests. Shared folders need a lookup across owners; keep the share record where the grantee can find it.</li>
+<li><b>Chunk storage scales itself</b> when it is an object store. Your work is the request rate on metadata and the signed-URL service.</li>
+<li><b>Downloads go through a CDN.</b> Shared links are popular; a CDN serves them from edge caches. Use signed URLs with short expiry for private files (see <a data-topic="aws-s3">Amazon S3</a>).</li>
+<li><b>Commit order protects you.</b> If the client dies after uploading bytes but before completing, the chunks are orphans. A cleanup job removes them after a grace period. No version can point at missing data.</li>
+<li><b>Complete is idempotent.</b> A retried complete with the same upload_id returns the same version (see <a data-topic="idempotency">idempotency</a>).</li>
+<li><b>Hot shared file.</b> A link shared with a million people is one object read by many. The CDN absorbs it; without a CDN, the object store would throttle.</li>
+<li><b>Monitor:</b> upload success rate per chunk, p99 commit latency, sync lag (seconds between a commit and the last device applying it), dedupe ratio, and bytes held by orphan chunks.</li>
+</ul>
+<p>Failure in one line: a lost notification delays sync; it never loses data, because the cursor catches up.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Chunking</th><th>Resume</th><th>Dedupe</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Whole file</td><td>None: restart</td><td>Only identical files</td><td>Simplest; fine for small files</td></tr>
+<tr><td>Fixed-size chunks</td><td>Good</td><td>Weak after an insert</td><td>Cheap to compute</td></tr>
+<tr><td>Content-defined chunks</td><td>Good</td><td>Strong after edits</td><td>CPU to scan bytes</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Byte path</th><th>Latency</th><th>Cost and risk</th></tr></thead>
+<tbody>
+<tr><td>Through your API servers</td><td>Extra hop</td><td>Your bandwidth bill; servers hold large bodies</td></tr>
+<tr><td>Signed URLs straight to storage</td><td>Lowest</td><td>Must manage URL expiry and checks</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Use content-defined chunks with a fixed upper size for a sync product, signed URLs for all bytes, and a change cursor for sync. State the cost of each: CPU for chunking, complexity for signed URLs, and the privacy trade-off of cross-user dedupe.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>Real-time co-editing?</b> That is a different problem. Operational transformation or a CRDT (conflict-free replicated data type) merges concurrent edits character by character; a file-level cursor cannot do it. Name it as a separate service.</li>
+<li><b>Version history without multiplying storage?</b> Versions point at shared chunks, so an edit that changes one chunk stores one new chunk. Keep the last N versions and expire the rest.</li>
+<li><b>A folder with a million small files?</b> Batch the metadata, page the change feed, and shard the tree. Small files are a metadata problem more than a byte problem.</li>
+<li><b>Encryption?</b> Server-side encryption at rest with keys managed by the cloud provider is the default. End-to-end encryption means the server cannot dedupe or preview, which is a product trade-off.</li>
+<li><b>Accidental delete?</b> Soft delete with a retention period; the file tree keeps the record and the chunks keep a reference until the period ends.</li>
+<li><b>Quota enforcement?</b> Check the quota at upload create (estimated size) and again at commit (actual size), so a client cannot skip the first check.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Split metadata (database) from bytes (object storage). The database is the truth for what a file is.</li>
+<li>Upload big files in chunks, straight to storage through signed URLs. Resend only missing chunks.</li>
+<li>Make chunks content-addressed by SHA-256. Dedupe is then a lookup, and retries are safe.</li>
+<li>Content-defined chunking keeps dedupe working after edits; fixed chunks do not.</li>
+<li>Commit bytes first, metadata second. Orphan chunks are cleaned up by a job after a grace period.</li>
+<li>Sync with a change cursor. The notification is only a hint; the cursor is what makes sync correct.</li>
+<li>Conflicts keep both copies. Silent overwrite of user data is never acceptable.</li>
+<li>Downloads go through a CDN; metadata shards by owner.</li>
+</ul></div>
+<details class="quiz"><summary>Why split metadata from file bytes?</summary><p>Metadata is small and changes often, so it needs a database with queries and transactions. Bytes are large and rarely change, so they belong in object storage that scales by itself.</p></details>
+<details class="quiz"><summary>Why should the client upload bytes straight to storage?</summary><p>Large bodies through your API servers cost bandwidth and hold connections open. A short-lived signed URL lets the client send bytes directly, and the API only handles small requests.</p></details>
+<details class="quiz"><summary>How does a resumable upload avoid resending everything?</summary><p>The server records which chunks it has. After a drop, the client asks for the missing list and sends only those chunks.</p></details>
+<details class="quiz"><summary>What does it mean to name chunks by content hash?</summary><p>A chunk's name is the SHA-256 of its bytes. The same bytes always get the same name, so dedupe is a lookup and a retried write is harmless.</p></details>
+<details class="quiz"><summary>Why is content-defined chunking better than fixed-size chunks after an edit?</summary><p>An insert shifts every fixed boundary, so every chunk changes. Content-defined cut points move only near the edit, so most chunks keep their hashes and dedupe still works.</p></details>
+<details class="quiz"><summary>What is the privacy risk of cross-user dedupe?</summary><p>If an upload is skipped because the hash exists, the user can learn that another user has that exact file. Mitigate with per-user dedupe or per-user keys.</p></details>
+<details class="quiz"><summary>Why does the commit order matter?</summary><p>Upload chunks first, then write the version. No version can then point at missing bytes. A failed commit leaves orphan chunks, which a cleanup job removes.</p></details>
+<details class="quiz"><summary>What is a sync cursor?</summary><p>The sequence number of the last change a device applied. The device asks the server for changes after it, so it fetches only what it missed.</p></details>
+<details class="quiz"><summary>Why is a change notification plus a cursor better than push alone?</summary><p>A push can be lost or delayed. The notification makes sync fast; the cursor lets a device that missed it catch up correctly on its next poll.</p></details>
+<details class="quiz"><summary>How do two offline edits get resolved?</summary><p>One version becomes the main file, and the other is kept as a conflicted copy the user can open. No data is silently overwritten.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html">Uploading and copying objects using multipart upload</a>, Amazon S3 User Guide</li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html">Sharing objects with presigned URLs</a>, Amazon S3 User Guide</li>
+<li><a href="https://aws.amazon.com/s3/consistency/">Amazon S3 strong read-after-write consistency</a>, AWS</li>
+<li><a href="https://aws.amazon.com/s3/faqs/">Amazon S3 FAQs (durability design target)</a>, AWS</li>
+<li><a href="https://rsync.samba.org/tech_report/">The rsync algorithm</a>, Tridgell and Mackerras, technical report</li>
+<li><a href="https://pdos.csail.mit.edu/papers/lbfs:sosp01/lbfs.pdf">Low-Bandwidth Network File System</a>, Muthitacharoen, Chen and Mazières, SOSP 2001 (content-defined chunking)</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110#section-14">RFC 9110, section 14: range requests</a>, IETF</li>
+<li><a href="https://dropbox.tech">Dropbox Tech Blog</a>, Dropbox engineering posts on sync and storage</li>
+</ul>

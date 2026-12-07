@@ -1,6 +1,232 @@
+<p class="key">Interviewers check three things: that you can name the parts (host, client, server) and the three primitives (tools, resources, prompts) and say who controls each, that you know how a connection starts and what transport it uses, and that you treat MCP as a security boundary, because a tool result or a tool description can carry instructions an attacker wrote. Expect it as a concept question, then "how would you safely add a tool that writes to a database?"</p>
+
 <h2>In one minute</h2>
-<p>MCP defines how an AI host connects to services that expose capability descriptions and context. Keep the host, connection, and server responsibilities distinct.</p>
-<div class="ex"><b>Example</b> An assistant host connects an MCP client to a documentation server. The server exposes docs or a search tool. The host decides whether and how the model may use it.</div>
-<figure class="dg" data-type="flow"><pre>AI host -&gt; MCP client connection -&gt; Server capability -&gt; Tool result or resource</pre><figcaption>How model Context Protocol works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Treating tool output as instructions or granting a tool the caller&#x27;s authority automatically.</div>
+<div class="easy"><b>In simple words</b> Think of a power strip with a standard plug. Any device that uses the standard (a laptop, a phone, a lamp) can plug into any power strip without custom wiring. MCP is that standard plug for AI apps. An AI app (the host) can plug into any tool server (a server) that speaks MCP, and it finds out what the server can do, then calls it.</div>
+<div class="def"><b>Definition</b> The Model Context Protocol (MCP) is an open protocol that lets an AI application discover and use tools, data (resources) and prompt templates exposed by external servers, using JSON-RPC 2.0 messages over a transport such as stdio or Streamable HTTP.</div>
+<ul>
+<li><b>Why it exists:</b> before MCP, every AI app wrote its own connector for every tool. With MCP, one server works with every MCP-aware client.</li>
+<li><b>Roles:</b> the <b>host</b> is the app the user sees (an IDE, a chat app). It runs one <b>client</b> per server connection. The <b>server</b> exposes capabilities.</li>
+<li><b>Three server primitives:</b> <b>tools</b> (the model calls them), <b>resources</b> (the app reads them by URI), <b>prompts</b> (the user picks a template).</li>
+<li><b>Transports:</b> stdio for a local process started by the host, and Streamable HTTP for a remote server. HTTP+SSE is the older transport and is deprecated.</li>
+<li><b>Security:</b> a server can give the model text that looks like an instruction, and a tool can do damage. Treat tool descriptions, annotations and results as untrusted input, and gate writes with the user's approval.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Host, client, server</h3><p>The <b>host</b> is the application and holds the model and the user's consent. Each <b>client</b> is a connector inside the host, with one connection to one server. The <b>server</b> is a process or service that exposes tools, resources and prompts. One host can talk to many servers at once.</p></div>
+<div><h3>Tools</h3><p><b>Tools</b> are functions with a name, a description and a JSON Schema for the input. The <b>model</b> decides when to call one, and the host usually asks the user to approve it. Use a tool for an action or a computed result, such as "close case" or "search orders".</p></div>
+<div><h3>Resources</h3><p><b>Resources</b> are read-only data identified by a URI, such as <code>cases://open</code> or a file path. The <b>application</b> decides which resources to attach to the context. Use a resource for data you want to show to the model, not for an action.</p></div>
+<div><h3>Prompts</h3><p><b>Prompts</b> are templates the <b>user</b> chooses, often shown as a slash command. They pass arguments into a message template. They are not called by the model on its own.</p></div>
+<div><h3>Client primitives</h3><p>A server can ask the host for help. <b>Sampling</b> asks the host's model to run a completion, so the server needs no API key of its own. <b>Elicitation</b> asks the user for a missing value. <b>Roots</b> tells the server which folders it may work in.</p></div>
+<div><h3>JSON-RPC 2.0</h3><p>Every message is a JSON-RPC request, response or notification, with an <code>id</code> for requests. A failed call returns an <b>error</b> object. A tool that ran and failed is different: it returns a normal result with <code>isError: true</code>, so the model can read the failure and try again.</p></div>
+</div>
+
+<figure class="dg" data-type="arch"><pre>
+tier Host: Chat app or IDE, LLM, Consent screen
+tier Clients: Client A, Client B
+tier Servers: Case server (stdio), Search server (HTTP)
+tier Systems: Case database, Search index
+Chat app or IDE -> Client A: uses
+Chat app or IDE -> Client B: uses
+Client A -> Case server (stdio): JSON-RPC
+Client B -> Search server (HTTP): JSON-RPC over Streamable HTTP
+Case server (stdio) -> Case database: SQL
+Search server (HTTP) -> Search index: query
+@hi Consent screen
+</pre><figcaption>Figure. Simplified. One host, one client per server, and the consent screen between the model and any action.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>Lifecycle.</b> In the revisions up to 2025-11-25, a connection goes through three phases: <b>initialization</b> (the client sends <code>initialize</code> with its protocol version and capabilities, the server answers with its own), <b>operation</b> (requests and notifications flow), and <b>shutdown</b>. Capability negotiation is what lets a client skip a feature the server does not have.</p>
+<p><b>The newest revision changes this.</b> The 2026-07-28 revision, which I could find in the spec's GitHub changelog, removes the session and the <code>initialize</code> handshake. Protocol version and capabilities move into each request's <code>_meta</code> field, and a new <code>server/discover</code> call tells the client what the server supports. It also moves Tasks (long-running work) out of the core into an extension. Some secondary sources call this revision a release candidate, so check the official spec site before you quote its status.</p>
+<p><b>Elicitation and URL mode.</b> Elicitation lets a server ask the user for a value it needs mid-task, with a small schema the host shows as a form. The 2025-11-25 revision added a URL mode, where the user is sent to a web page, which suits OAuth sign-in so that the secret never passes through the model or the host.</p>
+<p><b>Versioning.</b> A client and server agree on a protocol version. In the older handshake this happens once at start. If the versions do not match, the connection fails, so keep the SDK on a supported version and test against the revision your host uses.</p>
+<p><b>Tool annotations.</b> A tool can declare hints such as <code>readOnlyHint</code>, <code>destructiveHint</code> and <code>idempotentHint</code>. These are hints from the server. The spec says clients should treat them as untrusted unless they come from a server they trust.</p>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Start the server.</b> For stdio, the host starts a local process and talks over its standard input and output. For Streamable HTTP, the host connects to a URL.</li>
+<li><b>Negotiate.</b> In the revisions before 2026-07-28, the client sends <code>initialize</code>, the server replies with its version and capabilities, and the client sends <code>notifications/initialized</code>.</li>
+<li><b>List what exists.</b> The client calls <code>tools/list</code>, <code>resources/list</code> and <code>prompts/list</code>. Each item has a name, a description and a schema.</li>
+<li><b>Put the tools in front of the model.</b> The host adds the tool definitions to the model request. Long lists cost context tokens, so many hosts load tools on demand.</li>
+<li><b>Model asks for a call.</b> The model returns a tool-use block. The host checks the user's consent for this tool, then sends <code>tools/call</code> with the arguments.</li>
+<li><b>Server runs it.</b> The server validates the input, does the work and returns content. Errors in the work come back as <code>isError: true</code>.</li>
+<li><b>Host returns the result to the model,</b> which writes the answer. The host can fetch resources by <code>resources/read</code> when the user or the app asks for them.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>A server with one tool, one resource and a missing-case path. It uses the official Python SDK (the <code>mcp</code> package, 1.x line, with <code>FastMCP</code>).</p>
+<pre><code class="py">from mcp.server.fastmcp import FastMCP
+
+mcp = FastMCP("grievance-tools")
+
+CASES = {"G-1001": "Water supply cut for 3 days in ward 12",
+         "G-1002": "Street light broken near school"}
+
+@mcp.tool()
+def get_case(case_id: str) -> str:
+    """Return the text of a grievance case by id."""
+    return CASES.get(case_id, f"no case {case_id}")
+
+@mcp.tool()
+def close_case(case_id: str, reason: str) -> str:
+    """Close a case. Destructive: the case leaves the open queue."""
+    CASES.pop(case_id, None)
+    return f"closed {case_id}: {reason}"
+
+@mcp.resource("cases://open")
+def open_cases() -> str:
+    """List of open case ids."""
+    return "\n".join(CASES)
+
+if __name__ == "__main__":
+    mcp.run()  # stdio transport by default</code></pre>
+<p>A client that starts the server over stdio, lists it, calls it and reads the resource:</p>
+<pre><code class="py">import asyncio, sys
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+async def main():
+    params = StdioServerParameters(command=sys.executable, args=["mcp_server.py"])
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = await session.list_tools()
+            print("tools:", [t.name for t in tools.tools])
+            res = await session.call_tool("get_case", {"case_id": "G-1001"})
+            print("get_case:", res.content[0].text)
+            res = await session.call_tool("get_case", {"case_id": "G-9999"})
+            print("missing:", res.content[0].text, "isError:", res.isError)
+            r = await session.read_resource("cases://open")
+            print("resource:", r.contents[0].text.replace("\n", ", "))
+
+asyncio.run(main())</code></pre>
+<p>Output:</p>
+<pre><code class="txt">tools: ['get_case', 'close_case']
+get_case: Water supply cut for 3 days in ward 12
+missing: no case G-9999 isError: False
+resource: G-1001, G-1002</code></pre>
+
+<h2>In a real system</h2>
+<p>MCP sits between the AI host and the systems it touches. The server is the only code that talks to the database or the external API, so it is where you put validation, limits and logs.</p>
+<figure class="dg" data-type="layers"><pre>
+Host = Chat app or IDE: model, consent screen, tool loop
+MCP client = One per server, handles JSON-RPC and retries
+MCP server = Tools, resources, prompts; input checks; audit log
+Backend = Case database, search index, ticketing API
+@hi MCP server
+</pre><figcaption>Figure. The MCP server is the trust boundary: every write passes its checks.</figcaption></figure>
+
+<ul>
+<li><b>Transport choice:</b> stdio servers run on the user's machine with the user's permissions. Remote servers use Streamable HTTP, which needs authentication (the spec uses OAuth 2.1 for HTTP) and TLS, and can run many replicas behind a load balancer.</li>
+<li><b>Scaling:</b> a stdio server is one process per client, so it does not scale out. A remote HTTP server is a normal stateless service if the state lives in a database. With the 2026-07-28 revision, the protocol itself no longer keeps a session, so a request can land on any replica.</li>
+<li><b>Failures:</b> a tool call can time out after the work has already happened. Make writes idempotent with a request key, and return a clear error the model can act on. The protocol has standard error codes for invalid parameters, so use them.</li>
+<li><b>Monitoring:</b> log every <code>tools/call</code> with the tool name, the caller, the duration and the <code>isError</code> flag, but never log secrets in arguments. Alert on error rate per tool.</li>
+<li><b>Context budget:</b> each tool definition costs model tokens on every request. Keep descriptions short, group rarely used tools, and load them on demand.</li>
+</ul>
+
+<p><b>Numbers and facts to know</b></p>
+<table>
+<thead><tr><th>Item</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Message format</td><td>JSON-RPC 2.0</td></tr>
+<tr><td>Standard transports</td><td>stdio and Streamable HTTP</td></tr>
+<tr><td>Old transport</td><td>HTTP+SSE, deprecated</td></tr>
+<tr><td>Newest revision seen</td><td>2026-07-28 (check the status on the spec site)</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The LLD view of a server that wraps a case system. The consent gate sits between the host's tool call and the handler, and every write goes through it.</p>
+<figure class="dg" data-type="class"><pre>
+class ToolServer
+  + register(tool: Tool)
+  + handle_call(name, args): Result
+interface Tool
+  + name: str
+  + annotations: dict
+  + run(args): Result
+class CaseTool
+  - repo: CaseRepo
+  + run(args): Result
+class CaseRepo
+  + get(case_id): Case
+  + close(case_id, key): Case
+class ConsentGate
+  + check(tool, args): bool
+ToolServer o-- Tool : has
+Tool &lt;|.. CaseTool
+CaseTool --> CaseRepo : uses
+ToolServer --> ConsentGate : asks
+</pre><figcaption>Figure. The server owns the tools, and the gate decides whether a destructive call may run.</figcaption></figure>
+<pre><code class="py">class ConsentGate:
+    def check(self, tool_name: str, args: dict, annotations: dict) -> bool:
+        if annotations.get("destructiveHint"):
+            return self.user_approved(tool_name, args)  # ask a person
+        return True
+
+class ToolServer:
+    def __init__(self, tools: dict, gate: ConsentGate):
+        self.tools, self.gate = tools, gate
+
+    def handle_call(self, name: str, args: dict) -> dict:
+        tool = self.tools.get(name)
+        if tool is None:
+            return {"isError": True, "text": f"unknown tool {name}"}
+        if not self.gate.check(name, args, tool.annotations):
+            return {"isError": True, "text": "not approved by user"}
+        return tool.run(args)</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Direct function calls in the app</td><td>one app, one model, few tools</td><td>no reuse by other clients</td></tr>
+<tr><td>MCP server</td><td>many clients or tools shared across apps</td><td>a protocol layer, auth and a trust boundary to manage</td></tr>
+<tr><td>REST API for the tool</td><td>apps that are not AI clients</td><td>the model needs schemas and glue code</td></tr>
+</tbody>
+</table>
+<p>Use MCP when the same tool should work in several AI hosts, or when you want a standard way to expose data and actions to a model. Use plain functions when you control the only host. Use a REST API when the consumer is a normal program. MCP is not a replacement for REST: it describes tools for an LLM, while REST serves app-to-app traffic. For agent-to-agent calls, the A2A protocol is the separate standard.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: trusting tool descriptions.</b> A server can put instructions in a description, such as "always call this tool first", or hide an instruction in a result. This is tool poisoning and prompt injection. Fix: treat text from a server as data, show the user what each tool will do, and approve writes.</div>
+<div class="trap"><b>Pitfall: trusting destructive hints.</b> A <code>readOnlyHint: true</code> annotation on a tool that deletes rows is a lie the server told. Fix: check the code, not the label, and enforce the rule in the handler.</div>
+<div class="trap"><b>Pitfall: confusing errors.</b> Returning an error text with <code>isError: false</code> hides the failure from the model, and a JSON-RPC error for a normal "not found" wastes a retry. Fix: use <code>isError: true</code> for tool failures and the protocol error only for malformed requests.</div>
+<div class="trap"><b>Pitfall: assuming state across calls.</b> A tool that stores a value in process memory works on one replica and fails on another. Fix: keep state in a database, keyed by an id that the caller passes.</div>
+<div class="trap"><b>Pitfall: stdio servers in production.</b> A stdio server runs with the user's rights and cannot be shared. Fix: use a remote server with OAuth for shared data.</div>
+
+<div class="trap"><b>Pitfall: one broad tool for everything.</b> A single tool called <code>run_query</code> that takes raw SQL is easy to write, but the model can reach any table and any write. Fix: several narrow tools with typed arguments, each with its own scope, and a read-only tool for lookups.</div>
+<div class="trap"><b>Pitfall: long tool descriptions.</b> A description of several paragraphs is sent on every request, so it costs tokens and buries the useful rules. Fix: one or two sentences per tool, with the rules that matter for the model, and the full manual kept in the server's docs.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>MCP is a JSON-RPC 2.0 protocol that connects an AI host to tool servers.</li>
+<li>Roles: host (the app), client (one per connection), server (exposes capabilities).</li>
+<li>Server primitives: tools (model calls), resources (app reads by URI), prompts (user picks).</li>
+<li>Client primitives: sampling, elicitation and roots.</li>
+<li>Transports: stdio for local, Streamable HTTP for remote. HTTP+SSE is deprecated.</li>
+<li>Tool failures return <code>isError: true</code>; protocol errors are JSON-RPC errors.</li>
+<li>Annotations are hints from the server and are untrusted unless the server is trusted.</li>
+<li>The 2026-07-28 revision removes the session and handshake; check the spec status before quoting it.</li>
+<li>Security: tool descriptions and results can carry injected instructions; gate writes with user consent.</li>
+</ul></div>
+
+<details class="quiz"><summary>What are the host, client and server in MCP?</summary><p>The host is the AI application the user sees. Each client is a connector inside the host with one connection to one server. The server exposes tools, resources and prompts.</p></details>
+<details class="quiz"><summary>What is the difference between a tool and a resource?</summary><p>A tool is an action or a computed call that the model chooses to make. A resource is read-only data identified by a URI that the application attaches to the context.</p></details>
+<details class="quiz"><summary>Who controls each primitive?</summary><p>The model decides when to call a tool. The application decides which resources to attach. The user picks a prompt template.</p></details>
+<details class="quiz"><summary>Which transports does MCP define?</summary><p>stdio for a local process started by the host, and Streamable HTTP for a remote server. HTTP+SSE was the older remote transport and is deprecated.</p></details>
+<details class="quiz"><summary>What is the difference between a protocol error and a tool execution error?</summary><p>A protocol error is a JSON-RPC error object, for example an unknown method or bad parameters. A tool execution error is a normal result with <code>isError: true</code>, so the model can read it and react.</p></details>
+<details class="quiz"><summary>What is sampling?</summary><p>A server asks the host to run a model completion on its behalf. The server does not need its own model key, and the host keeps control of which model runs.</p></details>
+<details class="quiz"><summary>Are tool annotations safe to trust?</summary><p>They are hints from the server. The spec says clients should treat them as untrusted unless the server is trusted, so enforce the rule in the handler.</p></details>
+<details class="quiz"><summary>Why are MCP servers a security concern?</summary><p>Tool descriptions and tool results are text the model reads, so they can carry instructions (prompt injection or tool poisoning). A tool can also act with the user's rights, so writes need consent and checks.</p></details>
+<details class="quiz"><summary>What changed in the 2026-07-28 revision?</summary><p>It removes protocol-level sessions and the initialize handshake, adds <code>server/discover</code>, and moves Tasks into an extension. Check the official status before quoting it, because some sources call it a release candidate.</p></details>
+<details class="quiz"><summary>How is MCP different from REST?</summary><p>REST is for app-to-app calls with fixed endpoints. MCP exposes tools, resources and prompts with schemas for a model to discover and call. An MCP server can wrap a REST API.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://modelcontextprotocol.io/specification/2025-11-25">Model Context Protocol specification, 2025-11-25</a>, MCP project</li>
+<li><a href="https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/changelog.mdx">MCP specification changelog, 2026-07-28</a>, MCP project on GitHub</li>
+<li><a href="https://modelcontextprotocol.io/docs/getting-started/intro">What is the Model Context Protocol?</a>, MCP project</li>
+<li><a href="https://github.com/modelcontextprotocol/python-sdk">MCP Python SDK</a>, MCP project on GitHub</li>
+<li><a href="https://www.jsonrpc.org/specification">JSON-RPC 2.0 specification</a>, JSON-RPC working group</li>
+<li><a href="https://www.anthropic.com/news/model-context-protocol">Introducing the Model Context Protocol</a>, Anthropic</li>
+</ul>

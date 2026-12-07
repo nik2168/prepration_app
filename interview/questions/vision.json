@@ -1,0 +1,212 @@
+[
+ {
+  "id": "vision-01",
+  "q": "What does a YOLO detector output for one image?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "For each candidate: a bounding box, a score per class, and the best class. After filtering by confidence and NMS, a short list of objects, each with a label, a box and a score.",
+  "long": "<p>The raw output is a tensor of predictions, not objects. For a YOLOv8 model exported with 80 COCO classes at 640 by 640 input, the ONNX output has shape (1, 84, 8400): one row per candidate, with 4 box values and 80 class scores. I transpose it so each row is a candidate, take the best class score per row, and keep the rows above a confidence threshold.</p>\n<p>After NMS, each survivor is an object: a label, a box in the original frame's pixels, and a score between 0 and 1. The score is the model's confidence, not a calibrated probability, so I do not read it as \"90 percent sure\" without checking it on validation data.</p>",
+  "followups": [
+   "What is NMS?",
+   "Why is the score not a probability?"
+  ],
+  "mistakes": [
+   "Treating raw output as final objects"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-02",
+  "q": "Define IoU and show how it is computed.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "IoU is the area of the intersection of two boxes divided by the area of their union. It is 1 for identical boxes and 0 for boxes that do not overlap.",
+  "long": "<p>Given two boxes A and B, compute the intersection rectangle from the larger left and top coordinates and the smaller right and bottom coordinates. If the width or height is negative, the intersection is empty. Then IoU = intersection / (area A + area B − intersection). The subtraction avoids counting the overlap twice.</p>\n<p>Example: boxes (0, 0, 10, 10) and (5, 5, 15, 15). The intersection is 5 by 5 = 25, each box is 100, so the union is 175 and IoU = 25 / 175, about 0.143.</p>",
+  "followups": [
+   "What IoU threshold is used for a correct detection?"
+  ],
+  "mistakes": [
+   "Dividing by the smaller area instead of the union"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-03",
+  "q": "How does non-maximum suppression work, and what are its limits?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Sort boxes of one class by score, keep the highest, remove every box whose IoU with it exceeds a threshold, and repeat. Its limits: it needs a threshold to tune, it can remove real neighbours in crowds, and it is a post-processing step outside the network.",
+  "long": "<p>NMS is greedy. It takes the highest-scoring remaining box, keeps it, and removes the others that overlap it by more than the IoU threshold. Typical thresholds are around 0.5 to 0.7, tuned on data.</p>\n<p>Limits interviewers like to hear. In a crowd, two real people can overlap heavily, and a low threshold deletes one of them. A high threshold keeps duplicates. NMS also runs per class, so duplicates across classes survive by design. Newer end-to-end detectors learn to avoid duplicates inside the network and skip NMS.</p>",
+  "followups": [
+   "How would you handle a crowd?",
+   "What is Soft-NMS?"
+  ],
+  "mistakes": [
+   "Running NMS across all classes at once"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-04",
+  "q": "Why export a vision model to ONNX and run it with ONNX Runtime?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 4,
+  "short": "ONNX gives a portable model file that does not need the training framework at serving time. ONNX Runtime runs it on CPU or GPU through execution providers, with graph optimisations. That keeps the serving image small and the hardware choice open.",
+  "long": "<p>A training framework brings many dependencies and versions. A serving process only needs to run a fixed graph. Exporting to ONNX separates the two: training uses whatever framework is convenient, and serving loads one file.</p>\n<p>ONNX Runtime picks an execution provider (CPU, CUDA, TensorRT and others), applies graph optimisations such as fusing operations, and runs the same file on different machines. The check that matters: compare the ONNX outputs with the original model on a few inputs, because some operations export differently or need the right opset.</p>\n<p>The trade-off: you must test each export, and a few newer operations may not be supported by an older runtime.</p>",
+  "followups": [
+   "What is an execution provider?",
+   "How do you verify an export?"
+  ],
+  "mistakes": [
+   "Shipping an export without comparing outputs"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-05",
+  "q": "How would you run detection on 50 CCTV streams on a limited budget?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "Decode each stream once, sample a few frames per second per use case, batch frames across streams for the model, and keep one loaded model per worker. Use a budget per camera and scale workers with the frame rate, not the camera count.",
+  "long": "<p>Start with the arithmetic. Fifty cameras at 25 frames per second is 1250 frames a second if every frame is run. Events such as a fall or a fire last seconds, so sampling 2 to 5 frames a second per use case is usually enough. At 5 frames a second and 20 ms per frame, 50 cameras need about 5 worker-seconds per second, so roughly five busy workers, before headroom.</p>\n<ul>\n<li>One reader per stream reconnects with back-off, and passes sampled frames to a queue.</li>\n<li>Workers batch frames from several streams into one tensor, which uses the hardware better.</li>\n<li>Each model is loaded once per worker. Loading per request is a common and costly mistake.</li>\n<li>Use cases that share a model share its output, so five rules on one detector cost one run.</li>\n<li>Monitor per-stream lag and drop rate, and shed load by lowering the sampling rate, not by dropping alerts.</li>\n</ul>",
+  "followups": [
+   "What happens if one stream stalls?",
+   "GPU or CPU?"
+  ],
+  "mistakes": [
+   "Scaling by camera count instead of frame rate"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-06",
+  "q": "Your detector misses small objects. What do you try?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Check the input size first: a small object in a 640 frame may be a few pixels. Then try higher resolution or tiling, check the confidence threshold, check the training data for small examples, and measure recall by object size.",
+  "long": "<p>I would measure before changing anything. Compute recall per object size on a labelled set, so I know whether the misses are small objects or something else such as lighting.</p>\n<ol>\n<li><b>Resolution.</b> A 1920 by 1080 frame shrunk to 640 can leave a person as a few pixels. Try a larger input, or tile the frame into overlapping crops and run on each.</li>\n<li><b>Threshold.</b> A confidence cut at 0.5 drops real but unsure small objects. Lower it and check false positives.</li>\n<li><b>Data.</b> Are small examples in training? Add labelled small objects from the target cameras.</li>\n<li><b>Camera setup.</b> Distance and angle set the pixel size. Sometimes the fix is a camera change.</li>\n</ol>",
+  "followups": [
+   "What is tiling?",
+   "How do you measure recall?"
+  ],
+  "mistakes": [
+   "Only lowering the threshold without checking false alarms"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-07",
+  "q": "What is mAP, and why is accuracy not a good metric for detection?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Mean average precision is the average over classes of the area under the precision-recall curve, computed at IoU thresholds. Accuracy does not work because most of an image is background, and it ignores where the boxes are.",
+  "long": "<p>Each detection is a true positive if its IoU with an unmatched ground-truth box is above the threshold, otherwise a false positive. Sorting detections by score and sweeping the threshold gives a precision-recall curve per class. The average precision is the area under that curve, and mAP averages it over classes. COCO reports mAP averaged over IoU thresholds from 0.5 to 0.95 in steps of 0.05.</p>\n<p>Accuracy fails because a frame with no objects can score high by predicting nothing, and it does not measure whether a box is in the right place. Precision and recall at a chosen threshold are more useful for operations, because they map to false alarms and misses.</p>",
+  "followups": [
+   "What is precision and what is recall?"
+  ],
+  "mistakes": [
+   "Reporting accuracy for a detector"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-08",
+  "q": "What preprocessing does a YOLO model need before inference?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Letterbox the frame to the input size with padding, convert BGR to RGB, change the layout from HWC to CHW, scale values to 0 to 1, and add a batch dimension. Keep the scale and padding to map boxes back.",
+  "long": "<p>Each step matters. Letterboxing keeps the aspect ratio so people and cars keep their shapes. The colour order must match training. The layout must match the model's input, and the values must be scaled the same way as in training.</p>\n<pre><code class=\"py\">import cv2\nimport numpy as np\n\ndef preprocess(frame, size=640):\n    h, w = frame.shape[:2]\n    scale = min(size / h, size / w)\n    nh, nw = int(h * scale), int(w * scale)\n    resized = cv2.resize(frame, (nw, nh))\n    canvas = np.full((size, size, 3), 114, np.uint8)\n    top, left = (size - nh) // 2, (size - nw) // 2\n    canvas[top:top + nh, left:left + nw] = resized\n    x = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)\n    x = x.transpose(2, 0, 1).astype(np.float32) / 255.0\n    return x[None], scale, (left, top)</code></pre>\n<p>Return the scale and padding too, so the boxes can be mapped back to the original frame.</p>",
+  "followups": [
+   "How do you map boxes back?"
+  ],
+  "mistakes": [
+   "Forgetting the batch dimension"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-09",
+  "q": "How do you evaluate a detector before it goes live at a new site?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Hold out whole sites or cameras, not random frames, label a sample of the new footage, measure mAP and per-class precision and recall, and run the model in shadow mode with operators reviewing alerts before they go out.",
+  "long": "<p>Random frame splits leak. Adjacent frames look almost identical, so a model scores well on held-out frames from the same camera and fails on a new one. Splitting by camera or site measures what matters.</p>\n<p>For a new site I would label a sample, measure precision and recall at the operating threshold, and compare them with the numbers from the original site. Then run in shadow mode: alerts are logged but not sent, operators review them, and the false-alarm rate decides whether the thresholds are ready.</p>",
+  "followups": [
+   "What is shadow mode?",
+   "How would you choose the threshold?"
+  ],
+  "mistakes": [
+   "Reporting one global mAP and no per-site numbers"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-10",
+  "q": "What is the difference between one-stage and two-stage detectors?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Two-stage detectors first propose regions that may contain objects, then classify and refine each one; they are usually more accurate but slower. One-stage detectors such as YOLO predict boxes and classes in one pass; they are faster and simpler to deploy.",
+  "long": "<p>Faster R-CNN, the classic two-stage design, uses a region proposal network to suggest candidate regions, then a second network classifies each region and refines its box. The extra stage costs time per image.</p>\n<p>YOLO predicts boxes and class scores directly from the feature map in one pass. It is the usual choice for video because frames are processed quickly on modest hardware. Accuracy on small objects was a weakness of early YOLO versions, and later versions narrowed the gap, so compare on your own data.</p>",
+  "followups": [
+   "Which would you choose for edge devices?"
+  ],
+  "mistakes": [
+   "Calling one-stage detectors always inaccurate"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-11",
+  "q": "What does a confidence threshold do, and how do you choose it?",
+  "kind": "scenario",
+  "level": "junior",
+  "sec": 7,
+  "short": "It drops detections below a score before NMS. Higher means fewer false alarms and more misses. Choose it from a precision-recall curve on validation data, per use case, based on what a false alarm or a miss costs.",
+  "long": "<p>The threshold is an operating point, not a model property. Sweeping it traces the precision-recall curve. For a fire alert a miss is expensive, so a lower threshold may be right and operators accept more false alarms. For a parking ticket, false alarms annoy people, so a higher threshold may be right.</p>\n<p>In a product I would keep thresholds in config per use case, log them with each event, and review them after the first weeks of real alerts.</p>",
+  "followups": [
+   "How do you set one threshold for many sites?"
+  ],
+  "mistakes": [
+   "Using one default threshold for every use case"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "vision-12",
+  "q": "How do you read frames from a video stream with OpenCV, and what can go wrong?",
+  "kind": "coding",
+  "level": "junior",
+  "sec": 3,
+  "short": "cv2.VideoCapture opens a file or stream, read() returns a success flag and a BGR frame. Check the flag, release the capture, and reconnect when a network stream drops.",
+  "long": "<p>Typical code opens the source, loops on <code>read()</code>, and processes sampled frames. Common problems: a stream returns <code>False</code> and the loop spins; the buffer grows so the frames shown are old; or the source never closes. The fixes are a reconnect with back-off on failure, reading and discarding frames you do not need, and calling <code>release()</code> in a finally block.</p>\n<pre><code class=\"py\">import cv2\nimport time\n\ncap = cv2.VideoCapture(url)\nframe_no = 0\nwhile True:\n    ok, frame = cap.read()\n    if not ok:\n        cap.release()\n        time.sleep(2)            # back-off, then reconnect\n        cap = cv2.VideoCapture(url)\n        continue\n    frame_no += 1\n    if frame_no % 5 == 0:        # sample one frame in five\n        handle(frame)</code></pre>",
+  "followups": [
+   "Why do frames look old?"
+  ],
+  "mistakes": [
+   "No check on the success flag"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

@@ -1,0 +1,207 @@
+<p class="key">Interviewers check three things: that you can find the jobs due right now without scanning millions of rows, that you can run each job at least once and never let two workers hold it at the same time, and that you know what a retry storm or a midnight spike does to the system. Expect "design a cron service for millions of jobs" with a follow-up on what happens when a worker dies in the middle of a job.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of the dabbawalas in Mumbai. Each box has a pickup time and a drop address. A central sorter knows what is due in the next few minutes, hands each box to a free runner, and if a runner disappears, the box goes to someone else. A job scheduler does the same with work: it stores "run this at 9 a.m." or "run this every night", hands the due job to a free worker, and retries it if the worker fails.</div>
+<div class="def"><b>Definition</b> A job scheduler stores units of work with a time to run (one-off or recurring, as a cron expression), finds the jobs that are due, gives each one to exactly one worker at a time through a time-limited lease, and retries failed runs with backoff until they succeed or reach a limit.</div>
+<ul>
+<li><b>Store the next run time</b>, not just the cron rule. The database answers "what is due now" with one indexed query.</li>
+<li><b>Lease, don't lock forever.</b> A worker takes a job for 60 seconds and must renew it. If it dies, the lease expires and another worker takes over.</li>
+<li><b>At-least-once delivery.</b> A job can run twice after a crash, so handlers must be idempotent.</li>
+<li><b>Retry with exponential backoff and jitter</b>, and cap the attempts. Then move the job to a dead-letter state for a person to look at.</li>
+<li><b>Time zones are a data problem:</b> store UTC, compute the next run in the job's own zone.</li>
+</ul>
+
+<h2>Requirements</h2>
+<div class="cards">
+<div><h3>Functional</h3><p>Create a job with a payload, a run time, an optional cron expression and a time zone. Cancel or pause a job. Read its run history. Retry policy per job type. Callbacks or queue messages to the handler service.</p></div>
+<div><h3>Non-functional</h3><p>Fire within a few seconds of the due time for most jobs. At-least-once execution with no job lost once accepted. Horizontal scale for millions of jobs and bursts at round times such as midnight. The scheduler itself is highly available.</p></div>
+<div><h3>Out of scope</h3><p>The business logic inside a job, workflow branching (say that a workflow engine like Temporal is the next step), and exact-once side effects, which only the handler can give.</p></div>
+</div>
+
+<h2>Estimates</h2>
+<p>Assume 5 million jobs a day, most of them recurring, with a spike at midnight when many daily jobs fire together.</p>
+<p class="eq"><span>5,000,000 jobs/day</span> ÷ <span>86,400 s</span> = <b>about 58 job starts per second on average</b></p>
+<p class="eq"><span>1,000,000 jobs</span> due in the same minute at midnight ÷ <span>60 s</span> = <b>about 16,700 per second for that minute</b></p>
+<p>The average is small. The midnight spike is the number that sizes the system: the workers and the queue must absorb it, or the work must be spread across a few minutes with jitter on the schedule.</p>
+<p class="eq"><span>Row size</span> ≈ <span>500 B</span> × <span>5M jobs</span> = <b>2.5 GB of job rows</b>, plus <b>about 5M run records a day</b> (1 KB each, about 5 GB a day, so keep history for 30 days and archive the rest)</p>
+
+<h2>API</h2>
+<pre><code class="json">POST /v1/jobs
+{ "name": "send-rent-reminder", "payload": { "flat_id": 42 },
+  "cron": "0 9 1 * *", "timezone": "Asia/Kolkata",
+  "max_attempts": 5 }
+
+201 Created
+{ "id": "job_9f2", "next_run_at": "2027-01-01T03:30:00Z" }
+
+GET  /v1/jobs/{id}            current state and next_run_at
+POST /v1/jobs/{id}/pause      stop future runs
+GET  /v1/jobs/{id}/runs       history: attempt, started, outcome, error</code></pre>
+<ul>
+<li>Accept an <code>Idempotency-Key</code> on create so a client retry does not create a second job.</li>
+<li>Return the next run time in UTC. Show the local time in the client only.</li>
+<li>Cron input is validated on create, so a bad expression never reaches a worker.</li>
+</ul>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Table</th><th>Key columns</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>jobs</td><td>id, name, payload, cron, timezone, state, next_run_at, attempts, max_attempts, lease_owner, lease_expires_at</td><td>Index on (state, next_run_at)</td></tr>
+<tr><td>job_runs</td><td>id, job_id, attempt, started_at, finished_at, outcome, error</td><td>Append-only history; archive after 30 days</td></tr>
+<tr><td>dead_letters</td><td>job_id, last_error, moved_at</td><td>Jobs that exhausted attempts</td></tr>
+</tbody>
+</table>
+<p>The partial index is the heart of the design: <code>CREATE INDEX ON jobs (next_run_at) WHERE state = 'scheduled';</code>. Only due-soon candidates live in the index, so the scan stays small even with millions of paused or finished jobs.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Admin API client, Product services
+tier Edge: API gateway
+tier Services: Job API, Dispatcher, Workers
+tier Async: Queue
+tier Data: Postgres
+Admin API client -> API gateway: create, pause
+Product services -> API gateway: create job
+API gateway -> Job API: validate cron
+Job API -> Postgres: insert job
+Dispatcher -> Postgres: claim due jobs
+Dispatcher -> Queue: publish run
+Queue -> Workers: deliver run
+Workers -> Postgres: write run result
+Postgres = jobs, job_runs, dead letters
+@hi Dispatcher, Workers
+</pre><figcaption>Figure. The dispatcher claims due jobs from Postgres and publishes them to a queue. Workers run them and record the result; the database stays the source of truth.</figcaption></figure>
+
+<h2>Deep dives</h2>
+
+<h3>1. Finding what is due, fast</h3>
+<p>Two designs are common. <b>Polling the database</b> asks every second for rows where <code>next_run_at &lt;= now()</code>. It is simple, durable and easy to explain, and with the partial index above it handles tens of thousands of starts a second across a few dispatchers. <b>A time-bucketed store</b>, such as a Redis sorted set keyed by run time, or a hierarchical timing wheel in memory, gives sub-second precision at very high volume, but you must keep it in sync with the database. For an interview, start with polling Postgres, then say when you would add a sorted set in front of it.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Dispatcher, Postgres, Queue, Worker
+Dispatcher -> Postgres: claim jobs due now (SKIP LOCKED)
+Postgres --> Dispatcher: 100 job rows, lease set
+Dispatcher -> Queue: publish 100 runs
+Queue -> Worker: run job_9f2 (attempt 1)
+Worker -> Postgres: insert job_runs, reschedule
+note Dispatcher, Worker: lease expires if no renewal
+</pre><figcaption>Figure. The dispatcher claims a batch in one statement, so two dispatchers never take the same job.</figcaption></figure>
+
+<h3>2. Leases: one owner at a time, and recovery after a crash</h3>
+<p>A lease is a claim with an expiry time. The dispatcher or worker writes its id and <code>lease_expires_at = now() + 60 seconds</code> to the job. While the job runs, it extends the lease. If the process dies, nobody extends it, and after 60 seconds any dispatcher may claim the job again. That is how a dead worker does not lose work.</p>
+<pre><code class="sql">UPDATE jobs
+SET state = 'running',
+    lease_owner = $1,
+    lease_expires_at = now() + interval '60 seconds',
+    attempts = attempts + 1
+WHERE id IN (
+  SELECT id FROM jobs
+  WHERE (state = 'scheduled' AND next_run_at &lt;= now())
+     OR (state = 'running' AND lease_expires_at &lt; now())
+  ORDER BY next_run_at
+  LIMIT 100
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING id, payload, attempts;</code></pre>
+<p><code>FOR UPDATE SKIP LOCKED</code> lets many dispatchers run this at once. Each one skips rows another has locked, so there are no duplicate claims and no waiting. Use the database clock (<code>now()</code>), not each server's clock, so clock drift between machines cannot release leases early.</p>
+<div class="trap"><b>Pitfall: at-most-once by accident</b> If the dispatcher marks the job done before the worker runs it, a crash loses the job. Mark it done only after the handler reports success, and let the lease expiry do the recovery.</div>
+
+<h3>3. Retries, backoff and cron</h3>
+<p>A failing job should wait longer after each attempt, and the waits should differ between jobs so they do not all hit a dependency at the same second. The usual rule is exponential backoff with jitter: the wait doubles each time, capped, and a random part spreads the retries out. The AWS Builders' Library explains why jitter matters.</p>
+<pre><code class="py">def backoff(attempt, base=2, cap=3600):
+    return min(cap, base ** attempt)
+
+for a in range(1, 8):
+    print(a, backoff(a))</code></pre>
+<pre><code class="sh">1 2
+2 4
+3 8
+4 16
+5 32
+6 64
+7 128</code></pre>
+<p>In production, use full jitter: sleep a random time between 0 and that value (<code>random.uniform(0, delay)</code>). After <code>max_attempts</code>, move the job to dead letters and alert.</p>
+<p><b>Cron.</b> Store the cron expression and time zone. After each run, compute the next fire time in that zone and save it as <code>next_run_at</code> in UTC. Daylight saving changes make some local times happen twice or not at all; decide the rule (run once, or run at the shifted time) and write it down. Asia/Kolkata has no daylight saving, which makes it an easy case, but the code must handle the general one.</p>
+<div class="mine"><b>From my projects: VoiceLens</b> The Smart Schedule rule engine queues calls from contact data with calling windows, holidays, per-number daily caps and minimum gaps, and it has a dry-run preview. It is a scheduler with business rules on top of the queue. <a data-proj="voicelens">Read the project</a></div>
+
+<h3>Going deeper: how the state moves</h3>
+<p>Write the job states down, because most bugs are a job in the wrong state. A typical set is <code>scheduled</code> (waiting for next_run_at), <code>running</code> (claimed, lease held), <code>scheduled</code> again after a success with a new next_run_at, <code>retry_wait</code> after a failure with a backoff time, <code>dead</code> after the last attempt, and <code>paused</code> or <code>cancelled</code> set by a user. Every update names the states it may leave in its WHERE clause, the same way as the payment state machine, so a cancel that races with a claim has a defined winner.</p>
+<p>Keep the count of attempts on the job, not only in the run history. The dispatcher then reads attempts and max_attempts without a join, and the dead-letter decision is one comparison.</p>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Partition the work:</b> give each job a shard number (hash of its id modulo N). Each dispatcher owns a few shards, so claims do not contend on one hot index. Rebalance shards when a dispatcher joins or leaves.</li>
+<li><b>Smooth the midnight spike:</b> add a random offset of up to a few minutes to jobs created from the same cron rule, unless the job truly needs the exact minute. Scale workers on queue depth.</li>
+<li><b>Worker crash:</b> the lease expires, and another worker runs the job. The handler must be idempotent, for example by keying its side effects on job id and attempt.</li>
+<li><b>Database slow or down:</b> dispatchers stop claiming. Jobs are delayed, not lost, because the rows are still in Postgres. Alert on lag.</li>
+<li><b>Retry storm:</b> a downstream outage makes every job fail and retry at once. Backoff with jitter, a circuit breaker per handler type, and a global concurrency cap prevent a self-inflicted outage.</li>
+<li><b>Monitoring:</b> scheduling lag (now minus next_run_at, p99), queue depth, jobs running past their lease, retries per job type, dead-letter count, and runs per second by outcome.</li>
+</ul>
+<div class="trap"><b>Pitfall: a long job with a short lease</b> A 10-minute job with a 60-second lease is handed to a second worker while the first is still running. Renew the lease every 20 seconds while the job runs, or split the job into smaller units.</div>
+<div class="trap"><b>Pitfall: storing only the cron string</b> Without a stored next_run_at, every dispatcher must evaluate cron for every job on every tick. That is slow, and a time-zone bug then fires jobs at the wrong hour.</div>
+<div class="trap"><b>Pitfall: scanning the whole jobs table</b> A query such as WHERE next_run_at &lt;= now() without an index on the state and time turns into a full scan once the table holds millions of finished jobs.</div>
+
+<h3>Going deeper: exactly-once effects</h3>
+<p>The scheduler can give at-least-once execution, and that is usually enough. For an effect such as "charge the customer" the handler does the work: it stores the job id and attempt in its own table with a unique index, and skips the side effect if the key exists. Only the handler can make its effect exactly-once, because only it knows what the effect is. Workflow engines such as Temporal store each step's result so a replay returns the saved value instead of repeating the step.</p>
+
+<h3>Going deeper: assigning shards to dispatchers</h3>
+<p>With N shards and a few dispatchers, a simple rule works: dispatcher i owns the shards where shard % dispatchers = i. The catch is that adding or removing a dispatcher changes almost every assignment, and a shard moving while a lease is live can cause a short double-claim. Leases already protect you from that, since the claim is still guarded by SKIP LOCKED and the lease expiry. Still, a smoother scheme helps: keep a small shard-ownership table with a heartbeat per dispatcher, and let a dispatcher take over shards whose owner has missed its heartbeat. Consistent hashing reduces how many shards move when a dispatcher joins, which is the same idea as the hash ring in the caching topic.</p>
+<p>Keep the number of shards fixed and much larger than the number of dispatchers, for example 256 shards for 8 dispatchers. Then rebalancing moves whole shards rather than individual jobs, and a dispatcher that is slow only delays its own shards.</p>
+
+<h3>Going deeper: observability for a scheduler</h3>
+<p>A scheduler fails quietly. A job that never ran produces no error, so you have to measure the gap between when a job should have run and when it did. Record scheduled_at (the time the job was due), started_at and finished_at for every run. Lag is started_at minus scheduled_at, and a rising p99 lag is the first sign of trouble, usually before any error rate moves.</p>
+<p>Alert on three things: lag above the agreed tolerance for a job class, jobs whose lease expired more than once (a sign of slow or crashing handlers), and dead letters per hour. Give each job a trace id that follows it from the dispatcher to the worker and into the handler's logs, so a support question about one customer's job takes minutes, not hours.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Postgres polling with SKIP LOCKED</td><td>Up to tens of thousands of starts a second; you want simple, durable state</td><td>Polling interval sets the precision; needs indexes and care</td></tr>
+<tr><td>Redis sorted set in front</td><td>Sub-second precision at very high volume</td><td>Two stores to keep in sync; Redis memory limits</td></tr>
+<tr><td>Managed scheduler (cloud cron, EventBridge Scheduler, Kubernetes CronJob)</td><td>Simple recurring jobs; you do not want to run the store</td><td>Limits on count, retries and time zones; less control</td></tr>
+<tr><td>Workflow engine (Temporal, Airflow)</td><td>Multi-step jobs with state, waits and compensation</td><td>A new system to run and learn</td></tr>
+</tbody>
+</table>
+<p><b>How to pick:</b> for "run this function at this time, retry it, and tell me what happened", start with Postgres and leases. Move to a managed scheduler when you do not want to own the store, and to a workflow engine when a job becomes a multi-step process with waits.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>What if a worker runs a job twice?</b> That is expected with at-least-once delivery. The handler keys its side effect on job id and attempt, or on a business key, and treats a repeat as a no-op.</li>
+<li><b>How do you cancel a job that is already queued?</b> Set the state to cancelled in the database first. The worker re-checks the state before running, so a queued message for a cancelled job is ignored.</li>
+<li><b>How do you run a job exactly at 09:00:00?</b> You cannot guarantee it to the second. Say so, measure lag, and use jitter for non-critical jobs. Where the exact time matters, the handler checks the time itself and rejects a late run.</li>
+<li><b>How do you handle a job that needs 10 minutes?</b> Renew the lease while it runs, or split the work into chunks with their own checkpoints.</li>
+<li><b>How do you avoid one tenant flooding the scheduler?</b> Per-tenant concurrency limits and a fair queue, so one large customer cannot starve others.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Store the next run time in UTC, and index the due jobs with a partial index.</li>
+<li>Find due jobs in batches with SELECT ... FOR UPDATE SKIP LOCKED.</li>
+<li>Use leases with an expiry, renewed while a job runs, so a dead worker's job is picked up again.</li>
+<li>Execution is at least once, so handlers must be idempotent.</li>
+<li>Retry with exponential backoff and full jitter, cap the attempts, then dead-letter.</li>
+<li>Compute cron in the job's time zone and store the result; decide the daylight saving rule.</li>
+<li>Spread midnight spikes with jitter and scale workers on queue depth.</li>
+<li>Monitor scheduling lag, not just success rate.</li>
+<li>Start with Postgres; add a sorted set or a managed or workflow tool only when the numbers or the workflow demand it.</li>
+</ul></div>
+<details class="quiz"><summary>Why store next_run_at instead of evaluating cron on every tick?</summary><p>An indexed next_run_at answers "what is due" with one query. Evaluating every cron rule on every tick is slow and easy to get wrong across time zones.</p></details>
+<details class="quiz"><summary>What does FOR UPDATE SKIP LOCKED do?</summary><p>It locks the selected rows and skips any row another transaction already locked, so many dispatchers can claim work at once without duplicates or waiting.</p></details>
+<details class="quiz"><summary>Why use a lease instead of a permanent lock?</summary><p>A permanent lock is never released if the worker dies. A lease expires, so another worker can take over the job.</p></details>
+<details class="quiz"><summary>What delivery guarantee does a lease-based scheduler give?</summary><p>At least once. A job can run again after a crash or a lease expiry, so handlers must be idempotent.</p></details>
+<details class="quiz"><summary>Why add jitter to retries?</summary><p>Without it, many failed jobs retry at the same moment and hit the recovering dependency together. Random delays spread the load.</p></details>
+<details class="quiz"><summary>What does exponential backoff with a cap mean?</summary><p>The wait doubles after each failed attempt, up to a maximum, so a long outage does not produce endless rapid retries.</p></details>
+<details class="quiz"><summary>How should cron jobs handle daylight saving changes?</summary><p>Compute the next fire time in the job's own time zone, and decide and document the rule for times that repeat or do not exist.</p></details>
+<details class="quiz"><summary>How do you handle a midnight spike of a million jobs?</summary><p>Spread starts with jitter where exact timing is not needed, scale workers on queue depth, and let the queue absorb the burst.</p></details>
+<details class="quiz"><summary>What is a dead-letter state?</summary><p>A place for jobs that exhausted their attempts, so they are kept for inspection and alerting instead of retried forever.</p></details>
+<details class="quiz"><summary>When would you choose a workflow engine over a scheduler?</summary><p>When a job is a multi-step process with waits, branches or compensation that must survive restarts, rather than a single function run at a time.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.postgresql.org/docs/current/sql-select.html">PostgreSQL: SELECT, including FOR UPDATE and SKIP LOCKED</a>, PostgreSQL documentation</li>
+<li><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries and backoff with jitter</a>, Amazon Builders' Library</li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/">CronJob</a>, Kubernetes documentation</li>
+<li><a href="https://www.quartz-scheduler.org/documentation/">Quartz Scheduler documentation</a>, Quartz</li>
+<li><a href="https://docs.temporal.io/">Temporal documentation</a>, Temporal</li>
+<li>Kleppmann, <i>Designing Data-Intensive Applications</i>, O'Reilly (chapters on replication and transactions)</li>
+</ul>

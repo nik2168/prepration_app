@@ -1,0 +1,219 @@
+[
+ {
+  "id": "os-memory-01",
+  "q": "What is virtual memory, and why does every process get its own address space?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Virtual memory gives each process a private range of addresses. The MMU maps those addresses to RAM pages through page tables. It gives isolation, lets memory be allocated lazily, and lets the OS place data anywhere in RAM or on disk.",
+  "long": "<p>Every process believes it owns a large, flat range of addresses. The hardware (the MMU, memory management unit) translates each virtual address into a physical address using page tables that the kernel maintains for each process.</p><p>The benefits interviewers look for: <b>isolation</b> (two processes can use the same virtual address for different data, and one cannot read another's memory); <b>lazy allocation</b> (reserved memory is only backed by RAM when touched); <b>sharing</b> (the same physical page can be mapped into two processes, as with shared libraries); and <b>flexibility</b> (the kernel can move, evict or swap pages without the program noticing).</p><p>The costs are the translation work, which the TLB hides most of the time, and page faults on first touch. Mention that the translation is per page, usually 4 KiB on x86-64 Linux.</p>",
+  "followups": [
+   "What is the difference between virtual and physical address?",
+   "How does a shared library take up RAM only once?"
+  ],
+  "mistakes": [
+   "Saying virtual memory is just swap",
+   "Forgetting isolation as the main benefit"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-02",
+  "q": "What is a page fault? Is it always an error?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "A page fault is the CPU trapping to the kernel because a virtual page is not mapped. It is normal: the kernel maps a zeroed page or reads the data, then retries the instruction. A major fault reads from disk and is slow; a minor fault is quick.",
+  "long": "<p>When a program touches a virtual page that has no mapping, or whose data is not in RAM, the CPU raises a page fault and the kernel handles it. The program never sees it; the instruction runs again once the mapping is in place.</p><p>Three common cases. <b>New memory:</b> a fresh heap or stack page is mapped to a zeroed frame (a minor fault). <b>File data:</b> if the file page is in the page cache, it is mapped (minor); if not, it is read from disk first (major). <b>Swapped data:</b> the page is read back from swap (major). A real error, such as writing to a read-only page you do not own, becomes a segmentation fault that kills the process.</p><p>Performance: minor faults cost about a microsecond; major faults cost microseconds to milliseconds depending on the device. A service that shows many major faults per second is short of RAM or reading files at random.</p>",
+  "followups": [
+   "What is the difference between a segfault and a page fault?",
+   "How would you count page faults for a process?"
+  ],
+  "mistakes": [
+   "Calling every page fault an error",
+   "Ignoring the disk cost of a major fault"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-03",
+  "q": "What is the difference between the stack and the heap?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "The stack holds call frames and locals for each thread; it grows and shrinks with calls and is freed on return. The heap is shared by the process for dynamic objects; it is freed by the allocator or a garbage collector, not automatically on return.",
+  "long": "<p>Each thread has its own <b>stack</b>. A function call pushes a frame with its arguments, return address and local variables; the return pops it. Stack allocation is fast and automatic, but the size is fixed by the OS (about 8 MB on Linux by default), so deep recursion overflows it.</p><p>The <b>heap</b> is shared by all threads of a process. Objects that outlive a call, or whose size is unknown at compile time, live here. <code>malloc</code> in C, or the runtime's allocator in Python and Java, hands out chunks. The memory is released by <code>free</code> or by a garbage collector, not when a function returns.</p><p>In Python, every value is an object on the heap, and the local name points at it. The stack holds the frames and references. Mention this if the interviewer uses Python examples.</p>",
+  "followups": [
+   "Why does deep recursion crash with a stack overflow?",
+   "Can a stack variable outlive its function?"
+  ],
+  "mistakes": [
+   "Saying everything in Python lives on the stack",
+   "Forgetting that the stack is per thread"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "os-memory-04",
+  "q": "What does the TLB do, and what happens on a TLB miss?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "The TLB caches recent virtual-to-physical translations in the CPU. A hit is almost free. A miss makes hardware walk the page table, which takes several memory reads, then the result is cached in the TLB.",
+  "long": "<p>Every memory access needs a translation from virtual to physical address. Doing a full page table walk each time would double or triple the cost of every load. The <b>translation lookaside buffer</b> (TLB) is a small, fast cache of recent translations inside the CPU.</p><p>On a hit, the physical address comes straight back. On a miss, the hardware walks the page table, which on x86-64 means reading up to four levels of tables, then stores the translation in the TLB. If the page is not present at all, the walk ends with a page fault.</p><p>Consequences: programs that touch many pages at random cause many TLB misses. Huge pages (2 MiB) cover far more memory per TLB entry, so they cut misses. Process switches may flush or tag TLB entries, so switches cost more too.</p>",
+  "followups": [
+   "How do huge pages help?",
+   "What does a TLB shootdown mean?"
+  ],
+  "mistakes": [
+   "Saying the TLB is the same as the CPU cache",
+   "Ignoring the miss cost"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-05",
+  "q": "Why is RSS a better measure of memory use than VSZ?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "RSS is the resident set size, the pages of the process actually in RAM. VSZ is the total virtual address space, including reserved but untouched memory and thread stacks, so it is much larger and often misleading.",
+  "long": "<p>On Linux, <code>ps</code> and <code>top</code> show <b>VSZ</b> (virtual size) and <b>RSS</b> (resident set size). VSZ adds up everything the process has mapped: code, libraries, heap reservations, the stack reserved for each thread, and files mapped but not read. A process can show gigabytes of VSZ and use only a few hundred megabytes of RSS.</p><p>RSS counts the pages in RAM. It includes shared libraries, so the sum over processes can exceed real use. <b>PSS</b> (proportional set size), available in Linux's <code>smaps</code>, divides shared pages among the processes that use them, which is the fairer number for capacity planning.</p><p>For a service, watch RSS over time. A steady climb suggests a leak or unbounded cache. A flat line with occasional spikes is normal.</p>",
+  "followups": [
+   "What is PSS and when would you use it?",
+   "Why can VSZ look huge for a Java service?"
+  ],
+  "mistakes": [
+   "Sizing a box by VSZ",
+   "Adding RSS across processes that share libraries"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-06",
+  "q": "A service's memory keeps growing. How do you tell a leak from a cache?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Watch RSS over a long window and see whether it is reclaimed under pressure. A bounded cache levels off at its limit; a leak keeps climbing. Take heap snapshots at two times and compare what grows.",
+  "long": "<p>First, look at the shape of the graph. A cache fills up and then plateaus, especially if it has a size or time limit. A leak climbs without a ceiling, even when traffic drops. A fragmented allocator can grow too, and then stop.</p><p>Steps: 1) Confirm the growth is in the process, not the page cache (compare RSS with free memory). 2) Take heap snapshots, for example with <code>tracemalloc</code> in Python or a heap dump in Java, at two points an hour apart. 3) Compare the top allocation sites. A cache shows a known structure growing with keys; a leak shows objects nothing references from the code path you expect. 4) Check for unbounded containers: a global dict, a list appended per request, a closure that holds a request object.</p><p>Fix: add a size limit or TTL to the cache, close resources in a <code>finally</code> block, and remove the global. Then keep a memory alert so the next growth is caught early.</p>",
+  "followups": [
+   "How does tracemalloc work?",
+   "What if RSS grows but the heap snapshot does not?"
+  ],
+  "mistakes": [
+   "Restarting the service and calling it fixed without knowing the cause",
+   "Assuming all growth is a leak"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-07",
+  "q": "Why does a server get much slower the moment it starts swapping?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Swap-in needs a disk read, which is about a thousand times slower than RAM, and the threads that touch those pages wait. Under pressure the kernel keeps evicting pages that are needed again, so the server spends its time paging (thrashing).",
+  "long": "<p>Memory access normally takes about 100 ns. A page on swap costs a disk read: about 100 microseconds on an SSD and milliseconds on a hard disk. Every request that touches a swapped page waits for that read, so latency rises by orders of magnitude while CPU use may look low.</p><p>It gets worse when the working set does not fit. The kernel evicts a page that a thread needs soon, that thread faults and waits, the kernel evicts another page to make room, and so on. This is <b>thrashing</b>: the machine is busy but useful work nearly stops.</p><p>What to do: check swap-in and swap-out rates (<code>vmstat</code> columns <code>si</code> and <code>so</code>) and major faults; reduce memory per worker or the number of workers; set container memory limits so one service cannot push others out; add RAM or nodes; and disable swap for latency-critical pods if the platform allows it.</p>",
+  "followups": [
+   "How would you tell thrashing from a slow disk?",
+   "Is swap ever good for a production server?"
+  ],
+  "mistakes": [
+   "Looking only at CPU graphs",
+   "Adding threads, which increases the working set"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-08",
+  "q": "Why is sequential array access faster than random access, even when everything fits in RAM?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "CPUs load memory in cache lines (often 64 bytes). Sequential access uses each line fully and benefits from prefetching. Random access misses the cache almost every time, so each element costs a full trip to RAM.",
+  "long": "<p>RAM is about 100 times slower than the L1 cache. The CPU avoids most of that cost by loading memory in cache lines and keeping the recent ones in cache. When the program reads an array in order, one cache line serves several elements, and the hardware prefetcher often fetches the next line before it is needed.</p><p>Random access (a linked list, a hash table with poor locality, or jumping across rows of a large matrix) lands on a new cache line for almost every element. Each miss costs a trip to RAM, and the program stalls.</p><p>Also mention TLB effects: random access across many pages causes TLB misses as well. Practical advice: store numbers in contiguous arrays (NumPy, columnar layouts), iterate in the order the data is stored, and batch lookups when you can.</p>",
+  "followups": [
+   "Why is a Python list of numbers slower than a NumPy array?",
+   "What is a cache line?"
+  ],
+  "mistakes": [
+   "Assuming big-O is the whole story for memory-bound code",
+   "Forgetting the prefetcher"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-09",
+  "q": "What is copy-on-write, and where does it show up?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Copy-on-write shares a memory page between two owners and copies it only when one of them writes. It makes fork fast and lets many processes share a read-only base, such as shared libraries or a preloaded model.",
+  "long": "<p>After <code>fork()</code>, parent and child map the same physical pages, both marked read-only. Reading costs nothing extra. The first write by either process triggers a page fault; the kernel copies that one page into a new frame, maps it privately to the writer, and lets the write continue.</p><p>Where it appears: fork (so a process can start children without copying gigabytes), shared libraries (one copy of the code in RAM for all processes), and some language runtimes that fork workers after loading a large model, so the weights stay shared until something writes to them.</p><p>Gotchas: a child that writes to many pages (for example, updates a big cache) copies them all, so its memory use grows. Reference counts in CPython touch objects on read, which can also cause copies in forked workers.</p>",
+  "followups": [
+   "Why does Python's reference counting matter for forked workers?",
+   "How is copy-on-write different from a regular copy?"
+  ],
+  "mistakes": [
+   "Saying fork copies all memory immediately",
+   "Forgetting that writes trigger the copy"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-10",
+  "q": "What is thrashing?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Thrashing is when the working set does not fit in RAM, so the system spends most of its time moving pages between RAM and disk and little time on real work. Throughput collapses and latency spikes.",
+  "long": "<p>Each process has a working set: the pages it uses over a short window. When the sum of working sets is larger than RAM, the kernel must evict pages that are still needed. Those pages are faulted back in soon after, which evicts others, and so on.</p><p>Symptoms: high major fault and swap rates, high iowait, CPU that looks busy in the kernel but makes little progress, and requests that time out. The cure is to reduce the working set (fewer or smaller workers, smaller caches, batch size), add memory, or spread load across machines. Adding threads or processes makes it worse.</p>",
+  "followups": [
+   "How would you detect thrashing in production?",
+   "How does a container memory limit help?"
+  ],
+  "mistakes": [
+   "Confusing thrashing with a slow disk",
+   "Adding workers as the fix"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-memory-11",
+  "q": "Your Python job builds a list of ten million dicts and runs out of memory. Why, and what do you do?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Each dict and each value is a separate heap object with its own header and pointers, so memory use is many times the raw data. Fix it by streaming the records, using a generator, or storing the columns in arrays or NumPy.",
+  "long": "<p>A Python object carries overhead: a reference count, a type pointer, and for dicts a hash table. A dict with a few keys can take hundreds of bytes, and each integer or string is its own object. Ten million such dicts can use several gigabytes, when the raw data might be a few hundred megabytes.</p><p>Fixes, in order: 1) Stream the records with a generator, so only one record is alive at a time. 2) Use <code>dataclasses</code> with <code>__slots__</code>, or tuples, to cut the per-object overhead. 3) Store numeric columns in <code>array.array</code> or a NumPy array, which holds raw bytes instead of objects. 4) Move the data to a database or a columnar file (Parquet) and query only what you need.</p><p>Measure with <code>tracemalloc</code> before and after the change, so you know which change helped.</p>",
+  "followups": [
+   "What is __slots__ and what does it save?",
+   "How would you process a 50 GB file on a 4 GB machine?"
+  ],
+  "mistakes": [
+   "Suggesting more RAM before reducing the footprint",
+   "Not measuring the change"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

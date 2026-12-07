@@ -1,0 +1,197 @@
+<p class="key">As a software engineer (AI and full stack) at MindCres, I built core features of VoiceLens, a multilingual AI voice agent platform for businesses: the agent builder, a rule-based call scheduler with safety limits, AI candidate screening with interview booking, live handoff from the AI to a person, and voicemail detection.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>Say it in 60 seconds</b> "VoiceLens is a multilingual AI voice agent platform for businesses: a business sets up an agent, gives it contacts, and the agent calls people and has the conversation. I built several of its core features. The agent builder lets an operator design an agent in a guided flow, with AI-suggested questions, questions pulled from uploaded documents, a choice of voice, and a test call right in the browser. Smart Schedule is a rule engine that queues calls from contact data while respecting calling windows, holidays, per-number daily caps and minimum gaps, with a dry-run preview. For hiring, I built AI candidate screening: resumes become contact records, each call gets a 0 to 100 match score, low scores wait for HR review, and interviews are booked through Outlook, Google Calendar, Teams and WhatsApp. I also added live handoff from the AI to a person over Exotel and voicemail detection, fixed reliability bugs such as dropped sockets and duplicate dials, and worked on the AWS infrastructure in Terraform."</div>
+<ul>
+<li><b>Problem:</b> businesses want to run many phone conversations in several languages, such as screening candidates, without breaking calling rules or bothering people, and with a person available when the AI is not enough.</li>
+<li><b>Users:</b> operators who build agents and run calls in the console, HR teams who review screened candidates, admins who review KYC (know your customer) and suspend accounts, and the people being called.</li>
+<li><b>What I built:</b> the agent builder, Smart Schedule, AI candidate screening and booking integrations, live handoff, voicemail detection, reliability fixes, dashboards with a map drill-down, OTP signup, the admin console and the public site with a live voice demo.</li>
+<li><b>Stack:</b> React, TypeScript, FastAPI, PostgreSQL, Pipecat, Gemini Live, Sarvam, Exotel; AWS with Terraform, Docker and GitHub Actions.</li>
+</ul>
+<div class="ex"><b>Prepare</b> My notes hold no usage numbers for VoiceLens. Before an interview, decide which numbers you can honestly give (calls per day, languages, customers, handoff or voicemail rates) and leave out any you cannot defend. Also be clear on team size and which parts were yours alone.</div>
+
+<h2>Architecture</h2>
+<p>Two views: the logical parts of a call, then how it ran on AWS.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Operator console, Phone, Human agent
+tier Telephony: Exotel
+tier Services: FastAPI backend, Voice pipeline
+tier Providers: Booking APIs, Gemini Live, Sarvam
+tier Data: PostgreSQL
+Phone &lt;-> Exotel
+Exotel -> Human agent: handoff
+Exotel &lt;-> Voice pipeline: call audio
+Operator console -> FastAPI backend
+Operator console --> Voice pipeline: test call
+FastAPI backend -> Voice pipeline
+Voice pipeline -> Gemini Live
+Voice pipeline -> Sarvam
+FastAPI backend -> Booking APIs
+FastAPI backend -> PostgreSQL
+Operator console = React
+FastAPI backend = schedule, screening
+Voice pipeline = Pipecat
+Booking APIs = Outlook, Google, Teams, WhatsApp
+@hi Voice pipeline
+</pre><figcaption>Simplified: logical parts named in my notes. How calls were placed, and which calls used Gemini Live or Sarvam, are details to give from memory.</figcaption></figure>
+<p><b>What each named part is, in general:</b> <b>Exotel</b> is an Indian cloud telephony provider (phone numbers, calls, transfers). <b>Pipecat</b> is an open-source Python framework for real-time voice agents: it chains audio input, speech recognition, the model and speech output into one streaming pipeline. <b>Gemini Live</b> is Google's real-time API that takes and returns audio in one streaming session. <b>Sarvam</b> provides speech-to-text and text-to-speech models for Indian languages.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Users
+tier Edge: Load balancer
+tier Compute: ECS Fargate
+tier Data: RDS, CloudWatch Logs
+tier Tooling: Terraform, GitHub Actions
+Users -> Load balancer
+Load balancer -> ECS Fargate
+ECS Fargate -> RDS
+ECS Fargate --> CloudWatch Logs
+ECS Fargate = Docker containers
+RDS = PostgreSQL
+Terraform = VPC, LB, ECS, RDS
+GitHub Actions = CI
+</pre><figcaption>Simplified: the AWS pieces my notes name, all inside a VPC defined in Terraform. Subnets, the image registry and how deploys ran are yours to describe.</figcaption></figure>
+<div class="ex"><b>Prepare</b> Which services ran as separate ECS tasks (API, voice pipeline, scheduler worker)? How did images get from CI to ECS? Which parts of the Terraform did you write? How did call audio reach the voice pipeline (a WebSocket media stream, SIP, something else)? Which calls used Gemini Live end to end and which used Sarvam, and why?</div>
+
+<h2>What I built</h2>
+<h3>Agent builder</h3>
+<p>A guided multi-step flow in the operator console: AI-suggested questions and follow-ups, questions extracted from uploaded documents, voice selection and in-browser test calls. Topics: <a data-topic="structured-output">structured output</a>, <a data-topic="prompting">prompt design</a>, <a data-topic="react-state">state management</a>.</p>
+<div class="ex"><b>Prepare</b> How questions were extracted from documents (which parser, which prompt, what output shape) and how the builder turned the operator's answers into the agent's prompt.</div>
+
+<h3>Smart Schedule</h3>
+<p>A rule engine that queues calls from contact data, with calling windows, holidays, per-number daily caps, minimum gaps between calls and a dry-run preview. This is the deep dive below. Topics: <a data-topic="lld-call-scheduler">call scheduler design</a>, <a data-topic="voice-ops">call scheduling</a>, <a data-topic="rate-limiting">rate limiting</a>.</p>
+
+<h3>AI candidate screening</h3>
+<p>Resumes read into contact records, a 0 to 100 match score per call, a pass mark that holds low scores for HR review, and interview booking after the call. Topics: <a data-topic="structured-output">structured output</a>, <a data-topic="ai-evaluation">evaluating LLM apps</a>.</p>
+<p><b>Why the pass mark matters:</b> it keeps a human in the loop. The AI does not reject anyone by itself; a low score only means a person looks first.</p>
+<div class="ex"><b>Prepare</b> How the score was produced (an LLM grading the transcript against the job's requirements, a rubric, or something else), how the pass mark was chosen, and whether anyone compared scores with HR's own decisions.</div>
+
+<h3>Booking integrations</h3>
+<p>Outlook, Google Calendar with Meet links, Microsoft Teams notes to interviewers, and WhatsApp booking confirmations through Meta's Cloud API. Topics: <a data-topic="auth">OAuth 2.0</a>, <a data-topic="api-styles">REST and webhooks</a>.</p>
+<p><b>How these integrations generally work:</b> calendar APIs use OAuth 2.0, so the app stores an access token and a refresh token per connected account. Google Calendar can attach a Meet link when an event is created with a conference request. Outlook and Teams are reached through Microsoft's APIs. WhatsApp's Cloud API only lets a business start a conversation with a pre-approved message template.</p>
+<div class="ex"><b>Prepare</b> Whose calendar the events went on, how tokens were stored and refreshed, which WhatsApp template you used, and what happened when a booking API failed after the call.</div>
+
+<h3>Live handoff and voicemail detection</h3>
+<p>Live handoff from the AI agent to a person over Exotel, and code-level voicemail detection. Topics: <a data-topic="voice-ops">handoff and voicemail</a>, <a data-topic="telephony">telephony</a>, <a data-topic="turn-taking">turn-taking</a>.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Callee, Exotel, Voice bot, Human agent
+@num
+Exotel -> Callee: rings
+Callee --> Exotel: answers
+Exotel -> Voice bot: call audio
+Voice bot -> Voice bot: voicemail check
+== a person answered ==
+Voice bot -> Voice bot: decide handoff
+Voice bot -> Exotel: transfer
+Exotel -> Human agent: connect
+Human agent --> Callee: live talk
+@hi Voice bot
+</pre><figcaption>Simplified: the steps a voicemail check and an AI-to-person handoff cannot skip. What triggered a handoff, and what happened on voicemail, are yours to explain.</figcaption></figure>
+<p><b>How voicemail detection generally works:</b> telephony providers often offer answering machine detection, but doing it in your own code lets you tune it. Common signals are a long uninterrupted greeting, a beep, or phrases such as "leave a message" in the transcript. A false positive hangs up on a real person, so the threshold is a product decision, not just a technical one.</p>
+<div class="ex"><b>Prepare</b> The signals your detector used and what it did on a match (hang up, leave a message, retry later). What triggered a handoff (the callee asked, the AI was unsure, a keyword) and what happened if no person was free.</div>
+
+<h3>Call reliability fixes</h3>
+<p>Fixed early hang-ups, dropped sockets and duplicate dials. Topics: <a data-topic="idempotency">idempotency</a>, <a data-topic="api-styles">WebSockets</a>, <a data-topic="observability">observability</a>.</p>
+<p><b>Where these bugs usually come from:</b> early hang-ups often come from silence or end-of-turn timeouts set too tight; dropped sockets from idle timeouts on a proxy or load balancer (60 seconds by default on an AWS Application Load Balancer) or missing keep-alive pings; duplicate dials from two workers picking the same job, or a retry after a timeout that had actually succeeded.</p>
+<div class="ex"><b>Prepare</b> For each of the three bugs: the symptom, how you found the cause (logs, call recordings, metrics), the root cause and the fix. Interviewers love a concrete debugging story.</div>
+
+<h3>Dashboards, signup and admin</h3>
+<p>Sentiment and outcome dashboards with a District → Mandal → Secretariat map drill-down from GeoJSON boundary data, plus CSV reports. OTP signup, an admin console for KYC review and account suspension, and the public site with a live voice demo. Topics: <a data-topic="auth">auth</a>, <a data-topic="react">React</a>.</p>
+
+<h3>AWS infrastructure</h3>
+<p>I worked on the AWS infrastructure with Terraform: ECS Fargate, a load balancer, VPC, RDS and CloudWatch logs, with Docker and GitHub Actions CI. Topics: <a data-topic="aws-containers">ECS and Fargate</a>, <a data-topic="terraform">Terraform</a>, <a data-topic="delivery-pipeline">CI/CD</a>, <a data-topic="docker">Docker</a>.</p>
+
+<h2>Deep dive</h2>
+<h3>Smart Schedule: deciding when it is OK to call</h3>
+<p>The facts: Smart Schedule queues calls from contact data and enforces four rules (calling windows, holidays, per-number daily caps and minimum gaps between calls) with a dry-run preview that shows what would happen before anything is dialled.</p>
+<h3>How a rule engine like this works</h3>
+<ol class="steps">
+<li><b>Load the candidates.</b> Take the contacts for a campaign and, for each phone number, what the engine needs to know: when it was last called and how many calls it has had today.</li>
+<li><b>Check each rule.</b> Is now inside the calling window? Is today a holiday? Is the number under its daily cap? Has the minimum gap passed since the last call?</li>
+<li><b>Queue or hold.</b> If every rule passes, queue the call. If not, record which rule blocked it, so operators can see why a contact was not called.</li>
+<li><b>Dry run.</b> Run exactly the same checks with dialling switched off and show the result. Using one code path for preview and live is what makes the preview trustworthy.</li>
+<li><b>Claim jobs safely.</b> When workers take calls from the queue, each call must be claimed by exactly one worker. Otherwise two workers dial the same number.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Contacts -> In window? -> Not holiday? -> Under cap? -> Gap passed? -> Queue call
+In window? --> Hold: no
+Not holiday? --> Hold: no
+Under cap? --> Hold: no
+Gap passed? --> Hold: no
+Under cap? = per-number daily cap
+Queue call = or show in dry run
+Hold = with the reason
+@hi Queue call
+</pre><figcaption>Simplified: the four rules my notes name, checked one after another. The order of checks and what "hold" meant (skip, or retry at the next slot) are illustrative.</figcaption></figure>
+<p>In <a data-topic="rate-limiting">rate-limiting</a> terms, a per-number daily cap is a fixed-window quota keyed by phone number, and a minimum gap is a bucket that holds a single token.</p>
+<h3>Going deeper</h3>
+<ul>
+<li><b>Atomic claims.</b> A common way to stop duplicate dials in PostgreSQL is to claim a job in one statement, for example <code>SELECT … FOR UPDATE SKIP LOCKED</code>, or an <code>UPDATE … WHERE status = 'queued' RETURNING</code>, so two workers never get the same row. See <a data-topic="transactions">transactions and locks</a>.</li>
+<li><b>Idempotency key per attempt.</b> Give each planned call an id and refuse to dial an id twice, even if a worker retries after a timeout. See <a data-topic="idempotency">idempotency</a>.</li>
+<li><b>Counting caps correctly.</b> Count attempts, not just connected calls, and decide what "today" means (the callee's local date).</li>
+<li><b>Re-check at dial time.</b> Rules can change between queueing and dialling (a contact opts out, a holiday is added), so a final check just before dialling is cheap insurance.</li>
+</ul>
+<div class="ex"><b>Prepare</b> The real data model (contacts, campaigns, rules, call attempts), where the queue lived, how workers claimed calls, what caused the duplicate dials you fixed and how you fixed them, and how holidays and windows were configured. Have one example ready: "this contact was not called at 6 p.m. because…".</div>
+
+<h2>Results</h2>
+<p>My notes record what shipped, not usage numbers, so this section lists scope. Add numbers only if you can defend them.</p>
+<table>
+<thead><tr><th>Area</th><th>What I delivered</th></tr></thead>
+<tbody>
+<tr><td>Agent setup</td><td>Guided builder with AI-suggested questions and in-browser test calls</td></tr>
+<tr><td>Scheduling</td><td>Smart Schedule: 4 safety rules plus dry-run preview</td></tr>
+<tr><td>Hiring</td><td>Resume to contact, 0–100 match score, HR review, booking</td></tr>
+<tr><td>Integrations</td><td>Outlook, Google Calendar with Meet, Teams, WhatsApp</td></tr>
+<tr><td>Calls</td><td>Live handoff, voicemail detection, reliability fixes</td></tr>
+<tr><td>Insight</td><td>Sentiment and outcome dashboards with map drill-down, CSV</td></tr>
+<tr><td>Platform</td><td>OTP signup, KYC admin, public site with live demo, AWS in Terraform</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions and trade-offs</h2>
+<p>The "why" column gives the usual reasoning. Check it against what your team actually decided.</p>
+<table>
+<thead><tr><th>Decision</th><th>Why</th><th>The cost</th></tr></thead>
+<tbody>
+<tr><td>Rule engine with a dry run</td><td>Operators see who will be called, and when, before anything dials</td><td>Preview and live must share one code path</td></tr>
+<tr><td>Daily caps and minimum gaps</td><td>Protect the people called and the business's number</td><td>Campaigns take longer to finish</td></tr>
+<tr><td>Pass mark sends low scores to HR</td><td>A person decides borderline cases</td><td>More HR work, slower decisions</td></tr>
+<tr><td>Live handoff to a person</td><td>Callers who need a human get one mid-call</td><td>Needs free agents; transfers can fail</td></tr>
+<tr><td>Voicemail detection in code</td><td>Control and tuning over the logic</td><td>You own the false positives</td></tr>
+<tr><td>ECS Fargate</td><td>Containers without managing servers</td><td>Less control; usually costlier than EC2 at steady load</td></tr>
+<tr><td>Terraform</td><td>Infrastructure that is reviewed and repeatable</td><td>State to manage; slower for quick fixes</td></tr>
+</tbody>
+</table>
+
+<h2>What I would change</h2>
+<p>Pick the one or two you truly believe.</p>
+<ul>
+<li><b>Idempotency from the start.</b> Give every planned call a unique key and claim jobs atomically from the first version, instead of fixing duplicate dials in production.</li>
+<li><b>Call health metrics with alerts:</b> answer rate, early hang-ups, socket drops, handoff rate and voicemail rate per day, so reliability problems show up on a graph before a customer reports them.</li>
+<li><b>Calibrate the match score.</b> Compare AI scores with HR's final decisions on a sample and move the pass mark based on evidence.</li>
+<li><b>Simulated test calls in CI,</b> so changes to prompts, timeouts or the pipeline are checked before they reach real callers.</li>
+</ul>
+
+<h2>Questions interviewers ask</h2>
+<details class="quiz"><summary>Walk me through VoiceLens's architecture.</summary><p>Start from a call: the operator console and FastAPI backend set up agents and schedules; Exotel carries the call; the Pipecat voice pipeline handles the conversation with Gemini Live or Sarvam; results go to PostgreSQL and booking APIs. Then mention it ran on ECS Fargate behind a load balancer, defined in Terraform.</p><p>Prepare: how audio reached the pipeline and how many services there really were.</p></details>
+<details class="quiz"><summary>How does Smart Schedule decide whether to call a number now?</summary><p>Name the four rules (calling window, holidays, per-number daily cap, minimum gap) and say a call is queued only if all pass; otherwise it is held with the reason. Mention the dry-run preview runs the same checks without dialling.</p><p>Prepare: what "held" meant and how rules were configured per campaign.</p></details>
+<details class="quiz"><summary>How did you stop duplicate dials?</summary><p>Describe the root cause you found, then the fix. If it was a race between workers, explain atomic claiming; if it was a retry after a timeout, explain an idempotency key per planned call. Show that you know both causes.</p><p>Prepare: the actual cause and how you proved it was fixed.</p></details>
+<details class="quiz"><summary>How do you keep a dry-run preview honest?</summary><p>Use the same rule code for preview and live, with only the dialling step switched off, and re-check rules at dial time because data can change in between.</p></details>
+<details class="quiz"><summary>How does the handoff from the AI to a person work?</summary><p>The voice bot decides a person is needed, asks Exotel to transfer, and Exotel connects a human agent. Cover the edge cases: no agent free, the transfer fails, and what context the person gets about the call so far.</p><p>Prepare: the trigger for a handoff and what the agent saw.</p></details>
+<details class="quiz"><summary>How did you detect voicemail, and what if you got it wrong?</summary><p>Explain the signals your code used and the cost of each mistake: a false positive hangs up on a real person, a false negative leaves the AI talking to a machine. Say which error you chose to make rarer, and why.</p><p>Prepare: the signals, the action on a match, and any accuracy check you did.</p></details>
+<details class="quiz"><summary>How was the 0 to 100 match score produced, and how did you set the pass mark?</summary><p>Describe the inputs (the resume record and the call), how the model scored them, and why low scores go to HR instead of being rejected. Admit what was and was not validated.</p><p>Prepare: the rubric or prompt, the pass mark, and who chose it.</p></details>
+<details class="quiz"><summary>How did you integrate calendars, Teams and WhatsApp?</summary><p>OAuth 2.0 tokens per connected account with refresh handling; Google Calendar events with a Meet link; Microsoft's APIs for Outlook and Teams; WhatsApp confirmations through Meta's Cloud API with an approved template. Mention retries when a booking call fails.</p><p>Prepare: where tokens were stored and how failures were surfaced.</p></details>
+<details class="quiz"><summary>Calls were dropping. How did you debug it?</summary><p>Tell it as a debugging story: the symptom (dropped sockets, early hang-ups), what you checked (logs, timeouts, recordings), the root cause and the fix. Mention idle timeouts and keep-alive pings as things you ruled in or out.</p><p>Prepare: one bug told end to end in under two minutes.</p></details>
+<details class="quiz"><summary>Why Pipecat, and how do Gemini Live and Sarvam fit together?</summary><p>Pipecat gives a streaming pipeline for voice agents so you do not hand-build audio plumbing. Gemini Live is a real-time audio model; Sarvam gives speech-to-text and text-to-speech for Indian languages. Explain which path your agents used and why.</p><p>Prepare: the reason, in one sentence, for each choice.</p></details>
+<details class="quiz"><summary>Why ECS Fargate, and how was it set up?</summary><p>Fargate runs containers without managing servers; a load balancer in front, RDS for PostgreSQL, CloudWatch for logs, everything in a VPC defined in Terraform, with Docker for the containers and GitHub Actions for CI. Give the trade-off: less control and usually higher cost than EC2 at steady load.</p><p>Prepare: which parts of the Terraform were yours.</p></details>
+<details class="quiz"><summary>How did the District → Mandal → Secretariat drill-down work?</summary><p>Boundary polygons came from GeoJSON data; clicking a district shows its mandals, then secretariats, with sentiment and outcome figures for each area. Explain how call results were mapped to an area.</p><p>Prepare: the map library and how areas were matched to contacts.</p></details>
+
+<h2>Related topics</h2>
+<ul>
+<li><a data-topic="voice-ai">Voice agent pipeline and latency</a>, <a data-topic="turn-taking">VAD, turn-taking and barge-in</a>, <a data-topic="realtime-voice">Gemini Live and Pipecat</a>, <a data-topic="stt-tts">speech-to-text and text-to-speech</a>.</li>
+<li><a data-topic="telephony">Telephony</a> and <a data-topic="voice-ops">handoff, voicemail and call scheduling</a>.</li>
+<li><a data-topic="lld-call-scheduler">Call scheduler (LLD)</a>, <a data-topic="hld-job-scheduler">job scheduler (HLD)</a>, <a data-topic="idempotency">idempotency</a> and <a data-topic="rate-limiting">rate limiting</a>: Smart Schedule.</li>
+<li><a data-topic="hld-voice-agent">Voice agent platform (HLD)</a>: the system-design version of this project.</li>
+<li><a data-topic="aws-containers">ECS and Fargate</a>, <a data-topic="terraform">Terraform</a>, <a data-topic="docker">Docker</a> and <a data-topic="delivery-pipeline">CI/CD</a>: the infrastructure.</li>
+<li><a data-topic="auth">Sessions, JWT and OAuth 2.0</a>: OTP signup and calendar integrations.</li>
+<li>Related projects: <a data-proj="pgrs">PGRS</a>, <a data-proj="toolkits">Python toolkits</a>.</li>
+</ul>

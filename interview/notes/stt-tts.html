@@ -1,0 +1,234 @@
+<p class="key">Interviewers check three things: that you can explain streaming speech-to-text (STT) and why partial results matter, that you know how word error rate (WER) is calculated and where it misleads, and that you can handle the hard parts of text-to-speech (TTS) and of Indian languages, such as code-mixed speech and numbers. Expect a concept question ("what is WER?") or a scenario ("our agent mishears Hinglish addresses, what do you do?").</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> STT is a stenographer who types as you talk, and TTS is a reader who reads a text aloud. The stenographer can write a rough draft while you are still speaking and fix it when the sentence ends. The reader can start with the first sentence while the rest is still being written. Both have to be fast, accurate and natural, and both get harder when people mix two languages in one sentence.</div>
+<div class="def"><b>Definition</b> Speech-to-text (automatic speech recognition, ASR) converts audio into words. Text-to-speech (speech synthesis) converts text into audio. Streaming versions process short audio chunks as they arrive, and return partial results before the speaker finishes.</div>
+<ul>
+<li><b>Word error rate (WER)</b> is the share of words wrong: substitutions, deletions and insertions, divided by the number of words in the reference.</li>
+<li><b>Partial versus final transcripts:</b> partial text can change; final text is stable. Act on partials only when you can undo them.</li>
+<li><b>Sample rate matters:</b> telephone audio is 8 kHz, and most recognisers expect 16 kHz. Resample before you recognise.</li>
+<li><b>TTS quality</b> is judged on naturalness (often a mean opinion score from 1 to 5), latency, and how well it reads numbers, names and mixed text.</li>
+<li><b>Indian languages</b> add code-mixing (Hinglish, Tenglish), several scripts and many accents, so test on real speech from your users.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Streaming recognition</h3><p>Audio is sent in small frames, and the recogniser returns partial hypotheses as it goes, then a final transcript when it decides a phrase is complete. Partial results let a voice agent react early; final results are what you store and act on.</p></div>
+<div><h3>Word error rate</h3><p>WER = (substitutions + deletions + insertions) divided by the number of words in the correct transcript. It is the standard score, but it treats every word the same: a wrong 'not' and a wrong 'the' cost the same, so it can understate a serious mistake.</p></div>
+<div><h3>Acoustic and language models</h3><p>The recogniser maps sound to likely sounds and then to words, using a language model to choose between words that sound alike. Domain vocabulary (product names, place names, medicine names) is often the cause of errors, and it can be added as hints or a custom vocabulary.</p></div>
+<div><h3>Neural TTS</h3><p>A text model predicts the sound features (usually a spectrogram or codec tokens), and a vocoder or codec decoder turns them into a waveform. Streaming TTS starts sending audio before the whole sentence is synthesised.</p></div>
+<div><h3>Control of speech</h3><p><b>SSML</b> (Speech Synthesis Markup Language, a W3C standard) marks up pauses, emphasis, pronunciation and how numbers are read. Voice choice, speaking rate and pitch are usually set per voice.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Caller audio -> Frame buffer: 20 to 30 ms frames
+Frame buffer -> Recogniser: streamed audio
+Recogniser --> Partial text: may change
+Recogniser -> Final text: stable
+Final text -> Downstream: LLM, search, forms
+Partial text --> Downstream: only if undo is cheap
+@hi Recogniser
+</pre><figcaption>Figure. Partial text helps latency but can change, so only the final text should be stored or acted on unless the action can be undone.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Streaming STT and streaming TTS run as two loops that overlap with the rest of the voice pipeline.</p>
+<ol class="steps">
+<li><b>Resample and frame the audio.</b> Convert telephone audio to the rate the model expects, and cut it into frames (for example 20 ms).</li>
+<li><b>Stream frames to the recogniser.</b> Keep one connection open for the call, and send frames as they arrive.</li>
+<li><b>Read partial results.</b> Use them for endpointing and for showing live captions. Do not store them as the answer.</li>
+<li><b>Take the final transcript</b> when the recogniser marks a phrase final, and pass it to the LLM.</li>
+<li><b>Synthesise the reply in chunks.</b> Send the first sentence to TTS, then stream the audio back in small chunks.</li>
+<li><b>Measure as you go.</b> Time from the end of speech to the final transcript, and from the request to the first audio chunk.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, STT, LLM, TTS
+@num
+Caller -> STT: audio frames
+STT --> Caller: partial "ration card"
+Caller -> STT: more frames
+STT --> Caller: partial "ration card update"
+== caller pauses ==
+STT --> LLM: final "ration card update nahi hua"
+LLM --> TTS: first sentence
+TTS --> Caller: first audio chunk
+</pre><figcaption>Figure. The final transcript is what the LLM sees. The partials were only used for the live display and the pause check.</figcaption></figure>
+
+<h3>Going deeper: how a final result is decided</h3>
+<p>A streaming recogniser does not know the caller has finished. It watches the audio for pauses and for the acoustic signs of a phrase end, then marks the text as final. Two settings matter in production. The <b>endpoint silence</b> is how long a pause must last before the phrase is closed. The <b>stability</b> setting controls how much a partial result may change before it is locked in. A short silence gives a fast final but splits long sentences into pieces. A long silence waits longer but gives cleaner phrases.</p>
+<p>In a voice agent, these settings must match the endpointing rule in the orchestrator. If the STT closes a phrase at 500 milliseconds and the orchestrator waits 300, the transcript arrives in two steps and the agent may answer half a sentence. Tune the two together and test with recorded calls that contain long pauses.</p>
+<p>For Indian-language calls, check two things in the final text: the script (Devanagari, Telugu script or Latin letters for the same word) and the numbers (spoken digits written as words or as numerals). Normalise both before the LLM or any form matching sees them.</p>
+
+<h2>Hands-on</h2>
+<h3>Word error rate, computed</h3>
+<p>WER is an edit distance over words. This computes it with dynamic programming, so the number is exact. Run it with <code>python3 -I</code>.</p>
+<pre><code class="py">def wer(ref, hyp):
+    r, h = ref.split(), hyp.split()
+    # edit distance over words: substitutions, deletions, insertions
+    d = [[0] * (len(h) + 1) for _ in range(len(r) + 1)]
+    for i in range(len(r) + 1):
+        d[i][0] = i
+    for j in range(len(h) + 1):
+        d[0][j] = j
+    for i in range(1, len(r) + 1):
+        for j in range(1, len(h) + 1):
+            cost = 0 if r[i - 1] == h[j - 1] else 1
+            d[i][j] = min(d[i - 1][j] + 1,          # deletion
+                          d[i][j - 1] + 1,          # insertion
+                          d[i - 1][j - 1] + cost)   # substitution or match
+    return d[len(r)][len(h)] / len(r)
+
+ref = "mera ration card update nahi hua"
+hyp = "mera ration card update nahin hua"
+print("WER: %.2f" % wer(ref, hyp))
+print("WER: %.2f" % wer("please book a slot for ten am", "please book slot for ten am"))</code></pre>
+<pre><code class="txt">WER: 0.17
+WER: 0.14</code></pre>
+<p>The first sentence has one wrong word out of six (nahi became nahin), so WER is one in six. The second has one deleted word out of seven. Both numbers look small, yet the first one changes the meaning of the sentence. That gap is the reason to pair WER with a task metric, such as whether the intent or the form field was right.</p>
+
+<h3>A streaming recognition call</h3>
+<p>The exact API depends on the vendor, but the shape is the same. This sketch uses a generator, so it runs without a network, and it shows the partial and final pattern.</p>
+<pre><code class="py">def fake_stream(chunks):
+    # Yields (kind, text) the way a streaming recogniser does
+    words = []
+    for chunk in chunks:
+        words.append(chunk)
+        yield ("partial", " ".join(words))
+    yield ("final", " ".join(words))
+
+for kind, text in fake_stream(["mera", "ration", "card"]):
+    print(kind, "->", text)
+    if kind == "final":
+        print("store and act on:", text)</code></pre>
+<pre><code class="txt">partial -&gt; mera
+partial -&gt; mera ration
+partial -&gt; mera ration card
+final -&gt; mera ration card
+store and act on: mera ration card</code></pre>
+
+<h3>Controlling how numbers and names are read</h3>
+<p>Most TTS mistakes are about numbers, dates, names and mixed-language words. SSML lets you say how to read them. The tags below are the standard ones; support varies by vendor, so check the one you use.</p>
+<pre><code class="txt">&lt;speak&gt;
+  Your complaint number is &lt;say-as interpret-as="characters"&gt;PG2026&lt;/say-as&gt;.
+  Please wait &lt;break time="400ms"/&gt; while we check.
+  Your amount is &lt;say-as interpret-as="cardinal"&gt;1500&lt;/say-as&gt; rupees.
+&lt;/speak&gt;</code></pre>
+<p>A common trap: a 10-digit phone number read as one large number. Use <code>interpret-as="telephone"</code> or read the digits as characters, and never read a full ID aloud on a call that is not verified.</p>
+
+<h2>In a real system</h2>
+<p>STT and TTS sit at the two ends of the voice loop. Both are network services with their own latency, cost and quality, so they are usually wrapped behind one interface in the orchestrator.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Phone call, Browser call
+tier Media: Audio gateway = resample, frame, play
+tier Speech: STT = streaming recogniser, TTS = streaming voice
+tier Agent: Orchestrator = turn loop, LLM
+tier Data: Vocabulary = names and terms, Metrics = WER sample, latency
+Phone call -> Audio gateway: audio
+Browser call -> Audio gateway: audio
+Audio gateway -> STT: frames
+Orchestrator -> TTS: reply text
+TTS -> Audio gateway: audio chunks
+STT -> Orchestrator: partial and final text
+Vocabulary -> STT: hints
+Metrics -> Orchestrator: timings
+@hi STT
+</pre><figcaption>Simplified. Custom vocabulary and per-call metrics are what usually fix the errors that matter in a real call.</figcaption></figure>
+<p><b>How it scales.</b> Streaming STT and TTS are priced and limited per concurrent stream, so capacity is about calls in progress. Keep one stream open per call rather than opening a new connection per turn, which adds setup time on every reply.</p>
+<p><b>How it fails.</b> A recogniser that returns nothing for a few seconds, a TTS voice that times out, or a wrong script returned for a language. Set timeouts on each stream, use a backup voice or language for fallback, and say a short prompt in the caller's language when the system is unsure.</p>
+<p><b>How you monitor it.</b> WER on a labelled sample of calls each week, the intent or form-field accuracy, time from end of speech to final transcript, time to first audio chunk, and the rate of 'please repeat' turns. A rise in repeats is the cheapest early warning of an STT problem.</p>
+<h3>Going deeper: building a test set that means something</h3>
+<p>A WER number is only as good as the reference transcripts behind it. Build the test set like this:</p>
+<ul>
+<li><b>Sample real calls</b> across the week, the hours, the regions and the languages you serve, with consent and personal data removed.</li>
+<li><b>Transcribe by hand</b> with clear rules: how to write numbers, how to mark a word in English inside a Hindi sentence, and what to do with filler words such as 'haan' or 'uh'. Two people transcribe a share of the calls, so you can measure how often humans disagree.</li>
+<li><b>Keep the set fixed</b> for a quarter, so that a change in the score means a change in the system, not in the test.</li>
+<li><b>Report by slice:</b> WER per language, per phone line type and per call length. An average can hide a bad slice.</li>
+<li><b>Pair it with the task:</b> did the agent get the address, the date and the amount right?</li>
+</ul>
+<p>In an interview, say that the reference is the expensive part, and that a small, careful test set beats a large, sloppy one.</p>
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Rough value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Telephone audio</td><td>8 kHz</td><td>Less detail; recognition is harder than on wideband audio</td></tr>
+<tr><td>Recogniser input</td><td>Often 16 kHz</td><td>Resample before sending; check the vendor</td></tr>
+<tr><td>Frame size</td><td>20 to 30 ms</td><td>Sets how fast partial results arrive</td></tr>
+<tr><td>TTS quality score</td><td>Mean opinion score, 1 to 5</td><td>Human rating; use it with a sample, not one listen</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The design is an adapter around each vendor, plus a sanity layer that checks the output before it is used.</p>
+<figure class="dg" data-type="class"><pre>
+interface SpeechToText
+  + stream(frames): Iterator
+class VendorSTT
+  - language: str
+  - vocabulary: list
+  + stream(frames): Iterator
+interface TextToSpeech
+  + speak(text: str, voice: str): Iterator
+class VendorTTS
+  - voices: dict
+  + speak(text: str, voice: str): Iterator
+class TranscriptGuard
+  + check(text: str, lang: str): bool
+SpeechToText <|.. VendorSTT
+TextToSpeech <|.. VendorTTS
+TranscriptGuard ..> VendorSTT : checks
+</pre><figcaption>Simplified. Each vendor sits behind one interface, and the guard rejects transcripts in the wrong script or with an empty result.</figcaption></figure>
+<p>The data model stores, per turn: the final transcript, the language detected, the partial count, the timings, and the voice used for the reply. Store the audio only if the policy allows it, and mask any numbers that identify a person in the logs.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Costs and limits</th></tr></thead>
+<tbody>
+<tr><td>Streaming STT</td><td>Live calls and agents that must respond quickly</td><td>Partial text can change; more complex to handle</td></tr>
+<tr><td>Batch STT</td><td>Recordings, QA review, analytics</td><td>No live response; cheaper per minute</td></tr>
+<tr><td>Vendor with Indian language models</td><td>Hindi, Telugu and other Indian languages matter</td><td>Check accuracy on your own audio, not the brochure</td></tr>
+<tr><td>Custom vocabulary</td><td>Names, places and product terms are often wrong</td><td>Needs upkeep as terms change</td></tr>
+<tr><td>Neural TTS with SSML</td><td>Natural voice with control over reading</td><td>Vendor differences in SSML support</td></tr>
+</tbody>
+</table>
+<p>Pick the STT and TTS by measuring them on your own call audio, in your users' languages, with the WER and the task metric. Brochure numbers are measured on clean audio, and your calls are not clean. Then add vocabulary hints for the terms that fail most.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: acting on partial text.</b> A partial 'yes' can become 'yes, no' a moment later. Act only on final text, or make the action reversible.</div>
+<div class="trap"><b>Pitfall: judging by WER alone.</b> A 5% WER can still break an address or an amount. Measure the task outcome too.</div>
+<div class="trap"><b>Pitfall: wrong sample rate.</b> Sending 8 kHz audio as if it were 16 kHz slows the speech down and the recogniser fails silently. Resample and check the format at the edge.</div>
+<div class="trap"><b>Pitfall: Hinglish and script mismatch.</b> The recogniser returns Devanagari for one word and Latin letters for the next, so a keyword check fails. Normalise the transcript before matching.</div>
+<div class="trap"><b>Pitfall: TTS reads digits and symbols badly.</b> Use SSML or normalise the text first, for numbers, dates, rupee amounts and reference IDs.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> VoiceLens is a multilingual AI voice agent platform for businesses. The agent builder in its console includes voice selection, and the stack used Gemini Live and Sarvam alongside Pipecat and Exotel for telephony. In an interview, explain how the voice choice and the language mix affected what the caller heard, and what you did about call audio quality on phone lines. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which speech services did VoiceLens use for recognition and for voice output, which languages were in scope, and how did you check transcription quality? If you did not measure WER, say how you would measure it on real call audio.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Streaming STT returns partial text that can change and a final text that is stable.</li>
+<li>Act on final text, or make the action reversible.</li>
+<li>WER = (substitutions + deletions + insertions) divided by the reference word count.</li>
+<li>WER treats all words equally, so pair it with a task metric such as intent or field accuracy.</li>
+<li>Telephone audio is 8 kHz; resample to what the recogniser expects.</li>
+<li>TTS quality is judged by naturalness (mean opinion score), latency and correct reading of numbers.</li>
+<li>SSML controls pauses, pronunciation and how numbers, characters and dates are read.</li>
+<li>Indian-language calls mix scripts and languages; test on real audio and normalise transcripts.</li>
+<li>Custom vocabulary fixes names and product terms that the recogniser keeps getting wrong.</li>
+<li>Monitor WER on a sample each week, time to final transcript, and the rate of "please repeat" turns.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between a partial and a final transcript?</summary><p>A partial transcript is a provisional hypothesis that may change as more audio arrives. A final transcript is the recogniser's stable result for a phrase, and it is the one to store or act on.</p></details>
+<details class="quiz"><summary>How is word error rate calculated?</summary><p>Count the substitutions, deletions and insertions needed to turn the recognised text into the reference text, then divide by the number of words in the reference.</p></details>
+<details class="quiz"><summary>Why can a low WER still be a bad result?</summary><p>WER weights every word equally. One wrong word in an amount, a negation or an address can break the task, while many small errors on filler words barely matter.</p></details>
+<details class="quiz"><summary>Why does telephone audio hurt recognition?</summary><p>Phone calls are narrowband, about 8 kHz, which removes high-frequency detail. Recognisers trained on wider audio make more errors, so test on real call recordings.</p></details>
+<details class="quiz"><summary>Why should audio be resampled before recognition?</summary><p>Each recogniser expects a specific sample rate. Sending the wrong rate distorts the audio and lowers accuracy, often without an error message.</p></details>
+<details class="quiz"><summary>What is a mean opinion score?</summary><p>A human rating of speech quality, usually on a scale from 1 (bad) to 5 (excellent), averaged over listeners. It measures how natural a TTS voice sounds.</p></details>
+<details class="quiz"><summary>What does SSML do?</summary><p>Speech Synthesis Markup Language is a W3C standard for marking up text for speech: pauses, emphasis, pronunciation, and how numbers, characters and dates are read.</p></details>
+<details class="quiz"><summary>Why are code-mixed Indian languages hard for STT?</summary><p>A caller may switch between Hindi or Telugu and English in one sentence, and the same word may be written in two scripts. The recogniser may choose the wrong language or script, so normalise the transcript and test on mixed speech.</p></details>
+<details class="quiz"><summary>What is a custom vocabulary used for?</summary><p>Giving the recogniser hints for names, places and product terms it would otherwise get wrong. It helps most with domain terms that are rare in general speech data.</p></details>
+<details class="quiz"><summary>What is a good first measure to watch in production?</summary><p>The rate of "please repeat" or clarification turns, because it reflects recognition trouble that callers feel, and it is cheap to track. Pair it with a weekly WER on a labelled sample.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/2212.04356">Robust Speech Recognition via Large-Scale Weak Supervision (Whisper)</a>, Radford et al.</li>
+<li><a href="https://www.w3.org/TR/speech-synthesis11/">Speech Synthesis Markup Language (SSML) Version 1.1</a>, W3C</li>
+<li><a href="https://cloud.google.com/speech-to-text/docs/streaming-recognize">Streaming speech recognition</a>, Google Cloud documentation</li>
+<li><a href="https://cloudsoftsol.com/blog/voice-ai-interview-questions/">Voice AI interview questions</a>, for common question wording (WER, streaming, code-mixing)</li>
+<li><a href="https://www.itu.int/rec/T-REC-P.800">Recommendation P.800: Methods for subjective determination of transmission quality</a>, ITU-T</li>
+<li><a href="https://ai.google.dev/gemini-api/docs/live">Live API</a>, Gemini API documentation</li>
+</ul>

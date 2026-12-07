@@ -1,0 +1,259 @@
+<p class="key">Interviewers check that you know how the browser talks to a server and what it does with the answer: how HTTP caching decides whether a request goes out at all, why CORS blocks a call that the server did answer, how cookies are scoped and protected, where data can be stored on the client, and what Core Web Vitals measure. Expect a "why did my fetch fail with a CORS error?" question, a cache-header question, and a cookie security question such as how you stop CSRF.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a courier and a neighbourhood shop. Before you send the courier, you check your own cupboard (the browser cache). If the item is fresh, you do not send anyone. If it is old, you ask the shop whether anything changed (a conditional request), and the shop can say "no change" without sending the item again. Cookies are a small label the shop gives you to recognise you next time. The browser's rules stop a website from reading another site's mail, even when the courier delivers it.</div>
+<div class="def"><b>Definition</b> The browser is a client that sends HTTP requests, caches responses under the rules of HTTP caching, enforces the same-origin policy and CORS for scripts, stores cookies and client-side data per origin, and renders pages whose quality it reports as Core Web Vitals.</div>
+<ul>
+<li><b>Caching.</b> <code>Cache-Control</code> and validators (<code>ETag</code>, <code>Last-Modified</code>) decide whether a request leaves the machine at all.</li>
+<li><b>CORS.</b> A cross-origin script can read a response only if the server says so with <code>Access-Control-Allow-Origin</code>. The request still reaches the server.</li>
+<li><b>Cookies.</b> Sent automatically with requests to their domain. Flags (<code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>) control who can read them and when they are sent.</li>
+<li><b>Client storage.</b> <code>localStorage</code> and <code>sessionStorage</code> hold small strings per origin; IndexedDB holds structured data; the Cache API holds requests and responses for service workers.</li>
+<li><b>Performance.</b> Core Web Vitals (LCP, INP, CLS) are what users feel; they are measured in the browser.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Origin</h3><p>Scheme, host and port together. <code>https://shop.example.com</code> and <code>https://api.example.com</code> are different origins. The browser's security rules are organised around origins.</p></div>
+<div><h3>Cache freshness</h3><p><code>max-age=60</code> says the response is fresh for 60 seconds, so the browser uses its copy with no network request. After that it is stale and must be checked again.</p></div>
+<div><h3>Validators</h3><p>An <code>ETag</code> is a version tag for a response. The browser sends it back as <code>If-None-Match</code>; the server answers <b>304 Not Modified</b> with no body if nothing changed.</p></div>
+<div><h3>CORS</h3><p>A <b>preflight</b> <code>OPTIONS</code> request asks the server whether a cross-origin request with custom headers or a JSON body is allowed. The browser blocks the script from reading a response that lacks the right <code>Access-Control-Allow-*</code> headers.</p></div>
+<div><h3>Cookie scope</h3><p>A cookie is sent to the domain and path that set it. <code>HttpOnly</code> hides it from JavaScript, <code>Secure</code> limits it to HTTPS, and <code>SameSite</code> decides whether it goes with cross-site requests.</p></div>
+<div><h3>Core Web Vitals</h3><p>LCP (largest content loads, good at 2.5 s or less), INP (response to input, good at 200 ms or less) and CLS (layout shift, good at 0.1 or less).</p></div>
+</div>
+
+<figure class="dg" data-type="flow"><pre>
+Script = fetch to another origin
+Script -> Browser: fetch(url)
+Browser -> Cache: fresh copy?
+Cache --> Script: yes, no network
+Browser --> Server: preflight OPTIONS if needed
+Browser -> Server: request + cookies
+Server --> Browser: response + CORS headers
+Browser --> Script: allowed only if CORS matches
+@hi Browser
+</pre><figcaption>Figure. A cross-origin request can reach the server and still be blocked from the script if the CORS headers do not allow it.</figcaption></figure>
+
+<figure class="dg" data-type="tree"><pre>
+Need a resource
+  Fresh in cache (max-age not over)
+    Use it, no request
+  Stale in cache
+    Has ETag or Last-Modified
+      Conditional request: 304 reuse, or 200 new
+    No validator
+      Full request
+@hi Fresh in cache
+</pre><figcaption>Figure. The order in which the browser decides whether to hit the network. Freshness is checked first; validators make a cheap refresh possible.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens when a page calls <code>fetch</code> for an API on another origin, step by step.</p>
+<ol class="steps">
+<li><b>Check the origin.</b> The browser compares the page's origin with the URL. Different origin means CORS rules apply to the response.</li>
+<li><b>Check the cache.</b> For a GET, a fresh cached response is returned without a network request. A stale one with a validator becomes a conditional request.</li>
+<li><b>Preflight if needed.</b> A request with a JSON body (<code>Content-Type: application/json</code>), custom headers, or a method other than GET, HEAD or POST triggers an <code>OPTIONS</code> preflight first.</li>
+<li><b>Send with cookies.</b> Cookies that match the target domain, path and <code>SameSite</code> rule are attached. Credentials are sent cross-origin only when the script sets <code>credentials: "include"</code>.</li>
+<li><b>Check the answer.</b> The browser checks the CORS headers against the page's origin. If they do not match, the script gets a network error, even though the server returned 200.</li>
+<li><b>Store and expose.</b> The response is cached according to its headers, and the script reads the body.</li>
+</ol>
+
+<figure class="dg" data-type="seq"><pre>
+participants: Page, Browser, API
+@num
+Page -> Browser: fetch("https://api.example.com/cart", POST json)
+Browser -> API: OPTIONS (preflight)
+API --> Browser: 204, Allow-Origin, Allow-Methods, Allow-Headers
+Browser -> API: POST /cart + cookies
+API --> Browser: 200 OK, Allow-Origin
+Browser --> Page: response readable
+== wrong origin header ==
+API --> Browser: 200 OK, no Allow-Origin
+Browser --> Page: TypeError: Failed to fetch (blocked by CORS)
+</pre><figcaption>Figure. The server answered in both cases; only the CORS headers decide whether the page can read the response.</figcaption></figure>
+
+<h3>Going deeper: connections and service workers</h3>
+<p>HTTP/1.1 sends one request at a time per connection, so browsers open several connections per origin. HTTP/2 multiplexes many requests over one TCP connection, and HTTP/3 runs over QUIC on UDP, which avoids head-of-line blocking at the transport level. The practical effect is that many small files cost less than they used to, but each new origin still needs its own DNS lookup and TLS handshake.</p>
+<p>A service worker is a script the browser runs in the background for one origin. It intercepts fetch requests and can answer them from the Cache API, which allows offline pages. It needs HTTPS (localhost is allowed for development), and it has a lifecycle: install, wait, then activate. A new version waits until old tabs close unless the code calls skipWaiting. Mention this when asked about offline support or stale app versions.</p>
+
+<h2>Hands-on</h2>
+<h3>A server that caches correctly (Node, runs as written)</h3>
+<pre><code class="js">import http from "node:http";
+
+const body = JSON.stringify({ name: "Masala Dosa", price: 80 });
+const etag = '"v1-' + body.length + '"';
+
+http.createServer((req, res) =&gt; {
+  if (req.url !== "/product/42") { res.writeHead(404); return res.end(); }
+  const headers = {
+    "Cache-Control": "max-age=60, must-revalidate",
+    "ETag": etag,
+    "Content-Type": "application/json",
+  };
+  if (req.headers["if-none-match"] === etag) {
+    res.writeHead(304, headers);   // same version: no body
+    return res.end();
+  }
+  res.writeHead(200, headers);
+  res.end(body);
+}).listen(8765);</code></pre>
+<p>Requesting it with curl shows the two answers. The first request gets the body:</p>
+<pre><code class="txt">HTTP/1.1 200 OK
+Cache-Control: max-age=60, must-revalidate
+ETag: "v1-33"
+Content-Type: application/json
+
+{"name":"Masala Dosa","price":80}</code></pre>
+<p>Sending the tag back gets a 304 with no body, so the client reuses its copy:</p>
+<pre><code class="txt">curl -i -H 'If-None-Match: "v1-33"' http://localhost:8765/product/42
+
+HTTP/1.1 304 Not Modified
+Cache-Control: max-age=60, must-revalidate
+ETag: "v1-33"</code></pre>
+<p>Within 60 seconds of the first answer, the browser would not even send the second request. After 60 seconds, the browser revalidates, which is the 304 case.</p>
+
+<h3>A cookie header and what each flag does</h3>
+<pre><code class="txt">Set-Cookie: sid=abc123; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1209600
+Set-Cookie: __Host-csrf=9f2c; Path=/; Secure; SameSite=Strict</code></pre>
+<ul>
+<li><b>HttpOnly</b> keeps <code>document.cookie</code> from reading the session. XSS can still make requests, so it is not a full defence.</li>
+<li><b>Secure</b> sends it only over HTTPS.</li>
+<li><b>SameSite=Lax</b> stops most cross-site POST requests from carrying it; <b>Strict</b> is tighter; <b>None</b> requires <code>Secure</code> and allows cross-site use.</li>
+<li><b>__Host-</b> prefix requires <code>Secure</code>, <code>Path=/</code> and no <code>Domain</code>, so the cookie is locked to the exact host.</li>
+</ul>
+
+<h3>A fetch with credentials and a timeout</h3>
+<pre><code class="js">async function getCart() {
+  const res = await fetch("https://api.example.com/cart", {
+    credentials: "include",            // send cookies cross-origin
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(5000), // fail after 5 seconds
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}</code></pre>
+<p>With <code>credentials: "include"</code> the server must answer with a specific origin (not <code>*</code>) and <code>Access-Control-Allow-Credentials: true</code>. A wildcard origin with credentials is rejected by the browser.</p>
+
+<h3>Client storage</h3>
+<pre><code class="js">localStorage.setItem("theme", "dark");     // strings only, per origin
+const theme = localStorage.getItem("theme");  // "dark" or null
+sessionStorage.setItem("wizardStep", "2");   // gone when the tab closes
+// Large or structured data: IndexedDB (async), e.g. via a small wrapper</code></pre>
+<p>Do not store tokens or personal data in <code>localStorage</code>: any script on the page can read it, including injected ones. Prefer an <code>HttpOnly</code> cookie for session tokens.</p>
+
+<h3>Commands you will type</h3>
+<pre><code class="sh">curl -i https://example.com/                 # status and headers
+curl -I -H "Origin: https://shop.example.com" \
+  https://api.example.com/cart               # check CORS headers
+curl -X OPTIONS -H "Origin: https://shop.example.com" \
+  -H "Access-Control-Request-Method: POST" -i \
+  https://api.example.com/cart               # simulate a preflight</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Service worker
+tier Edge: CDN, Load balancer
+tier Services: Web app origin, API
+tier Data: Session store, Postgres
+Browser -> CDN: static files, cache-control
+Browser -> API: credentialed fetch
+CDN -> Web app origin: cache miss
+Web app origin -> Session store: session lookup
+API -> Postgres: queries
+@hi CDN
+</pre><figcaption>Simplified. Caching headers decide which tier answers; cookies and CORS decide what the browser may send and read.</figcaption></figure>
+<p><b>How it scales.</b> The best request is one that never leaves the browser. Fingerprinted static files can be cached for a year with <code>immutable</code>, and API responses that change rarely can use <code>max-age</code> plus an ETag. Each extra origin adds a DNS lookup and a TLS connection, and a CORS preflight adds a round trip for non-simple requests; prefer one origin for the app and API where you can (for example, through a proxy path).</p>
+<p><b>How it fails.</b> A CORS misconfiguration looks like a network error in the console, and the server logs show a 200. A wrong <code>Cache-Control</code> can serve a private response from a shared cache to another user. A cookie with the wrong <code>SameSite</code> drops the session after a redirect from another site. A slow API without a timeout keeps the page in a spinner, which shows up as poor INP for the next click.</p>
+<p><b>How you monitor it.</b> Use the browser's Network panel to read headers and timing, and the console for CORS errors. In production, collect Core Web Vitals with the <code>web-vitals</code> library, and log 4xx and 5xx rates per route at the server or CDN.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>LCP, good</td><td>2.5 s or less</td></tr>
+<tr><td>INP, good</td><td>200 ms or less (replaced FID in March 2024)</td></tr>
+<tr><td>CLS, good</td><td>0.1 or less</td></tr>
+<tr><td>localStorage</td><td>About 5 MB per origin in most browsers; strings only</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Design the caching and session plan for a shop: a logged-in web app on one origin, an API on another, and a product catalogue that changes hourly.</p>
+<figure class="dg" data-type="class"><pre>
+interface ResponsePolicy = path, cacheControl, validator
+class StaticAssets
+  + cache: max-age=31536000, immutable
+class Catalogue
+  + cache: max-age=60, ETag
+class CartApi
+  + cache: no-store
+  + auth: HttpOnly cookie
+class SessionCookie
+  + HttpOnly, Secure, SameSite=Lax
+  + Path=/, Max-Age: 14 days
+StaticAssets ..> ResponsePolicy
+Catalogue ..> ResponsePolicy
+CartApi ..> ResponsePolicy
+CartApi ..> SessionCookie
+</pre><figcaption>Simplified. Each kind of response has its own policy; private data is never cached.</figcaption></figure>
+<pre><code class="txt">Static JS and CSS (hashed names):  Cache-Control: public, max-age=31536000, immutable
+Product list (changes hourly):    Cache-Control: max-age=60, must-revalidate + ETag
+Cart and account (per user):      Cache-Control: private, no-store
+Session:                          Set-Cookie: sid=...; HttpOnly; Secure; SameSite=Lax
+API CORS for the shop origin:     Access-Control-Allow-Origin: https://shop.example.com
+                                  Access-Control-Allow-Credentials: true</code></pre>
+<p>Data model: the cookie holds an opaque session id, and the server keeps the user in its session store, so no personal data is in the browser. API: the CORS allow-list names the one shop origin, never <code>*</code>, because the cart call uses credentials.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Long max-age with hashed names</td><td>Static assets</td><td>Needs a build step that hashes files</td></tr>
+<tr><td>Short max-age plus ETag</td><td>Data that changes sometimes</td><td>A conditional request each time it is stale</td></tr>
+<tr><td>no-store</td><td>Private or sensitive responses</td><td>Every view goes to the server</td></tr>
+<tr><td>localStorage</td><td>Non-sensitive UI preferences</td><td>Readable by any script; synchronous</td></tr>
+</tbody>
+</table>
+<p>Pick by how private the data is first, then by how often it changes. Private data gets <code>no-store</code> or <code>private</code>. Public data that changes slowly gets a short max-age and a validator. Only use a long max-age for files whose name changes with their content.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: CORS error when the server did answer</b> The browser blocked the response because the <code>Access-Control-Allow-Origin</code> header did not match the page's origin, or because the preflight failed. Check the Network panel for the OPTIONS request and its headers. The fix is on the server.</div>
+<div class="trap"><b>Pitfall: wildcard origin with credentials</b> <code>Access-Control-Allow-Origin: *</code> with <code>credentials: "include"</code> is refused. Echo the one allowed origin after checking it against a list.</div>
+<div class="trap"><b>Pitfall: caching private data</b> A response with user data and <code>max-age</code> but no <code>private</code> can be stored in a shared cache at the CDN, and served to the next user. Use <code>private, no-store</code> for personal data.</div>
+<div class="trap"><b>Pitfall: token in localStorage</b> Any script that runs on the page, including one injected by a compromised package, can read it. Use an <code>HttpOnly</code>, <code>Secure</code> cookie for session tokens.</div>
+<div class="trap"><b>Pitfall: SameSite breaks a login redirect</b> A cookie set as <code>SameSite=Strict</code> is not sent on the first navigation from another site, so the user looks logged out. Use <code>Lax</code> for ordinary sessions.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>The browser checks its cache first; fresh responses cause no network request.</li>
+<li><code>max-age</code> sets freshness; <code>ETag</code> and 304 make a cheap revalidation possible.</li>
+<li>CORS is enforced by the browser on the response, after the server has answered.</li>
+<li>Preflight is an OPTIONS request for non-simple cross-origin calls.</li>
+<li>Credentialed cross-origin calls need a specific allowed origin and Allow-Credentials.</li>
+<li>Cookies: HttpOnly hides them from scripts, Secure limits to HTTPS, SameSite limits cross-site sending.</li>
+<li>localStorage is per origin, strings only, and readable by any script on the page.</li>
+<li>Core Web Vitals: LCP 2.5 s, INP 200 ms, CLS 0.1 as good thresholds.</li>
+</ul></div>
+<details class="quiz"><summary>What does Cache-Control: max-age=60 mean?</summary><p>The response is fresh for 60 seconds. Within that time the browser uses its cached copy without sending a request.</p></details>
+<details class="quiz"><summary>What does a 304 Not Modified response do?</summary><p>It says the stored copy is still valid. The body is empty, and the browser reuses its cached response, updating the headers.</p></details>
+<details class="quiz"><summary>Why would a fetch fail with a CORS error even though the server returned 200?</summary><p>The response lacked an Access-Control-Allow-Origin header matching the page's origin, so the browser hides it from the script.</p></details>
+<details class="quiz"><summary>When does the browser send a preflight OPTIONS request?</summary><p>For cross-origin requests that are not simple, such as a JSON body with Content-Type application/json, custom headers, or methods like PUT or DELETE.</p></details>
+<details class="quiz"><summary>What does HttpOnly do?</summary><p>It stops JavaScript (document.cookie) from reading the cookie. The browser still sends it with requests.</p></details>
+<details class="quiz"><summary>What does SameSite=Lax protect against?</summary><p>Most cross-site requests that would send the cookie, such as a form POST from another site, which helps against CSRF. Top-level navigations with GET still carry it.</p></details>
+<details class="quiz"><summary>Why can't you use Access-Control-Allow-Origin: * with credentials?</summary><p>The browser requires an explicit origin and Access-Control-Allow-Credentials: true when cookies are sent cross-origin, so a wildcard is refused.</p></details>
+<details class="quiz"><summary>Is localStorage safe for session tokens?</summary><p>No. Any script running on the page can read it, so a single injected script can steal the token. Use an HttpOnly cookie.</p></details>
+<details class="quiz"><summary>What does LCP measure?</summary><p>Largest Contentful Paint: the time until the largest visible element in the viewport is rendered. Good is 2.5 seconds or less.</p></details>
+<details class="quiz"><summary>What replaced First Input Delay as a Core Web Vital?</summary><p>Interaction to Next Paint (INP), which measures the delay of interactions across the visit. Good is 200 ms or less.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111: HTTP Caching</a>, IETF</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching">HTTP caching</a>, MDN</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control">Cache-Control header</a>, MDN</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS">Cross-Origin Resource Sharing (CORS)</a>, MDN</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies">HTTP cookies</a>, MDN</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API">Web Storage API</a>, MDN</li>
+<li><a href="https://fetch.spec.whatwg.org/">Fetch Standard</a>, WHATWG</li>
+<li><a href="https://web.dev/articles/vitals">Web Vitals</a>, web.dev</li>
+<li><a href="https://web.dev/articles/inp">Interaction to Next Paint (INP)</a>, web.dev</li>
+<li><a href="https://web.dev/articles/lcp">Largest Contentful Paint (LCP)</a>, web.dev</li>
+<li><a href="https://web.dev/articles/cls">Cumulative Layout Shift (CLS)</a>, web.dev</li>
+</ul>

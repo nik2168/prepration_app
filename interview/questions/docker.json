@@ -1,0 +1,385 @@
+[
+ {
+  "id": "docker-01",
+  "q": "What is Docker, and how is a container different from a virtual machine?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "A container is an isolated process started from an image. It shares the host's Linux kernel, so it starts in about a second and uses far less memory. A VM runs its own guest operating system on virtualised hardware, so it is heavier but isolated more strongly.",
+  "long": "<p>Docker is a platform that packages an app and its dependencies into an <b>image</b> and runs it as a <b>container</b>. The key contrast is what is shared.</p><ul><li><b>Virtual machine:</b> a hypervisor gives each VM its own guest kernel and virtual hardware. Booting one takes minutes.</li><li><b>Container:</b> the process runs on the host kernel, fenced by namespaces (what it can see) and cgroups (what it may use). Starting one usually takes about a second.</li></ul><p>Containers are therefore lighter and faster to start, and they are the right unit for stateless services. The trade-off: a kernel bug affects every container on that host, and a VM is the stronger isolation boundary when you run untrusted code. Say that clearly, because interviewers often push on it.</p>",
+  "followups": [
+   "Why is a container not a security boundary like a VM?"
+  ],
+  "mistakes": [
+   "Saying containers are mini VMs with their own kernel"
+  ],
+  "sources": [
+   {
+    "label": "linuxhandbook.com",
+    "url": "https://linuxhandbook.com/docker-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-02",
+  "q": "What is the difference between a Docker image and a container?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "An image is a read-only stack of layers plus config, the frozen recipe. A container is a running instance of an image with a thin writable layer on top. One image can start many containers.",
+  "long": "<p>An <b>image</b> is built from a Dockerfile. Each instruction that changes files adds a read-only <b>layer</b>, and the image config stores the start command and environment defaults. An image is identified by a digest, a hash that never changes.</p><p>A <b>container</b> is created by <code>docker run</code>. Docker adds one writable layer on top of the image layers. Writes go there, and the layer is deleted with the container. Two containers from the same image share the read-only layers on disk.</p><p>Practical point: changing the image means building a new one. Changing a running container does not change the image, which is why anything you need to keep belongs in a volume.</p>",
+  "followups": [
+   "Where do writes inside a running container go?"
+  ],
+  "mistakes": [
+   "Calling a stopped container an image"
+  ],
+  "sources": [
+   {
+    "label": "linuxhandbook.com",
+    "url": "https://linuxhandbook.com/docker-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-03",
+  "q": "Walk me through writing a Dockerfile for a Python web app.",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Start from a slim Python base, copy the requirements file and install packages, then copy the code, set a non-root user and an exec-form CMD. Order the steps from least to most changing so the cache works.",
+  "long": "<p>Use a specific base such as <code>python:3.12-slim</code>, not <code>latest</code>. Then:</p><ol><li><code>WORKDIR /app</code> sets the working directory.</li><li><code>COPY requirements.txt .</code> and <code>RUN pip install --no-cache-dir -r requirements.txt</code>. Dependencies change rarely, so this layer stays cached.</li><li><code>COPY app/ ./app/</code>. Code changes often, so this comes after the install.</li><li><code>USER</code> with a non-root account.</li><li><code>CMD [\"uvicorn\", \"app.main:app\", ...]</code> in exec form, so the app is PID 1 and gets SIGTERM.</li></ol><p>Add a <code>.dockerignore</code> for <code>.git</code>, <code>.env</code> and caches so they stay out of the build context. The full example is in the Hands-on section of the page.</p>",
+  "followups": [
+   "Why is the exec form of CMD better?",
+   "How would you cut the image size?"
+  ],
+  "mistakes": [
+   "COPY . . before pip install",
+   "Baking .env into the image"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-04",
+  "q": "What is the difference between CMD and ENTRYPOINT?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "ENTRYPOINT is the executable that always runs. CMD supplies default arguments, and arguments given to docker run replace CMD. Use the exec form so the program is PID 1 and gets signals.",
+  "long": "<p>Think of ENTRYPOINT as the program and CMD as its default options.</p><ul><li><code>ENTRYPOINT [\"python\", \"worker.py\"]</code> always runs that program.</li><li><code>CMD [\"--once\"]</code> gives it a default argument.</li><li><code>docker run image --verbose</code> replaces CMD, so the program runs with <code>--verbose</code> only.</li></ul><p>Both have a shell form (a plain string) and an exec form (a JSON array). The shell form runs under <code>/bin/sh -c</code>, so the shell is PID 1 and may swallow SIGTERM. Prefer the exec form for services. If you need to run a script that sets things up, make it the ENTRYPOINT and have it end with <code>exec \"$@\"</code> so the real program replaces the shell.</p>",
+  "followups": [
+   "What does exec \"$@\" do in an entrypoint script?"
+  ],
+  "mistakes": [
+   "Using shell form and wondering why stop takes 10 seconds"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-05",
+  "q": "What is the difference between COPY and ADD?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 3,
+  "short": "Use COPY for local files. ADD does the same and can also fetch URLs and extract local tar archives, which makes its behaviour less obvious. Prefer COPY unless you need the archive extraction.",
+  "long": "<p>Both copy files from the build context into the image. The differences are in what ADD adds:</p><ul><li>ADD can take a remote URL as the source. Docker's guidance is to use <code>curl</code> or a build stage instead, because the result is harder to cache and to audit.</li><li>ADD auto-extracts a local tar archive into the destination.</li></ul><p>Interviewers want the rule, not the trivia: COPY is explicit and predictable, so it is the default. Use ADD only when you really want the archive extraction. For multi-stage builds, <code>COPY --from=build</code> moves artifacts between stages.</p>",
+  "followups": [
+   "What does COPY --from do?"
+  ],
+  "mistakes": [
+   "Using ADD for a plain file copy"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "linuxhandbook.com",
+    "url": "https://linuxhandbook.com/docker-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "docker-06",
+  "q": "What is a multi-stage build, and when would you use it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "A Dockerfile with several FROM stages. A build stage holds compilers and tools; the final stage copies only the results. The final image is smaller and has less attack surface.",
+  "long": "<p>A typical case is a Python package with a C extension, or a Node app with a build step. The first stage installs build tools and compiles or installs packages. The second stage starts from a slim base and runs <code>COPY --from=build</code> to bring over just the installed packages or the built output.</p><p>Benefits: a smaller image, faster pulls, and no compilers, source caches or build secrets in the image you ship. You can also name a stage (<code>AS build</code>) and build only up to it, for example to run tests in CI.</p>",
+  "followups": [
+   "How do you run tests in a build stage only?"
+  ],
+  "mistakes": [
+   "Leaving build secrets in an earlier stage that gets copied"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-07",
+  "q": "How do you make Docker builds faster and images smaller?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Order steps for the cache, use a .dockerignore, choose a slim base, use multi-stage builds, and combine cleanup in the same RUN.",
+  "long": "<p>Build speed comes from the cache. Put the least-changing steps first, and copy only the files a step needs. A <code>.dockerignore</code> keeps the build context small.</p><p>Image size comes from the base and what you leave behind. Use a slim or distroless base where it fits. Install with <code>--no-cache-dir</code> for pip, and remove apt lists in the same <code>RUN</code> that installs packages, because a later layer cannot shrink an earlier one. Alpine is small but uses musl, which can break some Python wheels, so test it.</p><p>BuildKit, the default builder in current Docker, can also cache package downloads between builds with cache mounts.</p>",
+  "followups": [
+   "Why does deleting a file in a later RUN not shrink the image?"
+  ],
+  "mistakes": [
+   "Deleting files in a separate RUN, which keeps them in the lower layer"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-08",
+  "q": "What are volumes, bind mounts and tmpfs, and when do you use each?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "A named volume is managed by Docker and survives container removal, so it suits database files. A bind mount maps a host path, good for development. tmpfs lives in memory and is gone when the container stops.",
+  "long": "<p>Data written to the container's writable layer disappears with the container. Three ways to keep or place data:</p><ul><li><b>Named volume:</b> Docker stores it under its own directory on the host. Use it for database files and other state you keep.</li><li><b>Bind mount:</b> maps a specific host path into the container. Good for live code during development, but tied to that host's layout and permissions.</li><li><b>tmpfs:</b> stored in memory, never written to disk. Use it for scratch data or short-lived secrets, and remember it uses RAM.</li></ul><p>For production state, a named volume is only as safe as its host. Back it up, or use a managed database.</p>",
+  "followups": [
+   "How do you back up a named volume?"
+  ],
+  "mistakes": [
+   "Storing a database in the container's writable layer"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-09",
+  "q": "How does Docker networking work? What is the difference between bridge and overlay networks?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Containers attach to a network. On a user-defined bridge, Docker's embedded DNS lets containers resolve each other by name. Overlay networks extend that across hosts, used by Swarm.",
+  "long": "<p>A standalone container gets an IP on a <b>bridge</b> network on its host. The default bridge does not give name resolution, so containers there must use IPs. A <b>user-defined bridge</b> adds DNS, so containers on it reach each other by container or service name.</p><p>An <b>overlay</b> network spans several hosts, so containers on different machines can talk as if on one network. Swarm uses overlays for services. Kubernetes uses a CNI plugin for the same job.</p><p>Ports: <code>-p 8080:80</code> publishes container port 80 on host port 8080. <code>EXPOSE</code> only documents the port and publishes nothing.</p>",
+  "followups": [
+   "What does EXPOSE actually do?"
+  ],
+  "mistakes": [
+   "Expecting name resolution on the default bridge"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-10",
+  "q": "How do you limit a container's CPU and memory, and what happens when it goes over?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Use --memory and --cpus at run time, or resource limits in Compose. Going over the memory limit gets the process OOM-killed (exit 137); CPU over the limit is throttled, not killed.",
+  "long": "<p>Docker uses Linux cgroups to enforce limits: <code>docker run --memory 512m --cpus 1.5</code>. The memory limit is hard. When the process needs more, the kernel's OOM killer stops it, and <code>docker inspect</code> shows <code>OOMKilled: true</code> with exit code 137. CPU is soft: the process is slowed down (throttled) to stay within its share, but it is not killed.</p><p>Set limits from measured use, with headroom, so one container cannot starve the host. Remember that a restart policy will bring the container back, so an OOM loop looks like a crash loop.</p>",
+  "followups": [
+   "Why does a restart policy hide an OOM problem?"
+  ],
+  "mistakes": [
+   "Treating CPU throttling the same as an OOM kill"
+  ],
+  "sources": [
+   {
+    "label": "linuxhandbook.com",
+    "url": "https://linuxhandbook.com/docker-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-11",
+  "q": "A container keeps exiting. How do you debug it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Read the logs, then the exit code and OOMKilled in docker inspect, then the config. Run the image with a shell override to reproduce the start.",
+  "long": "<p>Work from the cheapest evidence to the most invasive:</p><ol><li><code>docker logs --tail 100 name</code> for the last words of the app. Add <code>-f</code> to follow.</li><li><code>docker inspect name</code> for <code>ExitCode</code> and <code>OOMKilled</code>. 137 with OOMKilled points at memory; 1 is usually an app error; 127 means the command was not found.</li><li>Check the config: a missing environment variable, a wrong <code>CMD</code> path, a volume that is empty.</li><li>Reproduce with a shell: <code>docker run -it --entrypoint sh image</code>, then run the start command by hand.</li><li><code>docker exec -it name sh</code> works only while the container is running, so use the run variant for a crash loop.</li></ol>",
+  "followups": [
+   "What is the difference between docker exec and docker attach?"
+  ],
+  "mistakes": [
+   "Restarting the container before reading the logs"
+  ],
+  "sources": [
+   {
+    "label": "linuxhandbook.com",
+    "url": "https://linuxhandbook.com/docker-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-12",
+  "q": "How do you manage secrets in Docker?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Never put secrets in ENV, ARG or the image. Pass them at run time through an env file or a secret store, and for builds use RUN --mount=type=secret.",
+  "long": "<p>An image is shared and cached, so anything inside a layer can be read by anyone who pulls it. <code>ENV</code> and <code>ARG</code> values appear in the image config and history.</p><ul><li><b>Run time:</b> inject from an env file kept out of git, or from the platform's secret store (ECS, Kubernetes Secrets, Vault).</li><li><b>Build time:</b> <code>RUN --mount=type=secret,id=pip</code> makes the secret available for one step without writing it to a layer.</li><li><b>Swarm:</b> Docker's own secrets mount files under <code>/run/secrets</code> for services.</li></ul><p>Also rotate secrets, limit who can read the store, and scan images for accidental leaks.</p>",
+  "followups": [
+   "Why is ARG not safe for a token?"
+  ],
+  "mistakes": [
+   "Copying a .env file into the image"
+  ],
+  "sources": [
+   {
+    "label": "linuxhandbook.com",
+    "url": "https://linuxhandbook.com/docker-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "docker-14",
+  "q": "What is Docker Compose, and how does it differ from a Dockerfile and from Swarm?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 6,
+  "short": "A Dockerfile builds one image. Compose describes several containers, their networks and volumes in one YAML file, for one host. Swarm is Docker's multi-host orchestrator, now less common than Kubernetes.",
+  "long": "<p>Three different jobs:</p><ul><li><b>Dockerfile:</b> the recipe for one image.</li><li><b>Compose:</b> runs a set of containers (an API, a database, a cache) on one host with one command, <code>docker compose up</code>. The v2 plugin is the current tool; the old docker-compose binary is retired.</li><li><b>Swarm:</b> schedules services across several hosts with replicas and overlay networks.</li></ul><p>For a team running many services in the cloud, most choose Kubernetes or a managed service such as ECS. Compose is the right tool for local development and small single-host deployments.</p>",
+  "followups": [
+   "When would you not use Compose in production?"
+  ],
+  "mistakes": [
+   "Calling Compose an orchestrator for many hosts"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-15",
+  "q": "How do you use Docker in a CI/CD pipeline?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Build the image once in CI, tag it with the commit, scan and test it, push it to a registry, and deploy that exact tag or digest to each environment.",
+  "long": "<p>The principle is build once, promote the same artifact.</p><ol><li>CI builds the image with a tag that identifies the commit, for example <code>orders-api:git-3f2a1c</code>.</li><li>Run unit tests in a build stage, and scan the image for vulnerabilities before pushing.</li><li>Push to a registry such as ECR or GHCR.</li><li>Deploy to staging with that tag, then promote the same digest to production. Do not rebuild for production, because a rebuild may pull a different base image.</li></ol><p>Keep the registry's tags immutable where you can, and record the digest in the release so you can roll back to it.</p>",
+  "followups": [
+   "Why promote a digest instead of rebuilding?"
+  ],
+  "mistakes": [
+   "Rebuilding the image separately for each environment"
+  ],
+  "sources": [
+   {
+    "label": "dataquest.io",
+    "url": "https://www.dataquest.io/blog/docker-interview-questions-and-answers",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "docker-16",
+  "q": "Why does my image work on my laptop but fail on the amd64 server?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "On Apple Silicon, Docker builds arm64 images by default. An amd64 server cannot run them and reports exec format error. Build with --platform linux/amd64, or build for both.",
+  "long": "<p>A CPU architecture mismatch. Images are built for one architecture unless you say otherwise, and Apple Silicon Macs default to arm64. The server runs amd64, so the binary cannot start.</p><p>Fix: <code>docker build --platform linux/amd64 -t app .</code>, or a multi-platform build with buildx that produces both architectures under one tag. Check with <code>docker image inspect</code> which architecture an image has. Build in CI on a Linux amd64 runner so the artifact matches production.</p>",
+  "followups": [
+   "How do you build for two architectures at once?"
+  ],
+  "mistakes": [
+   "Assuming a working image on Mac means it works on Linux"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

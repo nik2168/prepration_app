@@ -1,0 +1,289 @@
+<p class="key">Interviewers check three things: that you can explain encapsulation, abstraction, inheritance and polymorphism in plain words with a small example; that you prefer composition and small interfaces over deep inheritance; and that you can name the five SOLID rules, show one violation and its fix, and say when a principle is overkill. Expect it as a 5-minute concept question or woven into a low-level design round.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of UPI. Your app does not care whether the money sits in SBI, HDFC or a small bank. Every bank promises the same few things (check balance, send, receive), and the app talks only to that promise. That is object-oriented design in one picture: objects hide their details behind a small promise, and the rest of the code depends on the promise, not the detail.</div>
+<div class="def"><b>Definition</b> Object-oriented design groups data and the behaviour that acts on it into classes, hides internal state behind a small set of methods, and reuses code mostly by <b>composing</b> objects. <b>SOLID</b> is five rules of thumb (Single responsibility, Open/closed, Liskov substitution, Interface segregation, Dependency inversion) that keep such code easy to change.</div>
+<ul>
+<li><b>Encapsulation:</b> keep the state private and change it only through methods, so the rules stay true.</li>
+<li><b>Abstraction:</b> expose <i>what</i> an object does, hide <i>how</i>. Callers depend on the contract.</li>
+<li><b>Polymorphism:</b> one call, several implementations. <code>sender.send(...)</code> works for SMS, email or WhatsApp.</li>
+<li><b>Composition over inheritance:</b> build a feature from parts it <i>has</i> (a logger, a repository) rather than a base class it <i>is</i>.</li>
+<li><b>SOLID:</b> use it to make change cheap. Adding a class for every idea makes code harder, not easier.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Encapsulation</h3><p>Plain words: a bank account lets you deposit and withdraw, but does not let you type a new balance. The <b>invariant</b> (balance never below zero) lives in one place, so every path that changes money checks it.</p></div>
+<div><h3>Abstraction</h3><p>Plain words: a remote control shows buttons, not circuits. In code, an <b>interface</b> or <b>abstract class</b> names the operations a caller may use and says nothing about how they are done.</p></div>
+<div><h3>Polymorphism</h3><p>Plain words: the same request gets handled by whichever object you plugged in. In code, the caller holds the interface type, and the object's class decides what happens. Python does this by duck typing or with <code>typing.Protocol</code>.</p></div>
+<div><h3>Composition</h3><p>Plain words: a delivery bike <i>has</i> an engine, it is not an engine with wheels bolted on. A <b>Checkout</b> that <i>has</i> a list of discount rules can change its rules at runtime; a subclass cannot.</p></div>
+<div><h3>Inheritance</h3><p>Plain words: a child class gets the parent's code and must still behave like the parent. The test is <b>is-a</b>: a Square is a Rectangle only if every Rectangle promise still holds for it.</p></div>
+</div>
+
+<figure class="dg" data-type="class"><pre>
+interface Notifier
+  + send(to: str, text: str): None
+class SmsNotifier
+  + send(to: str, text: str): None
+class EmailNotifier
+  + send(to: str, text: str): None
+class OtpService
+  - notifier: Notifier
+  + issue(customer: str): None
+Notifier <|.. SmsNotifier
+Notifier <|.. EmailNotifier
+OtpService o-- Notifier : uses
+</pre><figcaption>Figure. OtpService depends on the Notifier interface, not on SMS or email. Adding WhatsApp means one new class; OtpService does not change.</figcaption></figure>
+
+<h3>The five SOLID rules in one table</h3>
+<table>
+<thead><tr><th>Letter</th><th>Rule</th><th>Smell when broken</th><th>Typical fix</th></tr></thead>
+<tbody>
+<tr><td>S</td><td>A class has one reason to change</td><td>A "Report" class parses, computes and emails</td><td>Split by reason to change</td></tr>
+<tr><td>O</td><td>Add behaviour by adding code, not editing old code</td><td>An <code>if/elif</code> chain grows on every feature</td><td>Strategy or polymorphic classes</td></tr>
+<tr><td>L</td><td>A subtype keeps the parent's promises</td><td>Subclass throws or ignores a method it inherits</td><td>Use composition, or fix the hierarchy</td></tr>
+<tr><td>I</td><td>Clients should not depend on methods they do not use</td><td>A "Worker" interface forces robots to eat</td><td>Several small interfaces</td></tr>
+<tr><td>D</td><td>Depend on abstractions; high-level code must not import low-level details</td><td><code>OtpService</code> creates <code>SmsClient()</code> itself</td><td>Pass the dependency in (injection)</td></tr>
+</tbody>
+</table>
+<p>The Liskov row is the one interviewers probe most. Its formal version comes from Barbara Liskov and Jeannette Wing (1994): if code works with a base type, it must work unchanged with any subtype.</p>
+
+<h2>How it works</h2>
+<p>When you are asked to apply the principles in a live round, follow these steps. They take 5 minutes and show structure.</p>
+<ol class="steps">
+<li><b>Name the nouns and the reasons to change.</b> Write each class beside one sentence: "changes when the tax rules change". Two reasons means two classes.</li>
+<li><b>Hide state.</b> Make fields private. Expose the operation a caller needs, not a setter for every field.</li>
+<li><b>Find the varying part.</b> If a branch will grow (payment methods, discount types), move each branch behind one interface (O and D).</li>
+<li><b>Depend on the interface.</b> Pass the collaborator into the constructor. The top-level class does not construct its own database client (D).</li>
+<li><b>Check substitutability.</b> For every subclass, ask: can a caller use it exactly as the parent, with no surprise? If not, use composition (L).</li>
+<li><b>Stop.</b> Two implementations and a clear seam is enough. Do not add an interface for a class that will never change.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<h3>Open/closed and single responsibility: discount rules</h3>
+<p>Each discount is its own class. <code>Checkout</code> only picks the best offer, so a new offer adds a class and leaves the checkout code alone.</p>
+<pre><code class="py">from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Order:
+    total: float
+    is_member: bool
+
+class DiscountRule(ABC):
+    @abstractmethod
+    def apply(self, order: Order) -&gt; float: ...
+
+class MemberDiscount(DiscountRule):
+    def apply(self, order: Order) -&gt; float:
+        return order.total * 0.9 if order.is_member else order.total
+
+class FestivalDiscount(DiscountRule):
+    def apply(self, order: Order) -&gt; float:
+        return order.total - 100          # flat Rs 100 off
+
+class Checkout:                           # one job: pick the best price
+    def __init__(self, rules: list[DiscountRule]):
+        self.rules = rules
+
+    def total(self, order: Order) -&gt; float:
+        prices = [r.apply(order) for r in self.rules]
+        return round(min(prices, default=order.total), 2)
+
+print(Checkout([MemberDiscount(), FestivalDiscount()])
+      .total(Order(500, True)))</code></pre>
+<pre><code class="txt">400.0</code></pre>
+<p>The member discount gives 450, the festival discount gives 400, and the checkout picks the lower one. The <code>frozen=True</code> dataclass means nobody can change the order after it is created (immutability keeps this easy to reason about).</p>
+
+<h3>Liskov: the Rectangle and Square classic</h3>
+<p>A square is mathematically a rectangle, but as a class it breaks the rectangle's promise that width and height change independently. Watch the caller break.</p>
+<pre><code class="py">class Rectangle:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+    def set_width(self, w):
+        self.w = w
+    def set_height(self, h):
+        self.h = h
+    def area(self):
+        return self.w * self.h
+
+class Square(Rectangle):
+    def set_width(self, w):              # breaks the parent's promise
+        self.w = self.h = w
+    def set_height(self, h):
+        self.w = self.h = h
+
+def stretch(r: Rectangle) -&gt; int:
+    r.set_width(5)
+    r.set_height(4)
+    return r.area()
+
+print(stretch(Rectangle(1, 1)))   # 20, as expected
+print(stretch(Square(1, 1)))      # 16, surprise</code></pre>
+<pre><code class="txt">20
+16</code></pre>
+<p>The fix is not a cleverer subclass. Make <code>Square</code> and <code>Rectangle</code> separate shapes that share an interface such as <code>area()</code>, or give them a common <code>Shape</code> base with no setters.</p>
+
+<h3>Dependency inversion: inject the sender</h3>
+<pre><code class="py">from typing import Protocol
+
+class Sender(Protocol):              # the contract, not a class
+    def send(self, to: str, text: str) -&gt; None: ...
+
+class SmsSender:
+    def send(self, to: str, text: str) -&gt; None:
+        print(f"SMS to {to}: {text}")
+
+class FakeSender:                    # test double, no network
+    def __init__(self):
+        self.sent = []
+    def send(self, to: str, text: str) -&gt; None:
+        self.sent.append((to, text))
+
+class OtpService:
+    def __init__(self, sender: Sender):   # injected from outside
+        self.sender = sender
+
+    def issue(self, customer: str) -&gt; None:
+        self.sender.send(customer, "Your OTP is 4821")
+
+OtpService(SmsSender()).issue("customer-42")
+fake = FakeSender()
+OtpService(fake).issue("customer-7")
+print(fake.sent)</code></pre>
+<pre><code class="txt">SMS to customer-42: Your OTP is 4821
+[('customer-7', 'Your OTP is 4821')]</code></pre>
+<p>Python has no <code>interface</code> keyword. <code>typing.Protocol</code> (Python 3.8 and later) checks the shape of the method, so <code>FakeSender</code> qualifies without inheriting anything. <code>abc.ABC</code> is the nominal alternative: subclasses must inherit and implement the methods, and Python refuses to instantiate a class that misses one.</p>
+
+<h3>Composition instead of inheritance</h3>
+<pre><code class="py">class Engine:
+    def start(self) -&gt; str:
+        return "engine on"
+
+class Car:
+    def __init__(self, engine: Engine):   # has-an engine
+        self.engine = engine
+
+    def drive(self) -&gt; str:
+        return f"{self.engine.start()}, driving"
+
+class ElectricEngine:                      # swap without touching Car
+    def start(self) -&gt; str:
+        return "motor ready"
+
+print(Car(Engine()).drive())
+print(Car(ElectricEngine()).drive())</code></pre>
+<pre><code class="txt">engine on, driving
+motor ready, driving</code></pre>
+
+<h2>In a real system</h2>
+<p>In production, these principles show up as module boundaries rather than class trees. A payments module exposes one service interface; the web layer, the batch job and the tests all depend on that interface. Changing the gateway vendor touches one adapter.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Callers: Web API, Cron job, Tests
+tier Core: OtpService
+tier Ports: Sender interface
+tier Adapters: SMS gateway, Email, Fake sender
+Web API --> OtpService
+Cron job --> OtpService
+OtpService -> Sender interface: send
+Sender interface --> SMS gateway
+Sender interface --> Email
+Sender interface --> Fake sender
+@hi Sender interface
+</pre><figcaption>Figure. The core depends on one port. Real adapters and the test fake plug into it, so the core can be tested without a network.</figcaption></figure>
+<ul>
+<li><b>Scaling:</b> SOLID is about code change, not throughput. Keep the seams where they will matter: payment providers, notification channels, storage.</li>
+<li><b>Failure:</b> a deep hierarchy hides failures (an overridden method silently skips a check). Small interfaces make each adapter's error handling visible.</li>
+<li><b>Monitoring:</b> log at the adapter boundary (which sender, what result, latency). The core stays free of vendor codes.</li>
+</ul>
+<div class="mine"><b>From my projects: VoiceLens</b> Smart Schedule is a rule engine that queues calls from contact data, with calling windows, holidays, per-number daily caps, minimum gaps and a dry-run preview. The interview point is the open/closed one: a new scheduling rule should be a new check, not an edit to the queue logic, so you can test each rule alone. Say it only as far as the code shows. <i>How to say it:</i> "The rules sit behind one interface, so each rule is tested alone and a new rule does not touch the queue." <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which rule was hardest to get right (calling windows across time zones, or holidays)? Which test caught a real bug? Have one example ready.</div>
+
+<h2>Design it</h2>
+<p>A low-level design answer names the interfaces, shows the classes that implement them, and says where state lives. For an OTP service, the design is small and the interface does the work.</p>
+<figure class="dg" data-type="class"><pre>
+interface Sender
+  + send(to: str, text: str): None
+interface OtpStore
+  + save(customer: str, code: str, ttl_s: int): None
+  + check(customer: str, code: str): bool
+class OtpService
+  - sender: Sender
+  - store: OtpStore
+  + issue(customer: str): None
+  + verify(customer: str, code: str): bool
+class RedisOtpStore
+  + save(customer: str, code: str, ttl_s: int): None
+  + check(customer: str, code: str): bool
+class SmsSender
+  + send(to: str, text: str): None
+OtpService o-- Sender : uses
+OtpService o-- OtpStore : uses
+OtpStore <|.. RedisOtpStore
+Sender <|.. SmsSender
+</pre><figcaption>Figure. Two interfaces, two adapters. The store and the sender can each be swapped or faked without touching OtpService.</figcaption></figure>
+<p>The data model is one row per live code (customer, code hash, expiry), and the TTL is the expiry. Store a hash, not the code, so a leaked store does not leak live OTPs. The skeleton below shows the wiring, not the full product.</p>
+<pre><code class="py">class OtpService:
+    def __init__(self, sender: Sender, store: OtpStore):
+        self.sender = sender
+        self.store = store
+
+    def issue(self, customer: str) -&gt; None:
+        code = f"{secrets.randbelow(10**6):06d}"   # 6 digits
+        self.store.save(customer, code, ttl_s=300)
+        self.sender.send(customer, f"Your OTP is {code}")</code></pre>
+<p><code>secrets</code> is the right module for codes (it uses the OS random source); <code>random</code> is not safe for security tokens.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Good at</th><th>Costs</th></tr></thead>
+<tbody>
+<tr><td>Inheritance</td><td>Shared base code; clear is-a model</td><td>Tight coupling; a parent change breaks children</td></tr>
+<tr><td>Composition</td><td>Swap parts at runtime; small units to test</td><td>More objects; you wire them yourself</td></tr>
+<tr><td>Interfaces / Protocols</td><td>Many implementations; easy fakes in tests</td><td>More files; overkill for one implementation</td></tr>
+</tbody>
+</table>
+<p>Pick composition by default. Reach for an interface the second time you see a variation (two senders, two stores), not the first. Use inheritance only when the subtype truly keeps every promise of the parent and the shared code is substantial. In an interview, saying "I'd start with one class and extract an interface when the second implementation appears" is a strong answer.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: an interface for everything.</b> Every class gets an <code>IFoo</code> and a <code>FooImpl</code> with one implementation each. Why it bites: navigation becomes twice as long and no variation exists. Fix: extract an interface when a second implementation or a test double needs it.</div>
+<div class="trap"><b>Pitfall: inheriting for code reuse.</b> A <code>Timer</code> inherits from <code>Logger</code> to reuse logging. Why it bites: a Timer is not a Logger, and every change to Logger leaks into Timer. Fix: give Timer a logger (composition).</div>
+<div class="trap"><b>Pitfall: a God class.</b> One <code>OrderManager</code> validates, prices, charges and emails. Why it bites: any change touches it and tests need everything. Fix: split by reason to change (S), then inject the parts (D).</div>
+<div class="trap"><b>Pitfall: a subclass that throws.</b> <code>ReadOnlyList(list)</code> raises on <code>append</code>. Why it bites: any code written for lists breaks at runtime. Fix: do not inherit; expose only reads, or make the operation a separate type (L).</div>
+<div class="trap"><b>Pitfall: abstract base classes that do not check signatures.</b> A subclass with a wrong parameter list still imports. Why it bites: you find it in production. Fix: use type hints and run mypy (or pyright) in CI, since Python checks names, not types, at runtime.</div>
+
+<h3>Going deeper</h3>
+<p>Robert C. Martin's "Principles of OOD" article is the source of the SOLID names. He wrote that they are guidelines for managing dependencies, not laws. Use that framing in an interview: each principle is a question you ask about a change, "what breaks if I add a payment method?"</p>
+<p>Cohesion (things in a class belong together) and coupling (how much one class knows about another) are the two measures behind SOLID. Aim for high cohesion and low coupling. A "Tell, don't ask" style (tell the object to do the work, do not pull its data out and act on it) is one way to get there.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Encapsulation keeps state private so invariants hold in one place.</li>
+<li>Abstraction exposes what an object does; polymorphism lets one call use many implementations.</li>
+<li>Prefer composition; use inheritance only for true is-a relations that keep every parent promise.</li>
+<li>S: one reason to change per class. O: add behaviour by adding classes. L: subtypes keep the parent's promises.</li>
+<li>I: small interfaces. D: depend on the abstraction and inject the dependency.</li>
+<li>Python: <code>abc.ABC</code> for nominal interfaces, <code>typing.Protocol</code> for structural ones; dataclasses with <code>frozen=True</code> for immutable values.</li>
+<li>SOLID is a cost-benefit tool. Extract an interface when the second implementation appears.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between encapsulation and abstraction?</summary><p>Encapsulation hides an object's state and keeps its invariants inside it. Abstraction hides how an operation is done and exposes only what it does. They work together: a private field supports a small public contract.</p></details>
+<details class="quiz"><summary>Why prefer composition over inheritance?</summary><p>Composition lets you change parts at runtime and test them alone, and it avoids the tight coupling of a base class. Inheritance binds the child to every detail of the parent, so a parent change can break children silently.</p></details>
+<details class="quiz"><summary>State the Liskov Substitution Principle.</summary><p>Code that works with a base type must work unchanged with any subtype, keeping the parent's promises about behaviour. A subclass that throws where the parent did not, or breaks an invariant such as independent width and height, violates it.</p></details>
+<details class="quiz"><summary>What does the Open/Closed principle ask you to do?</summary><p>Add new behaviour by adding code, such as a new class that implements an interface, rather than editing existing, tested code. A growing if/elif chain on type is the usual sign that it is broken.</p></details>
+<details class="quiz"><summary>Give an example of the Interface Segregation Principle.</summary><p>A Worker interface with work() and eat() forces a robot to implement eat(). Split it into Workable and Feedable, so each client depends only on what it uses.</p></details>
+<details class="quiz"><summary>What is dependency inversion, and how is it different from dependency injection?</summary><p>Dependency inversion is the principle: high-level code depends on an abstraction, and low-level code implements it. Dependency injection is one technique for achieving it: the dependency is passed in, usually through the constructor, rather than created inside the class.</p></details>
+<details class="quiz"><summary>What is the difference between a Protocol and an abstract base class in Python?</summary><p>An abstract base class (abc.ABC) is nominal: subclasses must inherit and Python enforces implemented methods at instantiation. A typing.Protocol is structural: any class with matching methods satisfies it, and type checkers verify it. Protocols suit test doubles well.</p></details>
+<details class="quiz"><summary>What is cohesion, and what should you aim for?</summary><p>Cohesion is how closely the responsibilities inside one class belong together. Aim for high cohesion: a class whose methods all serve one purpose is easy to name, test and change.</p></details>
+<details class="quiz"><summary>Why are immutable objects useful in design?</summary><p>They cannot change after creation, so they are safe to share across threads and easy to reason about. Use them for values such as money amounts, addresses and configuration. In Python, a dataclass with frozen=True enforces this.</p></details>
+<details class="quiz"><summary>When is SOLID overkill?</summary><p>When there is one implementation, no expected variation and no test that needs a fake. Adding interfaces and factories then adds files and indirection without benefit. Extract the abstraction when the second case appears.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/abc.html">abc: Abstract Base Classes</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/typing.html#typing.Protocol">typing.Protocol (structural subtyping)</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/secrets.html">secrets: generate secure random numbers</a>, Python documentation</li>
+<li><a href="https://dl.acm.org/doi/10.1145/197320.197383">A Behavioral Notion of Subtyping</a>, Barbara Liskov and Jeannette Wing, ACM TOPLAS 1994</li>
+<li><a href="http://www.butunclebob.com/ArticleS.UncleBob.PrinciplesOfOod">The Principles of OOD</a>, Robert C. Martin</li>
+<li><a href="https://martinfowler.com/articles/injection.html">Inversion of Control Containers and the Dependency Injection pattern</a>, Martin Fowler</li>
+</ul>

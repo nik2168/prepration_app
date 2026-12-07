@@ -1,0 +1,192 @@
+[
+ {
+  "id": "binary-search-01",
+  "q": "Search for a value in a sorted array and return its index, or -1 if it is missing.",
+  "kind": "coding",
+  "level": "junior",
+  "sec": 3,
+  "short": "Keep lo and hi around the range. Check the middle; return it on a match, otherwise drop the half that cannot hold the target. O(log n) time, O(1) space.",
+  "long": "<p>Use a closed range <code>[lo, hi]</code> and loop while <code>lo &lt;= hi</code>. On a miss, move lo to mid + 1 or hi to mid − 1, so the range always shrinks. An empty list falls straight through and returns -1.</p><pre><code class=\"py\">def search(nums, target):\n    \"\"\"Index of target in sorted nums, or -1. Closed [lo, hi].\"\"\"\n    lo, hi = 0, len(nums) - 1\n    while lo &lt;= hi:\n        mid = (lo + hi) // 2\n        if nums[mid] == target:\n            return mid\n        if nums[mid] &lt; target:\n            lo = mid + 1        # target is in the right half\n        else:\n            hi = mid - 1        # target is in the left half\n    return -1\n\nnums = [1, 3, 5, 7, 9, 11]\nprint(search(nums, 7), search(nums, 4), search([], 1))</code></pre><p>State the invariant: if the target exists, it lies in [lo, hi]. That is the sentence that makes the loop correct.</p>",
+  "followups": [
+   "What changes if the array has duplicates?",
+   "Write the recursive version."
+  ],
+  "mistakes": [
+   "Using lo < hi with a closed range, which skips the last candidate",
+   "Setting hi = mid instead of mid - 1 in a closed range"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-02",
+  "q": "Find the first index whose value is at least X in a sorted array with duplicates.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Use a half-open range [lo, hi). When a value is at least X, keep mid by setting hi = mid; otherwise set lo = mid + 1. O(log n).",
+  "long": "<p>This is the lower bound. The branch that finds a valid value cannot discard it, because it might be the first valid one, so it sets <code>hi = mid</code>. The loop ends with lo == hi, which is the answer. If every value is smaller, the answer is len(nums), which is a valid insertion point.</p><pre><code class=\"py\">import bisect\n\ndef first_at_least(nums, target):\n    \"\"\"Smallest index i with nums[i] &gt;= target (len if none).\"\"\"\n    lo, hi = 0, len(nums)          # half-open [lo, hi)\n    while lo &lt; hi:\n        mid = (lo + hi) // 2\n        if nums[mid] &lt; target:\n            lo = mid + 1\n        else:\n            hi = mid               # mid may be the answer, keep it\n    return lo\n\ndata = [2, 2, 2, 3, 5, 5, 8]\nprint(first_at_least(data, 2), first_at_least(data, 4))\nprint(first_at_least(data, 9))\nprint(bisect.bisect_left(data, 4), bisect.bisect_left(data, 2))</code></pre><p>Name the standard library call (<code>bisect.bisect_left</code>) and explain what it does, so the interviewer knows you know both.</p>",
+  "followups": [
+   "How do you find the last index with a value at most X?",
+   "What is the difference from bisect_right?"
+  ],
+  "mistakes": [
+   "Setting hi = mid - 1 on a valid value, which can skip the first valid index",
+   "Returning -1 when no value qualifies"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-03",
+  "q": "Koko must eat all bananas in piles within H hours. Find the smallest eating speed that works.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Binary search the speed from 1 to the largest pile. Test each speed with a sum of ceil(pile / k) hours. Speed is monotone, so the search finds the smallest working speed. O(n log max).",
+  "long": "<p>The answer is a number, and the test \"can I finish in H hours at speed k?\" gets easier as k grows, so it is monotone. That is the signal for search on the answer. The search needs about log(max pile) tests, and each test costs O(n).</p><pre><code class=\"py\">def min_speed(piles, hours):\n    \"\"\"Smallest eating speed k so every pile is done in &lt;= hours.\"\"\"\n    def hours_needed(k):\n        return sum((p + k - 1) // k for p in piles)  # ceil(p / k)\n\n    lo, hi = 1, max(piles)        # answer lies in [1, max pile]\n    while lo &lt; hi:\n        mid = (lo + hi) // 2\n        if hours_needed(mid) &lt;= hours:\n            hi = mid              # works, try slower\n        else:\n            lo = mid + 1          # too slow, need faster\n    return lo\n\nprint(min_speed([3, 6, 7, 11], 8))\nprint(min_speed([30, 11, 23, 4, 20], 5))\nprint(min_speed([30, 11, 23, 4, 20], 6))</code></pre><p>Use integer ceiling division (p + k - 1) // k, not floats, to avoid rounding errors. Say why the upper bound is the largest pile: at that speed each pile takes one hour.</p>",
+  "followups": [
+   "Why is the upper bound the largest pile?",
+   "What if the hours can be fractional?"
+  ],
+  "mistakes": [
+   "Using float division for ceil, which can be off by one",
+   "Searching over the piles instead of over the speed"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-04",
+  "q": "Search for a target in a sorted array that has been rotated, for example [4, 5, 6, 7, 0, 1, 2].",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "At each step, one half is sorted. Check which half is sorted, then check whether the target lies in that half's range. Move to the matching side. O(log n).",
+  "long": "<p>After one rotation, the middle element is in one of two sorted runs. If the left half is sorted (<code>nums[lo] &lt;= nums[mid]</code>) and the target lies between its ends, search there; otherwise search the right half. The mirror case applies when the right half is sorted.</p><pre><code class=\"py\">def search_rotated(nums, target):\n    \"\"\"Sorted array rotated once or more; distinct values.\"\"\"\n    lo, hi = 0, len(nums) - 1\n    while lo &lt;= hi:\n        mid = (lo + hi) // 2\n        if nums[mid] == target:\n            return mid\n        if nums[lo] &lt;= nums[mid]:          # left half is sorted\n            if nums[lo] &lt;= target &lt; nums[mid]:\n                hi = mid - 1\n            else:\n                lo = mid + 1\n        else:                              # right half is sorted\n            if nums[mid] &lt; target &lt;= nums[hi]:\n                lo = mid + 1\n            else:\n                hi = mid - 1\n    return -1\n\nprint(search_rotated([4, 5, 6, 7, 0, 1, 2], 0))\nprint(search_rotated([4, 5, 6, 7, 0, 1, 2], 3))\nprint(search_rotated([1], 0))</code></pre><p>The version above assumes distinct values. With duplicates, the sorted-half test can be ambiguous, and the worst case becomes O(n).</p>",
+  "followups": [
+   "What if the array has duplicates?",
+   "How do you find the rotation point itself?"
+  ],
+  "mistakes": [
+   "Comparing the target only to mid and not to the sorted half's ends",
+   "Forgetting the equality case in nums[lo] <= nums[mid]"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-05",
+  "q": "Why is binary search O(log n), and what does that mean for a million items?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Each comparison halves the candidates, so the number of comparisons is about the number of times you can halve n, which is log2 n: about 20 for a million.",
+  "long": "<p>After k comparisons at most n / 2<sup>k</sup> candidates remain. The search stops when that drops to one, so k is about log<sub>2</sub> n. For a million items that is about 20 comparisons, where a linear scan could need a million. For a billion, about 30.</p><p>Say the base of the logarithm does not matter for Big-O, but the halving does. The constant factor is the cost of each comparison.</p>",
+  "followups": [
+   "What is the cost of building the sorted array first?",
+   "Why is a hash lookup sometimes better?"
+  ],
+  "mistakes": [
+   "Saying log n without saying why it halves",
+   "Forgetting that sorting costs extra before the search"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-06",
+  "q": "What must be true about the data before you use binary search, and what goes wrong if it is not?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "The data must be sorted, or the test must be monotone with one boundary. Otherwise the middle value says nothing about the target, and the search returns a wrong answer without an error.",
+  "long": "<p>Binary search discards half the range based on one comparison, which only makes sense if the order of the data lets you infer where the target must be. On unsorted data, a middle value above the target tells you nothing about the left half, so the loop can throw away the answer. There is no exception; the function just returns -1 or the wrong index.</p><p>Fix it by sorting once (O(n log n)) when you search many times, or by using a dict when you only need exact matches.</p>",
+  "followups": [
+   "How would you test that a function is actually sorted?",
+   "What is a monotone test?"
+  ],
+  "mistakes": [
+   "Assuming the code will raise an error on unsorted data",
+   "Sorting inside every search call"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-07",
+  "q": "Your binary search loops forever on some inputs. Why, and how do you find out?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "The range is not shrinking. A branch sets lo = mid or hi = mid without moving past mid, so on a two-item range the bounds never change. Trace a two-item input by hand.",
+  "long": "<p>When lo and hi differ by one, mid equals lo. If the branch sets <code>lo = mid</code>, nothing changes and the loop repeats forever. The fix is to move past mid, <code>lo = mid + 1</code>, unless mid is itself the answer.</p><p>To find it, I would run the smallest inputs by hand: an empty list, one item, two items where the target is at each end. If that does not show it, I would add a print of lo, hi and mid on each iteration. A loop that prints the same values twice is the bug.</p>",
+  "followups": [
+   "How would you guard against an infinite loop in production?",
+   "What is the invariant that rules this out?"
+  ],
+  "mistakes": [
+   "Testing only long arrays and missing the two-item case",
+   "Mixing closed and half-open update rules in one function"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-08",
+  "q": "Your function returns the element just before the answer. How do you find the off-by-one?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Check the convention for the loop and the return value: closed or half-open, and which of lo, hi or mid is returned. Trace the last two iterations by hand.",
+  "long": "<p>Start by writing the invariant for your convention. For a half-open range [lo, hi), the answer is lo when the loop ends. Returning hi - 1 or lo - 1 is the usual slip. For a closed range, the answer is often lo after the loop, and the loop must exit when lo passes hi.</p><p>I would take the smallest failing input, write down lo, hi and mid at each step, and compare them with the invariant. The first step where the invariant breaks is where the bug is.</p>",
+  "followups": [
+   "Which convention is easier to get right?",
+   "How do you test every boundary quickly?"
+  ],
+  "mistakes": [
+   "Mixing the two conventions in one function",
+   "Fixing the symptom with a -1 instead of the invariant"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-09",
+  "q": "When would you use bisect on a sorted list, and when would you use a dict?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use bisect when you need order, ranges or insertion points on sorted data. Use a dict when you only need exact matches by key, which is O(1) on average.",
+  "long": "<p>A dict answers one question very fast: is this key present, and what is its value? A sorted list with bisect answers position questions: where would this value go, which range does it fall in, what is the next value above x. Both searches are O(log n) for bisect and O(1) on average for the dict.</p><p>The cost of writes differs: a dict insert is O(1), while inserting into a sorted list shifts items and costs O(n). So for data that changes often, a dict or another structure is better; for data that is built once and queried for ranges, a sorted list is simple and cache-friendly.</p>",
+  "followups": [
+   "What structure gives both fast inserts and ordered queries?",
+   "How does a database index compare?"
+  ],
+  "mistakes": [
+   "Using bisect for exact-match lookups on data that is not sorted",
+   "Ignoring the O(n) cost of inserts into a sorted list"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "binary-search-10",
+  "q": "How would you look up the price slab for an amount in a live checkout service?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Keep the slab upper bounds in a sorted array loaded at startup. Use bisect_left to find the slab index, clamp it to the last slab, and return that rate. O(log n) per request.",
+  "long": "<p>Store the upper bound of each slab and its rate. For an amount, <code>bisect_left</code> gives the first slab whose upper bound is at least the amount, which is the right slab. Clamp the index to the last slab for amounts above the top bound. The boundary rule (an amount equal to a bound stays in the lower slab) comes from bisect_left.</p><pre><code class=\"py\">import bisect\n\n\nclass SlabPricer:\n    def __init__(self, bounds, rates):\n        self.bounds = bounds        # upper limit of each slab, sorted\n        self.rates = rates\n\n    def rate_for(self, amount):\n        i = bisect.bisect_left(self.bounds, amount)\n        return self.rates[min(i, len(self.rates) - 1)]\n\n\np = SlabPricer([100, 500, 1000], [0.0, 0.05, 0.10])\nprint(p.rate_for(50), p.rate_for(100), p.rate_for(101))\nprint(p.rate_for(9999))</code></pre><p>Rebuild the arrays on each deploy or config change and swap the whole object at once, so requests never see a half-updated table. Say how you would test the edges: exactly on a bound, just above it, and above the top bound.</p>",
+  "followups": [
+   "What if the slabs are per customer segment?",
+   "How do you change the rates without a deploy?"
+  ],
+  "mistakes": [
+   "Using bisect_right, which moves an exact-bound amount into the next slab",
+   "Forgetting the clamp for amounts above the last bound"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

@@ -1,0 +1,245 @@
+<p class="key">Interviewers check whether you know that vector search alone misses exact words (product codes, names, policy numbers), that fusing keyword and vector results needs a method that does not mix raw scores, and that a reranker is what lifts the answer quality at the top. Expect a 10-minute "how would you improve retrieval" question or a debugging question with logs of wrong answers.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Imagine a library with two catalogues. One is an index at the back of each book that matches exact words: "Section 80C" finds the page with that exact text. The other is a librarian who understands meaning: "tax saving for salaried people" finds pages that never use those words. Hybrid search uses both catalogues, merges their short lists, and then a careful reader checks each candidate page against the question and puts the best ones first. That last reader is the reranker.</div>
+<div class="def"><b>Definition</b> Hybrid search combines a <b>keyword</b> ranker (BM25, a score for how well a document's words match the query) with a <b>vector</b> ranker (embedding similarity). A <b>reranker</b> (usually a cross-encoder) then scores the top candidates against the query more precisely, and only the best few go to the LLM.</div>
+<ul>
+<li><b>Why both:</b> vectors catch meaning and paraphrase; BM25 catches exact tokens such as invoice IDs, PAN or GSTIN numbers, error codes and rare names that embeddings can blur.</li>
+<li><b>How to merge:</b> use Reciprocal Rank Fusion (RRF), which adds 1 ÷ (k + rank) across lists. It uses ranks, not raw scores, so you never have to make a BM25 score and a cosine similarity comparable.</li>
+<li><b>Retrieve wide, keep narrow:</b> fetch about 20 to 100 candidates cheaply, rerank them, and send the top 3 to 8 chunks to the LLM.</li>
+<li><b>Measure it:</b> recall@k (did the right chunk appear in the top k?) before you tune the prompt. If recall is poor, no prompt will fix the answer.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Sparse (keyword)</h3><p>BM25 scores a document by how often each query word appears in it, how rare the word is across all documents, and how long the document is. It is fast with an inverted index and needs no model. Its weakness is <b>vocabulary mismatch</b>: "leave" will not match "time off".</p></div>
+<div><h3>Dense (vector)</h3><p>An embedding model turns text into a list of numbers (often 384 to 3,072 of them) so that similar meanings land close together. Similarity is usually <b>cosine similarity</b>. Its weakness is <b>exact tokens</b>: a rare ID may not stand out from its neighbours.</p></div>
+<div><h3>Fusion</h3><p>Combining two ranked lists. The simple weighted sum of scores breaks because BM25 scores are unbounded and cosine scores sit between -1 and 1. <b>RRF</b> avoids this by using only positions. The usual constant is k = 60, from the original paper.</p></div>
+<div><h3>Reranker (cross-encoder)</h3><p>A bi-encoder embeds the query and each document separately, so it is fast and can be precomputed. A <b>cross-encoder</b> reads the query and one document together, so it judges relevance more accurately but must run once per pair. That is why it only sees the top 20 to 100 candidates.</p></div>
+<div><h3>Recall before precision</h3><p>The reranker can only reorder what retrieval found. If the right chunk is not in the candidate list, the LLM never sees it. Retrieve wide, then narrow.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+User query -> BM25 search: top 50 by keywords
+User query -> Embed query -> Vector search: top 50 by meaning
+BM25 search --> RRF fusion
+Vector search --> RRF fusion
+RRF fusion -> Cross-encoder reranker: top 50 merged
+Cross-encoder reranker -> Top 5 chunks -> LLM prompt
+Inverted index = BM25 side
+HNSW index = vector side
+@hi RRF fusion
+</pre><figcaption>Figure. Two cheap searches cast a wide net, fusion merges them by rank, and only the reranker reads each candidate with the query.</figcaption></figure>
+
+<h3>What each signal is good at</h3>
+<table>
+<thead><tr><th>Signal</th><th>Good at</th><th>Bad at</th></tr></thead>
+<tbody>
+<tr><td>BM25</td><td>IDs, codes, names, rare terms</td><td>Paraphrase, typos, mixed-language text</td></tr>
+<tr><td>Vector</td><td>Meaning, paraphrase, cross-language</td><td>Exact codes, numbers, negation</td></tr>
+<tr><td>Cross-encoder</td><td>Final ordering of a short list</td><td>Speed over large sets</td></tr>
+</tbody>
+</table>
+
+<h2>How it works</h2>
+<p>A hybrid request for a question such as "What is the PAN deadline for the Form 26AS change?" runs in five steps.</p>
+<ol class="steps">
+<li><b>Normalise the query.</b> Lower-case it, expand known acronyms if you keep a list, and keep exact tokens (IDs, numbers) untouched.</li>
+<li><b>Run both searches in parallel.</b> BM25 on the inverted index returns its top 50. The embedding of the query searches the vector index (HNSW in pgvector or a vector database) for its top 50. Both use the same metadata filter, such as tenant or document version, so you never fuse results the user is not allowed to see.</li>
+<li><b>Fuse by rank.</b> Apply RRF to the two lists. A chunk ranked high by both searches floats to the top; a chunk ranked first by only one still gets a place.</li>
+<li><b>Rerank.</b> Score each of the top 50 (query, chunk) pairs with a cross-encoder and sort by that score. Keep the top 5 that clear a minimum score; if none clears it, say you do not know rather than answering from weak context.</li>
+<li><b>Build the prompt.</b> Put the chunks in the prompt with their source names, and ask the model to answer only from them and to cite them.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: App, BM25 index, Vector index, Reranker, LLM
+@num
+App -> BM25 index: query words
+App -> Vector index: query embedding
+BM25 index --> App: top 50 IDs
+Vector index --> App: top 50 IDs
+App -> App: RRF fusion
+App -> Reranker: 50 query-chunk pairs
+Reranker --> App: scores, keep top 5
+App -> LLM: question + 5 chunks
+LLM --> App: answer with citations
+</pre><figcaption>Figure. Retrieval does the wide search; the reranker and the LLM see only a few chunks each.</figcaption></figure>
+<p>Watch the retriever work on a small leave-policy corpus. Change how many chunks you keep and see what the model would have been given.</p>
+<div class="viz" data-viz="rag"></div>
+
+<h2>Hands-on</h2>
+<h3>Reciprocal Rank Fusion in plain Python</h3>
+<p>No library needed. Two result lists come from two searches; the function returns one fused list.</p>
+<pre><code class="py">def rrf(rankings, k=60):
+    scores = {}
+    for ranked in rankings:
+        for rank, doc in enumerate(ranked, start=1):
+            scores[doc] = scores.get(doc, 0) + 1 / (k + rank)
+    return sorted(scores.items(), key=lambda x: x[1], reverse=True)
+
+bm25 = ["doc3", "doc1", "doc7", "doc2"]     # keyword search order
+vec = ["doc1", "doc5", "doc3", "doc4"]      # vector search order
+
+for doc, score in rrf([bm25, vec])[:3]:
+    print(doc, f"{score:.4f}")</code></pre>
+<pre><code class="txt">doc1 0.0325
+doc3 0.0323
+doc5 0.0161</code></pre>
+<p>doc1 and doc3 both appear in the two lists, so they rise to the top. doc5 appears only in the vector list, but it still makes the top three. Because the function uses positions, it never needs to compare a BM25 score with a cosine score.</p>
+
+<h3>Reranking the short list with a cross-encoder</h3>
+<p>A cross-encoder takes the query and a chunk as one input. This uses a small public model from the sentence-transformers library. Run it on the fused top 50, not on the whole corpus.</p>
+<pre><code class="py">from sentence_transformers import CrossEncoder
+
+reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
+
+def rerank(query, chunks, keep=5):
+    pairs = [(query, c["text"]) for c in chunks]
+    scores = reranker.predict(pairs)          # one score per pair
+    ranked = sorted(zip(scores, chunks), key=lambda x: x[0], reverse=True)
+    return [c for _, c in ranked[:keep]]</code></pre>
+<p>Each pair costs one forward pass of the model, so the cost grows with the candidate count. That is the reason for the "retrieve 50, keep 5" pattern.</p>
+
+<h3>A hybrid query in SQL with pgvector</h3>
+<p>Postgres can hold both signals in one table: a full-text column for keywords and a vector column for meaning. The fusion here is a simple weighted sum, which is fine for a demo but needs normalised scores in production.</p>
+<pre><code class="sql">SELECT id, title,
+       0.4 * ts_rank(body_tsv, websearch_to_tsquery('english', $1))
+     + 0.6 * (1 - (embedding &lt;=&gt; $2::vector)) AS score
+FROM policy_chunks
+WHERE tenant_id = $3
+ORDER BY score DESC
+LIMIT 50;</code></pre>
+<p><code>&lt;=&gt;</code> is pgvector's cosine distance operator, so <code>1 - distance</code> is cosine similarity. Index the vector column with HNSW and the text column with GIN.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Chat UI, WhatsApp bot
+tier Services: Query service, Reranker service
+tier Data: Postgres full text, pgvector index, Object store
+tier Async: Ingest worker
+Chat UI -> Query service: question
+WhatsApp bot -> Query service: question
+Query service -> Postgres full text: BM25-style search
+Query service -> pgvector index: ANN search
+Query service -> Reranker service: top 50
+Ingest worker -> Object store: source files
+Ingest worker -> pgvector index: chunks and embeddings
+@hi Query service
+</pre><figcaption>Figure. Ingest is asynchronous and slow; the query path must stay fast, so the reranker and the index are the parts to watch.</figcaption></figure>
+
+<p><b>How it scales.</b> Keyword and vector indexes are both sharded or partitioned by tenant. The reranker is stateless and scales horizontally; cache its results for repeated questions. Keep the embedding model and the index on the same version: if you change the model, re-embed everything, because vectors from two models are not comparable.</p>
+<p><b>How it fails.</b> The vector store is slow or down: fall back to keyword search alone and say so in the answer. The reranker times out: return the fused list without reranking and log it. Stale chunks: an ingest that failed halfway can leave old and new versions mixed, so store a document version and filter on the current one.</p>
+<p><b>How you monitor it.</b> Track recall@k on a labelled set after each change, latency per stage (BM25, vector, rerank, LLM), the share of queries that return no chunk above the minimum score, and the rate of "I do not know" answers. Log the chunk IDs used for each answer so a wrong answer can be traced to retrieval or to generation.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Typical value</th></tr></thead>
+<tbody>
+<tr><td>RRF constant k</td><td>60 (from the 2009 paper)</td></tr>
+<tr><td>Candidates to reranker</td><td>20 to 100</td></tr>
+<tr><td>Chunks sent to LLM</td><td>3 to 8</td></tr>
+<tr><td>Embedding size</td><td>384 to 3,072 numbers per chunk</td></tr>
+</tbody>
+</table>
+<p>Treat these as starting points, not fixed rules. Set them from your own recall and latency measurements.</p>
+
+<div class="mine"><b>From my projects: PGRS</b> I built a WhatsApp intake pipeline that routes 40,000+ grievances a month to the right departments using RAG, with PDF complaint generation. In an interview, say that retrieval quality decides the routing, so the first thing to check is whether the right department's guidance chunk is in the candidate list, not whether the prompt is clever enough. <a data-proj="pgrs">Read the project</a></div>
+
+<h3>Going deeper: how BM25 scores a document</h3>
+<p>BM25 sums one term for each query word that appears in the document. For a word with term frequency <b>tf</b> in a document of length <b>|d|</b>, the term adds <span class="fx">IDF × tf × (k1 + 1) ÷ (tf + k1 × (1 − b + b × |d| ÷ avgdl))</span>. The parts do different jobs:</p>
+<ul>
+<li><b>IDF</b> gives rare words more weight than common words such as 'the' or 'leave' in a leave-policy corpus.</li>
+<li><b>k1</b> (typically 1.2 to 2.0) controls how fast repeated words stop adding score, so a word that appears 20 times is not worth 20 times one that appears once.</li>
+<li><b>b</b> (typically 0.75) normalises for document length, so a long document does not win just by being long. avgdl is the average document length in the corpus.</li>
+</ul>
+<p>The point to make in an interview: BM25 is a sparse, inverted-index method, so it is fast and explainable, and it needs no model. Its limit is that it only counts words that appear.</p>
+
+<h3>Going deeper: late interaction</h3>
+<p>Between the bi-encoder and the cross-encoder sits a middle design called late interaction (ColBERT is the best-known example). It stores one vector per token of each document, then at query time compares every query token with every document token and keeps the best match for each. It is more precise than one vector per chunk and much cheaper than a cross-encoder over every pair, but the index is many times larger. Mention it as an option when a follow-up asks how to get cross-encoder quality without the reranking cost.</p>
+
+<h2>Design it</h2>
+<p>A retrieval layer can be designed as three small interfaces. The fusion and reranking steps are swappable, so you can test BM25 alone, vectors alone, or the full hybrid with the same harness.</p>
+<figure class="dg" data-type="class"><pre>
+interface Retriever
+  + search(query: str, filters: dict, k: int): list
+class KeywordRetriever
+  + search(query, filters, k)
+class VectorRetriever
+  + search(query, filters, k)
+class Fusion
+  + fuse(rankings: list): list
+class Reranker
+  + rank(query: str, chunks: list, keep: int): list
+class HybridPipeline
+  + answer(query: str): Result
+Retriever <|.. KeywordRetriever
+Retriever <|.. VectorRetriever
+HybridPipeline o-- Retriever : uses 2
+HybridPipeline *-- Fusion
+HybridPipeline o-- Reranker
+</pre><figcaption>Figure. Each piece has one job; the pipeline only composes them, so a change to the reranker does not touch the indexes.</figcaption></figure>
+<pre><code class="py">class HybridPipeline:
+    def __init__(self, keyword, vector, fusion, reranker):
+        self.keyword, self.vector = keyword, vector
+        self.fusion, self.reranker = fusion, reranker
+
+    def retrieve(self, query, tenant_id, k=50, keep=5):
+        filters = {"tenant_id": tenant_id}
+        fused = self.fusion.fuse([
+            self.keyword.search(query, filters, k),
+            self.vector.search(query, filters, k),
+        ])
+        return self.reranker.rank(query, fused[:k], keep)</code></pre>
+<p>The filter goes into both searches, not after fusion. Filtering after fusion can leave you with fewer chunks than you asked for, which is a common follow-up question.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Vector only</td><td>Free text, paraphrase-heavy questions, small corpus</td><td>Misses exact codes and numbers</td></tr>
+<tr><td>Keyword only (BM25)</td><td>Logs, codes, legal references, no GPU budget</td><td>Misses meaning</td></tr>
+<tr><td>Hybrid with RRF</td><td>Most production question answering</td><td>Two indexes to keep in sync</td></tr>
+<tr><td>Hybrid plus reranker</td><td>Answers must be right at the top; accuracy beats latency</td><td>Extra 50-100 ms or more per query, plus model hosting</td></tr>
+</tbody>
+</table>
+<p>To pick, start with hybrid and RRF because it is cheap and robust. Add a reranker when your recall@k is good but the right chunk sits at rank 6 to 20 instead of the top 3. Add anything more complex only after you have a labelled test set that shows the gap.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Only vector search</b> Numbers, codes and proper names blur in embeddings, so "Section 80C" and "Section 80D" look alike. Fix: add BM25 and fuse with RRF, then check the exact-code queries in your test set.</div>
+<div class="trap"><b>Pitfall: Adding BM25 and cosine scores directly</b> The scales differ, so one signal silently wins. Fix: fuse by rank with RRF, or normalise both scores on the same query before a weighted sum.</div>
+<div class="trap"><b>Pitfall: Reranking too few candidates</b> If you rerank only the top 5 from retrieval, the reranker can only shuffle what you already had. Fix: retrieve 20 to 100, rerank, then keep 3 to 8.</div>
+<div class="trap"><b>Pitfall: Filtering after retrieval</b> A tenant filter applied after the top 50 are chosen can leave two chunks. Fix: push the filter into both index queries.</div>
+<div class="trap"><b>Pitfall: Mixing embedding models</b> Re-embedding half the corpus after a model change gives vectors that cannot be compared. Fix: version the embedding model in the index name and rebuild in full.</div>
+<p><b>Debugging order.</b> When answers are wrong, check retrieval first. Is the gold chunk in the top 50? If not, the problem is chunking, the query, or the index. If it is, but not in the top 5, the problem is the reranker or the threshold. Only when the right chunk reaches the prompt should you look at the generation step.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Hybrid search = keyword (BM25) plus vector (embeddings), so exact tokens and meaning are both covered.</li>
+<li>Merge the two lists with Reciprocal Rank Fusion (k = 60), which uses ranks and avoids mixing raw scores.</li>
+<li>A cross-encoder reranker reads query and chunk together; it is accurate but costs one pass per pair, so run it on 20 to 100 candidates.</li>
+<li>Recall@k decides the ceiling: if the right chunk is not retrieved, nothing downstream can fix it.</li>
+<li>Apply tenant and version filters inside both searches, not after fusion.</li>
+<li>Never mix embeddings from two models in one index; re-embed the whole corpus on a model change.</li>
+<li>When retrieval confidence is low, say you do not know instead of answering from weak context.</li>
+</ul></div>
+<details class="quiz"><summary>What does hybrid search combine?</summary><p>A keyword ranker (BM25) and a vector ranker (embedding similarity). Keyword search catches exact tokens; vectors catch meaning.</p></details>
+<details class="quiz"><summary>Why is BM25 still useful when you have embeddings?</summary><p>Embeddings can blur exact codes, IDs, numbers and rare names. BM25 matches those tokens exactly, so it recovers chunks the vector search misses.</p></details>
+<details class="quiz"><summary>What is Reciprocal Rank Fusion?</summary><p>A fusion method that scores each document by the sum of 1 divided by (k plus its rank) across the lists. It uses positions only, so no score normalisation is needed.</p></details>
+<details class="quiz"><summary>Why not just add the BM25 score and the cosine score?</summary><p>They are on different scales and distributions, so one signal would dominate. Rank-based fusion or normalised scores avoid that.</p></details>
+<details class="quiz"><summary>What is the difference between a bi-encoder and a cross-encoder?</summary><p>A bi-encoder embeds query and document separately, so vectors can be precomputed and searched fast. A cross-encoder reads the pair together, which is more accurate but must run once per candidate.</p></details>
+<details class="quiz"><summary>Why retrieve 50 and keep 5?</summary><p>Retrieval is cheap and must have high recall. The reranker is expensive and only needs to order a short list, so it sees 20 to 100 candidates and passes the best few to the LLM.</p></details>
+<details class="quiz"><summary>What is recall@k and why measure it first?</summary><p>The share of queries where the correct chunk appears in the top k results. If it is low, the LLM never sees the answer, so tuning the prompt cannot fix it.</p></details>
+<details class="quiz"><summary>Where should a tenant filter go in a hybrid system?</summary><p>Inside both the keyword and the vector queries, before ranking. A filter applied after fusion can return fewer results and can leak ordering information.</p></details>
+<details class="quiz"><summary>What breaks when you change the embedding model?</summary><p>Vectors from different models are not comparable. Re-embed the entire corpus and rebuild the index, usually under a new versioned index name.</p></details>
+<details class="quiz"><summary>What should the system do when no chunk passes the minimum relevance score?</summary><p>Say it does not know, or ask a clarifying question. Answering from weak context produces confident wrong answers.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/2005.11401">Lewis et al., Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (2020)</a>, arXiv</li>
+<li><a href="https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf">Cormack, Clarke and Buettcher, Reciprocal Rank Fusion (2009)</a>, SIGIR</li>
+<li><a href="https://doi.org/10.1561/1500000019">Robertson and Zaragoza, The Probabilistic Relevance Framework: BM25 and Beyond (2009)</a>, Foundations and Trends in IR</li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/rrf.html">Elasticsearch reference, Reciprocal rank fusion</a>, Elastic</li>
+<li><a href="https://learn.microsoft.com/en-us/azure/search/hybrid-search-overview">Hybrid search overview</a>, Microsoft Learn</li>
+<li><a href="https://www.anthropic.com/news/contextual-retrieval">Introducing Contextual Retrieval</a>, Anthropic</li>
+<li><a href="https://arxiv.org/abs/2104.08663">Thakur et al., BEIR: a heterogeneous benchmark for zero-shot retrieval (2021)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/2307.03172">Liu et al., Lost in the Middle (2023)</a>, arXiv</li>
+<li><a href="https://github.com/pgvector/pgvector">pgvector, open-source vector similarity for Postgres</a>, GitHub</li>
+</ul>

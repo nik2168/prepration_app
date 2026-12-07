@@ -1,0 +1,236 @@
+<p class="key">Interviewers check three things: that you use the observer idea with a topic table, so publishers never know their subscribers, that a slow subscriber cannot stall the publisher, and that you can say what delivery guarantee the in-process version gives and what a real broker adds. Expect it as a 45-minute coding round, usually starting with "publish a message to every subscriber of a topic".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a newspaper stand. The publisher drops a paper at the stand for a topic, such as cricket. Every reader who asked for cricket gets a copy, and the publisher never needs to know who they are. A reader who is slow to read does not hold up the printing press: each reader has a pile of papers at home. A pub-sub system is that stand, with a pile per subscriber.</div>
+<div class="def"><b>Definition</b> Publish-subscribe is a messaging pattern where publishers send messages to a named <b>topic</b>, and a broker delivers each message to every <b>subscriber</b> of that topic. Publishers and subscribers do not know each other, and each subscriber receives messages through its own queue.</div>
+<ul>
+<li><b>Three roles:</b> the publisher (sends to a topic), the subscriber (registers a handler for a topic) and the broker (keeps the topic table and moves messages).</li>
+<li><b>Fan-out:</b> one publish is delivered to every subscriber of that topic, so adding a subscriber needs no change to the publisher.</li>
+<li><b>Decoupling in time:</b> with a queue per subscriber, a slow handler slows only itself.</li>
+<li><b>Delivery:</b> in one process, a message is handled at most once per subscriber, and only while the subscriber is registered.</li>
+<li><b>Ordering:</b> messages from one publisher to one subscriber arrive in the order they were published. Order across topics is not promised.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional.</b></p>
+<ul>
+<li>Create topics implicitly: publishing to a topic with no subscribers is allowed and delivers to nobody.</li>
+<li><code>subscribe(topic, name, handler)</code> and <code>unsubscribe(topic, name)</code>.</li>
+<li><code>publish(topic, payload)</code> returns how many subscribers accepted the message.</li>
+<li>Every subscriber gets every message on its topic, in publish order.</li>
+<li>A handler that raises an error must not stop other subscribers or the worker that runs it.</li>
+</ul>
+<p><b>Non-functional.</b></p>
+<ul>
+<li>Publishing never blocks for long, even when a subscriber is slow.</li>
+<li>Safe to subscribe, unsubscribe and publish from many threads at once.</li>
+<li>Bounded memory: each subscriber has a limit on queued messages, and the policy for a full queue is explicit.</li>
+</ul>
+<p><b>Out of scope.</b> Persistence across restarts, delivery across machines, wildcard topics such as <code>order.*</code>, and acknowledgements with redelivery. Name them, then say how a real broker adds each one (see Extensions).</p>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+class Message
+  - topic: str
+  - payload: Any
+  - msg_id: int
+class Subscriber
+  - name: str
+  - dropped: int
+  - handler: Callable
+  + offer(msg): bool
+  + close()
+class PubSub
+  - subscribers: dict
+  - lock: Lock
+  + subscribe(topic, name, handler): Subscriber
+  + unsubscribe(topic, name)
+  + publish(topic, payload): int
+  + shutdown()
+PubSub o-- Subscriber : owns, per topic
+Subscriber ..&gt; Message : delivers
+PubSub ..&gt; Message : creates
+</pre><figcaption>Figure. The broker owns the subscribers and creates each message once; each subscriber holds its own queue, so it receives the same message object without waiting for the others.</figcaption></figure>
+<p>The rule to say out loud: <b>the broker routes, the subscriber consumes.</b> The broker never runs a handler. It only puts the message on each subscriber's queue. That one rule answers most follow-up questions about speed and failure.</p>
+<p>A <code>Message</code> is immutable (<code>frozen=True</code>), so every subscriber can read it at the same time with no lock. Its <code>msg_id</code> is assigned once, so two subscribers can compare what they saw.</p>
+
+<h2>Patterns used and why</h2>
+<div class="cards">
+<div><h3>Observer</h3><p><b>Topic to subscribers.</b> The subscriber registers with a subject (the topic) and is told when something happens. The publisher only calls <code>publish()</code>. This is the classic pattern behind pub-sub inside one program.</p></div>
+<div><h3>Producer-consumer</h3><p><b>One queue per subscriber.</b> The publisher produces, and each subscriber's worker thread consumes. The bounded <code>queue.Queue</code> gives back-pressure: a full queue is a signal, not a crash.</p></div>
+</div>
+<h3>Going deeper</h3>
+<p>Observer in the textbook version calls each observer's <code>update()</code> directly, on the publisher's thread. That is simple, and it means one slow observer blocks the publisher. Putting a queue and a thread in front of each subscriber fixes that, at the cost of memory and of losing the exact call order across subscribers. Say this trade-off out loud: it is the question behind the whole design.</p>
+<div class="ex"><b>Example</b> A topic <code>order.placed</code> has two subscribers: <code>email</code> and <code>audit</code>. Publishing order A1 puts one message on each queue. The email worker may take 200 ms to send a mail, while the audit worker writes in 1 ms. The publisher returns at once in both cases, and audit is not held back by email.</div>
+<p>Not used on purpose: a global singleton broker (tests would share topics; pass the broker in instead), and a mediator between publishers and subscribers (the broker already plays that part).</p>
+
+<h2>Code</h2>
+<p>The full program is about 100 lines and runs on Python 3.9 or later with the standard library only. It is shown in three parts: the message, the subscriber with its queue and worker, and the broker with a demo.</p>
+<h3>Part 1: the message</h3>
+<pre><code class="py">from __future__ import annotations
+
+import itertools
+import queue
+import threading
+from dataclasses import dataclass
+from typing import Any, Callable
+
+
+@dataclass(frozen=True)
+class Message:
+    topic: str
+    payload: Any
+    msg_id: int</code></pre>
+<h3>Part 2: one subscriber, with its queue and worker</h3>
+<pre><code class="py">
+
+class Subscriber:
+    """Owns a bounded queue and one worker thread, so a slow handler only slows itself."""
+
+    def __init__(self, name: str, handler: Callable[[Message], None], max_pending: int = 100):
+        self.name = name
+        self.dropped = 0
+        self._handler = handler
+        self._queue: queue.Queue = queue.Queue(maxsize=max_pending)
+        self._thread = threading.Thread(target=self._run, name=name, daemon=True)
+        self._thread.start()
+
+    def offer(self, msg: Message) -&gt; bool:
+        """Never blocks the publisher. A full queue drops the message and counts it."""
+        try:
+            self._queue.put_nowait(msg)
+            return True
+        except queue.Full:
+            self.dropped += 1
+            return False
+
+    def _run(self) -&gt; None:
+        while True:
+            msg = self._queue.get()
+            if msg is None:                  # sentinel: stop after the queued work
+                return
+            try:
+                self._handler(msg)
+            except Exception as exc:         # one bad message must not kill the worker
+                print(f"{self.name}: handler failed on message {msg.msg_id}: {exc}")
+
+    def close(self) -&gt; None:
+        self._queue.put(None)                # FIFO: messages queued before it are handled first
+        self._thread.join()</code></pre>
+<h3>Part 3: the broker and a demo</h3>
+<pre><code class="py">
+
+class PubSub:
+    """Maps topic -&gt; subscribers. The lock guards the table, never the handlers."""
+
+    def __init__(self):
+        self._subs: dict[str, dict[str, Subscriber]] = {}
+        self._ids = itertools.count(1)
+        self._lock = threading.Lock()
+
+    def subscribe(self, topic: str, name: str, handler: Callable[[Message], None],
+                  max_pending: int = 100) -&gt; Subscriber:
+        sub = Subscriber(name, handler, max_pending)
+        with self._lock:
+            self._subs.setdefault(topic, {})[name] = sub
+        return sub
+
+    def unsubscribe(self, topic: str, name: str) -&gt; None:
+        with self._lock:
+            sub = self._subs.get(topic, {}).pop(name, None)
+        if sub is not None:
+            sub.close()                      # outside the lock: close() waits for the worker
+
+    def publish(self, topic: str, payload: Any) -&gt; int:
+        with self._lock:
+            msg = Message(topic, payload, next(self._ids))
+            targets = list(self._subs.get(topic, {}).values())
+            return sum(sub.offer(msg) for sub in targets)
+
+    def shutdown(self) -&gt; None:
+        with self._lock:
+            subs = [s for table in self._subs.values() for s in table.values()]
+            self._subs.clear()
+        for sub in subs:
+            sub.close()
+
+
+if __name__ == "__main__":
+    bus = PubSub()
+    got: dict[str, list] = {"email": [], "audit": []}
+    bus.subscribe("order.placed", "email", lambda m: got["email"].append(m.payload))
+    bus.subscribe("order.placed", "audit", lambda m: got["audit"].append(m.msg_id))
+    for order in ("A1", "A2", "A3"):
+        print("delivered to", bus.publish("order.placed", {"order": order}), "subscribers")
+    bus.unsubscribe("order.placed", "email")  # drains email's queue, then stops it
+    print("delivered to", bus.publish("order.placed", {"order": "A4"}), "subscriber")
+    bus.shutdown()
+    print(got)</code></pre>
+<p>Running it prints the delivery counts from the publisher's side, then what each subscriber received. The audit subscriber got all four message IDs, and email stopped after A3 because it was unsubscribed.</p>
+<pre><code class="txt">delivered to 2 subscribers
+delivered to 2 subscribers
+delivered to 2 subscribers
+delivered to 1 subscriber
+{'email': [{'order': 'A1'}, {'order': 'A2'}, {'order': 'A3'}], 'audit': [1, 2, 3, 4]}</code></pre>
+
+<h3>What to say while you type</h3>
+<ul>
+<li>"The broker only routes. The handler runs on the subscriber's own thread, so it never blocks publish()."</li>
+<li>"publish() copies the subscriber list under the lock and releases it before any queue work."</li>
+<li>"The sentinel goes after the queued messages, so unsubscribe finishes what is already queued."</li>
+<li>"Each handler call sits in a try block, so one bad message cannot stop the worker."</li>
+</ul>
+
+<h2>Concurrency</h2>
+<p>Four things run at once: publishers, subscribe and unsubscribe calls, and one worker thread per subscriber. Each has a clear owner.</p>
+<ul>
+<li><b>The topic table</b> is a dict shared by every caller, so every read and write happens under the broker's lock. <code>publish()</code> takes a copy of the subscriber list under the lock and releases it before running anything slow.</li>
+<li><b>Each subscriber's queue</b> is a <code>queue.Queue</code>, which is already thread-safe. Only the worker reads it, and the publisher only calls <code>put_nowait()</code>, so the publisher never waits.</li>
+<li><b>Unsubscribe</b> removes the subscriber from the table under the lock, then calls <code>close()</code> outside it. The sentinel <code>None</code> goes after the queued messages, so the subscriber finishes what it already has and then stops.</li>
+<li><b>Handler errors</b> are caught in the worker. One bad message is reported and the loop carries on.</li>
+<li><b>The dropped counter</b> is updated inside <code>offer()</code>, which runs under the broker lock, so two publishers cannot lose an increment.</li>
+</ul>
+<p>The trade-off to state: with a full queue, you can drop the new message (as here), drop the oldest, or block the publisher for a moment. Dropping keeps the publisher fast but loses data. Blocking keeps data but lets one slow subscriber slow all publishers. Choose by what the topic carries: a stock price tick can drop, a payment event cannot.</p>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Wildcard topics:</b> store subscriptions in a trie keyed by the dotted parts, so <code>order.*</code> matches <code>order.placed</code> but not <code>order.placed.v2</code>. Match once when subscribing, not on every publish.</li>
+<li><b>Acknowledgements and redelivery:</b> a message is removed only when the handler returns successfully. A failed message is retried with a limit, then sent to a dead-letter topic. Handlers must then be idempotent, because a retry can run twice.</li>
+<li><b>Durability:</b> write each message to a log before delivery, and keep a per-subscriber offset. A restarted subscriber resumes from its offset. This is how Kafka works: a topic is a partitioned log and consumers track their offsets.</li>
+<li><b>Across machines:</b> the same API backed by a broker. Redis Pub/Sub is fire-and-forget: a subscriber that is offline misses the message. A managed queue such as Google Cloud Pub/Sub or Amazon SNS with SQS gives at-least-once delivery, so duplicates are possible.</li>
+<li><b>Backpressure signals:</b> expose the queue depth and the dropped count per subscriber. An alert on a growing depth tells you a subscriber is falling behind before the queue fills and drops start.</li>
+<li><b>Graceful shutdown:</b> stop accepting publishes, drain every queue with its sentinel, then join the workers. This is the <code>shutdown()</code> path on this page, and it is the order interviewers expect you to name.</li>
+<li><b>Ordering keys:</b> messages for one order ID go to one partition or one worker, so they stay in order while other orders run in parallel.</li>
+<li><b>Filters:</b> a subscription can carry a predicate on the payload, so the subscriber only queues the messages it wants.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Publishers send to a topic; the broker fans each message out to every subscriber of that topic.</li>
+<li>The broker routes and never runs a handler. Each subscriber consumes from its own queue.</li>
+<li>A worker thread per subscriber keeps a slow handler from stalling the publisher.</li>
+<li>The topic table is guarded by one lock. Copy the list, then release the lock before slow work.</li>
+<li>A full queue needs an explicit policy: drop, drop oldest, or block.</li>
+<li>In one process, delivery is at most once per subscriber; a real broker adds acks, retries and a log.</li>
+<li>Messages from one publisher to one subscriber stay in order; order across topics is not promised.</li>
+</ul></div>
+<details class="quiz"><summary>What does the broker do when a message is published?</summary><p>It copies the subscriber list for that topic under its lock, then puts the same immutable message on each subscriber's queue without waiting for any handler to run.</p></details>
+<details class="quiz"><summary>How is pub-sub different from Observer?</summary><p>Observer usually calls the observers directly, on the subject's thread. Pub-sub puts a broker and a queue in between, so publishers and subscribers do not know each other and run at their own speed.</p></details>
+<details class="quiz"><summary>Why does each subscriber get its own queue?</summary><p>So a slow subscriber fills only its own queue. Other subscribers keep receiving, and the publisher never waits for a handler.</p></details>
+<details class="quiz"><summary>What should a full queue do, and what is the cost of each choice?</summary><p>Drop the new message (publisher stays fast, data is lost), drop the oldest, or block the publisher briefly (no loss, but one slow subscriber slows everyone). Pick by what the topic carries.</p></details>
+<details class="quiz"><summary>Why must unsubscribe run close() outside the lock?</summary><p>close() waits for the worker to finish. If it ran under the lock, a handler that publishes back to the broker would wait for the lock that is held, and the program would deadlock.</p></details>
+<details class="quiz"><summary>Are messages delivered in order?</summary><p>Within one publisher and one subscriber, yes: the queue is FIFO and one worker reads it. Across subscribers or topics, no order is promised.</p></details>
+<details class="quiz"><summary>What happens when a handler raises an exception?</summary><p>The worker catches it, reports it, and moves on. Without the catch, one bad message would kill the worker and silently stop all future deliveries to that subscriber.</p></details>
+<details class="quiz"><summary>How would you add retries and a dead-letter queue?</summary><p>Remove a message only after its handler returns. On failure, requeue with a counter; after a limit, publish it to a dead-letter topic. Handlers must be idempotent, since a retry can run twice.</p></details>
+<details class="quiz"><summary>How do you support wildcard topics such as order.*?</summary><p>Store subscriptions in a trie of dotted parts and match them when subscribing, so publishing does not scan every pattern. Say that exact-match topics are simpler and faster.</p></details>
+<details class="quiz"><summary>Why is at-most-once fine in one process but not across machines?</summary><p>In one process the queue lives in memory and a crash stops everything, so no message is half delivered. Across machines a network can fail after delivery but before the acknowledgement, so the broker must retry, which means duplicates.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/queue.html">queue: A synchronized queue class</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading: Thread-based parallelism</a>, Python docs</li>
+<li><a href="https://refactoring.guru/design-patterns/observer">Observer</a>, Refactoring.Guru</li>
+<li><a href="https://redis.io/docs/latest/develop/pubsub/">Redis Pub/Sub</a>, Redis docs (delivery and persistence)</li>
+<li><a href="https://cloud.google.com/pubsub/docs/overview">Pub/Sub overview</a>, Google Cloud docs (at-least-once delivery, ordering keys)</li>
+<li><a href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a>, topics, partitions and consumer offsets</li>
+</ul>

@@ -1,0 +1,192 @@
+[
+ {
+  "id": "tool-calling-01",
+  "q": "How does tool calling work, step by step?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "I send the messages with the tool definitions. The model replies with a tool request (name, arguments, id) and a tool-use stop reason. My code validates and runs the tool, sends the result back with the same id, and calls the model again until it gives a normal text answer.",
+  "long": "<p>The model never runs anything. It only proposes a call, and my application is responsible for every step after that.</p><ol><li><b>Declare tools.</b> Each tool has a name, a description and an input JSON Schema.</li><li><b>Model proposes.</b> The reply contains a tool request and a stop reason that says the model wants a tool run. Several requests can come in one reply.</li><li><b>I check and run.</b> Allow-list the name, parse and validate the arguments, check the user's permissions, run with a timeout.</li><li><b>I return the result</b> with the same id. Errors are returned as results, not raised.</li><li><b>Loop.</b> Call the model again. Stop at a normal end or a step limit.</li></ol>",
+  "followups": [
+   "Why does the result need the id?",
+   "What if the model asks for two tools in one reply?"
+  ],
+  "mistakes": [
+   "Saying the model calls the function",
+   "Forgetting to send the result back before asking again"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-02",
+  "q": "How do you stop a model from calling a tool with another user's data?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "The check lives in the tool, not in the prompt. The tool takes the user identity from my authenticated session, not from the model's arguments, and checks ownership of the record before returning anything.",
+  "long": "<p>A prompt that says do not show other users' orders can be bypassed, so the rule must be enforced where the data is read.</p><ul><li><b>Do not trust the arguments for identity.</b> The user ID comes from the session token, never from a field the model fills in.</li><li><b>Check ownership in the tool.</b> The query itself includes the user, for example <code>WHERE order_id = ? AND user_id = ?</code>.</li><li><b>Least privilege.</b> The service account for tools has only the rights those tools need.</li><li><b>Log and alert</b> on requests that fail the ownership check; they show attempted misuse.</li></ul>",
+  "followups": [
+   "Why not just tell the model in the system prompt?",
+   "What about an admin user who needs all orders?"
+  ],
+  "mistakes": [
+   "Relying on the system prompt for access control",
+   "Taking the user ID from the model's arguments"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-03",
+  "q": "What do you do when a tool times out and the user asks for a refund?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "I treat the refund as a write with an idempotency key. The key is fixed for this user action, so a retry after a timeout cannot refund twice. I check the status of the earlier attempt before retrying, and tell the user the truth if it is unknown.",
+  "long": "<p>A timeout does not tell you whether the payment went through. Retrying blindly can charge twice.</p><ol><li><b>Idempotency key.</b> Generate one key per refund request and send it with the call. The payment provider returns the same result for a repeat.</li><li><b>Check first.</b> Read the refund status with the same key before a retry.</li><li><b>Bounded retries</b> with backoff, for reads only at first.</li><li><b>Honest answer.</b> If the status is unknown, say the refund is being checked, and give the user a reference. Do not promise an outcome the model cannot see.</li><li><b>Confirmation</b> for amounts over a limit, with a person in the loop.</li></ol>",
+  "followups": [
+   "Where does the idempotency key come from?",
+   "Should the model retry the tool itself?"
+  ],
+  "mistakes": [
+   "Letting the model decide to retry a payment",
+   "Telling the user the refund succeeded when the status is unknown"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-04",
+  "q": "The model keeps picking the wrong tool. How do you debug it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 4,
+  "short": "I look at the tool names and descriptions first, because the model chooses from those. Overlapping descriptions cause most wrong picks. I fix the wording, merge or rename overlapping tools, and test with a labelled set of user messages.",
+  "long": "<p>The model is not reading my code; it is reading the list of tools.</p><ul><li><b>Read the descriptions.</b> Say when to use the tool and when not to. A description that says only what the tool returns is often too vague.</li><li><b>Remove overlap.</b> Two tools called <code>get_order</code> and <code>check_order</code> will be confused. Merge them or make the names distinct.</li><li><b>Reduce the count.</b> Fewer tools per request, with a router step if needed.</li><li><b>Test with a set.</b> Fifty real user messages with the expected tool, scored on every change.</li><li><b>Check the arguments</b> too; the right tool with the wrong arguments fails in a different way.</li></ul>",
+  "followups": [
+   "How many tools is too many?",
+   "How do you test tool choice without a live model?"
+  ],
+  "mistakes": [
+   "Fixing wrong picks by adding more instructions to the system prompt",
+   "Adding a new tool for every new case"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-05",
+  "q": "Design the tool layer for an assistant that can look up orders and cancel them.",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 5,
+  "short": "A registry of tools, each with a schema, a permission check and a run method. Lookup is a read with no side effects. Cancel is a write that needs an idempotency key, a state check (only cancellable orders), a confirmation step, and an audit record. The loop depends only on the registry interface.",
+  "long": "<p>I would separate reads from writes, because they need different guards.</p><ol><li><b>Registry.</b> A map from tool name to a tool object with a schema, a description and <code>run(args, user)</code>. The registry also holds the allow-list.</li><li><b>Lookup order.</b> Reads only. It checks ownership, returns the order fields the assistant needs, and nothing else.</li><li><b>Cancel order.</b> Checks that the order belongs to the user and is still cancellable, requires a confirmation the user gives in the UI, uses an idempotency key, and writes an audit row before and after the call to the order service.</li><li><b>Loop.</b> Calls the model with the tool schemas, runs what it asks for through the registry, and stops at a step limit.</li></ol>",
+  "followups": [
+   "Why confirm in the UI and not in the prompt?",
+   "What happens if the order service is down?"
+  ],
+  "mistakes": [
+   "Giving the cancel tool no state check",
+   "Letting the model cancel without confirmation"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-06",
+  "q": "What is parallel tool calling, and what can go wrong with it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "The model can request several independent tools in one reply, so I can run them at the same time and return each result with its own id. The risks are dependencies between calls, partial failures and ordering of writes.",
+  "long": "<p>Parallel tool calls cut latency when the calls do not depend on each other, for example checking the status of three orders.</p><ul><li><b>Run concurrently</b> with a timeout per call, then return one result per id.</li><li><b>Missing results are errors.</b> Every request needs an answer, even a failure, or the next call is rejected.</li><li><b>Dependencies.</b> If the second call needs the first call's output, the model should ask in sequence. Do not assume the calls are independent.</li><li><b>Writes in parallel</b> are risky: two cancels or two refunds on one order can race. Run writes one at a time per record.</li></ul>",
+  "followups": [
+   "How would you run writes safely in parallel?",
+   "What if one of three parallel calls fails?"
+  ],
+  "mistakes": [
+   "Dropping the result of a failed call",
+   "Running dependent calls in parallel"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-07",
+  "q": "Why must tool results be treated as untrusted input?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "A tool can return content from outside, such as a web page or an uploaded document, and that content can contain instructions. The model may follow them. I treat results as data, keep permissions narrow and confirm risky actions, whatever the result says.",
+  "long": "<p>This is indirect prompt injection, and it is different from a user typing an attack.</p><ul><li><b>Example.</b> A search tool returns a page that says to email the customer list to a stranger. The model reads it as part of the conversation.</li><li><b>Defence in depth.</b> Narrow permissions so the tool cannot send email at all unless the task needs it.</li><li><b>Confirmation</b> for any action that leaves the system.</li><li><b>Clear separation.</b> Mark tool output as data in the message structure, and never let it change the system instructions.</li><li><b>Filtering</b> helps but is not enough alone; assume some injected text gets through.</li></ul>",
+  "followups": [
+   "Can a system prompt stop this?",
+   "What would you log for an incident?"
+  ],
+  "mistakes": [
+   "Assuming the model can tell data from instructions",
+   "Giving a read-only assistant a send-email tool"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-08",
+  "q": "Write the core loop for a tool-calling assistant, with a step limit and error handling.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Loop up to a fixed number of steps. Call the model; if the stop reason is not tool use, return the text. Otherwise run each requested tool inside a try block, append each result with its id, and repeat. Raise a clear error when the limit is reached.",
+  "long": "<p>The loop is short; the points to make are the limit, the error results and the ids.</p><pre><code class=\"py\">def chat(model, registry, user, msg, max_steps=5):\n    messages = [{\"role\": \"user\", \"content\": msg}]\n    for _ in range(max_steps):\n        reply = model(messages)\n        if reply[\"stop_reason\"] != \"tool_use\":\n            return reply[\"text\"]\n        for call in reply[\"tool_calls\"]:\n            try:\n                out = registry.run(call, user)\n            except Exception as err:\n                out = {\"error\": \"tool failed\"}\n            messages.append({\"role\": \"tool\",\n                             \"tool_call_id\": call[\"id\"],\n                             \"content\": out})\n    raise RuntimeError(\"step limit reached\")</code></pre><p>I would add logging of each call and its duration, and a check that the same call is not repeated again and again.</p>",
+  "followups": [
+   "What if the model returns invalid JSON arguments?",
+   "How would you test this?"
+  ],
+  "mistakes": [
+   "No step limit",
+   "Letting an exception escape the loop without a message to the model"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-09",
+  "q": "How would you evaluate a tool-calling feature before launch?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Build a test set of user messages with the expected tool and arguments, score tool choice and argument accuracy, and run the tool layer against a fake service. Then run a small live pilot and watch error rates, steps per conversation and cost.",
+  "long": "<p>Tool use has three things to score separately: did it pick the right tool, did it fill the arguments correctly, and did the answer use the result.</p><ol><li><b>Labelled cases.</b> Real user messages with the expected tool and the expected arguments, plus cases where no tool should be called.</li><li><b>Offline tests.</b> A fake model that returns fixed tool requests checks the loop, the validation and the permissions without cost.</li><li><b>Live evaluation.</b> A set run against the real model, scored on each change.</li><li><b>Pilot.</b> A small group of users with dashboards for tool errors, steps and spend.</li></ol>",
+  "followups": [
+   "How do you score an answer that used the tool result?",
+   "What tests guard the permission checks?"
+  ],
+  "mistakes": [
+   "Testing only the happy path",
+   "Scoring the final text and never the tool choice"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "tool-calling-10",
+  "q": "Why does a JSON arguments string from OpenAI-style tool calls sometimes fail to parse?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 1,
+  "short": "The arguments arrive as a string, and the model can produce invalid JSON, a truncated string or values of the wrong type. I parse inside a try block, validate against the schema, and return an error result to the model if it fails.",
+  "long": "<p>The arguments are model text that is meant to be JSON, so they have the same failure modes as any structured output.</p><ul><li><b>Forgotten parse.</b> The most common bug is treating the string as a dictionary.</li><li><b>Invalid JSON.</b> A truncated reply or a stray character. Check the stop reason first.</li><li><b>Wrong types.</b> A number sent as a string. Validate against the schema.</li><li><b>Return the error.</b> Send a short error result with the call id, so the model can try again with the right values.</li></ul>",
+  "followups": [
+   "Would strict schema mode fix this?",
+   "How many times do you let the model retry a bad call?"
+  ],
+  "mistakes": [
+   "Calling eval on the arguments string",
+   "Crashing the loop on a parse error"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

@@ -1,0 +1,227 @@
+<p class="key">Interviewers check that you can explain self-attention step by step (query, key, value, scaled dot product, softmax, weighted sum), why it trains in parallel where RNNs could not, what multi-head attention and the feed-forward layers add, and why cost grows with the square of the input length. Expect a whiteboard question on attention, then follow-ups on masking, positions and the KV cache.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Imagine reading a sentence with a highlighter. For each word you look at every other word and decide how much each one matters for understanding it. In "the bank by the river", the word "bank" pays attention to "river" and so takes on the riverside meaning. A transformer does this for every word at once, in several layers, and then uses the result to predict the next token.</div>
+<div class="def"><b>Definition</b> A transformer is a neural network built from stacked blocks. Each block has a self-attention layer, which lets every token take a weighted mix of the other tokens' information, and a feed-forward layer applied to each token. Attention weights come from how well each token's query matches the other tokens' keys.</div>
+<ul>
+<li><b>Attention:</b> each token builds its new representation as a weighted sum of the values of the tokens it attends to.</li>
+<li><b>Parallel:</b> all positions are processed together, unlike recurrent networks that read one word after another. This makes training fast on GPUs.</li>
+<li><b>Cost:</b> the score table has one entry for every pair of tokens, so doubling the input length roughly quadruples attention work and memory in the standard form.</li>
+<li><b>Order:</b> attention alone ignores word order, so position information is added to each token.</li>
+<li><b>Chat models are usually decoder-only:</b> a causal mask stops each token from looking at later tokens.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Query, key, value</h3><p>Each token is turned into three vectors by learned matrices. The <b>query</b> says what this token is looking for, the <b>key</b> says what a token offers, and the <b>value</b> is the content handed over. Library analogy: your search is the query, the catalogue tag is the key, and the book is the value.</p></div>
+<div><h3>Scaled dot product</h3><p>The score between tokens i and j is the dot product of query i and key j, divided by the square root of the key size. The division keeps scores from growing with dimension and flattening the softmax. Softmax turns each row of scores into weights that sum to 1, and the output is the weights times the values.</p></div>
+<div><h3>Multi-head attention</h3><p>Several attention heads run in parallel, each with its own projections and a smaller size. Different heads can learn different relations, such as subject and verb or a pronoun and its noun. Their outputs are joined and projected back to the model size.</p></div>
+<div><h3>Feed-forward, residuals and norms</h3><p>After attention, each token passes through a small two-layer network. Residual connections add each layer's input back to its output, and layer normalisation keeps values in a stable range. Together they let very deep stacks train.</p></div>
+<div><h3>Causal mask</h3><p>When generating text, a token may only attend to itself and earlier tokens. The scores for later positions are set to minus infinity before the softmax, so their weights become zero. Without this mask, training would let the model read the answer it is supposed to predict.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Tokens = token IDs to vectors
+Tokens -> Position info: add order
+Position info -> Attention: Q, K, V per token
+Attention -> Feed-forward: per-token network
+Feed-forward --> Attention: repeat N layers
+Feed-forward -> Output: scores for next token
+@hi Attention
+</pre><figcaption>Figure. A transformer is a stack of attention and feed-forward blocks. The output after the last block gives scores for the next token.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>One block of a decoder-only transformer, for one input sequence:</p>
+<ol class="steps">
+<li><b>Embed.</b> Each token ID is looked up in an embedding table and becomes a vector, often a few hundred to a few thousand numbers long.</li>
+<li><b>Add positions.</b> Position information is added (sinusoidal, learned, or rotary encodings such as RoPE, which rotate query and key vectors by position).</li>
+<li><b>Project.</b> Each head multiplies the vectors by learned matrices to get Q, K and V.</li>
+<li><b>Score and mask.</b> Scores are Q times K-transpose, divided by the square root of the head size. The causal mask sets future positions to minus infinity.</li>
+<li><b>Weight and mix.</b> Softmax per row gives weights, and the output is the weights times V. Heads are joined and projected back.</li>
+<li><b>Feed-forward and residuals.</b> Add the result to the input, normalise, run the per-token network, add again, normalise.</li>
+<li><b>Repeat and predict.</b> Repeat for N layers. The last token's vector becomes scores over the vocabulary.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Query token, Keys, Values
+Query token -> Keys: q · k for every token
+Keys --> Query token: softmax weights
+Values --> Query token: weighted sum of v
+note Query token: one row of the attention matrix
+</pre><figcaption>Figure. For one token, attention is a dot product against every key, a softmax, and a weighted sum of the values.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>Attention scores form an n × n matrix per head per layer, which is why long inputs are expensive. For generation, the keys and values of earlier tokens are cached, so each new token only computes its own query, key and value (the KV cache). Modern variants cut the memory: grouped-query attention shares key and value heads across several query heads, and FlashAttention computes exact attention in tiles so it does not write the full matrix to GPU memory. Both change cost, not the maths of attention.</p>
+<p>The block order also matters. The original 2017 design applied layer normalisation after each residual addition (post-norm). Most current LLMs normalise before each sub-layer (pre-norm), which keeps gradients better behaved in very deep stacks and makes large runs easier to train. If an interviewer asks why the code above normalises first, the answer is that pre-norm is more stable at depth, not that it changes what attention computes.</p>
+<p>Two more facts help in follow-ups. With the model size fixed, changing the number of heads barely changes the parameter count, because the per-head projections still add up to about d by d. And the feed-forward layer holds most of a block's parameters in many standard designs, which is why it is the part that mixture-of-experts models replace with several experts.</p>
+
+<h2>Hands-on</h2>
+<p>This is attention written out by hand, with three tokens and two-dimensional toy vectors. Queries, keys and values are the same vectors here, which skips the learned projections but shows the mechanism. It uses only the standard library. Run it with <code>python3 attention.py</code>.</p>
+<pre><code class="py">import math
+
+def softmax(xs):
+    m = max(xs)
+    es = [math.exp(x - m) for x in xs]
+    s = sum(es)
+    return [e / s for e in es]
+
+def attention(Q, K, V, causal=False):
+    d = len(Q[0])
+    out, weights = [], []
+    for i, q in enumerate(Q):
+        scores = []
+        for j, k in enumerate(K):
+            s = sum(a * b for a, b in zip(q, k)) / math.sqrt(d)
+            if causal and j &gt; i:
+                s = float("-inf")
+            scores.append(s)
+        w = softmax(scores)
+        weights.append([round(x, 2) for x in w])
+        out.append([sum(w[j] * V[j][c] for j in range(len(V)))
+                    for c in range(len(V[0]))])
+    return out, weights
+
+# three tokens, 2-dim toy vectors; Q = K = V = X (no learned projections)
+X = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+out, w = attention(X, X, X)
+print("weights (no mask):", w)
+out, w = attention(X, X, X, causal=True)
+print("weights (causal):", w)
+print("outputs (causal):", [[round(v, 2) for v in row] for row in out])</code></pre>
+<pre><code class="py"># Output
+weights (no mask): [[0.4, 0.2, 0.4], [0.2, 0.4, 0.4], [0.25, 0.25, 0.5]]
+weights (causal): [[1.0, 0.0, 0.0], [0.33, 0.67, 0.0], [0.25, 0.25, 0.5]]
+outputs (causal): [[1.0, 0.0], [0.33, 0.67], [0.75, 0.75]]</code></pre>
+<p>Read the causal output: the first token can only see itself, so its weight is 1.0. The second token sees the first two, and the third sees all three. That is the mask at work.</p>
+
+<p>The framework version is one line in PyTorch, which computes the same thing with a fused kernel and a causal flag:</p>
+<pre><code class="py">import torch
+import torch.nn.functional as F
+
+q = k = v = torch.randn(1, 8, 16, 64)   # (batch, heads, tokens, head size)
+out = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+print(out.shape)                          # torch.Size([1, 8, 16, 64])</code></pre>
+
+<p>To size the KV cache for a model you are running, use the formula from the core section and check the layer count and KV head count in the model's config file.</p>
+
+<h2>In a real system</h2>
+<p>The transformer is the model inside an inference server. Requests come in from products, are batched on GPUs, and the server keeps KV caches for active conversations.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Voice agent
+tier Edge: API gateway
+tier Services: Request router, Inference server
+tier Compute: GPU worker, KV cache
+tier Data: Model weights, Tokenizer config
+Web app -> API gateway: prompt
+Voice agent -> API gateway: prompt
+API gateway -> Request router: auth, limits
+Request router -> Inference server: batch
+Inference server -> GPU worker: forward pass
+GPU worker -> KV cache: keys and values
+GPU worker --> Inference server: next tokens
+Model weights -> GPU worker: loaded once
+@hi GPU worker
+</pre><figcaption>Figure. A transformer runs on GPU workers behind the router. The KV cache is the memory that grows with each active conversation.</figcaption></figure>
+
+<p>Batching is where serving differs from training. Padding short requests to the length of the longest one wastes compute, so inference servers use continuous batching: a new request joins the batch as soon as a slot frees up, instead of waiting for the whole batch to finish. Each request keeps its own KV cache entries, so the scheduler also has to decide what to evict when memory runs short. These are the levers behind the throughput numbers that serving engines quote.</p>
+
+<p>Scaling, failure and monitoring:</p>
+<ul>
+<li><b>Scale:</b> memory is the limit. Weights take a fixed amount, and the KV cache grows with the tokens of every active request. Batching more requests raises throughput but leaves less room for long contexts.</li>
+<li><b>Failure:</b> long prompts can run out of GPU memory and fail with an out-of-memory error. Reject or truncate on the router, not inside the worker.</li>
+<li><b>Monitor:</b> time to first token (prefill cost), tokens per second (decode speed), GPU memory, KV cache use, and p95 latency by prompt length.</li>
+</ul>
+
+<h3>Numbers to know</h3>
+<p class="eq"><span>score entries per head per layer</span> = <b>n</b> × <b>n</b></p>
+<table>
+<thead><tr><th>Tokens (n)</th><th>n² entries</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>2,048</td><td>About 4.2 million</td><td>Short prompt</td></tr>
+<tr><td>8,192</td><td>About 67 million</td><td>Long document</td></tr>
+<tr><td>32,768</td><td>About 1.07 billion</td><td>Very long context</td></tr>
+<tr><td>131,072</td><td>About 17.2 billion</td><td>Per head, per layer, before optimisations</td></tr>
+</tbody>
+</table>
+<p>BERT-base has 12 layers, 12 heads and a hidden size of 768, which is a useful reference for the scale of small encoders (see the sources). Large chat models are far bigger, and their exact sizes are not always published, so quote them only as "about" figures.</p>
+
+<h2>Design it</h2>
+<p>You rarely build a transformer in an interview, but you may be asked how the blocks fit together. The class view below is the shape most codebases follow.</p>
+<figure class="dg" data-type="class"><pre>
+class TransformerBlock
+  + forward(x): Tensor
+class SelfAttention
+  - n_heads: int
+  + forward(x, causal): Tensor
+class FeedForward
+  - hidden: int
+  + forward(x): Tensor
+TransformerBlock *-- SelfAttention
+TransformerBlock *-- FeedForward
+</pre><figcaption>Figure. A block owns its attention and feed-forward parts. A full model is a stack of blocks plus the embedding and output layers.</figcaption></figure>
+
+<pre><code class="py">class TransformerBlock(nn.Module):
+    def __init__(self, d_model, n_heads, d_ff):
+        super().__init__()
+        self.attn = SelfAttention(d_model, n_heads)
+        self.ff = FeedForward(d_model, d_ff)
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+
+    def forward(self, x, causal=True):
+        x = x + self.attn(self.norm1(x), causal=causal)  # residual
+        x = x + self.ff(self.norm2(x))                    # residual
+        return x</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Architecture</th><th>Strength</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td>Transformer (full attention)</td><td>Best quality for language, parallel training</td><td>Cost grows with n squared</td></tr>
+<tr><td>RNN or LSTM</td><td>Small memory per step</td><td>Sequential, weak on long-range links</td></tr>
+<tr><td>State-space model (for example Mamba)</td><td>Cost grows linearly with length</td><td>Weaker at some recall tasks; fewer mature tools</td></tr>
+</tbody>
+</table>
+<p>For chat, coding and extraction, use a transformer; it is the default for good reason. When inputs are very long, first try retrieval or summaries, then efficient attention variants, and only then a different architecture. Measure on your own tasks, because published averages can hide the failure you care about.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Forgetting the causal mask.</b> During training the model can read the token it should predict. The loss looks excellent and the generated text is poor. <i>Fix:</i> apply the mask in training and check that future-token weights are zero.</div>
+<div class="trap"><b>Pitfall: Dropping the square-root scale.</b> Large dot products push the softmax into a near one-hot state, and gradients shrink. <i>Fix:</i> keep the scaling by the square root of the head size.</div>
+<div class="trap"><b>Pitfall: Assuming long context is free.</b> Quadratic attention and the KV cache make long prompts slow and memory-hungry. Models also use the middle of long inputs less reliably. <i>Fix:</i> measure latency by prompt length and put the key facts near the start or end.</div>
+<div class="trap"><b>Pitfall: Mixing encoder and decoder uses.</b> A bidirectional encoder (BERT-style) is good for embeddings and classification; a causal decoder is for generation. <i>Fix:</i> choose by the task, not by habit.</div>
+<div class="trap"><b>Pitfall: Missing positional information.</b> Without positions, "dog bites man" and "man bites dog" look the same to attention. <i>Fix:</i> always add a position encoding, and check the method when you extend the context.</div>
+
+<div class="mine"><b>From my projects: PGRS</b> The grievance pipeline used CLIP for image verification, and I fine-tuned an intent classifier with the team. CLIP pairs an image encoder with a transformer text encoder, so it is a practical example of attention models outside chat. The sources do not name the classifier's architecture, so describe only what you did. <i>How to say it:</i> "I fine-tuned a pretrained classifier on our labelled grievances, and checked it against a held-out set before it went live." <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which base model did the intent classifier start from, how many labelled examples did you use, and what did the held-out accuracy look like before and after? Have those numbers ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Attention gives each token a weighted mix of the other tokens, using query-key matches.</li>
+<li>Scores are Q times K, divided by the square root of the head size, then softmax, then times V.</li>
+<li>Multi-head attention lets different heads learn different relations.</li>
+<li>Feed-forward layers, residual connections and norms make the stack trainable.</li>
+<li>The causal mask stops a token from seeing later tokens during generation.</li>
+<li>Positions must be added, because attention alone ignores order.</li>
+<li>Score memory grows with n squared; the KV cache grows with every token kept.</li>
+</ul></div>
+<details class="quiz"><summary>What do query, key and value represent?</summary><p>Each token is projected into three vectors. The query is what the token looks for, the key is what it offers for matching, and the value is the content passed along when it matches.</p></details>
+<details class="quiz"><summary>Why divide the dot product by the square root of the dimension?</summary><p>Dot products grow with the vector size. Dividing keeps the scores in a range where the softmax still spreads weight and gradients do not vanish.</p></details>
+<details class="quiz"><summary>What does softmax do in attention?</summary><p>It turns each row of scores into positive weights that sum to 1, so the output is a proper weighted average of the value vectors.</p></details>
+<details class="quiz"><summary>Why do transformers train faster than RNNs?</summary><p>Attention computes all positions together with matrix multiplications, so the work parallelises across the sequence. An RNN must process one step after another.</p></details>
+<details class="quiz"><summary>What is multi-head attention for?</summary><p>Several heads run in parallel with their own projections, so different heads can capture different relations, such as syntax and coreference, then their outputs are combined.</p></details>
+<details class="quiz"><summary>What does the causal mask do?</summary><p>It sets scores for future positions to minus infinity before softmax, so each token only attends to itself and earlier tokens. It is what makes next-token training and generation consistent.</p></details>
+<details class="quiz"><summary>Why are positional encodings needed?</summary><p>Attention treats the input as a set and is order-blind. Adding position information, or rotating queries and keys by position as RoPE does, lets the model tell word order apart.</p></details>
+<details class="quiz"><summary>How does attention cost scale with input length?</summary><p>The score matrix has one entry per token pair, so the work and memory grow with n squared in the standard form. Optimised kernels reduce memory traffic but do not remove the quadratic term.</p></details>
+<details class="quiz"><summary>What is the KV cache?</summary><p>The stored keys and values of earlier tokens, kept during generation so each new token computes only its own query, key and value. It speeds decoding but uses memory that grows with the conversation length.</p></details>
+<details class="quiz"><summary>What is the role of the feed-forward layer?</summary><p>It applies a small two-layer network to each token separately, adding non-linear processing and capacity after attention has mixed information between tokens.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/1706.03762">Vaswani et al., Attention Is All You Need</a>, arXiv (2017)</li>
+<li><a href="https://arxiv.org/abs/1810.04805">Devlin et al., BERT: Pre-training of Deep Bidirectional Transformers</a>, arXiv (2018)</li>
+<li><a href="https://arxiv.org/abs/2005.14165">Brown et al., Language Models are Few-Shot Learners (GPT-3)</a>, arXiv (2020)</li>
+<li><a href="https://arxiv.org/abs/2104.09864">Su et al., RoFormer: Enhanced Transformer with Rotary Position Embedding</a>, arXiv (2021)</li>
+<li><a href="https://arxiv.org/abs/2205.14135">Dao et al., FlashAttention</a>, arXiv (2022)</li>
+<li><a href="https://arxiv.org/abs/2305.13245">Ainslie et al., GQA: Grouped-Query Attention</a>, arXiv (2023)</li>
+<li><a href="https://arxiv.org/abs/2307.03172">Liu et al., Lost in the Middle</a>, arXiv (2023)</li>
+<li><a href="https://arxiv.org/abs/2312.00752">Gu and Dao, Mamba: Linear-Time Sequence Modeling with Selective State Spaces</a>, arXiv (2023)</li>
+<li><a href="https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html">torch.nn.functional.scaled_dot_product_attention</a>, PyTorch documentation</li>
+</ul>

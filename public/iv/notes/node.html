@@ -1,0 +1,375 @@
+<p class="key">Interviewers check that you know how a Node service handles many requests on one event loop, how to stream data without loading it all into memory, and how Express middleware and error handling fit together. Expect a question on how to scale past one core, what graceful shutdown means, and how you would find a memory leak in production.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A Node server is one cashier with a long queue. The cashier takes the next customer while the last one waits for a card machine, so one person can serve many customers at once. The catch is that if the cashier stops to count a huge pile of coins, everyone waits. Express is the set of rules for that counter: each customer passes a row of checkers (middleware), then reaches the right window (route handler).</div>
+<div class="def"><b>Definition</b> Node.js is a JavaScript runtime built on the V8 engine and the libuv event loop, so server code can do non-blocking network and file I/O. Express is a minimal HTTP framework for Node that handles each request by passing it through an ordered chain of middleware functions, ending in a route handler or an error handler.</div>
+<ul>
+<li><b>One thread for your code,</b> with the event loop handling many open connections. CPU-heavy work needs worker threads or more processes.</li>
+<li><b>Streams</b> move data in chunks with backpressure, so a 2 GB file does not need 2 GB of memory.</li>
+<li><b>EventEmitter</b> is the publish and subscribe base class behind sockets, streams and many libraries.</li>
+<li><b>Middleware</b> is a function with the signature (req, res, next). Call next() to pass control on, or send a response to stop.</li>
+<li><b>Errors:</b> Express 5 forwards errors thrown or rejected in async handlers to the error middleware, which has four arguments.</li>
+<li><b>Scaling and shutdown:</b> run one process per core or per replica, and handle SIGTERM by closing the server and finishing in-flight requests.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Event loop and non-blocking I/O</h3><p>A handler starts a database query and returns. When the reply arrives, the loop runs the rest of the handler. Many connections wait at the same time for almost no CPU. The runtime topic covers the loop order in detail.</p></div>
+<div><h3>Streams and backpressure</h3><p>A stream is data in chunks: readable, writable, duplex or transform. When the writer is slower than the reader, <code>write()</code> returns false and the writer waits for <code>drain</code>. That pause is backpressure, and <code>pipeline()</code> handles it for you.</p></div>
+<div><h3>Modules</h3><p>CommonJS (<code>require</code>) is the original system and still common. ES modules (<code>import</code>) are the standard. A package with <code>"type": "module"</code> in its package.json uses ES modules for its .js files.</p></div>
+<div><h3>Middleware chain</h3><p>Each middleware gets the request, the response and <code>next</code>. Order matters: authentication before the handler, body parsing before anything reads the body, error handling last. Middleware factories return a configured function, like <code>requireRole('admin')</code>.</p></div>
+<div><h3>Processes and threads</h3><p>The <code>cluster</code> module and a process manager run several copies of your server on one machine, sharing the port. <code>worker_threads</code> runs JavaScript in threads inside one process, which can share memory through <code>SharedArrayBuffer</code>.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+Your app = routes, handlers, services
+Middleware = auth, validation, rate limit
+Express = routing and response helpers
+Node core = http, streams, fs, timers
+libuv = event loop and thread pool
+OS = sockets, files, timers
+@arrows
+@hi Middleware
+</pre><figcaption>Figure. A request enters at the top, passes through middleware, and reaches the runtime only when it needs I/O.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>Express 5 is the current major version. Compared with Express 4, route handlers that return a rejected promise are passed to <code>next(err)</code> automatically, and path matching uses a newer router, so some old patterns such as <code>*</code> alone need changes. Read the migration guide when you upgrade. Body parsing for JSON is <code>express.json()</code>, which has a default size limit of 100 kB; a larger payload gets a 413 response unless you raise the limit on purpose.</p>
+<p>Node's <code>server.close()</code> stops accepting new connections and calls back when existing ones finish. Since Node 19 it also closes idle keep-alive connections, which used to keep shutdown waiting for a timeout.</p>
+
+<h2>How it works</h2>
+<p>A request to <code>GET /reports</code> in an Express app, step by step:</p>
+<ol class="steps">
+<li><b>Node accepts the socket.</b> The HTTP server parses the request line and headers, then emits a request event.</li>
+<li><b>Express builds req and res.</b> It adds helpers such as <code>req.params</code>, <code>req.query</code>, <code>res.json()</code>.</li>
+<li><b>Middleware runs in order.</b> Each function is called with <code>(req, res, next)</code>. Authentication may attach <code>req.user</code>, or reply 401 and stop.</li>
+<li><b>The route handler runs.</b> It reads the database with await, then sends the response.</li>
+<li><b>An error moves to the error middleware.</b> Calling <code>next(err)</code>, or throwing in a synchronous handler, skips to the first function with four arguments.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Express, Auth, Handler
+Client -> Express: GET /reports
+Express -> Auth: next() chain
+Auth -> Handler: next() if token ok
+Handler -> Handler: await database query
+Handler --> Client: res.json(rows)
+Auth --> Client: 401 and stop
+note Handler: a throw goes to the error middleware
+</pre><figcaption>Figure. Each middleware either calls next() to continue or sends a response to end the chain.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>First, the middleware idea without any framework. The runner below mirrors how Express calls <code>next</code>.</p>
+<pre><code class="js">// A tiny middleware runner, the idea behind Express's next().
+function run(stack, req) {
+  let i = 0;
+  const next = (err) =&gt; {
+    const fn = stack[i++];
+    if (!fn) return;
+    fn(req, next, err);
+  };
+  next();
+  return req;
+}
+const stack = [
+  (req, next) =&gt; { req.log = ['auth']; next(); },
+  (req, next) =&gt; { req.log.push('rate-limit'); next(); },
+  (req, next) =&gt; { req.log.push('handler'); },
+];
+console.log(run(stack, {}).log.join(' -&gt; '));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">auth -&gt; rate-limit -&gt; handler</code></pre>
+<p>Second, a real Express 5 app with a route and an error middleware. This was run on Express 5.2 with a sample request to each route.</p>
+<pre><code class="js">const express = require('express');
+const app = express();
+app.use(express.json());
+
+app.use((req, res, next) =&gt; {
+  req.started = Date.now();
+  next();
+});
+
+app.get('/orders/:id', (req, res) =&gt; {
+  if (req.params.id === '0') throw new Error('bad id');
+  res.json({ id: req.params.id, status: 'paid' });
+});
+
+app.use((err, req, res, next) =&gt; {
+  res.status(500).json({ error: err.message });
+});
+
+const server = app.listen(0, async () =&gt; {
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const p of ['/orders/42', '/orders/0']) {
+    const r = await fetch(base + p);
+    console.log(p, r.status, await r.text());
+  }
+  server.close(() =&gt; console.log('closed'));
+});</code></pre>
+<p>Output:</p>
+<pre><code class="txt">/orders/42 200 {"id":"42","status":"paid"}
+/orders/0 500 {"error":"bad id"}
+closed</code></pre>
+<p>Third, role checks as middleware factories. Order matters: authenticate first, then the role check.</p>
+<pre><code class="js">const express = require('express');
+
+// Fake auth: reads a token header and attaches a user.
+function authenticate(req, res, next) {
+  const token = req.get('authorization');
+  if (!token) return res.status(401).json({ error: 'no token' });
+  req.user = { id: 'u1', roles: token === 'admin' ? ['admin'] : [] };
+  next();
+}
+
+// Factory: returns middleware that checks one role.
+function requireRole(role) {
+  return (req, res, next) =&gt; {
+    if (!req.user?.roles.includes(role)) {
+      return res.status(403).json({ error: 'forbidden' });
+    }
+    next();
+  };
+}
+
+const app = express();
+app.get('/reports', authenticate, requireRole('admin'),
+  (req, res) =&gt; {
+  res.json({ ok: true, user: req.user.id });
+});
+
+const server = app.listen(0, async () =&gt; {
+  const base = `http://127.0.0.1:${server.address().port}/reports`;
+  for (const auth of [undefined, 'member', 'admin']) {
+    const headers = auth ? { authorization: auth } : {};
+    const r = await fetch(base, { headers });
+    console.log(auth ?? '(none)', r.status, await r.text());
+  }
+  server.close();
+});</code></pre>
+<p>Output:</p>
+<pre><code class="txt">(none) 401 {"error":"no token"}
+member 403 {"error":"forbidden"}
+admin 200 {"ok":true,"user":"u1"}</code></pre>
+<p>Fourth, streams. A transform pipes data through without loading it all, and the events show when each step finishes.</p>
+<pre><code class="js">const { Readable, Transform, pipeline } = require('node:stream');
+const { EventEmitter } = require('node:events');
+const up = new Transform({
+  transform(chunk, _enc, cb) {
+    cb(null, chunk.toString().toUpperCase());
+  },
+});
+const src = Readable.from(['order ', 'paid ', 'shipped\n']);
+let bytes = 0;
+pipeline(src, up, async function* (source) {
+  for await (const chunk of source) bytes += chunk.length;
+}, (err) =&gt; {
+  console.log('pipeline done', err ?? 'ok', bytes, 'bytes');
+});
+const bus = new EventEmitter();
+bus.once('ready', (x) =&gt; console.log('ready once', x));
+bus.emit('ready', 1);
+bus.emit('ready', 2);
+console.log('listeners left:', bus.listenerCount('ready'));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">ready once 1
+listeners left: 0
+pipeline done ok 19 bytes</code></pre>
+<p>Fifth, backpressure. A slow sink makes <code>write()</code> return false, so the producer waits for <code>drain</code>.</p>
+<pre><code class="js">const { Writable } = require('node:stream');
+// A slow sink: each write takes about 1 ms to finish.
+const sink = new Writable({
+  highWaterMark: 16, // bytes buffered before write() says "stop"
+  write(chunk, _enc, cb) { setTimeout(cb, 1); },
+});
+let pauses = 0;
+function pump(i = 0) {
+  while (i &lt; 20) {
+    if (!sink.write('x'.repeat(8))) {
+      pauses++;
+      sink.once('drain', () =&gt; pump(i + 1)); // resume when drained
+      return;
+    }
+    i++;
+  }
+  sink.end(() =&gt; console.log('done, pauses:', pauses));
+}
+pump();</code></pre>
+<p>Output:</p>
+<pre><code class="txt">done, pauses: 10</code></pre>
+<p>Sixth, CPU work on a worker thread, so the main thread stays free.</p>
+<pre><code class="js">const {
+  Worker, isMainThread, parentPort, workerData,
+} = require('node:worker_threads');
+if (isMainThread) {
+  const w = new Worker(__filename, { workerData: 5_000_000 });
+  w.on('message', (sum) =&gt; console.log('sum from worker:', sum));
+  w.on('error', (e) =&gt; console.error('worker failed:', e));
+} else {
+  let s = 0;
+  // CPU work, kept off the main thread
+  for (let i = 0; i &lt; workerData; i++) s += i;
+  parentPort.postMessage(s);
+}</code></pre>
+<p>Output:</p>
+<pre><code class="txt">sum from worker: 12499997500000</code></pre>
+<p>Seventh, graceful shutdown. A request is in flight when SIGTERM arrives; the server finishes it before it exits.</p>
+<pre><code class="js">const http = require('node:http');
+const server = http.createServer((req, res) =&gt; {
+  setTimeout(() =&gt; res.end('done\n'), 200); // slow request
+});
+server.listen(3000, () =&gt; console.log('listening on 3000'));
+let stopping = false;
+process.on('SIGTERM', () =&gt; {
+  if (stopping) return;
+  stopping = true;
+  console.log('SIGTERM: no new connections, finishing old ones');
+  server.close(() =&gt; {
+    console.log('all connections closed, exiting');
+    process.exit(0);
+  });
+  setTimeout(() =&gt; process.exit(1), 10_000).unref(); // hard stop
+});</code></pre>
+<p>Output:</p>
+<pre><code class="txt">listening on 3000
+SIGTERM: no new connections, finishing old ones
+done
+all connections closed, exiting</code></pre>
+<p>Eighth, a leak in the making. Each call adds a listener and never removes it. Node warns after 10 listeners on one event.</p>
+<pre><code class="js">const { EventEmitter } = require('node:events');
+const bus = new EventEmitter();
+// Each request adds a listener and never removes it: a leak.
+for (let req = 1; req &lt;= 11; req++) {
+  bus.on('tick', () =&gt; {});
+}
+console.log('listeners:', bus.listenerCount('tick'));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">listeners: 11
+(node:PID) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 tick listeners added to [EventEmitter]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit</code></pre>
+<p>Ninth, tests with the built-in runner. The module under test is a plain file.</p>
+<pre><code class="js">exports.add = (a, b) =&gt; a + b;</code></pre>
+<pre><code class="js">const test = require('node:test');
+const assert = require('node:assert/strict');
+const { add } = require('./math.js');
+
+test('adds two numbers', () =&gt; {
+  assert.equal(add(2, 3), 5);
+});
+
+test('handles negatives', async () =&gt; {
+  assert.equal(add(-1, 1), 0);
+});</code></pre>
+<p>Output:</p>
+<pre><code class="txt">✔ adds two numbers
+✔ handles negatives
+ℹ tests 2
+ℹ pass 2
+ℹ fail 0</code></pre>
+<p>The commands you will use day to day:</p>
+<pre><code class="sh">node --version                       # match the LTS line your team deploys
+npm init -y &amp;&amp; npm install express   # a project with Express
+node --test                          # run *.test.js with the built-in runner
+node --watch server.js               # restart on file changes (dev only)
+node --inspect server.js             # attach DevTools to inspect a live process
+node --max-old-space-size=2048 server.js   # raise the V8 heap limit (MB)
+kill -TERM &lt;pid&gt;                     # ask the server to shut down gracefully</code></pre>
+
+<h2>In a real system</h2>
+<p>A production Node API sits behind a load balancer, runs several copies, and talks to a database and a cache. Each copy is a separate process with its own event loop and memory. The orchestrator checks a health endpoint, sends SIGTERM when it wants a copy to stop, and sends SIGKILL if the copy has not exited after the grace period.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: Load balancer
+tier Services: Node API replica 1, Node API replica 2
+tier Async: Job worker
+tier Data: Postgres, Redis
+Browser -> Load balancer: HTTPS
+Load balancer -> Node API replica 1: request
+Load balancer -> Node API replica 2: request
+Node API replica 1 -> Postgres: pool of connections
+Node API replica 2 -> Redis: cache and sessions
+Node API replica 1 --> Job worker: enqueue
+</pre><figcaption>Simplified. Replicas share no memory; state lives in Postgres or Redis, so any replica can serve any request.</figcaption></figure>
+<p><b>Scaling.</b> Run one process per core, with a process manager in cluster mode or one container per CPU share. Keep the app stateless, put sessions in Redis, and bound the database pool per process, because the total connections are pool size times replicas.</p>
+<p><b>Failing.</b> A process that dies loses its in-flight requests. Make writes idempotent, and let the load balancer retry only safe methods. On SIGTERM, stop accepting, finish in-flight requests within a deadline, close the pool, and exit. Kubernetes waits 30 seconds by default before SIGKILL.</p>
+<p><b>Monitoring.</b> Watch heap used and external memory per process, event loop delay, requests in flight, 5xx rate, and the number of listeners on long-lived emitters. A heap that climbs after each deploy and never falls is the first sign of a leak. Take a heap snapshot with <code>node --inspect</code> and compare two of them.</p>
+<table>
+<thead><tr><th>Fact</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Default EventEmitter listener warning</td><td>After 10 listeners on one event</td></tr>
+<tr><td><code>express.json()</code> default limit</td><td>100 kB, then 413</td></tr>
+<tr><td>Thread pool default size</td><td>4 threads (UV_THREADPOOL_SIZE)</td></tr>
+<tr><td>Kubernetes grace period before SIGKILL</td><td>30 seconds by default</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>An API service has three layers: routes, middleware for cross-cutting checks, and services that hold the logic. The class diagram shows the parts an interviewer expects you to name.</p>
+<figure class="dg" data-type="class"><pre>
+class Router
+  + get(path, ...handlers)
+  + use(middleware)
+interface Middleware
+  + handle(req, res, next): void
+class RoleGuard
+  - role: string
+  + handle(req, res, next): void
+class ReportService
+  + list(userId): Promise~Report[]~
+Router --> Middleware : runs in order
+Middleware &lt;|.. RoleGuard
+Router ..&gt; ReportService : calls
+</pre><figcaption>Simplified. Routes stay thin; the guard and the service hold the rules and the logic.</figcaption></figure>
+<p>The role guard from the Hands-on section, as a class-free factory, is the usual Express shape. It can be unit-tested by calling it with a fake request and a spy for <code>next</code>.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Express</td><td>Familiar middleware style, huge ecosystem, most job postings</td><td>Few built-in conventions; validation and structure come from libraries</td></tr>
+<tr><td>Fastify</td><td>Schema-based validation and fast serialization by default</td><td>Smaller ecosystem and a plugin model to learn</td></tr>
+<tr><td>Raw <code>http</code></td><td>Tiny service, no dependencies, full control</td><td>You write routing, body parsing and error handling</td></tr>
+</tbody>
+</table>
+<p>For most Indian product teams, Express is the safe default because hiring and libraries assume it. Choose Fastify when schema validation and throughput are the main concern from the start. Use the raw module only for a small internal tool. Whatever you choose, put the same three things in place: request validation, one error handler, and graceful shutdown.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a middleware that never calls next or responds.</b> The request hangs until the client times out. Why it bites: it shows up as slow requests, not errors. Fix: every branch must call next() or send a response, and return after res.status().json().</div>
+<div class="trap"><b>Pitfall: trusting X-Forwarded-For.</b> Behind a proxy, req.ip is the proxy's address unless you set trust proxy. Why it bites: rate limits apply to one IP for all users, or a client can fake its IP. Fix: set app.set('trust proxy', ...) to your proxy's address only.</div>
+<div class="trap"><b>Pitfall: sync file or crypto calls in handlers.</b> readFileSync on a large file blocks the loop for every request. Why it bites: all traffic stalls. Fix: use the promise API (fs/promises), a stream, or a worker thread.</div>
+<div class="trap"><b>Pitfall: a shutdown that drops requests.</b> Exiting on SIGTERM at once cuts off in-flight responses. Why it bites: clients see resets during every deploy. Fix: stop accepting, wait for in-flight requests with a deadline, then close the database pool and exit.</div>
+<div class="trap"><b>Pitfall: listeners added per request.</b> Attaching an event listener in each request handler and never removing it. Why it bites: the MaxListenersExceededWarning appears, then memory grows. Fix: attach once at startup, or remove the listener in the response's finish or close event.</div>
+<div class="mine"><b>From my projects: Brihat Infotech</b> On a Node.js backend for a live session platform, I built authentication, multi-tenant role-based authorisation, REST APIs and Socket.IO events for live sessions. Role checks like the ones in the Hands-on section are where a tenant boundary can leak if the middleware order is wrong. Say how the checks ran for each route. <a data-proj="brihat">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which middleware ran first on the session routes, and which routes skipped the tenant check? Have one example route and its check order ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Node runs your JavaScript on one event loop; it scales by processes and threads, not by faster code.</li>
+<li>Streams move data in chunks with backpressure; use pipeline() so errors and cleanup are handled.</li>
+<li>Express middleware is (req, res, next); order matters, and a middleware must call next or respond.</li>
+<li>Express 5 forwards async errors to the error middleware, which has four arguments.</li>
+<li>Use express.json() with a limit, and set trust proxy to your proxy only.</li>
+<li>Handle SIGTERM: stop accepting, finish in-flight work with a deadline, then exit.</li>
+<li>Run one process per core or replica; keep state in Redis or the database.</li>
+<li>Watch heap size, listeners and event loop delay to find leaks and blocking.</li>
+</ul></div>
+<details class="quiz"><summary>What is a middleware in Express?</summary><p>A function with the signature (req, res, next). It can change the request, end the response, or call next() to pass control to the next function in the chain.</p></details>
+<details class="quiz"><summary>What makes an error handler in Express different?</summary><p>It takes four arguments (err, req, res, next). Express calls it when next(err) is called, or when a handler throws or rejects in Express 5.</p></details>
+<details class="quiz"><summary>What is backpressure in a stream?</summary><p>The signal that the writer is faster than the reader. write() returns false, the producer pauses, and it resumes on the drain event.</p></details>
+<details class="quiz"><summary>What is the difference between cluster and worker_threads?</summary><p>cluster starts separate processes that share a port; worker_threads runs threads inside one process that can share memory. Use cluster for more request capacity and worker threads for CPU work.</p></details>
+<details class="quiz"><summary>Why does a Node server need graceful shutdown?</summary><p>A deploy or scale-down sends SIGTERM. Without a shutdown handler, in-flight requests are cut off and clients see errors.</p></details>
+<details class="quiz"><summary>What does server.close() do?</summary><p>It stops accepting new connections and calls its callback when the existing connections have finished. Idle keep-alive connections are closed too on recent Node versions.</p></details>
+<details class="quiz"><summary>How do you stop a large file from filling memory when you send it?</summary><p>Pipe a read stream into the response with pipeline(), so data moves in chunks with backpressure instead of being loaded whole.</p></details>
+<details class="quiz"><summary>Why does a process warn after 10 listeners on one event?</summary><p>It is a default guard against leaks: many listeners added on each request usually means they are never removed. setMaxListeners changes the limit when the count is intentional.</p></details>
+<details class="quiz"><summary>Why must middleware order be right for auth?</summary><p>A route runs only the middleware before it in the chain. An auth check added after the handler, or skipped on one route, leaves that route open.</p></details>
+<details class="quiz"><summary>What does express.json() do with a body over its limit?</summary><p>It rejects the request, normally with status 413, before your handler runs, so an oversized body never reaches your code.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://nodejs.org/api/stream.html">Stream, Node.js API docs</a>, Node.js</li>
+<li><a href="https://nodejs.org/api/events.html">Events, Node.js API docs</a>, Node.js</li>
+<li><a href="https://nodejs.org/api/worker_threads.html">Worker threads, Node.js API docs</a>, Node.js</li>
+<li><a href="https://nodejs.org/api/cluster.html">Cluster, Node.js API docs</a>, Node.js</li>
+<li><a href="https://nodejs.org/api/process.html">Process, Node.js API docs (signals)</a>, Node.js</li>
+<li><a href="https://nodejs.org/api/test.html">Test runner, Node.js API docs</a>, Node.js</li>
+<li><a href="https://expressjs.com/en/guide/writing-middleware.html">Writing middleware for use in Express apps</a>, Express</li>
+<li><a href="https://expressjs.com/en/guide/error-handling.html">Error handling, Express</a>, Express</li>
+<li><a href="https://expressjs.com/en/guide/behind-proxies.html">Express behind proxies</a>, Express</li>
+<li><a href="https://expressjs.com/en/guide/migrating-5.html">Migrating to Express 5</a>, Express</li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination">Pod termination, Kubernetes docs</a>, Kubernetes</li>
+</ul>

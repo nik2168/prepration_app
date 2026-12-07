@@ -1,0 +1,294 @@
+<p class="key">Interviewers check three things: that you can say how Python looks up a name (LEGB) and why a closure keeps a variable alive, that you can write a decorator with and without arguments and explain <code>functools.wraps</code>, and that you know a generator produces values lazily rather than building a list. Expect "what is a decorator?" in the first minute, "generator versus list comprehension" next, and a short coding task that asks for a decorator or a generator on the spot.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A decorator is gift wrapping. The gift (your function) stays the same, but a wrapper goes round it, so something happens before you open it and something after. A generator is a tap, not a bucket. It gives you one glass of water when you ask for it, and it remembers where it stopped, instead of filling a whole bucket first.</div>
+<div class="def"><b>Definition</b> In Python, functions are first-class objects: you can pass them, return them and store them. A <b>decorator</b> is a callable that takes a function and returns a new one, applied with <code>@</code>. A <b>generator</b> is a function that uses <code>yield</code>; calling it returns a generator object, an iterator that runs the body up to each <code>yield</code> on demand.</div>
+<ul>
+<li><b>Names are looked up in order:</b> local, enclosing, global, built-in (LEGB).</li>
+<li><b>A closure</b> is an inner function that keeps access to variables from its enclosing function after that function returns.</li>
+<li><b>@deco over def f</b> means <code>f = deco(f)</code>. Use <code>functools.wraps</code> so the wrapper keeps the original name and docstring.</li>
+<li><b>A generator is lazy:</b> it holds one value at a time, so it suits big or endless streams. A list comprehension builds everything up front.</li>
+<li><b>A generator can be used once.</b> Once exhausted, <code>list(gen)</code> returns an empty list.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Scope and LEGB</h3><p>When Python meets a name, it checks the <b>local</b> scope, then <b>enclosing</b> functions, then <b>global</b> (the module), then <b>built-in</b> names such as <code>len</code>. Assignment makes a name local unless you declare it <code>global</code> or <code>nonlocal</code>.</p></div>
+<div><h3>Closures</h3><p>An inner function that uses an outer variable holds a reference to a <b>cell</b> for it. The variable lives on after the outer function returns. Each call to the outer function makes new cells, so each closure has its own state.</p></div>
+<div><h3>Decorators</h3><p>A decorator adds behaviour around a function without editing it: logging, timing, retries, auth checks, route registration. A decorator with arguments is a function that returns a decorator, so it has three levels.</p></div>
+<div><h3>Generators</h3><p><code>yield</code> hands a value to the caller and pauses, keeping local state. The next call to <code>next()</code> resumes after the <code>yield</code>. This is <b>lazy evaluation</b>: values are made only when asked for.</p></div>
+<div><h3>Iterable versus iterator</h3><p>An <b>iterable</b> can give you an iterator (<code>iter(x)</code>): a list, a string, a dict. An <b>iterator</b> also has <code>__next__</code> and remembers its position. Every iterator is iterable, but a list is not an iterator, so it can be looped over many times.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+Local = names bound inside the current function
+Enclosing = names in the functions around it
+Global = names at module level
+Built-in = len, print, range and friends
+@arrows
+@hi Enclosing
+</pre><figcaption>Figure. Lookup goes from the top layer down. A closure reads the Enclosing layer after its outer function has returned.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens when a decorated function is called, using a retry decorator. The same order of steps explains a closure's state.</p>
+<ol class="steps">
+<li><b>Decoration runs once, at import time.</b> <code>@retry(times=3)</code> first calls <code>retry(times=3)</code>, which returns the decorator. That decorator receives the function and returns <code>wrapper</code>. The name <code>fetch_upi_status</code> now refers to <code>wrapper</code>.</li>
+<li><b>A call goes to the wrapper.</b> <code>fetch_upi_status("T100")</code> runs <code>wrapper("T100")</code>, which closes over the original function and <code>times</code>.</li>
+<li><b>The wrapper calls the original.</b> It passes the arguments on with <code>*args, **kwargs</code>, so any signature works.</li>
+<li><b>Errors decide the next step.</b> A <code>ConnectionError</code> makes the loop try again; any other error propagates out unchanged. After the last attempt, the wrapper raises.</li>
+<li><b>The return value passes back out</b> through the wrapper unchanged.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, Wrapper, Original
+Caller -> Wrapper: fetch(T100)
+Wrapper -> Original: call with same args
+Original --> Wrapper: ConnectionError
+Wrapper -> Original: retry
+Original --> Wrapper: result
+Wrapper --> Caller: result
+@hi Wrapper
+</pre><figcaption>Figure. The caller only ever talks to the wrapper. Retries happen inside it, invisible to the caller.</figcaption></figure>
+<p>A generator follows a different path. Calling <code>read_lines(3)</code> does not run the body at all; it returns a generator object. The body runs only when <code>next()</code> is called, and it stops at each <code>yield</code>. When the body ends, <code>next()</code> raises <code>StopIteration</code>, and a <code>for</code> loop catches that quietly.</p>
+
+<h2>Hands-on</h2>
+<p>Each block runs on Python 3.14. Predict the output before you read it.</p>
+
+<h3>Scope, LEGB and nonlocal</h3>
+<pre><code class="py">x = "global"
+
+def outer():
+    x = "enclosing"
+    def inner():
+        x = "local"          # local shadows the others
+        return x
+    return inner()
+
+print(outer(), x)
+
+def make_counter():
+    count = 0
+    def inc():
+        nonlocal count       # rebind the enclosing name, not a new local
+        count += 1
+        return count
+    return inc
+
+c = make_counter()
+print(c(), c(), c())</code></pre>
+<pre><code class="txt">local global
+1 2 3</code></pre>
+<p>Without <code>nonlocal</code>, <code>count += 1</code> would make <code>count</code> a new local and fail with <code>UnboundLocalError</code>.</p>
+
+<h3>A decorator with arguments</h3>
+<pre><code class="py">import functools
+
+def retry(times):
+    def decorator(func):
+        @functools.wraps(func)          # keep __name__ and __doc__
+        def wrapper(*args, **kwargs):
+            for attempt in range(1, times + 1):
+                try:
+                    return func(*args, **kwargs)
+                except ConnectionError as e:
+                    print(f"attempt {attempt} failed: {e}")
+            raise RuntimeError(f"gave up after {times} attempts")
+        return wrapper
+    return decorator
+
+calls = {"n": 0}
+
+@retry(times=3)
+def fetch_upi_status(txn_id):
+    calls["n"] += 1
+    if calls["n"] &lt; 3:
+        raise ConnectionError("timeout")
+    return f"{txn_id}: SUCCESS"
+
+print(fetch_upi_status("T100"), fetch_upi_status.__name__)</code></pre>
+<pre><code class="txt">attempt 1 failed: timeout
+attempt 2 failed: timeout
+T100: SUCCESS fetch_upi_status</code></pre>
+
+<h3>Generators: lazy values and single use</h3>
+<pre><code class="py">def read_lines(n):
+    for i in range(1, n + 1):
+        yield f"row {i}"      # pauses here each time
+
+gen = read_lines(3)           # no code in the body has run yet
+print(next(gen))              # runs up to the first yield
+print(list(gen))              # the rest
+
+def chain(*parts):
+    for p in parts:
+        yield from p          # delegate to each iterable in turn
+
+print(list(chain([1, 2], (3,), "ab")))</code></pre>
+<pre><code class="txt">row 1
+['row 2', 'row 3']
+[1, 2, 3, 'a', 'b']</code></pre>
+<pre><code class="py">g = read_lines(2)
+print(list(g), list(g))       # the second list is empty: exhausted</code></pre>
+<pre><code class="txt">['row 1', 'row 2'] []</code></pre>
+
+<h3>A registry decorator and a context manager</h3>
+<pre><code class="py">from contextlib import contextmanager
+
+HANDLERS = {}
+
+def handler(name):
+    def register(func):
+        HANDLERS[name] = func   # register at import time
+        return func             # return it unchanged
+    return register
+
+@handler("balance")
+def get_balance(user):
+    return 500
+
+print(sorted(HANDLERS), HANDLERS["balance"]("u1"))
+
+@contextmanager
+def timed_block(label):
+    print("start", label)
+    try:
+        yield                   # the with-block runs here
+    finally:
+        print("end", label)     # runs even if the block raised
+
+with timed_block("import"):
+    print("working")</code></pre>
+<pre><code class="txt">['balance'] 500
+start import
+working
+end import</code></pre>
+<p>The register decorator returns the function unchanged, which is the usual pattern for plugin registries. FastAPI's <code>@app.get</code> works the same way.</p>
+
+<h3>Commands people type</h3>
+<pre><code class="sh"># run the examples in a module's docstrings (good for decorator tests)
+python3 -m doctest -v utils.py
+
+# see what the interpreter does with a name, for a quick check
+python3 -c "import dis; dis.dis(lambda: 1)"</code></pre>
+
+<h3>Going deeper</h3>
+<p><b>Closures in loops.</b> Closures capture variables, not values. <code>[lambda: i for i in range(3)]</code> returns <code>[2, 2, 2]</code>, because every lambda reads the same <code>i</code>, which ends at 2. The fix is a default argument, <code>lambda i=i: i</code>, which captures the value at definition time.</p>
+<p><b>Class-based decorators.</b> Any object with <code>__call__</code> can be a decorator. Use one when the decorator needs state that is easy to inspect, such as a call counter.</p>
+<p><b>Generators as coroutines.</b> <code>yield</code> can also receive values through <code>gen.send(x)</code> (PEP 342). <code>async def</code> and <code>await</code> build on this idea, so the names are related. You rarely need <code>send</code> in an interview; knowing it exists is enough.</p>
+<p><b>Lazy pipelines.</b> Chaining generators (read lines, filter, transform) processes one item at a time, so memory stays flat as input grows. <code>itertools.islice</code> takes a slice of a lazy stream without loading it.</p>
+<p><b>Recursion limit.</b> A generator that recurses through a deep tree can hit the recursion limit, which defaults to 1000 frames in CPython. <code>sys.getrecursionlimit()</code> reports it.</p>
+
+<h2>In a real system</h2>
+<p>Decorators and generators are the everyday tools of Python web services. A route is a decorated function. Retries, timing and auth checks wrap calls to external APIs. Streaming responses, such as an LLM answer that arrives token by token, are generators whose output the web framework sends as it is produced.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser
+tier Service: Route, Retry wrapper, Stream generator
+tier External: LLM API
+Browser -> Route: POST /chat
+Route -> Retry wrapper: call model
+Retry wrapper -> LLM API: request
+LLM API --> Stream generator: tokens
+Stream generator --> Browser: chunks
+@hi Stream generator
+</pre><figcaption>Figure. Simplified. The retry lives in a decorator, and the stream is a generator that sends each token to the browser as it arrives.</figcaption></figure>
+<p><b>How it scales.</b> Generators keep memory flat for large inputs, because only one item is held at a time. A streamed response starts sending before the model finishes.</p>
+<p><b>How it fails.</b> A retry decorator that catches too broadly hides real bugs and multiplies load during an outage. A generator that raises midway leaves the response half-sent, so the client needs a way to detect the cut.</p>
+<p><b>How you monitor it.</b> Log the attempt number and the final error in the retry wrapper. For streams, track time to first chunk as well as total time.</p>
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Default recursion limit</td><td>1000</td><td>CPython, <code>sys.getrecursionlimit()</code></td></tr>
+<tr><td>Generator object</td><td>a few hundred bytes</td><td>holds state, not items</td></tr>
+<tr><td>List of 1 million ints</td><td>tens of MB</td><td>items all exist at once</td></tr>
+<tr><td>Dict and set lookup</td><td>about O(1)</td><td>a decorator cache can use one</td></tr>
+</tbody>
+</table>
+<p>The sizes are rough and depend on the Python build. Measure with <code>sys.getsizeof</code> if a number matters.</p>
+
+<h2>Design it</h2>
+<p>The design question is usually "how do I add a cross-cutting behaviour to many functions without touching them?" A decorator-based registry answers it with two small pieces.</p>
+<figure class="dg" data-type="class"><pre>
+class HandlerRegistry
+- routes: dict
++ register(name): decorator
++ call(name, args): result
+</pre><figcaption>Figure. The registry maps names to plain functions and never edits them.</figcaption></figure>
+<pre><code class="py">class HandlerRegistry:
+    def __init__(self):
+        self._routes = {}
+
+    def register(self, name):
+        def decorator(func):
+            self._routes[name] = func
+            return func              # the function itself is unchanged
+        return decorator
+
+    def call(self, name, *args, **kwargs):
+        return self._routes[name](*args, **kwargs)
+
+registry = HandlerRegistry()
+
+@registry.register("balance")
+def get_balance(user_id):
+    return {"user": user_id, "balance": 500}
+
+print(registry.call("balance", "u1"))</code></pre>
+<p>Say why this design is testable: each handler is a plain function you can call directly, and the registry is a small dict you can replace in tests.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Tool</th><th>Use when</th><th>Watch out</th></tr></thead>
+<tbody>
+<tr><td>Function decorator</td><td>wrap many functions the same way</td><td>needs <code>functools.wraps</code></td></tr>
+<tr><td>Class decorator</td><td>the wrapper needs inspectable state</td><td>more code than a closure</td></tr>
+<tr><td>List comprehension</td><td>small data, you need <code>len</code> or random access</td><td>builds all items in memory</td></tr>
+<tr><td>Generator</td><td>one pass over large or endless data</td><td>single use, no <code>len</code></td></tr>
+<tr><td>contextmanager</td><td>setup and cleanup around a block</td><td>a bare <code>yield</code> is needed</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Use a list comprehension when you need the whole result, or will loop over it twice. Use a generator when you process once and the data is big or unbounded. Use a decorator when the same behaviour applies to many functions and must not change their code. Use <code>contextmanager</code> when the setup and teardown are a pair.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: decorator without functools.wraps.</b> The wrapper replaces <code>__name__</code> and <code>__doc__</code>, so logs, tests and frameworks see <code>wrapper</code>. Fix: decorate the wrapper with <code>@functools.wraps(func)</code>.</div>
+<div class="trap"><b>Pitfall: forgetting the parentheses.</b> <code>@retry</code> instead of <code>@retry(times=3)</code> passes the function as <code>times</code>, so the name <code>fetch</code> now refers to the inner decorator. Calls return a function instead of a value, and nothing raises at import time. Fix: a decorator with arguments always needs the call.</div>
+<div class="trap"><b>Pitfall: closures in a loop.</b> <code>[lambda: i for i in range(3)]</code> returns <code>[2, 2, 2]</code>. Fix: bind the value with a default argument, <code>lambda i=i: i</code>.</div>
+<div class="trap"><b>Pitfall: using a generator twice.</b> The second pass gets nothing. Fix: build a list if you need two passes, or create a new generator each time, for example by calling the function again.</div>
+<div class="trap"><b>Pitfall: <code>nonlocal</code> missing.</b> Rebinding an outer variable without <code>nonlocal</code> raises <code>UnboundLocalError</code>. Fix: declare <code>nonlocal name</code> in the inner function.</div>
+<div class="mine"><b>From my projects: Vision Intelligence</b> I built the FastAPI backend and Next.js console, with response priority levels, WhatsApp alerts and an option to run all models at once. FastAPI routes are decorators, so every endpoint there is a registered function. In an interview, say that the route decorator is a registry, and that the same pattern gives you auth or timing checks without touching each handler. <a data-proj="vision-intel">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which decorators did you write or use in that backend, such as auth, logging or timing? Name one and say what it wrapped.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Names are looked up local, enclosing, global, built-in (LEGB). <code>nonlocal</code> rebinds an enclosing name.</li>
+<li>A closure keeps its enclosing variables alive. Each outer call creates new variables for its closures.</li>
+<li><code>@deco</code> on <code>def f</code> is the same as <code>f = deco(f)</code>. Decorators with arguments have three levels.</li>
+<li>Always use <code>functools.wraps</code> in a decorator so the original name and docstring survive.</li>
+<li>A generator pauses at each <code>yield</code> and runs lazily; it holds one item at a time.</li>
+<li>A generator is single use. A list can be looped over many times.</li>
+<li><code>yield from</code> delegates to another iterable or generator.</li>
+<li>A context manager with <code>yield</code> in a <code>try/finally</code> guarantees the cleanup runs.</li>
+</ul></div>
+<details class="quiz"><summary>What does <code>@deco</code> above <code>def f</code> do?</summary><p>It rebinds the name <code>f</code> to the result of <code>deco(f)</code>. The decorator runs once, when the def is executed.</p></details>
+<details class="quiz"><summary>What is a closure?</summary><p>An inner function that keeps references to variables of its enclosing function, so those variables survive after the outer function returns.</p></details>
+<details class="quiz"><summary>What does nonlocal do?</summary><p>It lets an inner function rebind a variable from the nearest enclosing function scope, instead of creating a new local variable.</p></details>
+<details class="quiz"><summary>Why use functools.wraps?</summary><p>It copies the wrapped function's name, docstring and other metadata onto the wrapper, so introspection and frameworks still see the original.</p></details>
+<details class="quiz"><summary>How do you write a decorator that takes arguments?</summary><p>Use three nested functions: the outer takes the arguments and returns a decorator, the middle takes the function and returns a wrapper, and the inner is the wrapper itself.</p></details>
+<details class="quiz"><summary>What does calling a generator function do?</summary><p>It does not run the body. It returns a generator object; the body runs when next() is called, up to the first yield.</p></details>
+<details class="quiz"><summary>Generator versus list comprehension: which uses less memory for a million items?</summary><p>The generator. It holds one item at a time, while the list holds all of them at once.</p></details>
+<details class="quiz"><summary>What is the difference between an iterable and an iterator?</summary><p>An iterable can produce an iterator through iter(). An iterator has __next__ and keeps its position. A list is iterable but not an iterator.</p></details>
+<details class="quiz"><summary>What happens if you loop over an exhausted generator?</summary><p>The loop body never runs. The generator has already raised StopIteration, so it produces nothing more.</p></details>
+<details class="quiz"><summary>Why do closures created in a loop often return the same value?</summary><p>They capture the variable, not its value at creation time. By the time they run, the loop has finished and every closure sees the last value. A default argument fixes it.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/reference/executionmodel.html">Execution model: naming and binding, scopes</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/reference/simple_stmts.html#nonlocal">The nonlocal statement</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/reference/compound_stmts.html#function-definitions">Function definitions, including decorators</a>, Python docs</li>
+<li><a href="https://peps.python.org/pep-0318/">PEP 318: decorators for functions and methods</a>, Python Enhancement Proposals</li>
+<li><a href="https://peps.python.org/pep-0255/">PEP 255: simple generators</a>, Python Enhancement Proposals</li>
+<li><a href="https://peps.python.org/pep-0380/">PEP 380: yield from (delegating generators)</a>, Python Enhancement Proposals</li>
+<li><a href="https://peps.python.org/pep-0342/">PEP 342: coroutines via enhanced generators</a>, Python Enhancement Proposals</li>
+<li><a href="https://docs.python.org/3/library/functools.html">functools: wraps, lru_cache</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/contextlib.html">contextlib: contextmanager</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/itertools.html">itertools: lazy iterator tools</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/tutorial/classes.html#generators">Python tutorial: generators</a>, Python docs</li>
+</ul>

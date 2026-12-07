@@ -1,0 +1,112 @@
+<p class="key">As a software engineer at MindCres, I set up the shared Python toolkits monorepo: 8 versioned packages that the voice projects depend on. I moved the PGRS IVR service onto it and built the multilingual sentiment toolkit that the voice projects share.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>Say it in 60 seconds</b> "Our voice projects all need the same Python code: language handling, sentiment and other helpers. Copying it into each repo means fixing every bug several times. So I set up one monorepo with 8 versioned packages. Each package has a version, so a project can pin the version it tested and upgrade on purpose. I moved the IVR service in PGRS onto it, and I built the multilingual sentiment toolkit, which is used across the voice projects. The point is one place to fix shared code, and a safe way for each project to pick up the fix."</div>
+<ul>
+<li><b>Problem:</b> the voice projects shared logic that was about to be copied into each repo, so bugs would be fixed in some places and not others.</li>
+<li><b>Users:</b> the engineers on the voice projects, and the IVR service that runs in production.</li>
+<li><b>What I built:</b> the monorepo with 8 versioned packages, the migration of the IVR service onto it, and the multilingual sentiment toolkit.</li>
+<li><b>Result:</b> 8 versioned packages in one repo; the sentiment toolkit is used across voice projects.</li>
+</ul>
+<div class="ex"><b>Prepare</b> Which 8 packages existed, which one you wrote, and which ones were already there when you set the monorepo up. The sources do not name the other seven.</div>
+
+<h2>Architecture</h2>
+<p>One repo holds the packages. Services depend on the packages they need, and pin a version. This is the simplified shape the sources describe.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Monorepo: Sentiment toolkit, Other packages
+tier Consumers: PGRS IVR service, Other voice projects
+Sentiment toolkit -> PGRS IVR service
+Sentiment toolkit -> Other voice projects
+Other packages = 7 more, versioned
+PGRS IVR service = moved onto the toolkits
+@hi Sentiment toolkit
+</pre><figcaption>Simplified: the sentiment toolkit is the shared piece the sources name. The other packages exist, but what they do is for you to describe.</figcaption></figure>
+<table>
+<thead><tr><th>Layer</th><th>Stack</th></tr></thead>
+<tbody>
+<tr><td>Language</td><td>Python</td></tr>
+<tr><td>Packaging</td><td>Monorepo, 8 versioned packages</td></tr>
+<tr><td>Consumers</td><td>PGRS IVR service, other voice projects</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> How the packages were built and installed (a private index, path dependencies, or a tool such as Poetry or uv). Which Python version they targeted.</div>
+
+<h2>What I built</h2>
+<h3>The monorepo with 8 versioned packages</h3>
+<p>One repository, each package with its own version number. A change to a package bumps its version, and each consumer chooses when to take it. Topics: <a data-topic="delivery-pipeline">delivery pipeline</a>, <a data-topic="python-testing">testing</a>.</p>
+<h3>Moving the IVR service onto the toolkits</h3>
+<p>The PGRS IVR service was moved onto the shared packages, so its common code came from the monorepo and not from a local copy. Topics: <a data-topic="telephony">telephony</a>.</p>
+<h3>Multilingual sentiment toolkit</h3>
+<p>Sentiment scoring that works across the languages the voice projects handle, used across the voice projects. Topics: <a data-topic="ai-evaluation">evaluation</a>, <a data-topic="voice-ai">voice AI</a>.</p>
+<div class="ex"><b>Prepare</b> How sentiment was computed (a model, a classifier, or an LLM prompt), which languages it covered, and how you checked it was right on that language mix.</div>
+
+<h2>Deep dive</h2>
+<h3>How a shared package reaches a service safely</h3>
+<p>The interviewer will ask how a fix in one package reaches five services without breaking them. The answer is versioning: a consumer pins a version it has tested, and an upgrade is a deliberate change with its own test run.</p>
+<figure class="dg" data-type="flow"><pre>
+Change package -> Bump version -> Run consumer tests -> Pin new version
+Pin new version -> Deploy consumer
+Bump version = semantic version
+Run consumer tests = before any pin
+@hi Run consumer tests
+</pre><figcaption>Simplified: the release path for a shared package. The consumer tests are the step that stops a breaking change from reaching production.</figcaption></figure>
+<ol class="steps">
+<li><b>Change one package.</b> Keep the change inside its own package, so its tests cover it.</li>
+<li><b>Bump its version.</b> A patch for a bug fix, a minor for a new feature, a major for a breaking change. See <a data-topic="python-core">Python packaging basics</a>.</li>
+<li><b>Test the consumers.</b> Run the IVR service's tests against the new version before it is pinned.</li>
+<li><b>Pin on purpose.</b> Each service updates its pin when it is ready. Old services keep working on the old version.</li>
+</ol>
+<div class="ex"><b>Prepare</b> A real example of a breaking change you made or avoided, and how the consumers were updated. Which package bump was the most painful?</div>
+<h3>Going deeper</h3>
+<ul>
+<li><b>Semantic versioning.</b> A version of MAJOR.MINOR.PATCH says what changed. A major bump signals breaking changes; consumers must read the changelog before they upgrade.</li>
+<li><b>Dependency conflicts.</b> Two packages pinning different versions of a third is the usual pain of a monorepo of libraries. Keep shared dependencies in one place and pin them once.</li>
+</ul>
+
+<h2>Results</h2>
+<p class="eq"><span>Versioned packages in the monorepo</span> = <b>8</b></p>
+<table>
+<thead><tr><th>What</th><th>Number or fact</th></tr></thead>
+<tbody>
+<tr><td>Packages in the monorepo</td><td>8, each versioned</td></tr>
+<tr><td>Services moved onto it</td><td>PGRS IVR service</td></tr>
+<tr><td>Shared across</td><td>The voice projects (sentiment toolkit)</td></tr>
+</tbody>
+</table>
+<p>The sources give no counts of consumers, releases or bugs avoided. Do not add any.</p>
+
+<h2>Decisions and trade-offs</h2>
+<table>
+<thead><tr><th>Decision</th><th>Why</th><th>The cost</th></tr></thead>
+<tbody>
+<tr><td>One monorepo for the toolkits</td><td>One place to change shared code</td><td>Releases and version bumps need discipline</td></tr>
+<tr><td>Versioned packages</td><td>Each consumer upgrades on purpose</td><td>Old versions live on and need care</td></tr>
+<tr><td>Shared sentiment toolkit</td><td>One implementation across voice projects</td><td>A bad change reaches every consumer</td></tr>
+<tr><td>Move the IVR onto the packages</td><td>No copy of shared code to drift</td><td>A migration with its own risk</td></tr>
+</tbody>
+</table>
+
+<h2>What I would change</h2>
+<p>Pick the one or two you truly believe; interviewers ask this to test judgement.</p>
+<ul>
+<li><b>Contract tests per package.</b> Each package tests the behaviour its consumers depend on, so a version bump that breaks a consumer fails in the package's own CI.</li>
+<li><b>A changelog per package.</b> Written with each bump, so a consumer can read what changed before it pins.</li>
+<li><b>An automated upgrade check.</b> A job that opens a change when a new version is out, and runs the consumer tests on it.</li>
+</ul>
+
+<h2>Questions interviewers ask</h2>
+<details class="quiz"><summary>Why a monorepo for the toolkits instead of one repo per package?</summary><p>One repo makes it easy to change shared code and its tests together, and to see every package in one place. The cost is release discipline: each package still needs its own version, and CI must know which packages changed.</p></details>
+<details class="quiz"><summary>How do you release 8 packages without breaking the services that use them?</summary><p>Each package is versioned. A consumer pins the version it tested. A breaking change is a major bump, and the consumer upgrades when its own tests pass. Old services keep the old pin until then.</p></details>
+<details class="quiz"><summary>What does a major, minor and patch version mean?</summary><p>Major: a breaking change to the public interface. Minor: a backward-compatible addition. Patch: a backward-compatible fix. Name the rule and say what a consumer must do for each.</p></details>
+<details class="quiz"><summary>How did you share the sentiment toolkit across the voice projects?</summary><p>As a versioned package in the monorepo, so each voice project imports the same code and pins a version. Say how a consumer got the package (the install path) and how an update was tested.</p><p>Prepare: the install method and the consumers that used it.</p></details>
+<details class="quiz"><summary>What changed when you moved the IVR service onto the toolkits?</summary><p>Common code that had been local moved to the shared packages. The risk is a behaviour change hidden in the move, so you test the IVR flows before and after, and keep the old code until the new path is proven.</p><p>Prepare: what was moved, and what tests you ran to prove nothing broke.</p></details>
+<details class="quiz"><summary>How do you test a shared Python package?</summary><p>Unit tests in the package with pytest, plus a test that runs one consumer's flow against the new version. Say which of the two catches the failures you actually saw.</p></details>
+<details class="quiz"><summary>How do you know sentiment is accurate across languages?</summary><p>Keep a labelled sample per language, measure accuracy or F1 per language, and track it on every change. A single overall score can hide a weak language.</p><p>Prepare: the sample size and the numbers you measured.</p></details>
+<details class="quiz"><summary>What is the biggest risk of a shared library?</summary><p>A bad release reaches every consumer at once, or a consumer is stuck on an old version with a bug. Pinned versions, consumer tests and a clear changelog limit both.</p></details>
+
+<h2>Related topics</h2>
+<ul>
+<li><a data-topic="python-testing">Python testing</a>: unit and consumer tests for packages.</li>
+<li><a data-topic="ai-evaluation">Evaluating LLM apps</a>: measuring sentiment quality per language.</li>
+<li><a data-topic="delivery-pipeline">Delivery pipeline</a>: how a version gets built, tested and shipped.</li>
+</ul>

@@ -1,0 +1,216 @@
+[
+ {
+  "id": "lld-parking-lot-01",
+  "q": "How would you design a parking lot system?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Name the entities first: ParkingLot, Spot with a size, Vehicle with a type, Ticket, and a PricingStrategy. The lot owns the spots and issues tickets. Park finds the smallest free spot that fits and returns a ticket; unpark frees the spot and returns the fee. Use a lock for park and unpark, and put the fee rule behind an interface.",
+  "long": "<p>Clarify first: vehicle types, number of spot sizes, pricing rule, one floor or many, and whether payment and displays are in scope. Say you will leave payment and displays for later.</p>\n<ol>\n<li><b>Entities.</b> ParkingLot, Spot, Ticket, VehicleType and Size as enums, PricingStrategy with HourlyPricing.</li>\n<li><b>Relations.</b> The lot owns spots, issues tickets and uses a pricing strategy. A ticket refers to one spot.</li>\n<li><b>Park.</b> Filter free spots that fit the vehicle, pick the smallest, create a ticket, mark the spot taken.</li>\n<li><b>Unpark.</b> Remove the ticket, free the spot, compute hours (rounded up, minimum one), ask the strategy for the fee.</li>\n<li><b>Concurrency.</b> Both operations run under one lock because each is a check and a change.</li>\n</ol>\n<p>Finish with the invariant: a spot holds at most one ticket, and only the lot changes that state.</p>",
+  "followups": [
+   "How would you add multiple floors?",
+   "Which class would you test first?"
+  ],
+  "mistakes": [
+   "Starting to code before naming the entities",
+   "Letting Ticket or Spot change the lot's state directly"
+  ],
+  "sources": [
+   {
+    "label": "workat.tech: Design a Parking Lot (machine coding)",
+    "url": "https://workat.tech/machine-coding/practice/design-parking-lot-qm6hwq4wkhp8/index.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "techinterview.org: low-level design parking lot",
+    "url": "https://www.techinterview.org/post/3233463532/low-level-design-parking-lot/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "DesignGurus: low-level design interview",
+    "url": "https://www.designgurus.io/blog/low-level-design-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Hyring: low-level design interview questions",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to: most frequently asked LLD questions",
+    "url": "https://dev.to/the_lazy_coder/most-frequently-asked-low-level-design-interview-questions-for-software-engineers-3p40",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "vamsilabs: LLD interview questions",
+    "url": "https://vamsilabs.netlify.app/interview/lld-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "PapersAdda: LLD interview questions 2026",
+    "url": "https://papersadda.com/article/low-level-design-interview-questions-2026/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "awesome-low-level-design (GitHub)",
+    "url": "https://github.com/ashishps1/awesome-low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 9
+ },
+ {
+  "id": "lld-parking-lot-02",
+  "q": "Design a parking for SUV and hatchback cars with some conditions and requirements.",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Model each vehicle with a size and each spot with a size, then check the fit: a vehicle parks only in a spot at least its size. Add conditions as small rules (for example, a hatchback may not use the reserved SUV bays) in one place, so the fit check stays the only code that decides.",
+  "long": "<p>Ask what the conditions are before you code: which spots are reserved, whether a bigger spot can be used by a smaller car, and what happens when a spot type is full.</p>\n<p>A clean model:</p>\n<ul>\n<li>A <code>Size</code> enum with the spot sizes and an ordering.</li>\n<li>A <code>NEEDS</code> map from vehicle type to the minimum spot size.</li>\n<li>A single method, <code>can_use(spot, vehicle)</code>, that returns true when the spot is free and big enough, and returns false for reserved bays unless the vehicle is allowed.</li>\n</ul>\n<p>Every \"condition\" becomes one line in that method. Interviewers look for the rule living in one place, not scattered across park, unpark and the spot class.</p>",
+  "followups": [
+   "How would you represent a reserved bay?",
+   "What if an SUV cannot fit in the medium bay?"
+  ],
+  "mistakes": [
+   "Writing a separate if-branch for each vehicle pair"
+  ],
+  "sources": [
+   {
+    "label": "GeeksforGeeks: Razorpay product engineer interview",
+    "url": "https://www.geeksforgeeks.org/razorpay-product-development-engineer-interview/",
+    "company": "Razorpay",
+    "year": null,
+    "reported": true
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-parking-lot-03",
+  "q": "Which class should own the spot state, and why not the ticket?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "The lot owns the spots and the tickets, because the rule one spot holds one ticket spans both. If a ticket changed the spot itself, two code paths could disagree. The lot is the single place where park and unpark change state, so the lock and the invariant sit in one class.",
+  "long": "<p>This is a question about where invariants live. A parking lot has one rule that matters most: a spot is taken by at most one ticket.</p>\n<ul>\n<li>If the ticket updated the spot, any code that creates a ticket would have to remember to update the spot too. One missed call and the spot is double booked.</li>\n<li>If the lot does both changes inside one method under one lock, the rule holds in one place.</li>\n<li>The spot can still expose a read-only <code>free</code> property, which is safe to call.</li>\n</ul>\n<p>Say it as a rule of thumb: the class that enforces an invariant is the class that changes the state behind it.</p>",
+  "followups": [
+   "Where would the lock live if the spots were in a database?"
+  ],
+  "mistakes": [],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-parking-lot-04",
+  "q": "Write the fit check so that a bike can use a car spot but a car cannot use a bike spot.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Give each size an ordering (SMALL less than MEDIUM less than LARGE) and each vehicle a minimum size. A spot fits when the spot size is greater than or equal to the vehicle's minimum. In Python, an IntEnum makes the comparison a plain >=.",
+  "long": "<pre><code class=\"py\">from enum import IntEnum\n\nclass Size(IntEnum):\n    SMALL = 1\n    MEDIUM = 2\n    LARGE = 3\n\nNEEDS = {\"bike\": Size.SMALL, \"car\": Size.MEDIUM, \"truck\": Size.LARGE}\n\ndef fits(spot_size: Size, vehicle: str) -> bool:\n    return spot_size &gt;= NEEDS[vehicle]\n\nprint(fits(Size.MEDIUM, \"bike\"))   # True: a bike uses a car spot\nprint(fits(Size.SMALL, \"car\"))     # False: a car does not fit a bike spot</code></pre>\n<pre><code class=\"txt\">True\nFalse</code></pre>\n<p>The same idea works with a rank number. Name the trade-off: an enum is clearer to read and harder to get wrong than a bare integer.</p>",
+  "followups": [
+   "What if a truck can use two adjacent medium spots?",
+   "How would you test this function?"
+  ],
+  "mistakes": [
+   "Comparing strings such as 'car' and 'bike' with less-than"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-parking-lot-05",
+  "q": "How do you let pricing change without editing park or unpark?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Put the rule behind an interface, PricingStrategy, with one method, fee. The lot receives a strategy object at construction and calls fee on unpark. A new rule is a new class, and the lot code does not change. This is the Strategy pattern.",
+  "long": "<p>Show the change: the lot's unpark asks <code>self._pricing.fee(vehicle, hours)</code> and never does the arithmetic itself.</p>\n<ul>\n<li><b>New rule:</b> a flat daily rate, a night rate or a weekend rate is one class with one method.</li>\n<li><b>Choice at runtime:</b> the lot can receive a different strategy for each car park or each time window.</li>\n<li><b>Testing:</b> the pricing class is tested alone, with no lot and no lock.</li>\n</ul>\n<p>Warn against the alternative: an <code>if vehicle == \"car\" and hours &gt; 3</code> chain inside unpark. It works until the third rule, and every change to pricing then touches the lot's locked code.</p>",
+  "followups": [
+   "How would you pick a strategy per vehicle type?",
+   "Is Strategy the same as a function parameter?"
+  ],
+  "mistakes": [
+   "Putting the arithmetic inside the lot's unpark"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-parking-lot-06",
+  "q": "How do you stop two gates from giving the same spot to two cars?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "Make the check for a free spot and the claim one locked step. park scans for the spot and writes the ticket id under one lock, so the second gate sees the spot taken and picks another one. Say that the lock is short because nothing slow runs inside it.",
+  "long": "<p>Describe the race first: two calls read C1 as free, both write their ticket, and one car is parked on the other's ticket.</p>\n<ol>\n<li><b>One lock for the lot.</b> park holds it from the scan to the write.</li>\n<li><b>Why it is cheap:</b> no network, no disk, no sleep inside the lock.</li>\n<li><b>What scales badly:</b> the scan itself. Keep free spots in a set per size, so the lock covers a constant-time take.</li>\n<li><b>Finer locking:</b> one lock per floor. A vehicle that needs two floors takes both in a fixed order.</li>\n</ol>",
+  "followups": [
+   "What if two gates ask for the last large spot at the same moment?",
+   "What would you do with a database?"
+  ],
+  "mistakes": [
+   "Checking for a free spot in one call and claiming it in another"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-parking-lot-07",
+  "q": "How would you make park fast when the lot has 10,000 spots?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 5,
+  "short": "A linear scan over every spot under the lock makes park slow. Keep one collection of free spots per size (a set, or a heap for best fit), so park takes one item from the right collection, and unpark puts it back. Each operation is then constant or logarithmic time.",
+  "long": "<p>Start from the cost: the scan reads every spot, so each park costs about 10,000 checks while the lock is held. Under load, gates queue behind it.</p>\n<ul>\n<li><b>Free sets per size:</b> <code>free[Size.MEDIUM]</code> holds the free medium spots. Park takes one; unpark adds it back.</li>\n<li><b>Best fit with a heap:</b> a heap per size, keyed by spot number, gives a stable choice in O(log n).</li>\n<li><b>Trade-off:</b> the free collections must change together with the spot state, so they belong inside the same lock.</li>\n</ul>\n<p>Mention when this is not worth it: a lot of a few hundred spots does not need any of this.</p>",
+  "followups": [
+   "How do you pick the nearest spot, not the lowest number?",
+   "What is the cost of the heap?"
+  ],
+  "mistakes": [
+   "Optimising before there is a measured problem"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-parking-lot-08",
+  "q": "How would you add multiple floors, a display board and reservations?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Give each floor its own spots and free sets. The display board is an observer: the lot notifies it when counts change, and the board shows the free count per size. Reservations hold a spot with an expiry time, released by a background check, and use the same lock as park.",
+  "long": "<p>Take the three extensions one by one, and keep the core unchanged.</p>\n<ol>\n<li><b>Floors.</b> A Floor class owns its spots. The lot picks the floor with the closest free spot of the right size. Each floor can get its own lock.</li>\n<li><b>Display board.</b> The lot notifies listeners after a park or unpark. The board is one listener and keeps counts per size. Observer keeps the lot unaware of displays.</li>\n<li><b>Reservations.</b> A reserved spot has a hold time. park skips reserved spots, and a background job clears holds that have expired. The job takes the same lock, so it cannot race park.</li>\n</ol>\n<p>Be explicit about what changes: the spot state gets a reserved status, and park and the release job use the same check.</p>",
+  "followups": [
+   "How would the board stay correct under concurrency?",
+   "What happens if a reservation expires while the car is on its way?"
+  ],
+  "mistakes": [
+   "Adding a display call directly inside park"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

@@ -1,0 +1,113 @@
+<p class="key">As a Jr. Software Engineer on a contract at Codespark Labs (Delhi, January to May 2025), I fixed circular dependencies between React components and cut page load times by 60% through memoisation, lazy loading and asset optimisation. I also built UI animations with Framer Motion and contributed to a CRM platform.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>Say it in 60 seconds</b> "Codespark Labs builds web products in React. The pages were slow to load, and some components imported each other in a loop, which made the code hard to change. I broke the loop by moving shared code to a module of its own. Then I made the pages faster: memoised components so they did not re-render for nothing, lazy-loaded pages so the browser fetched code only when a user reached it, and optimised assets. Together these cut page load times by 60%. I also built animations with Framer Motion and contributed to a CRM platform."</div>
+<ul>
+<li><b>Problem:</b> slow page loads, and circular imports between React components.</li>
+<li><b>Users:</b> the people who used the React web app, who waited on each page.</li>
+<li><b>What I built:</b> the dependency fix, memoisation, lazy loading, asset optimisation, Framer Motion animations, and work on a CRM platform.</li>
+<li><b>Result:</b> page load times cut by 60%.</li>
+</ul>
+<div class="ex"><b>Prepare</b> Which pages were slowest before, and how you measured the 60% (Lighthouse, the browser's performance panel, or real user data). Say whether it was first load or repeat visits.</div>
+
+<h2>Architecture</h2>
+<p>The sources describe a React single-page app in the browser, so this page draws only that side. The notes do not name the CRM's backend, so it is not drawn.</p>
+<figure class="dg" data-type="flow"><pre>
+Browser -> React app: first load
+React app -> Lazy pages: fetched on visit
+React app -> Memoised components: skip re-render
+Assets = images, fonts, scripts
+Lazy pages = code split by route
+@hi Lazy pages
+</pre><figcaption>Simplified: the three levers that cut load time. The circular imports were a code-structure problem, fixed separately.</figcaption></figure>
+<table>
+<thead><tr><th>Layer</th><th>Stack</th></tr></thead>
+<tbody>
+<tr><td>UI</td><td>React</td></tr>
+<tr><td>Animation</td><td>Framer Motion</td></tr>
+<tr><td>Delivery</td><td>Bundled scripts, lazy-loaded pages, optimised assets</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> Which bundler the app used (Vite, webpack or Create React App), and whether it was client-side only or rendered on the server. The sources do not say.</div>
+
+<h2>What I built</h2>
+<h3>Fixing circular dependencies</h3>
+<p>Components imported each other in a loop. Such loops can give undefined values at import time and make the code hard to reason about. The fix was to move the shared pieces into a module that both sides import, so the arrow points one way. Topics: <a data-topic="react-state">React state</a>, <a data-topic="react">React</a>.</p>
+<h3>Memoisation, lazy loading and assets</h3>
+<p>Memoised components so they skip re-renders when their props have not changed, lazy-loaded pages so the first load is smaller, and optimised assets so the browser downloads less. Topics: <a data-topic="react-performance">React performance</a>, <a data-topic="browser-http">browser and HTTP</a>.</p>
+<h3>Animations with Framer Motion</h3>
+<p>UI animations built with React and Framer Motion. Topics: <a data-topic="react">React</a>.</p>
+<h3>CRM platform</h3>
+<p>I contributed to the development of a CRM platform. The sources do not name the features I owned, so describe them from memory.</p>
+<div class="ex"><b>Prepare</b> Your part of the CRM, and which screens or features you shipped.</div>
+
+<h2>Deep dive</h2>
+<h3>From a slow page to a fast one</h3>
+<p>The interviewer will ask how you found the cause and what you changed first. The method is the same each time: measure, change one thing, measure again.</p>
+<figure class="dg" data-type="flow"><pre>
+Measure load -> Find big bundle and re-renders -> Break the cycle
+Break the cycle -> Memoise -> Lazy load -> Optimise assets -> Measure again
+Measure again = same page, same device
+@hi Measure again
+</pre><figcaption>Simplified: the order of work. Measuring before and after each change is what makes the 60% believable.</figcaption></figure>
+<ol class="steps">
+<li><b>Measure.</b> Record the load time and the size of what the browser downloads. Check the React render cost for the slow screens.</li>
+<li><b>Break the import cycle.</b> A cycle is hard to follow and can break at import time. Move shared code out so the graph is a tree.</li>
+<li><b>Memoise where props are stable.</b> <code>React.memo</code> skips a component's re-render when its props are the same. It helps only when the props are stable, so objects and functions passed as props need <code>useMemo</code> or <code>useCallback</code> to keep their identity.</li>
+<li><b>Lazy load routes.</b> <code>React.lazy</code> with <code>Suspense</code> splits each route into its own chunk, which the browser fetches on the first visit to that route.</li>
+<li><b>Optimise assets.</b> Serve images at the size they are shown, in a modern format, and compress them. Load only the font weights you use.</li>
+</ol>
+<div class="ex"><b>Prepare</b> The single change that gave the biggest drop, and the order you made the changes in. Interviewers ask which lever mattered most; answer from the measurements you kept.</div>
+<h3>Going deeper</h3>
+<ul>
+<li><b>Memo that does nothing.</b> If a parent creates a new object on each render and passes it down, <code>React.memo</code> on the child never skips. Check the props, not just the component.</li>
+<li><b>Animation cost.</b> Framer Motion animates best the properties the browser can run on the compositor, such as <code>transform</code> and <code>opacity</code>. Animating layout properties causes repaints.</li>
+</ul>
+
+<h2>Results</h2>
+<p class="eq"><span>Page load time</span> = <b>60% lower</b></p>
+<table>
+<thead><tr><th>What</th><th>Number or fact</th></tr></thead>
+<tbody>
+<tr><td>Page load time</td><td>Cut by 60%</td></tr>
+<tr><td>Changes made</td><td>Circular dependencies removed, memoisation, lazy loading, asset optimisation</td></tr>
+<tr><td>Contract length</td><td>January to May 2025</td></tr>
+</tbody>
+</table>
+<p>The sources give the 60% and no page-level numbers. Quote them only as you measured them.</p>
+
+<h2>Decisions and trade-offs</h2>
+<table>
+<thead><tr><th>Decision</th><th>Why</th><th>The cost</th></tr></thead>
+<tbody>
+<tr><td>Move shared code out of the cycle</td><td>A clear, one-way import graph</td><td>A new shared module to keep small and clear</td></tr>
+<tr><td>Memoise components</td><td>Skip re-renders that change nothing</td><td>Extra code to keep prop identity stable</td></tr>
+<tr><td>Lazy load routes</td><td>Smaller first load</td><td>A short wait when a new route opens</td></tr>
+<tr><td>Framer Motion for animations</td><td>Declarative animations inside React</td><td>One more library in the bundle</td></tr>
+</tbody>
+</table>
+
+<h2>What I would change</h2>
+<p>Pick the one or two you truly believe; interviewers ask this to test judgement.</p>
+<ul>
+<li><b>A bundle-size budget in CI.</b> Fail the build when a route's chunk grows past an agreed size, so the 60% does not slip back.</li>
+<li><b>An import-cycle check in CI.</b> A lint rule stops a new cycle before it merges.</li>
+<li><b>Real-user measurement.</b> Lab numbers are a guide; field data from real visitors shows what users feel.</li>
+</ul>
+
+<h2>Questions interviewers ask</h2>
+<details class="quiz"><summary>How did you cut page load times by 60%?</summary><p>Give the method: measure, find the big bundle and the wasted re-renders, then memoise, lazy load and optimise assets, measuring after each step. Name the number and how you measured it.</p><p>Prepare: the before and after figures and the tool you used.</p></details>
+<details class="quiz"><summary>What is a circular dependency and why is it a problem?</summary><p>Module A imports B and B imports A, directly or through others. It can leave a value undefined at import time, and it makes the code hard to split and test. The fix is to move the shared part into a third module that both import.</p></details>
+<details class="quiz"><summary>What is the difference between React.memo and useMemo?</summary><p><code>React.memo</code> wraps a component and skips its re-render when its props are unchanged. <code>useMemo</code> caches a computed value inside a component between renders. One caches a component's output; the other caches a value.</p></details>
+<details class="quiz"><summary>How does lazy loading work in React?</summary><p><code>React.lazy</code> takes a function that imports a component. The bundler splits that import into its own chunk, which loads on first render. <code>Suspense</code> shows a fallback while it loads.</p></details>
+<details class="quiz"><summary>Why did memoisation sometimes not help?</summary><p>The props changed identity on every render, such as a new object or an inline function. The child then re-renders anyway. Stabilise those props with <code>useMemo</code> or <code>useCallback</code>.</p></details>
+<details class="quiz"><summary>How did you find the circular dependencies?</summary><p>Use a tool that builds the import graph and reports cycles, then fix the ones on the slow paths first. Say which cycles were the worst and why.</p><p>Prepare: the tool and the cycle you fixed first.</p></details>
+<details class="quiz"><summary>What did asset optimisation involve?</summary><p>Serve images at the displayed size in a modern format, compress them, and load only the font weights in use. Say which assets were the largest before and after.</p><p>Prepare: the largest asset you found and what it was reduced to.</p></details>
+<details class="quiz"><summary>Which properties should an animation change, and why?</summary><p>Prefer <code>transform</code> and <code>opacity</code>. The browser can animate them without recalculating layout, which keeps frames smooth. Changing width or top forces layout work on every frame.</p></details>
+
+<h2>Related topics</h2>
+<ul>
+<li><a data-topic="react-performance">React performance</a>: memoisation, lazy loading and re-renders.</li>
+<li><a data-topic="react">React</a>: components, hooks and imports.</li>
+<li><a data-topic="browser-http">Browser and HTTP</a>: what the browser downloads and caches.</li>
+</ul>

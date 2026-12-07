@@ -1,0 +1,185 @@
+[
+ {
+  "id": "hld-job-scheduler-01",
+  "q": "How would you design a job scheduler that runs millions of cron jobs?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Store each job with a next_run_at in UTC and a partial index on due jobs. Dispatchers claim batches with SELECT FOR UPDATE SKIP LOCKED and publish them to a queue. Workers run them under a lease, retry with backoff and jitter, and dead-letter what keeps failing.",
+  "long": "<p><b>1. Requirements.</b> Create, pause and cancel jobs; one-off or cron; per-job retry policy; fire within seconds; at-least-once execution; no lost jobs. Scale: about 5 million jobs a day, with a spike at midnight.</p><p><b>2. Storage.</b> A jobs table with the cron rule, the time zone, the state and next_run_at in UTC. A partial index on next_run_at for scheduled jobs keeps the due-job query small.</p><p><b>3. Dispatch.</b> Several dispatchers poll every second or so. Each claims up to 100 due jobs in one UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED), with a lease that expires after 60 seconds. They publish the runs to a queue.</p><p><b>4. Execution.</b> Workers take runs from the queue, call the handler, and write a job_runs row. Successful runs compute the next fire time and store it.</p><p><b>5. Failures.</b> A dead worker's lease expires and another worker takes the job. Failed runs retry with exponential backoff and full jitter, up to max_attempts, then move to dead letters.</p><p><b>6. Scale.</b> Shard the jobs by hash of id so dispatchers do not contend on one index. Add workers on queue depth.</p>",
+  "followups": [
+   "How do you know a job ran on time?",
+   "What if one dispatcher is much slower than the others?"
+  ],
+  "mistakes": [
+   "Evaluating every cron expression on every tick",
+   "Deleting the job before the handler confirms success",
+   "No index on the due-job query, so the table scan grows with history"
+  ],
+  "sources": [
+   {"label": "PostgreSQL: SELECT (FOR UPDATE SKIP LOCKED)", "url": "https://www.postgresql.org/docs/current/sql-select.html", "company": "", "year": null},
+   {"label": "Timeouts, retries and backoff with jitter", "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/", "company": "", "year": null}
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-job-scheduler-02",
+  "q": "What happens if a worker crashes in the middle of a job?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "The lease expires because nobody renews it. Another dispatcher claims the job and runs it again, so the job runs at least once. The handler must be idempotent, keyed on job id and attempt or on a business key.",
+  "long": "<p>A lease is a claim with an expiry time. While a worker runs a job, it extends the lease, for example every 20 seconds for a 60-second lease. If the worker dies, the extensions stop. When the lease passes its expiry, any dispatcher's claim query matches the job again and gives it to a new worker.</p><p>The effect is at-least-once execution. The job may have done part of its work before the crash, so running it again must be safe. The handler writes its side effects with a key derived from the job id, for example a unique row for (job_id, step), and skips a step that already exists. For a payment, the idempotency key comes from the job id too.</p><p>Also check the time: a slow job that is still alive but has lost its lease can be double-run. Renew the lease while the job runs, and have the handler check that it still owns the lease before a risky step.</p>",
+  "followups": [
+   "How long should the lease be?",
+   "How do you avoid double-running a slow but alive job?"
+  ],
+  "mistakes": [
+   "Marking the job done before the handler finishes",
+   "Using a permanent lock, which is never released after a crash"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-job-scheduler-03",
+  "q": "Why does FOR UPDATE SKIP LOCKED matter for a job queue in Postgres?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "It lets many workers claim rows at once. A locked row is skipped instead of waited for, so there are no duplicate claims and no queue of waiting transactions.",
+  "long": "<p>Without it, a claim query locks the due rows and every other dispatcher waits for the lock. The workers then take turns, and throughput falls to one claim at a time.</p><p>FOR UPDATE locks the selected rows for the duration of the transaction. SKIP LOCKED tells Postgres to ignore rows that are already locked by another transaction, instead of waiting. Each dispatcher gets a different set of due jobs, and none of them waits.</p><p>Keep the claim short: select, update the lease, commit. Do the real work after the commit, outside the transaction, so no row stays locked while a handler runs. This pattern is common enough that it is the usual answer for a Postgres-backed queue.</p>",
+  "followups": [
+   "What is the difference between NOWAIT and SKIP LOCKED?",
+   "Why keep the transaction short?"
+  ],
+  "mistakes": [
+   "Running the handler inside the claim transaction, so rows stay locked for minutes",
+   "Forgetting the ORDER BY, so the oldest jobs are not served first"
+  ],
+  "sources": [
+   {"label": "PostgreSQL: SELECT (FOR UPDATE SKIP LOCKED)", "url": "https://www.postgresql.org/docs/current/sql-select.html", "company": "", "year": null}
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-job-scheduler-04",
+  "q": "How do you retry failed jobs without causing a retry storm?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Retry with exponential backoff and full jitter, cap the wait and the attempts, and dead-letter after the limit. Add a circuit breaker per handler and a global concurrency cap, so a broken dependency is not hit by every retry at once.",
+  "long": "<p>A retry storm happens when a dependency fails and every failed job retries at the same moment, which keeps the dependency down. The fix is to spread and slow the retries.</p><p>Backoff: the wait after attempt n is base times 2 to the n, capped at, say, one hour. Jitter: pick a random wait between zero and that value, so retries from many jobs do not line up. Limits: stop after max_attempts and move the job to dead letters, where a person or an alert sees it.</p><p>Protection: a circuit breaker per handler type. After enough recent failures, it opens and the scheduler stops dispatching that type for a while, then tests with a few calls. A global concurrency cap bounds how much work the workers push at the dependency at once.</p>",
+  "followups": [
+   "Which errors should not be retried?",
+   "What does the circuit breaker return to the job?"
+  ],
+  "mistakes": [
+   "Retrying with a fixed delay and no jitter",
+   "Retrying validation errors that will never succeed"
+  ],
+  "sources": [
+   {"label": "Timeouts, retries and backoff with jitter", "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/", "company": "", "year": null}
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-job-scheduler-05",
+  "q": "How do you handle cron jobs across time zones and daylight saving changes?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Store the cron rule and its time zone, compute each next fire time in that zone, and save it in UTC. Decide in advance what happens when a local time repeats or does not exist, and write that rule into the job definition.",
+  "long": "<p>A cron rule such as 09:00 every day means 09:00 in some zone. The scheduler works in UTC, so it must convert. Compute the next run as a local time in the job's zone, convert it to UTC, and store that. Do not add 24 hours to a UTC timestamp, because on a daylight saving day the local time shifts.</p><p>Two edge cases need a rule. When the clocks go forward, 02:30 may not exist. When they go back, 01:30 happens twice. Options: run at the next valid time, run once for the repeated hour, or run both. Pick one, document it, and test it.</p><p>India does not use daylight saving, so Asia/Kolkata is the easy case. The design must still be correct for zones that do, because the platform serves several countries.</p>",
+  "followups": [
+   "Where do you store the time zone?",
+   "How do you test daylight saving behaviour?"
+  ],
+  "mistakes": [
+   "Adding 24 hours to a UTC timestamp for a daily job",
+   "Running the scheduler in server local time"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-job-scheduler-06",
+  "q": "A million jobs are due at midnight. How do you keep the system from falling over?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "Spread the starts with jitter where exact timing does not matter, let the queue absorb the burst, scale workers on queue depth, and cap concurrency per tenant and per handler so one spike cannot starve everything else.",
+  "long": "<p>First, size the spike: a million jobs in the same minute is about 16,700 per second, far more than the average of 58 per second. The system must be built for the peak, or the peak must be spread out.</p><p>Spreading: for jobs that do not need the exact minute, add a random offset of up to five minutes when the job is created from a shared cron rule. That turns one spike into a plateau. Jobs that do need the exact minute are rare, and they get their own dispatch lane.</p><p>Absorbing: the queue takes the burst, and workers drain it at a steady rate. Autoscale workers on queue depth and on the age of the oldest message, not on CPU.</p><p>Fairness: per-tenant and per-handler concurrency caps stop one large customer from using all the workers.</p>",
+  "followups": [
+   "How do you measure whether the spike is handled?",
+   "What do you tell a customer who needs exact timing?"
+  ],
+  "mistakes": [
+   "Sizing for the average rate",
+   "Autoscaling on CPU when the workers are waiting on I/O"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-job-scheduler-07",
+  "q": "How would you make sure a job that should run once does not run twice?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 6,
+  "short": "You cannot make delivery exactly once, so make the effect exactly once. Store a business key with a unique index, record the attempt, and skip the side effect when the key exists. Use the same key for any downstream call.",
+  "long": "<p>The scheduler gives at-least-once delivery, so a run can repeat after a crash. The right fix is to make the effect idempotent in the handler.</p><p>Pick a key that names the effect, not the run: for example, invoice:42:2027-01 for a monthly invoice. Insert it into a table with a unique index as the first step of the effect, in the same transaction as the effect where the effect is a database change. A repeat run hits the unique index and stops.</p><p>For an effect in another system, such as a payment, pass the key as that system's idempotency key. The external system then dedupes it.</p><p>Record the attempt and the outcome in job_runs, so you can explain later what happened.</p>",
+  "followups": [
+   "What if the effect is an email, which cannot be undone?",
+   "Where does the key come from?"
+  ],
+  "mistakes": [
+   "Using the run id as the key, which changes on every retry",
+   "Checking for the key and then inserting, without a unique index"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-job-scheduler-08",
+  "q": "How would you choose between a database-backed scheduler and a workflow engine such as Temporal?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 8,
+  "short": "Use a database-backed scheduler for single functions run at a time, with retries. Use a workflow engine when a job is a multi-step process with waits, branches, human steps or compensation that must survive restarts.",
+  "long": "<p>A scheduler answers when a job runs and retries it if it fails. A workflow engine answers what the whole process is and keeps its state across restarts. The difference shows when a job has several steps.</p><p>Choose the scheduler when each job is one function, the state is just success or failure, and retries are enough. It is simpler to run, easy to monitor, and fits recurring tasks such as nightly reports.</p><p>Choose a workflow engine when the job waits for hours or days, calls several services in order, needs a human approval step, or must undo earlier steps if a later one fails. The engine stores each step's result, so a replay after a crash does not repeat finished steps.</p><p>The cost is a new system to operate and learn. Start simple and move up when the workflow shape demands it.</p>",
+  "followups": [
+   "What does a workflow engine store?",
+   "Can you use both?"
+  ],
+  "mistakes": [
+   "Building a workflow engine out of cron and database flags",
+   "Using a workflow engine for a nightly one-line task"
+  ],
+  "sources": [
+   {"label": "Temporal documentation", "url": "https://docs.temporal.io/", "company": "", "year": null}
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-job-scheduler-09",
+  "q": "How do you throttle calls to a fragile downstream system that your jobs depend on?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Put a concurrency limit and a rate limit on the handler type that calls the downstream system, add a circuit breaker, and let the queue hold the excess instead of sending it. Scale workers only to the limit the downstream can take.",
+  "long": "<p>Workers can produce far more calls than a fragile downstream can handle. If they run freely, the downstream falls over and every job fails, which triggers more retries.</p><p>The fix is to limit at the point of the call. Use a token bucket or a fixed concurrency semaphore per downstream, set from load tests, not guesses. Excess work stays in the queue, where it is safe and visible, instead of hitting the dependency.</p><p>Add a circuit breaker so that, after repeated failures, the handler fails fast and the scheduler backs off that job type. Retries then use exponential backoff with jitter. Alert on queue age so a backlog is noticed.</p>",
+  "followups": [
+   "How do you choose the limit?",
+   "How does a circuit breaker close again?"
+  ],
+  "mistakes": [
+   "Scaling workers up to clear a backlog against a dependency that cannot take it",
+   "Throttling in the client without a shared limit across workers"
+  ],
+  "sources": [
+   {"label": "How do you throttle calls to a fragile downstream system?", "url": "https://myinternships.in/aws-interview-questions/sqs-sns-and-kinesis", "company": "", "year": null}
+  ],
+  "freq": 1
+ }
+]

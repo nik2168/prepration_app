@@ -1,0 +1,273 @@
+<p class="key">Interviewers check four things: that you can take a model from a training run to a served endpoint with versions and a rollback plan, that you can separate system health (is the service up and fast?) from model health (are the predictions still good?), that you can explain data drift and concept drift and what to do about them, and that you retrain through a quality gate instead of shipping whatever the newest run produced. Expect "how do you deploy a model safely?" and "how would you know the model got worse?" as the main questions.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a restaurant that changes its recipes. The chef's recipe must be cooked the same way at the counter as in the test kitchen (training and serving must match). The kitchen must know which recipe version is on the menu, and must be able to put the old one back in one step (versioning and rollback). The manager tastes the food and watches whether customers still come back, because tastes change over time (drift). MLOps is the set of habits and tools that keep this working for models.</div>
+<div class="def"><b>Definition</b> MLOps is the practice of running machine learning models reliably in production: versioned data, code and models; repeatable training; controlled deployment with monitoring; and retraining when the data changes. <b>Serving</b> means loading a trained model in a process that answers prediction requests.</div>
+<ul>
+<li><b>Serving patterns:</b> online (a request gets an answer in milliseconds), batch (score a whole table on a schedule), or streaming (score events as they arrive).</li>
+<li><b>Versioning:</b> every deployed model traces back to its data version, code commit, parameters and metrics.</li>
+<li><b>Safe release:</b> canary or shadow traffic first, compare with the current model, then promote or roll back.</li>
+<li><b>Monitoring:</b> three layers: the system (latency, errors), the inputs and outputs (drift), and the quality once labels arrive.</li>
+<li><b>Drift:</b> the world changes, so the model's accuracy falls. Detect it, then retrain through a gate, never straight into production.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Serving</h3><p>Load the model once at startup, not per request. A request then costs only the feature code and the prediction. Watch the tail: <b>p99 latency</b> (the time 99 out of 100 requests beat) shows problems that the average hides.</p></div>
+<div><h3>Batching</h3><p>Grouping several requests into one model call raises throughput on a GPU, at the cost of waiting for the batch to fill. Serving systems such as NVIDIA Triton offer dynamic batching with a maximum wait time you set.</p></div>
+<div><h3>Registry and versions</h3><p>A model registry stores each model version with its artifact, metrics and lineage. Serving asks for a named version or alias, such as "production", so you can point the alias at an older version to roll back.</p></div>
+<div><h3>Monitoring layers</h3><p><b>System:</b> latency, error rate, saturation. <b>Data:</b> input and output distributions. <b>Model quality:</b> accuracy, precision or business outcomes, which often arrive days or weeks late as labels.</p></div>
+<div><h3>Drift</h3><p><b>Data drift:</b> the inputs change (P(x) shifts). <b>Concept drift:</b> the relationship between inputs and the right answer changes (P(y given x) shifts), for example new fraud patterns. Data drift is detectable without labels; concept drift usually needs labels.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Training data -> Train: versioned dataset
+Train -> Evaluate: metrics on held-out and slices
+Evaluate -> Registry: model + lineage
+Registry -> Canary: 5 percent of traffic
+Canary -> Production: metrics as good
+Canary --> Registry: roll back
+Production -> Monitor: latency, inputs, outputs
+Monitor --> Train: drift, retrain under gate
+@hi Monitor
+</pre><figcaption>Figure. The loop that keeps a model useful. Retraining re-enters at the top and must pass the same gate as the last release.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>The path from a finished training run to a monitored release. Each step has a clear owner and a way to go back.</p>
+<ol class="steps">
+<li><b>Train and log.</b> The training job records the data version, code commit, parameters and metrics in an experiment tracker such as MLflow.</li>
+<li><b>Evaluate beyond one number.</b> Check the held-out set and the important slices, such as a language, a region or a camera. A better average can hide a worse slice.</li>
+<li><b>Register.</b> Store the artifact as a new version with its metadata. Do not overwrite the previous version.</li>
+<li><b>Compare with the champion.</b> Run the candidate against the current production model on the same recent traffic (shadow mode: it answers, but users see only the current model's answer).</li>
+<li><b>Canary.</b> Send a small share, for example 1 to 5 percent, of real requests to the candidate. Compare error rate, latency and business metrics with the control group.</li>
+<li><b>Promote or roll back.</b> Move the production alias when the canary passes. Otherwise point the alias back to the old version, which takes seconds.</li>
+<li><b>Monitor.</b> Track latency percentiles, error rate, input feature distributions and output score distributions per version.</li>
+<li><b>Detect drift and retrain.</b> A scheduled job compares recent inputs with the training data. When drift passes a threshold, a retraining job starts, and its result goes through steps 2 to 6 again.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API, Model, Monitor, Pipeline
+Client -> API: predict(features)
+API -> Model: predict
+Model --> API: label, version
+API --> Client: response
+API -> Monitor: latency, version, features
+Monitor -> Pipeline: drift above threshold
+Pipeline -> Pipeline: retrain, evaluate, gate
+@num
+note Pipeline: a new version still needs the canary
+</pre><figcaption>Figure. Serving answers the request and logs what it needs. Monitoring triggers retraining, but a retrained model is still a candidate until the gate and the canary pass.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>Shadow versus canary.</b> In shadow mode the candidate sees real traffic but its answers are not used, so it has no user impact. It is the safest first step for a model that changes decisions. A canary uses the candidate's answers for a slice of users, which tests the full path including latency. <b>Training-serving skew</b> is the bug where the features are computed differently at serving time (a different null rule, a different time zone, a library default that changed). The fix is to compute features with the same code in both places, or to store the features that training used and read them back at serving time.</p>
+
+<h2>Hands-on</h2>
+<p>A serving process that loads the model once, at startup, and answers predictions. It uses FastAPI's <code>lifespan</code> hook, which runs once when the app starts.</p>
+<pre><code class="py">from contextlib import asynccontextmanager
+import time
+
+import joblib
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+state = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    state["model"] = joblib.load("model.joblib")   # once
+    state["version"] = "2026-12-01-a1"
+    yield
+    state.clear()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+class Features(BaseModel):
+    features: list[float]
+
+
+@app.post("/predict")
+def predict(req: Features):   # plain def: runs in a worker thread
+    t0 = time.perf_counter()
+    label = int(state["model"].predict([req.features])[0])
+    ms = (time.perf_counter() - t0) * 1000
+    return {"label": label,
+            "version": state["version"],
+            "ms": round(ms, 2)}</code></pre>
+<p>Calling it. The response values depend on your model; this is an illustrative response.</p>
+<pre><code class="sh">curl -X POST localhost:8000/predict \
+  -H "content-type: application/json" \
+  -d '{"features": [5.1, 3.5, 1.4, 0.2]}'</code></pre>
+<pre><code class="sh">{"label":0,"version":"2026-12-01-a1","ms":0.31}</code></pre>
+
+<p>A population stability index (PSI) check. It compares the binned distribution of one feature in training with the same feature in recent traffic. Bins come from the training data, so the check is fair.</p>
+<pre><code class="py">import numpy as np
+
+def psi(expected, actual, bins=10):
+    edges = np.quantile(expected,
+                        np.linspace(0, 1, bins + 1))
+    edges[0], edges[-1] = -np.inf, np.inf
+    e = np.histogram(expected, edges)[0] / len(expected)
+    a = np.histogram(actual, edges)[0] / len(actual)
+    e = np.clip(e, 1e-6, None)
+    a = np.clip(a, 1e-6, None)
+    return float(np.sum((a - e) * np.log(a / e)))
+
+rng = np.random.default_rng(0)
+train = rng.normal(0.0, 1.0, 10_000)
+same = rng.normal(0.0, 1.0, 10_000)
+shifted = rng.normal(0.5, 1.0, 10_000)
+print(psi(train, same) < 0.05, psi(train, shifted) > 0.05)</code></pre>
+<p>Output: the exact PSI numbers depend on the seed and the bins, but the comparison shows that the same distribution is near zero and the shifted one is clearly larger.</p>
+<pre><code class="sh">True True</code></pre>
+
+<p>A two-sample Kolmogorov-Smirnov test as a second opinion for a numeric feature. It returns a p-value; a small value means the two samples probably come from different distributions.</p>
+<pre><code class="py">from scipy.stats import ks_2samp
+
+res = ks_2samp(train, shifted)
+print(res.pvalue < 0.05)</code></pre>
+<p>Output for the shifted sample:</p>
+<pre><code class="sh">True</code></pre>
+
+<p>Commands people actually type:</p>
+<pre><code class="sh">pip install fastapi uvicorn joblib scipy numpy
+uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2
+mlflow ui --port 5000        # local experiment and registry view
+curl localhost:8000/metrics  # if you expose Prometheus metrics</code></pre>
+<p>With more than one worker process, each process loads its own copy of the model, so memory use is multiplied. Check that before you raise the worker count.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Product app, Batch job
+tier Edge: Gateway, Load balancer
+tier Serving: Model replicas, Feature code
+tier Data: Request log, Label store
+tier Ops: Metrics, Drift job, Retrain pipeline
+tier Registry: Model registry
+Product app -> Gateway
+Batch job -> Load balancer
+Gateway -> Load balancer
+Load balancer -> Model replicas
+Feature code -> Model replicas
+Model replicas -> Request log: features, version
+Model replicas -> Metrics: latency, errors
+Request log -> Drift job
+Label store -> Drift job
+Drift job -> Retrain pipeline
+Retrain pipeline -> Model registry: new version
+Model registry -> Model replicas: load version
+@hi Model replicas
+</pre><figcaption>Simplified. Replicas load a named version from the registry; the request log and labels feed drift checks and retraining, which go back through the gate.</figcaption></figure>
+<p><b>How it scales.</b> Use Little's law: the number of requests in flight equals the arrival rate times the time each one takes. At 1000 requests a second and 50 ms per request, about 50 requests are in flight at any moment, so you need enough replicas or threads to hold them. Other levers are batching on a GPU, a smaller model, caching repeated inputs, and keeping model size small so a replica starts quickly. Set the replica count from a load test, not a guess.</p>
+<p class="eq"><span>1000 requests a second</span> × <span>0.05 s</span> = <b>50 requests in flight</b> (Little's law)</p>
+<p><b>How it fails.</b> A model file fails to load during deploy, so the readiness check must fail and the rollout must stop. A client sends a new field or a null, and the model gets a shape it never saw; validate the schema at the edge. The model keeps answering with HTTP 200 while its quality falls, so an uptime check alone is not enough. A retrain on bad data passes the gate only if the gate checks slices and recent data.</p>
+<p><b>How you monitor it.</b> Per version: p50, p95 and p99 latency, error rate, timeouts, request volume, the distribution of output scores, and feature statistics such as nulls and ranges. Quality metrics arrive when labels arrive, so track the label delay too. Alert on the change between versions, not only on absolute values.</p>
+<table>
+<thead><tr><th>Number</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Canary share</td><td>1 to 5 percent</td><td>Common starting point</td></tr>
+<tr><td>PSI, moderate shift</td><td>above 0.1</td><td>Rule of thumb, not a standard</td></tr>
+<tr><td>PSI, large shift</td><td>above 0.25</td><td>Rule of thumb; investigate</td></tr>
+<tr><td>Label delay</td><td>days to weeks</td><td>Churn and loan outcomes are slow</td></tr>
+</tbody>
+</table>
+<div class="mine"><b>From my projects: Vision Intelligence (CCTV 360 Plus)</b> I built the FastAPI backend for the 10+ YOLOv8 detection use cases on ONNX Runtime, with response priority levels, WhatsApp alerts and an option to run all models at once, from June to July 2026. For serving, the interview point is that running every model on every stream multiplies compute, so each camera needs a budget and the replica count follows the frame rate. Say which numbers you measured; my notes do not record latency or drift results. <a data-proj="vision-intel">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How did you load the models in the API, how did you version them, and how would you know if a detection model got worse at a new site? Have a sentence ready for each, based on what you actually did.</div>
+
+<h2>Design it</h2>
+<p>An LLD view of the serving and release side. Keep prediction, registry and promotion separate, so a bad candidate cannot reach production through the serving code.</p>
+<figure class="dg" data-type="class"><pre>
+interface Predictor
++ predict(features): Prediction
+class ModelService
+- registry: Registry
++ predict(features): Prediction
+class ModelVersion
+- version: str
+- artifact_uri: str
+- metrics: dict
+class Registry
++ get(alias): ModelVersion
++ promote(version, alias): None
+class PromotionGate
++ allow(candidate, champion): bool
+class DriftMonitor
++ check(recent, baseline): list
+Predictor <|.. ModelService : implements
+ModelService --> ModelVersion : serves
+Registry o-- ModelVersion : holds
+PromotionGate ..> ModelVersion : reads
+DriftMonitor ..> Registry : asks for baseline
+</pre><figcaption>Figure. The serving path depends on the registry alias only. The gate, not a person's habit, decides what the alias points to.</figcaption></figure>
+<pre><code class="py">from dataclasses import dataclass
+
+
+@dataclass
+class Gate:
+    min_gain: float = 0.0        # candidate must not be worse
+    max_latency_ratio: float = 1.2
+
+    def allow(self, cand, champ) -> bool:
+        if cand.metrics["f1"] < champ.metrics["f1"] + self.min_gain:
+            return False
+        if cand.metrics["p99_ms"] > (champ.metrics["p99_ms"]
+                                     * self.max_latency_ratio):
+            return False
+        for seg, f1 in cand.metrics["slices"].items():
+            if f1 < champ.metrics["slices"][seg] - 0.02:
+                return False     # no slice may drop by more than 2 points
+        return True</code></pre>
+<p>Two tables back this up. The prediction log stores request id, model version, a hash of the features, the prediction, latency and time. The label table stores request id, the true label and when it arrived, so quality can be joined later.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Pattern</th><th>Choose it when</th><th>Costs</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td>Online REST</td><td>A user waits for the answer</td><td>Always-on capacity; latency budget</td><td>Peak load must be planned</td></tr>
+<tr><td>Batch scoring</td><td>Results are needed hourly or daily</td><td>Stale between runs</td><td>Cannot react to one event</td></tr>
+<tr><td>Streaming</td><td>Events must be scored as they arrive</td><td>Stream infrastructure to run</td><td>More moving parts to monitor</td></tr>
+</tbody>
+</table>
+<p>To pick, start from the user. If someone waits on the screen, serve online and set a latency budget, then choose the model size to meet it. If a list of records can wait a day, batch scoring is cheaper and simpler to recover. Use streaming only when a delay of seconds changes the decision, such as fraud in a payment. Whichever you pick, the release process is the same: versioned artifact, gate, canary, rollback.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Loading the model per request.</b> Each call reads the file and rebuilds the object, so latency is high and memory churns. <b>Fix:</b> load once at startup and check readiness before the replica receives traffic.</div>
+<div class="trap"><b>Pitfall: Retraining straight into production.</b> A new run with a bad data slice replaces a good model, and no one notices for weeks. <b>Fix:</b> put the candidate through the gate and a canary every time.</div>
+<div class="trap"><b>Pitfall: Watching only uptime.</b> A model that returns constant labels answers 200 OK all day. <b>Fix:</b> monitor output distributions and quality on labelled samples, per version.</div>
+<div class="trap"><b>Pitfall: Training-serving skew.</b> Preprocessing written twice drifts apart; training fills nulls with zero and serving with the mean. <b>Fix:</b> share one feature function, or log training features and check serving features against them.</div>
+<div class="trap"><b>Pitfall: Drift alerts nobody owns.</b> A PSI check that fires every morning and is ignored teaches the team to ignore the next one. <b>Fix:</b> set thresholds from a baseline, name an owner, and link each alert to a runbook step.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Serve online models from a process that loads the artifact once, and watch p99 latency, not only the average.</li>
+<li>Every model version traces to its data, code, parameters and metrics; keep old versions for rollback.</li>
+<li>Release with shadow or canary traffic, a gate on quality and slices, and a one-step rollback.</li>
+<li>Monitor three layers: system health, input and output distributions, and quality once labels arrive.</li>
+<li>Data drift changes P(x) and can be checked without labels; concept drift changes P(y given x) and needs labels.</li>
+<li>PSI and the KS test are common drift checks; thresholds come from your own baseline.</li>
+<li>Little's law (in-flight = rate × time) sizes replicas and workers.</li>
+<li>Training-serving skew is avoided by sharing feature code or by logging training features.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between online, batch and streaming inference?</summary><p>Online answers one request in milliseconds, batch scores a table on a schedule, and streaming scores each event as it arrives. Choose by how long the user or the decision can wait.</p></details>
+<details class="quiz"><summary>Why load the model at startup?</summary><p>Loading is slow and uses memory. Loading once lets every request pay only for the feature code and the prediction, and lets the readiness check fail if the file is missing.</p></details>
+<details class="quiz"><summary>What is shadow mode?</summary><p>The candidate model receives real traffic and its predictions are logged, but users see only the current model's answers. It tests quality and latency without user impact.</p></details>
+<details class="quiz"><summary>What does a canary release do, and how do you roll back?</summary><p>It sends a small share of real requests to the new version and compares its metrics with the old one. To roll back, point the production alias back to the previous version, which is a configuration change, not a redeploy.</p></details>
+<details class="quiz"><summary>What is the difference between data drift and concept drift?</summary><p>Data drift means the input distribution changed; it can be seen without labels. Concept drift means the relationship between inputs and the right answer changed, so the model is wrong even on familiar-looking inputs; it usually needs labels to confirm.</p></details>
+<details class="quiz"><summary>What is training-serving skew, and how do you prevent it?</summary><p>It is a mismatch between the features the model saw in training and the ones it gets in production, often from duplicated preprocessing code. Share one feature function, or log training features and compare.</p></details>
+<details class="quiz"><summary>Why is uptime not enough to monitor a model?</summary><p>A model can return valid responses while its predictions are wrong or collapse to one class. You also need output distributions, input statistics and quality metrics on labelled samples.</p></details>
+<details class="quiz"><summary>What does Little's law say, and how do you use it?</summary><p>Average number in the system equals arrival rate times average time in the system. At 1000 requests a second and 50 ms each, about 50 requests are in flight, which sets the number of workers or replicas needed.</p></details>
+<details class="quiz"><summary>Why compare a candidate model on slices, not only on the overall metric?</summary><p>An overall gain can hide a drop for one region, device or class. Checking slices catches regressions that matter to real users before the release.</p></details>
+<details class="quiz"><summary>Why are labels often delayed, and how does that affect monitoring?</summary><p>Some outcomes, such as a repayment or a churn, happen days or weeks after the prediction. Quality monitoring therefore lags, so drift on inputs and outputs is the early warning, and the lag must be shown on the dashboard.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://cloud.google.com/architecture/mlops-continuous-delivery-and-automation-pipelines-in-machine-learning">MLOps: Continuous delivery and automation pipelines in machine learning</a>, Google Cloud Architecture Center</li>
+<li><a href="https://papers.nips.cc/paper/5656-hidden-technical-debt-in-machine-learning-systems">Hidden Technical Debt in Machine Learning Systems</a>, Sculley et al., NeurIPS 2015</li>
+<li><a href="https://dl.acm.org/doi/10.1145/2523813">A survey on concept drift adaptation</a>, Gama et al., ACM Computing Surveys 2014</li>
+<li><a href="https://fastapi.tiangolo.com/">FastAPI documentation</a>, FastAPI</li>
+<li><a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.ks_2samp.html">scipy.stats.ks_2samp</a>, SciPy</li>
+<li><a href="https://mlflow.org/docs/latest/">MLflow documentation</a>, MLflow</li>
+<li><a href="https://prometheus.io/docs/introduction/overview/">Prometheus overview</a>, Prometheus</li>
+<li><a href="https://docs.nvidia.com/deeplearning/triton-inference-server/">NVIDIA Triton Inference Server documentation</a>, NVIDIA</li>
+<li><a href="https://docs.evidentlyai.com/">Evidently documentation (drift and monitoring)</a>, Evidently AI</li>
+</ul>

@@ -1,0 +1,237 @@
+<p class="key">Interviewers check three things: that you can index thousands of moving drivers and absorb their location updates at high rate, that you match a rider to exactly one driver with no double booking, and that you handle the trip as a state machine that survives a driver's phone going dark. Expect the deep dive to be on location indexing or on the matching race.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a taxi stand dispatcher who knows where every cab is right now. A customer calls for a ride; the dispatcher gives the nearest free cab, and waits to hear back. If that cab does not answer, the dispatcher tries the next one. The dispatcher never gives the same cab to two customers. A ride-hailing backend does this at scale, with cabs sending their position every few seconds.</div>
+<div class="def"><b>Definition</b> Ride hailing matches a rider's trip request with a nearby available driver, moves the trip through a set of states (requested, matching, assigned, arriving, in trip, completed), and streams the driver's location to the rider while the trip is active.</div>
+<ul>
+<li><b>Location is the hard part.</b> Drivers send positions every few seconds, so the write rate is high, but the data is small and goes stale fast.</li>
+<li><b>Find nearby, fast.</b> Index drivers by a grid cell, then look only at the cells around the pickup point.</li>
+<li><b>One driver, one ride.</b> Offers go to a driver with a timeout; the first valid accept wins, and the database enforces it with a conditional update.</li>
+<li><b>Trip state is the truth.</b> Keep trip states and events durable; keep driver locations ephemeral and rebuild them from the next ping.</li>
+<li><b>Real world.</b> Straight-line distance is not road distance, so the matcher uses an ETA (estimated time of arrival) from a routing service, with a cheap distance filter first.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional</b></p>
+<ul>
+<li>A rider requests a ride with a pickup and a drop-off point and sees a fare estimate (the estimate itself is out of scope).</li>
+<li>The system finds nearby available drivers and offers the ride to one at a time, with a timeout.</li>
+<li>A driver accepts, arrives, starts and completes the trip. The rider sees the driver move on a map.</li>
+<li>A rider or driver can cancel; the trip records who cancelled and when.</li>
+</ul>
+<p><b>Non-functional</b></p>
+<ul>
+<li>Match time: the first offer goes out within about 2 seconds of the request, and the rider has a match or a clear failure within about 60 seconds (assumptions to state).</li>
+<li>Location freshness: a driver's position is usually no more than about 5 seconds old.</li>
+<li>No double booking: one driver is assigned to at most one active trip, ever.</li>
+<li>High availability for matching; trip records are durable.</li>
+</ul>
+<p><b>Out of scope (say it):</b> payments, ratings, fraud detection, pricing and surge (a follow-up), and the map and routing engine itself.</p>
+
+<h2>Estimates</h2>
+<p>State the assumptions, then show where the load really is.</p>
+<ul>
+<li>1 million drivers online at peak. Each sends its position every 4 seconds.</li>
+<li>10 million rides a day; peak is three times the average.</li>
+</ul>
+<p><b>Location writes</b></p>
+<p class="eq"><span>1 M drivers</span> ÷ <span>4 s</span> = <b>250,000 location updates/s</b></p>
+<p class="eq"><span>250,000/s</span> × <span>100 bytes</span> = <b>25 MB/s</b> of ingest</p>
+<p>This is the hard number. The data is small, but the write rate is high, so the index must live in memory and be sharded by area, not in a general-purpose database row per driver.</p>
+<p><b>Ride requests</b></p>
+<p class="eq"><span>10 M rides</span> ÷ <span>86,400 s</span> ≈ <b>116 requests/s</b> average, about <b>350/s</b> at peak.</p>
+<p><b>Storage</b></p>
+<p class="eq"><span>10 M trips</span> × <span>1 KB</span> = <b>10 GB of trip records a day</b>, plus events. Durable storage is easy at this size.</p>
+<p><b>Live driver positions</b></p>
+<p class="eq"><span>1 M drivers</span> × <span>100 bytes</span> = <b>100 MB</b>, which fits in memory on a few machines. The problem is the write rate, not the size.</p>
+<div class="ex"><b>Example</b> Say: "The positions fit in one machine's memory. The 250,000 writes a second are what I must spread across shards, so I shard by city or cell, not by trip."</div>
+
+<h2>API</h2>
+<pre><code class="json">POST /v1/rides
+  body:  {"pickup": {"lat": 12.9716, "lng": 77.5946},
+          "drop":   {"lat": 12.9352, "lng": 77.6245}, "product": "sedan"}
+  202:   {"ride_id": "r_901", "state": "MATCHING"}
+
+GET  /v1/rides/r_901               200: {"state": "ASSIGNED", "driver": {...}}
+WS   /v1/rides/r_901/stream        (server pushes state and driver location)
+
+POST /v1/drivers/me/location       body: {"lat": 12.97, "lng": 77.59, "ts": 1765100000}
+                                   204
+POST /v1/drivers/me/status         body: {"status": "online"}        204
+
+POST /v1/rides/r_901/accept        Idempotency-Key: 4f1c...
+  200:   {"ride_id": "r_901", "state": "ASSIGNED"}
+  409:   {"error": "offer_expired_or_taken"}
+POST /v1/rides/r_901/state         body: {"to": "ARRIVED"}           200
+POST /v1/rides/r_901/cancel        body: {"by": "rider", "reason": "..."}
+</code></pre>
+<p>Two details to name. The request returns <b>202 Accepted</b>, because matching is asynchronous. The accept call uses an <b>idempotency key</b>, so a driver's app that retries after a network drop gets the same answer, not a second assignment.</p>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Store</th><th>Key and main fields</th><th>Why there</th></tr></thead>
+<tbody>
+<tr><td>Driver index</td><td>cell_id to set of driver_id; driver_id to last position and timestamp</td><td>In memory, sharded by city; ephemeral</td></tr>
+<tr><td>rides</td><td>ride_id, rider_id, driver_id, state, pickup, drop, version</td><td>Source of truth; sharded by ride_id</td></tr>
+<tr><td>ride_events</td><td>(ride_id, seq), from_state, to_state, actor, at</td><td>Append-only history; audit and recovery</td></tr>
+<tr><td>Driver lock</td><td>driver_id to ride_id, with a TTL</td><td>Fast check that a driver is free</td></tr>
+</tbody>
+</table>
+<p>The split is deliberate. The <b>ride</b> and its events are durable and must never be lost. The <b>driver index</b> is rebuilt from the next ping, so losing it costs a few seconds of accuracy, not data.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Rider app, Driver app
+tier Edge: API gateway, Push gateway (WebSocket)
+tier Services: Ride service, Matcher, Routing and ETA
+tier Async: Location ingest, Event bus
+tier Data: Driver index (memory), Ride DB, Driver lock store
+Rider app -> API gateway: request ride
+Driver app -> API gateway: location, accept
+API gateway -> Ride service
+Ride service -> Ride DB: state changes
+Ride service -> Matcher: new request
+Driver app -> Location ingest: pings every 4 s
+Location ingest -> Driver index: update cell
+Matcher -> Driver index: drivers near pickup
+Matcher -> Routing and ETA: rank candidates
+Matcher -> Driver lock store: claim offer
+Ride service -> Event bus: state events
+Event bus -> Push gateway: fan out to rider
+Push gateway -> Rider app: live driver position
+@hi Matcher
+</pre><figcaption>Figure. Location writes go to memory and never touch the ride database; the match is decided by a conditional write on the ride, so the database is the final judge of who got the ride.</figcaption></figure>
+<p>Location ingest and matching are separate services on purpose. A surge of pings must not slow the request path, and a bug in matching must not drop location updates.</p>
+
+<h2>Deep dives</h2>
+
+<h3>1. Indexing moving drivers by cell</h3>
+<p>To find drivers near a pickup, you do not scan all drivers. You split the map into cells and index each driver by the cell they are in. Cell systems such as <b>S2</b> (Google's sphere library) and <b>H3</b> (Uber's hexagonal grid) give each point a cell ID at several resolutions.</p>
+<figure class="dg" data-type="flow"><pre>
+Driver ping (lat, lng) -> Compute cell_id at resolution 8
+Compute cell_id at resolution 8 -> Remove driver from old cell
+Remove driver from old cell -> Add driver to new cell
+Rider pickup -> Compute its cell_id
+Compute its cell_id -> Read the cell and its 6 neighbours
+Read the cell and its 6 neighbours -> Candidate drivers
+Candidate drivers -> Filter by freshness and status
+@hi Read the cell and its 6 neighbours
+</pre><figcaption>Figure. A ping moves a driver between two cells; a search reads the pickup cell and its neighbours, so the cost depends on local density, not on the number of drivers in the city.</figcaption></figure>
+<p><b>Why neighbours.</b> A pickup near a cell edge has drivers just across the line. Reading the ring of neighbouring cells avoids missing them. Choose the resolution so a ring holds a few dozen drivers in dense areas.</p>
+<p><b>Freshness.</b> Store the last-seen timestamp. A driver with no ping for about 30 seconds is treated as gone and filtered out. That handles a dead phone without any explicit logout.</p>
+<div class="trap"><b>Pitfall: one database row per driver, updated every 4 seconds.</b> At 250,000 updates a second, the row lock and index churn dominate. Keep positions in memory, shard by city, and write durable data only for the ride.</div>
+
+<h3>2. The matching race: one driver, one ride</h3>
+<p>Two riders can ask for the same nearby driver in the same second. The system must give that driver to one of them only. The matcher offers to one driver at a time, and the database decides the winner.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Rider app, Ride service, Matcher, Driver app, Driver index
+Rider app -> Ride service: request ride
+Ride service -> Matcher: find driver for r_901
+Matcher -> Driver index: drivers near pickup
+Driver index --> Matcher: D1 (closest), D2
+Matcher -> Driver app: offer r_901 to D1 (15 s timeout)
+== no answer in 15 s ==
+Matcher -> Driver app: offer r_901 to D2
+Driver app -> Ride service: accept r_901
+Ride service -> Ride service: UPDATE rides SET driver = D2 WHERE id = r_901 AND state = MATCHING
+Ride service --> Driver app: 200, assigned
+Ride service --> Rider app: driver D2 assigned
+</pre><figcaption>Figure. The accept is a conditional update on the ride. If two drivers accept the same ride, only one update finds the row still in MATCHING; the other gets a conflict.</figcaption></figure>
+<p><b>Why a conditional write.</b> The check "is the ride still matching?" and the write must be one atomic step. A row-level UPDATE with a WHERE on the old state does exactly that; the row count tells you if you won. Two steps (read, then write) would race.</p>
+<p><b>Driver side.</b> A driver can have only one active offer. Hold a short lock in a fast store (for example Redis <code>SET ... NX PX</code>, which sets a key only if absent, with an expiry) so the matcher does not send a second offer to a busy driver.</p>
+<div class="easy"><b>In simple words</b> The ride is a seat. Whoever sits in it first, wins. The database is the chair manager: only one name can be written in the seat.</div>
+
+<h3>Going deeper: offer timeouts and late accepts</h3>
+<p>An offer has an expiry, for example 15 seconds (a value to state and tune). Three things must hold. A <b>late accept</b> (the driver taps after the timeout, but before the matcher has moved on) must not win: the conditional update still checks that the offer is current, so it returns a conflict and the driver sees "offer expired". A driver who <b>declines</b> is removed from the candidate list for this ride, so the matcher never offers the same ride to them twice. And the matcher keeps a short list of drivers already tried, so a bad cell does not produce an endless loop of offers.</p>
+<p>The offer state belongs with the ride, not with the driver app. Store the current offer's driver and expiry on the ride row, and let the conditional update check both the state and the offer. That way a crashed matcher can resume from the database, and no in-memory timer is the only record of the offer.</p>
+
+<h3>3. Trip state and a driver who goes dark</h3>
+<p>A trip moves through explicit states. Every change is validated against allowed transitions and written as an event, so a crash never leaves a trip half-done.</p>
+<figure class="dg" data-type="flow"><pre>
+Requested -> Matching -> Assigned -> Arrived -> In trip -> Completed
+Matching --> No driver: timeout after all offers
+Assigned --> Cancelled: rider or driver cancels
+Arrived --> Cancelled: rider no-show, after a wait
+@hi In trip
+</pre><figcaption>Figure. Only these transitions are legal; the server rejects anything else, so a late or duplicate app message cannot move a trip backwards.</figcaption></figure>
+<p><b>The dark driver.</b> A driver's phone loses signal in the middle of a trip. The server keeps the trip in its state, keeps the last known position, and does not cancel it. When the app reconnects, it resumes. The rider sees "last updated 40 seconds ago" instead of a fake live position.</p>
+<figure class="dg" data-type="layers"><pre>
+Trip state = durable; the source of truth; written with events
+Trip events = append-only; audit, replay and disputes
+Driver position = ephemeral; rebuilt from the next ping
+Live push = best effort; the rider app reconnects and re-reads state
+@arrows
+@hi Trip state
+</pre><figcaption>Figure. Keep what must survive a crash in the database; keep what goes stale in memory and let the next update correct it.</figcaption></figure>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Shard by city or region.</b> Most matching is local. A city in its own shard keeps the driver index small and the matcher fast. Cross-city trips are rare and handled by a rule.</li>
+<li><b>Location ingest is stateless.</b> Put a load balancer in front, scale by pings per second, and drop out-of-order pings by comparing timestamps.</li>
+<li><b>Rides are sharded by ride_id</b>, with the driver and rider indexes kept separately. A ride is a single row, so the conditional update stays local.</li>
+<li><b>Losing a driver-index node</b> makes its drivers invisible for a few seconds, until their next ping lands on a new node. Self-healing, with no data loss.</li>
+<li><b>Losing the matcher</b> means requests wait in the queue. Retry is safe because the offer and accept are idempotent by ride and driver.</li>
+<li><b>Load spikes</b> (rain, a festival, a stadium exit) push demand per cell far above normal. Surge pricing (a follow-up) and a queue with a cap protect the system.</li>
+<li><b>Monitor:</b> match time from request to first offer, share of requests matched, offers accepted per offer sent, the number of drivers per cell, location ingest lag, and cancellations by reason.</li>
+</ul>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Driver location store</th><th>Write rate</th><th>Lookup</th><th>Pick when</th></tr></thead>
+<tbody>
+<tr><td>SQL table with lat and lng</td><td>Poor at 250k/s</td><td>Bounding-box scan, indexed</td><td>Small city, low update rate</td></tr>
+<tr><td>Redis GEO (GEOADD, GEOSEARCH)</td><td>Good</td><td>Radius search built in</td><td>Medium scale; simple operations</td></tr>
+<tr><td>In-memory cell index, sharded</td><td>Best</td><td>Cell lookup plus neighbours</td><td>Very high update rate; you own the failover</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Matching approach</th><th>Latency</th><th>Quality</th><th>Pick when</th></tr></thead>
+<tbody>
+<tr><td>Greedy: nearest free driver, one offer at a time</td><td>Low</td><td>Good enough</td><td>Default for a live product</td></tr>
+<tr><td>Batch: match many riders at once</td><td>Adds a short wait</td><td>Better global assignment</td><td>Pooled rides, or dense demand</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with a sharded in-memory cell index, a greedy matcher with one offer at a time, and a conditional write on the ride. Say that Redis GEO is a sensible starting point for a smaller system, and that batch matching pays off only when demand is dense enough to batch.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>Surge pricing?</b> Count riders and available drivers per cell over a window. Raise the price in cells where demand exceeds supply, and show the multiplier before the rider confirms.</li>
+<li><b>ETA on real roads?</b> Use a routing service on a road graph. Use straight-line distance only as a cheap first filter, then rank the top candidates by road ETA.</li>
+<li><b>Scheduled rides?</b> Store the request with a future time. A job wakes up before the pickup time and runs matching, so the driver pool is not held hours early.</li>
+<li><b>Shared rides (pooling)?</b> Treat it as a route-planning problem: insert a new rider into an existing route if the detour stays within limits.</li>
+<li><b>Driver goes offline mid-trip?</b> Keep the trip active; the next ping or the driver's reconnect resumes it. Escalate to support if the gap is long.</li>
+<li><b>How do you test matching at scale?</b> Replay recorded location traces against the index, and check that no driver is ever in two active trips.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Location updates are the hard load: about 250,000 a second for one million drivers.</li>
+<li>Keep positions in a sharded in-memory cell index; they are small and rebuilt from the next ping.</li>
+<li>Find drivers by reading the pickup cell and its neighbours, filtered by freshness.</li>
+<li>Offer to one driver at a time with a timeout; the first accept wins.</li>
+<li>A conditional UPDATE on the ride enforces one driver per ride. Read-then-write would race.</li>
+<li>Trips are a state machine with legal transitions and an event log.</li>
+<li>A driver who goes dark keeps the trip; the rider sees a stale position, not a fake live one.</li>
+<li>Use road ETA for ranking and straight-line distance only as a filter.</li>
+</ul></div>
+<details class="quiz"><summary>Why are location updates the hardest part of ride hailing?</summary><p>A million drivers each sending a position every four seconds is about 250,000 writes a second. The data is small, but the write rate would overwhelm a database row per driver.</p></details>
+<details class="quiz"><summary>How do you find drivers near a pickup point?</summary><p>Index each driver by a grid cell ID (S2 or H3). For a pickup, read its cell and the neighbouring cells, then filter by freshness and status.</p></details>
+<details class="quiz"><summary>Why read the neighbouring cells, not just the pickup cell?</summary><p>A driver just across a cell edge is close but in another cell. Reading the ring of neighbours avoids missing the nearest drivers.</p></details>
+<details class="quiz"><summary>How do you stop two riders getting the same driver?</summary><p>Accept is a conditional update: set the driver only if the ride is still in MATCHING. Exactly one update succeeds; the other sees no matching row and gets a conflict.</p></details>
+<details class="quiz"><summary>Why not read the ride state, check it, then write?</summary><p>Two requests can both read MATCHING and both write. The check and the write must be one atomic statement, so the database decides.</p></details>
+<details class="quiz"><summary>What is an idempotency key on the accept call for?</summary><p>If the driver's app retries after a dropped response, the server returns the same result instead of processing a second accept.</p></details>
+<details class="quiz"><summary>What happens when a driver's phone goes dark mid-trip?</summary><p>The trip stays active with its last known position. The rider sees the position's age, and the trip resumes when the driver's app reconnects.</p></details>
+<details class="quiz"><summary>Why keep trip state and driver location in different stores?</summary><p>Trip state must survive a crash, so it is durable with events. Driver location goes stale in seconds and is rebuilt from the next ping, so keeping it in memory is safe.</p></details>
+<details class="quiz"><summary>Why is straight-line distance not enough for matching?</summary><p>Roads, rivers and one-way streets make the real drive longer. Use it to filter candidates, then rank the best few by road ETA.</p></details>
+<details class="quiz"><summary>How would you handle surge pricing?</summary><p>Compare riders and available drivers per cell over a time window, raise the multiplier where demand exceeds supply, and show it before the rider confirms.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://h3geo.org/">H3: a hexagonal hierarchical geospatial indexing system</a>, H3 project documentation</li>
+<li><a href="https://www.uber.com/blog/h3/">H3: Uber's Hexagonal Hierarchical Spatial Index</a>, Uber Engineering</li>
+<li><a href="https://s2geometry.io/">S2 Geometry Library</a>, Google</li>
+<li><a href="https://redis.io/docs/latest/commands/geoadd/">GEOADD</a>, Redis command reference</li>
+<li><a href="https://redis.io/docs/latest/commands/set/">SET (NX and PX options)</a>, Redis command reference</li>
+<li><a href="https://www.postgresql.org/docs/current/transaction-iso.html">Transaction isolation</a>, PostgreSQL documentation</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455: The WebSocket Protocol</a>, IETF</li>
+</ul>

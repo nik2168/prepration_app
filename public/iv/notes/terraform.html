@@ -1,0 +1,274 @@
+<p class="key">Interviewers check that you understand state, not just syntax: what the state file records, why it must be remote and locked, why you read a plan before you apply it, and how you handle drift, imports and renames without destroying production. Expect a scenario, such as "two engineers ran apply at once" or "someone changed a security group in the console".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a building. The drawing says what the building should look like. The site register says what has really been built, and which brick is which. Before any wall moves, the engineer compares the drawing with the register and shows the changes on paper. Terraform works the same way: your <code>.tf</code> files are the drawing, the state file is the register, and <code>plan</code> is the list of changes before anything is built.</div>
+<div class="def"><b>Definition</b> Terraform is an infrastructure-as-code tool. You declare cloud resources in HashiCorp Configuration Language (HCL). Terraform compares that desired state with its state file and the real resources, and then creates, changes or destroys resources through provider APIs.</div>
+<ul>
+<li><b>Declarative.</b> You describe the end state, and Terraform works out the create, update and delete steps.</li>
+<li><b>State is the map.</b> The state file records which real resource each block manages. Store it in a remote backend with locking, never on a laptop or in git.</li>
+<li><b>Plan, then apply the saved plan.</b> <code>terraform plan -out=tfplan</code> then <code>terraform apply tfplan</code> applies exactly what a reviewer saw.</li>
+<li><b>Modules for reuse.</b> A module is a folder with inputs (variables) and outputs. Use it for the same pattern across environments.</li>
+<li><b>Drift is a change made outside Terraform.</b> A plan shows it, and an apply reverts it. Decide whether the console change was right before you revert it.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Providers and resources</h3><p>A <b>provider</b> is a plugin that talks to one API, such as AWS. A <b>resource</b> is a thing you own, such as a VPC or a log group. A <b>data source</b> reads something that already exists, without managing it.</p></div>
+<div><h3>State</h3><p>The <b>state file</b> maps each resource address (for example <code>aws_s3_bucket.logs</code>) to a real ID, plus attributes Terraform needs to plan. It can contain secrets in plain text, so protect it like a password store.</p></div>
+<div><h3>Plan</h3><p><b>Plan</b> refreshes the state from the real resources, diffs the result against your code, and prints the actions. It changes nothing. A saved plan file is the exact list of actions an apply will run.</p></div>
+<div><h3>Locking</h3><p>The <b>lock</b> stops two runs from writing the same state at once. Remote backends such as S3 with a lock file, or HCP Terraform, lock for you. Without a lock, two applies can corrupt the state.</p></div>
+<div><h3>Modules</h3><p>A <b>module</b> packages resources behind variables and outputs. A root module per environment calls shared modules, so prod and staging run the same code with different inputs.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Code = .tf files, desired state
+Code -&gt; Plan: desired state
+State -&gt; Plan: what Terraform recorded
+Cloud -&gt; Plan: real resources (refresh)
+Plan -&gt; Apply: saved plan file
+Apply -&gt; Cloud: create, change, destroy
+Apply -&gt; State: write new state
+Lock = held during plan and apply
+@hi Plan
+</pre><figcaption>Figure. Plan reads three things and changes nothing. Apply runs only the actions in the reviewed plan, then writes the state.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is one safe change, from a pull request to a running resource.</p>
+<ol class="steps">
+<li><b>Initialise.</b> <code>terraform init</code> downloads the providers and modules named in the code, and connects the backend that holds the state.</li>
+<li><b>Plan.</b> <code>terraform plan -out=tfplan</code> takes the state lock, refreshes state from the real resources, and computes the diff. The plan is saved to a file.</li>
+<li><b>Review.</b> A person reads the plan: each <code>+</code> is a create, each <code>~</code> a change in place, and each <code>-</code> a destroy. A <code>-/+</code> means destroy and recreate, which is the step to question first.</li>
+<li><b>Apply the saved plan.</b> <code>terraform apply tfplan</code> runs the reviewed actions. Terraform refuses a saved plan if the state has changed since it was made, so an old review cannot be applied to new state.</li>
+<li><b>Write state.</b> Terraform records each resource in the state as it finishes, so a crash part-way leaves an accurate partial state.</li>
+<li><b>Release the lock.</b> The lock is released when the run ends, including after an error.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Engineer, Terraform, Backend, AWS
+Engineer -&gt; Terraform: plan -out=tfplan
+Terraform -&gt; Backend: acquire lock, read state
+Terraform -&gt; AWS: read real resources
+Terraform --&gt; Engineer: diff for review
+Engineer -&gt; Terraform: apply tfplan
+Terraform -&gt; AWS: create or change resources
+Terraform -&gt; Backend: write new state
+Terraform -&gt; Backend: release lock
+Backend --&gt; Engineer: state is now the applied one
+</pre><figcaption>Figure. Two passes over the same backend: one to read and show the plan, one to apply what was approved.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A root module for one environment, with a remote S3 backend. Bucket and key names are placeholders. The <code>use_lockfile</code> setting needs Terraform 1.10 or later.</p>
+<pre><code>terraform {
+  required_version = "&gt;= 1.10"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~&gt; 5.0"   # pin the major version you tested
+    }
+  }
+  backend "s3" {
+    bucket       = "acme-tf-state"
+    key          = "voicelens/prod/terraform.tfstate"
+    region       = "ap-south-1"
+    encrypt      = true
+    use_lockfile = true      # S3 lock file, no DynamoDB table
+  }
+}
+</code></pre>
+<p>Inputs, a call to a shared module, and an output.</p>
+<pre><code>variable "env" {
+  type = string
+}
+
+module "network" {
+  source = "./modules/network"
+  env    = var.env
+  cidr   = "10.20.0.0/16"
+}
+
+resource "aws_cloudwatch_log_group" "app" {
+  name              = "/ecs/${var.env}/api"
+  retention_in_days = 30
+}
+
+output "vpc_id" {
+  value = module.network.vpc_id
+}
+</code></pre>
+<p>The commands you type most often, in the order you use them.</p>
+<pre><code class="sh"># formatting gate in CI
+terraform fmt -check -recursive
+terraform init -backend-config=env/prod.hcl
+# syntax and type check, no cloud calls
+terraform validate
+terraform plan -out=tfplan -detailed-exitcode
+# exactly the reviewed plan
+terraform apply tfplan
+# addresses Terraform manages
+terraform state list
+# show drift, change nothing
+terraform plan -refresh-only
+</code></pre>
+<p>Part of a plan output, illustrative, for a new log group:</p>
+<pre><code>  # aws_cloudwatch_log_group.app will be created
+  + resource "aws_cloudwatch_log_group" "app" {
+      + name              = "/ecs/prod/api"
+      + retention_in_days = 30
+    }
+
+Plan: 1 to add, 0 to change, 0 to destroy.
+</code></pre>
+
+<h3>Going deeper</h3>
+<p>The <code>-detailed-exitcode</code> flag makes plan exit with code 0 for no changes, 2 for changes present and 1 for an error. A CI job can then stop on errors, and ask for approval only when there are changes.</p>
+<p>Refactors need care. Renaming a resource block makes Terraform plan a destroy and a create, so use a <code>moved</code> block instead (shown in Pitfalls). For resources that already exist in the cloud but not in state, use an <code>import</code> block (Terraform 1.5 and later) so the import is also reviewed in the plan.</p>
+
+<h2>In a real system</h2>
+<p>Terraform sits between the pipeline and the cloud, and the state backend is shared infrastructure. This is the shape of the VoiceLens stack: ECS Fargate, a load balancer, a VPC, RDS and CloudWatch logs, all defined as code.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Engineers: Pull request, Reviewer
+tier CI: Plan job, Apply job
+tier State: S3 state bucket, Lock file
+tier Cloud: VPC, Load balancer, ECS service, RDS, Logs
+Pull request -&gt; Plan job
+Plan job -&gt; S3 state bucket
+Reviewer -&gt; Apply job
+Apply job -&gt; VPC
+VPC -&gt; Load balancer
+Load balancer -&gt; ECS service
+ECS service -&gt; RDS
+ECS service -&gt; Logs
+@hi S3 state bucket
+</pre><figcaption>Simplified. Plan runs on every pull request; apply runs only after review, against the state that the lock protects.</figcaption></figure>
+<ul>
+<li><b>Scale.</b> Large configurations are slow to plan. Split them by layer (network, data, services), so a change to one service does not refresh every resource in the company. Each layer has its own state.</li>
+<li><b>Fail.</b> A crashed apply leaves a partial state, which is accurate but incomplete. Re-run plan first, read what is left, then apply. Never delete the lock file by hand while a run might still be active.</li>
+<li><b>Monitor.</b> Alert on drift that a scheduled <code>plan</code> finds, on failed applies, and on a stale lock. Keep state versioning on the bucket so you can recover an old state file.</li>
+</ul>
+<table>
+<thead><tr><th>Fact</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Default parallelism</td><td>10 operations</td><td>Raise with <code>-parallelism</code> only if the API allows</td></tr>
+<tr><td>S3 native lock</td><td>Terraform 1.10+</td><td>Older setups used a DynamoDB lock table</td></tr>
+<tr><td>Plan exit code 2</td><td>Changes present</td><td>Lets CI gate on approval</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Structure the repository as reusable modules and thin environment roots. Each environment has its own state, and only the inputs change between them.</p>
+<figure class="dg" data-type="tree"><pre>
+infra
+  modules
+    network          VPC, subnets, route tables
+    service          ECS task, service, target group
+  envs
+    staging          main.tf, backend.hcl, terraform.tfvars
+    prod             main.tf, backend.hcl, terraform.tfvars
+</pre><figcaption>Figure. Modules hold the pattern once; each environment root holds only its inputs and its own state key.</figcaption></figure>
+<figure class="dg" data-type="class"><pre>
+class EnvRoot
++ env: string
++ backend: s3 key per env
+class NetworkModule
++ inputs: cidr, azs
++ outputs: vpc_id, subnet_ids
+class ServiceModule
++ inputs: image, cpu, memory
++ outputs: service_arn, url
+EnvRoot --&gt; NetworkModule : calls
+EnvRoot --&gt; ServiceModule : calls
+ServiceModule ..&gt; NetworkModule : uses subnet_ids
+</pre><figcaption>Figure. The module interface is the contract: inputs in, outputs out. The root decides the environment.</figcaption></figure>
+<pre><code>variable "image" {
+  type = string
+  validation {
+    condition     = can(regex("@sha256:", var.image))
+    error_message = "Pin the image by digest, not a tag."
+  }
+}
+
+variable "cpu" {
+  type    = number
+  default = 512
+}
+</code></pre>
+
+<h3>Going deeper</h3>
+<p>The <code>lifecycle</code> block changes how Terraform replaces resources. <code>prevent_destroy</code> makes any plan that would delete the resource fail, which is a useful guard for a production database. <code>create_before_destroy</code> creates the replacement before removing the old one, which avoids downtime for resources that can run two copies at once, such as a load balancer listener.</p>
+<pre><code>resource "aws_db_instance" "main" {
+  # ...engine, size and so on...
+  lifecycle {
+    prevent_destroy = true   # plan fails if anything would delete it
+  }
+}
+
+resource "aws_lb_listener" "web" {
+  # ...port, protocol and so on...
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+</code></pre>
+<p>Use these as guards, not as a way to hide the plan. A reviewer should still read every <code>-/+</code>.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Workspaces</td><td>Same code, small differences, one team</td><td>Same backend and code; easy to apply to the wrong one</td></tr>
+<tr><td>A folder per environment</td><td>Prod differs a lot, or access must differ</td><td>Some duplication, kept small by modules</td></tr>
+<tr><td>Shared modules</td><td>The same pattern repeats across layers or teams</td><td>Versioning, and one more layer to read</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Use modules for every repeated pattern, and a folder per environment for anything that must be isolated, such as production. Workspaces suit a quick, identical copy, such as a short-lived test environment. Whatever you choose, give each environment its own state key, and make the environment name explicit in the plan output so nobody applies prod by mistake.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: editing state by hand or changing the console.</b> The state says one thing and the cloud says another. Fix: use <code>plan -refresh-only</code> to see the drift, decide, then either change the code to match or let apply revert it. Use <code>terraform state mv</code> or <code>import</code> for bookkeeping.</div>
+<div class="trap"><b>Pitfall: committing terraform.tfstate.</b> The file can hold passwords and keys in plain text. Fix: a remote, encrypted backend with access limited to the pipeline, and a <code>.gitignore</code> entry.</div>
+<div class="trap"><b>Pitfall: a rename that destroys production.</b> Changing a resource's name in code plans a destroy and a create. Fix: a <code>moved</code> block, which records the new address so nothing is replaced.</div>
+<pre><code>moved {
+  from = aws_s3_bucket.logs
+  to   = module.storage.aws_s3_bucket.logs
+}
+</code></pre>
+<div class="trap"><b>Pitfall: count with a list index.</b> Removing the first item of a list shifts the others, so Terraform plans to destroy and recreate the rest. Fix: use <code>for_each</code> over a map or set, keyed by a stable name.</div>
+<div class="trap"><b>Pitfall: auto-approving in CI.</b> <code>apply -auto-approve</code> on main runs whatever the last merge produced, without a reviewed plan. Fix: apply only a saved plan, after a reviewer approves the environment.</div>
+<div class="trap"><b>Pitfall: provisioners for everything.</b> A <code>remote-exec</code> provisioner runs outside Terraform's model, so it is not planned and may not rerun. Fix: use a native resource, or the cloud's own bootstrap (for example a container image or user data), and use provisioners only as a last resort.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> I worked on the VoiceLens AWS infrastructure with Terraform: ECS Fargate, a load balancer, VPC, RDS and CloudWatch logs. Defining these in code, rather than in the console, is what makes each change a plan someone can review. The trade-off is state and review overhead: someone must own the state, and a console change must be reconciled. Say it like this: "The infrastructure is code, so a change is a reviewed plan, not a click." <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which resources were in Terraform, how the state was stored and locked, and how you handled a plan that showed unexpected changes. The sources name the services but not these details.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Terraform compares your code with its state file and the real resources, and plans the difference.</li>
+<li>The state file maps resources to real IDs and can hold secrets: store it remotely, encrypted and locked.</li>
+<li>Always save the plan, review it, and apply that saved plan.</li>
+<li>A <code>-/+</code> in a plan means destroy and recreate; question it before you apply.</li>
+<li>Drift is a change outside Terraform: detect it with <code>plan -refresh-only</code> or a scheduled plan.</li>
+<li>Use <code>moved</code> blocks for renames and <code>import</code> for existing resources.</li>
+<li>Use <code>for_each</code> with stable keys, not <code>count</code> over a list that can change.</li>
+<li>Modules define the pattern; environment roots hold only inputs and their own state.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between plan and apply?</summary><p>Plan reads the state and the real resources, and shows the changes without making any. Apply makes the changes, ideally the exact ones in a saved plan file.</p></details>
+<details class="quiz"><summary>What is Terraform state for?</summary><p>It maps each resource address in your code to a real resource ID and records attributes Terraform needs to plan. Without it, Terraform cannot know what it already owns.</p></details>
+<details class="quiz"><summary>Why must state be remote and locked?</summary><p>So a team shares one source of truth, and two runs cannot write it at the same time. Without a lock, concurrent applies can corrupt the state.</p></details>
+<details class="quiz"><summary>What does the <code>-/+</code> symbol in a plan mean?</summary><p>The resource will be destroyed and recreated. It is often caused by a changed attribute that cannot be updated in place, and it should be reviewed carefully.</p></details>
+<details class="quiz"><summary>How do you detect drift?</summary><p>Run <code>terraform plan -refresh-only</code> or a scheduled plan. Any difference between the real resources and the state is reported, without making changes.</p></details>
+<details class="quiz"><summary>How do you rename a resource without destroying it?</summary><p>Add a <code>moved</code> block from the old address to the new one. The plan then shows a move, not a destroy and create.</p></details>
+<details class="quiz"><summary>How do you bring an existing cloud resource under Terraform?</summary><p>Use an <code>import</code> block, or the <code>terraform import</code> command, then write the matching resource block and check that the plan shows no changes.</p></details>
+<details class="quiz"><summary>When would you use count and when for_each?</summary><p>Use count for identical copies that are simply numbered. Use for_each for items with stable keys, because removing one item does not renumber the others.</p></details>
+<details class="quiz"><summary>What is a module, and what should its interface look like?</summary><p>A folder of resources called with inputs (variables) and returning outputs. Keep the interface small and typed, and let the calling root decide the environment.</p></details>
+<details class="quiz"><summary>How do you keep secrets out of Terraform?</summary><p>Do not hard-code them. Reference them from a secret store, mark outputs sensitive, and remember that values can still reach state, so protect the backend.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://developer.hashicorp.com/terraform/language/state">State</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">State locking</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/s3">S3 backend</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">terraform plan</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/import">Import</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/moved">moved block</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/for_each">for_each meta-argument</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules">Modules</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/workspaces">Workspaces</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/sensitive-data">Sensitive data in state</a>, HashiCorp Terraform docs</li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/provisioners/syntax">Provisioners</a>, HashiCorp Terraform docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html">AWS Fargate for Amazon ECS</a>, AWS documentation</li>
+</ul>

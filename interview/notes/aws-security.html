@@ -1,0 +1,213 @@
+<p class="key">Interviewers check that you know why AWS uses envelope encryption, that you can say who controls a KMS key (its key policy, not only IAM), and that you can keep secrets out of code and rotate them without downtime. Expect a concept question on envelope encryption, then a scenario about storing a database password safely.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a bank locker. The bank keeps a master key in a secure room that never leaves. Each locker has its own small key, and that small key is locked inside a box that only the master key can open. KMS (Key Management Service) is the secure room, and Secrets Manager is a safe deposit service that keeps your passwords locked and gives them out on request.</div>
+<div class="def"><b>Definition</b> AWS KMS creates and controls encryption keys that never leave the service in plain form, and Secrets Manager stores secrets such as database passwords, encrypts them with KMS, and can rotate them on a schedule.</div>
+<ul>
+<li><b>Envelope encryption:</b> data is encrypted with a short-lived data key, and that data key is encrypted with a KMS key. Only the encrypted data key is stored next to the data.</li>
+<li><b>Key policy:</b> a KMS key is controlled by its key policy, and IAM policies only work alongside it. Without the key policy allowing a principal, the IAM allow is not enough.</li>
+<li><b>Secrets are not config:</b> keep passwords and API keys in Secrets Manager or Parameter Store, not in code, environment files or images.</li>
+<li><b>Rotation:</b> Secrets Manager can rotate database credentials automatically, so apps fetch the current value and never store it.</li>
+<li><b>Audit:</b> every KMS call and secret read is logged in CloudTrail.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Customer managed key</h3><p>A KMS key you create and control. Its key policy says who may use or manage it. AWS managed keys are created for a service such as S3 and are simpler, but you control them less.</p></div>
+<div><h3>Envelope encryption</h3><p>KMS calls <code>GenerateDataKey</code> to return a plain data key and an encrypted copy. You encrypt the data with the plain key, throw the plain key away, and store the encrypted copy with the data. Decrypting calls KMS again.</p></div>
+<div><h3>Grants and policies</h3><p>Access to a KMS key needs the key policy plus IAM or a grant. A common mistake is an IAM allow for <code>kms:Decrypt</code> with no matching key policy entry.</p></div>
+<div><h3>Secret versions</h3><p>A secret has versions and labels such as AWSCURRENT and AWSPREVIOUS. During a rotation the old value still works, so apps that re-read the secret keep running.</p></div>
+<div><h3>Caching</h3><p>Fetching a secret on every request costs money and adds latency. Cache the value in memory for a few minutes, and refresh it when a login fails.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+App -> Secrets Manager: GetSecretValue
+Secrets Manager -> KMS: decrypt secret
+KMS -> Secrets Manager: plain value
+Secrets Manager -> App: DB password
+Rotation Lambda --> Secrets Manager: new version
+@hi KMS
+</pre><figcaption>Figure. The app asks Secrets Manager for the current value, and KMS unlocks it. A rotation job writes a new version, and the app picks it up on its next read.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>This is envelope encryption, step by step, for a file stored in S3.</p>
+<ol class="steps">
+<li><b>Ask for a data key.</b> The application calls KMS <code>GenerateDataKey</code> with a key ID. KMS returns a plain 256-bit data key and the same key encrypted under the KMS key.</li>
+<li><b>Encrypt the data locally.</b> The application encrypts the file with AES-GCM using the plain data key. The plain key stays in memory only.</li>
+<li><b>Store the encrypted parts together.</b> The encrypted file and the encrypted data key are written together, for example as S3 object metadata or in a header.</li>
+<li><b>Discard the plain key.</b> It is overwritten or left to go out of scope, so only the encrypted copy remains on disk.</li>
+<li><b>Decrypt later.</b> The application sends the encrypted data key to KMS with <code>Decrypt</code>. KMS checks the key policy and IAM, returns the plain data key, and the application decrypts the file.</li>
+</ol>
+<div class="ex"><b>Example</b> A payment service encrypts a stored invoice. Each invoice gets its own data key, so a leaked data key exposes one file, and the master KMS key never leaves KMS. Revoking the KMS key blocks every decryption at once.</div>
+
+<h2>Hands-on</h2>
+<p>The commands people type to create a key, store a secret, and read it back.</p>
+<pre><code class="sh"># Create a customer managed KMS key with a description
+KEY_ID=$(aws kms create-key --description "invoice-data" \
+  --query KeyMetadata.KeyId --output text)
+
+# Create a short alias so code does not hard-code the key ID
+aws kms create-alias --alias-name alias/invoice-data --target-key-id $KEY_ID
+
+# Store a database secret, encrypted with that key
+aws secretsmanager create-secret --name prod/invoice/db \
+  --kms-key-id alias/invoice-data \
+  --secret-string '{"username":"app","password":"REPLACE_ME"}'
+
+# Read the current value (needs secretsmanager:GetSecretValue and kms:Decrypt)
+aws secretsmanager get-secret-value --secret-id prod/invoice/db \
+  --query SecretString --output text
+
+# Turn on automatic rotation every 30 days with a rotation Lambda
+aws secretsmanager rotate-secret --secret-id prod/invoice/db \
+  --rotation-lambda-arn arn:aws:lambda:ap-south-1:123456789012:function:rotate-db \
+  --rotation-rules AutomaticallyAfterDays=30</code></pre>
+<p>Envelope encryption in Python with boto3 and the <code>cryptography</code> library. The plain data key is used once and not stored.</p>
+<pre><code class="py">import base64, os
+import boto3
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+kms = boto3.client("kms", region_name="ap-south-1")
+KEY_ID = "alias/invoice-data"
+
+def encrypt_blob(plaintext: bytes) -> dict:
+    dk = kms.generate_data_key(KeyId=KEY_ID, KeySpec="AES_256")
+    nonce = os.urandom(12)
+    ct = AESGCM(dk["Plaintext"]).encrypt(nonce, plaintext, None)
+    # Store only the encrypted data key and the ciphertext.
+    return {
+        "encrypted_key": base64.b64encode(dk["CiphertextBlob"]).decode(),
+        "nonce": base64.b64encode(nonce).decode(),
+        "ciphertext": base64.b64encode(ct).decode(),
+    }
+
+def decrypt_blob(blob: dict) -> bytes:
+    key = kms.decrypt(CiphertextBlob=base64.b64decode(blob["encrypted_key"]))["Plaintext"]
+    return AESGCM(key).decrypt(
+        base64.b64decode(blob["nonce"]), base64.b64decode(blob["ciphertext"]), None
+    )
+
+blob = encrypt_blob(b"invoice 4411: 12,500 INR")
+print(decrypt_blob(blob))</code></pre>
+<p>Reading a secret in Python with a short in-memory cache, so the app does not call Secrets Manager on every request.</p>
+<pre><code class="py">import json, time
+import boto3
+
+sm = boto3.client("secretsmanager", region_name="ap-south-1")
+_cache = {"value": None, "at": 0.0}
+TTL = 300  # seconds
+
+def db_credentials(force: bool = False) -> dict:
+    if force or _cache["value"] is None or time.time() - _cache["at"] > TTL:
+        raw = sm.get_secret_value(SecretId="prod/invoice/db")["SecretString"]
+        _cache.update(value=json.loads(raw), at=time.time())
+    return _cache["value"]</code></pre>
+
+<h2>In a real system</h2>
+<p>Secrets and keys sit beside the services that use them. The app's role gets permission to read one secret and to decrypt with one key. Databases store encrypted data at rest using a KMS key, and TLS protects data in transit. The rotation job runs as a Lambda, updates the database user, then moves the label so the app reads the new password.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Services: Invoice API, Rotation Lambda
+tier Security: Secrets Manager, KMS key
+tier Data: Database, Encrypted bucket
+Invoice API -> Secrets Manager: read secret
+Rotation Lambda -> Secrets Manager: new version
+Secrets Manager -> KMS key: encrypt and decrypt
+Rotation Lambda -> Database: change password
+Invoice API -> Database: connect with TLS
+Invoice API -> Encrypted bucket: data key via KMS
+@hi KMS key
+</pre><figcaption>Figure. Secrets Manager and KMS sit between the services and the data. Rotation changes the database password, and the apps read the new value.</figcaption></figure>
+<p><b>How it scales.</b> KMS has per-account request quotas that are shared across callers, so a hot path that decrypts on every request can hit them. Cache data keys and secret values for a short time. Secrets Manager charges per secret and per API call, so one secret per service is cheaper than thousands.</p>
+<p><b>How it fails.</b> The common failures are a key policy that forgets the application role, a rotation that changes the password before the app restarts, and a KMS key that is disabled or scheduled for deletion. Deleted KMS keys have a waiting period, but the data they protect is gone once it is deleted.</p>
+<p><b>How you monitor it.</b> Use CloudTrail for every decrypt and secret read, alarm on <code>AccessDenied</code> from KMS, watch rotation failures in Secrets Manager events, and check throttling metrics on KMS.</p>
+<div class="mine"><b>From my projects: VoiceLens</b> The VoiceLens AWS setup used Terraform with RDS and CloudWatch. My sources do not say which secrets store or key the project used, so describe that only from your own memory. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How did the app get its database password in your projects, and where was it stored? Have the store, the rotation approach and the key policy ready to explain from memory.</div>
+
+<h3>Going deeper</h3>
+<p><b>Key policies and grants.</b> A key policy is the primary access document for a KMS key, and IAM policies can only grant access when the key policy allows the account to use IAM. Grants are a second mechanism, often used by AWS services to get temporary access for one operation.</p>
+<p><b>Multi-Region keys.</b> KMS can create keys that share a key ID and material across regions, so a secret encrypted in one region can be decrypted in another. Use them for disaster recovery, not as a default.</p>
+<p><b>Encryption context.</b> Pass a map of key-value pairs to encrypt and decrypt calls. The same map must be given to decrypt, so a ciphertext cannot be moved to a different purpose.</p>
+
+<h2>Design it</h2>
+<p>The design is a small set of objects: a key, a secret, a data key, and a service that reads them.</p>
+<figure class="dg" data-type="class"><pre>
+class KmsKey
+  + key_id: string
+  + key_policy: Policy
+  + enable_rotation: bool
+interface SecretStore
+  + get_secret(name): Secret
+class Secret
+  + name: string
+  + current_version: string
+  + rotate(): void
+class EnvelopeCipher
+  + encrypt(plaintext): Blob
+  + decrypt(blob): bytes
+class Blob
+  + encrypted_key: bytes
+  + nonce: bytes
+  + ciphertext: bytes
+SecretStore <|.. Secret
+EnvelopeCipher ..> KmsKey : uses
+Blob *-- EnvelopeCipher : produces
+Secret ..> KmsKey : encrypted by
+</pre><figcaption>Figure. An envelope cipher uses a KMS key for data keys, and a secret store returns secrets that KMS keeps encrypted at rest.</figcaption></figure>
+<pre><code class="yaml">kms_key:
+  alias: alias/invoice-data
+  rotation: annual (automatic)
+  key_policy: account admins manage; invoice-api role may Decrypt and GenerateDataKey
+secret:
+  name: prod/invoice/db
+  kms_key: alias/invoice-data
+  rotation: every 30 days via rotate-db Lambda
+  readers: invoice-api role (GetSecretValue)</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Secrets Manager</td><td>DB credentials and API keys that need rotation</td><td>Per secret per month plus per API call</td></tr>
+<tr><td>SSM Parameter Store</td><td>Plain config and simple secrets without rotation</td><td>Standard tier is free; rotation is not built in</td></tr>
+<tr><td>Customer managed KMS key</td><td>You need control of the key policy and rotation</td><td>Per key per month plus per request</td></tr>
+</tbody>
+</table>
+<p>Use Secrets Manager for credentials that must rotate, Parameter Store for simple settings, and a customer managed KMS key whenever you need to control who can decrypt your data.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: secrets in code or images.</b> A password in a Dockerfile or a repo stays in history forever. Fix: read the secret at runtime from Secrets Manager, and rotate anything that was exposed.</div>
+<div class="trap"><b>Pitfall: IAM allows Decrypt, key policy does not.</b> The call fails with AccessDenied even though IAM looks right. Fix: add the role to the key policy, or grant it through a grant.</div>
+<div class="trap"><b>Pitfall: rotation breaks the app.</b> A rotation that changes the password before the app reads the new value causes login errors. Fix: use the managed rotation strategies and make the app re-read the secret after a failed login.</div>
+<div class="trap"><b>Pitfall: KMS throttling on hot paths.</b> Decrypting on every request hits per-account quotas. Fix: cache data keys and secret values for a few minutes.</div>
+<div class="trap"><b>Pitfall: deleting a KMS key.</b> Scheduled deletion waits 7 to 30 days, but after that the data is unrecoverable. Fix: disable first, watch for failures, and delete only after you are sure.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>KMS keys never leave KMS in plain form; you use them to create and unwrap data keys.</li>
+<li>Envelope encryption: encrypt data with a data key, and store the data key encrypted under the KMS key.</li>
+<li>A KMS key's key policy must allow the principal; an IAM allow alone is not enough.</li>
+<li>Keep secrets in Secrets Manager or Parameter Store, never in code, images or repos.</li>
+<li>Secrets Manager rotates database credentials and keeps old versions for a safe switch.</li>
+<li>Cache secret values and data keys briefly to avoid throttling and extra cost.</li>
+<li>CloudTrail records every decrypt and secret read.</li>
+</ul></div>
+<details class="quiz"><summary>What is envelope encryption?</summary><p>Data is encrypted with a data key, and the data key is encrypted with a KMS key. Only the encrypted data key is stored with the data.</p></details>
+<details class="quiz"><summary>Why does KMS use data keys rather than encrypting large files directly?</summary><p>KMS encrypts small payloads only. A data key lets the app encrypt any amount of data locally and keeps the master key inside KMS.</p></details>
+<details class="quiz"><summary>What is a key policy?</summary><p>The primary access document for a KMS key. It says which accounts and principals may use or manage the key, and IAM allows only work alongside it.</p></details>
+<details class="quiz"><summary>Why can an IAM allow for kms:Decrypt still fail?</summary><p>The KMS key's key policy or a grant must also allow the principal. Without that, the call is denied.</p></details>
+<details class="quiz"><summary>How does Secrets Manager rotation avoid downtime?</summary><p>It keeps old and new versions with labels such as AWSPREVIOUS and AWSCURRENT, so apps that re-read the secret can switch without a restart.</p></details>
+<details class="quiz"><summary>Secrets Manager or Parameter Store for a database password?</summary><p>Secrets Manager, because it rotates database credentials automatically. Parameter Store suits plain settings that do not need rotation.</p></details>
+<details class="quiz"><summary>What should an app do with a secret it reads?</summary><p>Cache it in memory for a short time, never write it to logs or disk, and refresh it when a login fails.</p></details>
+<details class="quiz"><summary>What is the effect of disabling a KMS key?</summary><p>Every decryption that needs it fails immediately, which is useful to stop access quickly without losing the key.</p></details>
+<details class="quiz"><summary>What does an encryption context do?</summary><p>It adds authenticated key-value pairs to encrypt and decrypt calls, so decryption fails if the context does not match.</p></details>
+<details class="quiz"><summary>How would you prove who read a secret last week?</summary><p>Search CloudTrail for GetSecretValue and Decrypt events on that secret and key, filtered by time.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/overview.html">What is AWS Key Management Service?</a>, AWS KMS Developer Guide</li>
+<li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html">AWS KMS concepts</a>, AWS KMS Developer Guide</li>
+<li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html">Key policies in AWS KMS</a>, AWS KMS Developer Guide</li>
+<li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#enveloping">Envelope encryption</a>, AWS KMS Developer Guide</li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html">What is AWS Secrets Manager?</a>, AWS Secrets Manager User Guide</li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html">Rotate AWS Secrets Manager secrets</a>, AWS Secrets Manager User Guide</li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html">AWS Systems Manager Parameter Store</a>, AWS Systems Manager User Guide</li>
+</ul>

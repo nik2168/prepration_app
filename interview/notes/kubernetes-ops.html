@@ -1,0 +1,249 @@
+<p class="key">Interviewers check that you can ship a new version with no downtime (rolling update, probes and a disruption budget), roll back quickly when it goes wrong, and scale pods and nodes for load. Expect "how do you deploy without downtime?" and "a pod keeps getting OOMKilled" as scenarios, and a question on liveness vs readiness as the warm-up.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of changing the tyres on a moving bus. You do not stop the bus. You fit one new tyre, check it holds, then swap the next one, and keep a spare set ready in case the new ones are wrong. A Kubernetes <b>rolling update</b> does the same with pods: it starts new ones, waits until they are ready, then stops old ones, a few at a time.</div>
+<div class="def"><b>Definition</b> A rolling update replaces a Deployment's pods gradually, keeping a set number of pods available and ready throughout. Probes decide when a pod is healthy enough to receive traffic, a PodDisruptionBudget limits how many pods voluntary actions may remove, and the HorizontalPodAutoscaler changes the replica count from load.</div>
+<ul>
+<li><b>Rolling update (default):</b> new pods come up before old ones are removed, so there is no full outage if the new version is fine.</li>
+<li><b>Readiness:</b> a pod gets traffic only when its readiness probe passes. This is what makes a rolling update safe.</li>
+<li><b>Rollback:</b> the Deployment keeps the old ReplicaSet, so <code>kubectl rollout undo</code> goes back in one command.</li>
+<li><b>Scaling:</b> the HPA changes replicas from CPU, memory or custom metrics; the cluster autoscaler or Karpenter adds nodes when pods cannot fit.</li>
+<li><b>Helm:</b> a package manager that fills in templates with values, so one chart can deploy to dev, staging and production.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Liveness probe</h3><p>Asks "is this container stuck?" If it fails, the kubelet <b>restarts the container</b>. Use it to catch a deadlock, not a slow dependency.</p></div>
+<div><h3>Readiness probe</h3><p>Asks "can this pod serve traffic now?" If it fails, the pod is removed from Service endpoints but <b>not restarted</b>. It is also what gates a rolling update.</p></div>
+<div><h3>Startup probe</h3><p>Holds off the other two until the app has started. Use it for slow boots (large models, cache warm-up) so liveness does not kill a pod that is still loading.</p></div>
+<div><h3>Requests and limits</h3><p>Requests are what the scheduler reserves and what the HPA compares with. Limits are a ceiling: CPU above it is throttled, and memory above it gets the container OOMKilled (exit code 137).</p></div>
+<div><h3>HorizontalPodAutoscaler</h3><p>Changes a Deployment's replica count between a minimum and a maximum, to hold a metric near a target such as 70% CPU of the requests.</p></div>
+<div><h3>PodDisruptionBudget</h3><p>Sets how many pods may be down during <b>voluntary</b> disruption (drain, upgrade). It does not protect against a node crash, which is involuntary.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Load -> HPA: CPU above target
+HPA -> Deployment: more replicas
+Deployment -> ReplicaSet: new version
+ReplicaSet -> Pod: start, probe
+Pod -> Service: readiness passes
+Pod --> Node autoscaler: no room, Pending
+@hi Deployment
+</pre><figcaption>Figure. Load drives the HPA, the Deployment and its ReplicaSets create pods, readiness controls traffic, and the node autoscaler adds machines if pods cannot fit.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>A rolling update from version 1.3.0 to 1.4.0, with 4 replicas, <code>maxSurge: 1</code> and <code>maxUnavailable: 0</code>:</p>
+<ol class="steps">
+<li><b>Change the template.</b> You apply a Deployment whose pod template now uses the image <code>orders-api:1.4.0</code>. The template hash changes, so the Deployment makes a new ReplicaSet.</li>
+<li><b>Surge.</b> The new ReplicaSet scales up by one pod, to 5 pods in total. <code>maxSurge</code> caps how many pods may exist above the desired count.</li>
+<li><b>Wait for ready.</b> The new pod must pass its readiness probe and stay ready for <code>minReadySeconds</code> before it counts as available. Until then, nothing old is removed.</li>
+<li><b>Retire the old.</b> One old pod is removed, and it gets SIGTERM and its termination grace period to finish requests. <code>maxUnavailable: 0</code> means the number of available pods never drops below 4.</li>
+<li><b>Repeat.</b> Steps 2 to 4 repeat until the new ReplicaSet has 4 ready pods and the old one has 0.</li>
+<li><b>Give up if stuck.</b> If the new pods never become ready within <code>progressDeadlineSeconds</code> (600 s by default), the Deployment's condition shows <i>ProgressDeadlineExceeded</i>. Nothing rolls back automatically; you decide.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Deployment, New RS, Old RS, Service
+@num
+Deployment -> New RS: scale up to 1 (surge)
+New RS -> Service: pod ready after probe
+Deployment -> Old RS: scale down to 3
+Deployment -> New RS: scale up to 2
+New RS -> Service: pod ready
+Deployment -> Old RS: scale down to 2
+== repeat until new = 4, old = 0 ==
+Deployment -> Old RS: scale down to 0
+</pre><figcaption>Figure. The Deployment moves replicas from the old ReplicaSet to the new one, a pod at a time, and only shifts traffic once a new pod is ready.</figcaption></figure>
+<p>Two settings control the pace, and they are often asked together. <code>maxSurge</code> allows extra pods (more capacity during the change, more cost). <code>maxUnavailable</code> allows missing pods (faster, but less capacity). Both default to 25 percent, rounded in different directions: surge rounds up and unavailable rounds down.</p>
+<div class="viz" data-viz="k8sroll"></div>
+
+<h3>Going deeper</h3>
+<p>The HPA computes <code>desired = ceil(current × currentMetric ÷ target)</code>, checked about every 15 seconds by default. It scales up quickly but scales down only after a stabilisation window of 300 seconds by default, to avoid flapping. CPU-based scaling needs CPU requests set on the containers, and the metrics come from metrics-server. Scaling on queue length or requests per second needs custom or external metrics through an adapter.</p>
+
+<h2>Hands-on</h2>
+<h3>A Deployment with probes, a zero-downtime rollout and an HPA</h3>
+<pre><code class="yaml">apiVersion: apps/v1
+kind: Deployment
+metadata: {name: orders}
+spec:
+  replicas: 4
+  progressDeadlineSeconds: 600
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector: {matchLabels: {app: orders}}
+  template:
+    metadata: {labels: {app: orders}}
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: orders-api:1.4.0
+          resources:
+            requests: {cpu: "250m", memory: "256Mi"}
+            limits: {memory: "512Mi"}
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            failureThreshold: 30
+            periodSeconds: 2
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /live, port: 8000}
+            periodSeconds: 10
+            failureThreshold: 3
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: orders-pdb}
+spec:
+  minAvailable: 3
+  selector: {matchLabels: {app: orders}}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: orders}
+spec:
+  scaleTargetRef:
+    {apiVersion: apps/v1, kind: Deployment, name: orders}
+  minReplicas: 4
+  maxReplicas: 12
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}</code></pre>
+<p>Note the split. <code>/live</code> should check only that the process is not stuck; <code>/ready</code> can check the database. A slow database then takes pods out of rotation instead of restarting them.</p>
+<h3>The commands people actually type</h3>
+<pre><code class="sh">kubectl apply -f orders.yaml
+kubectl rollout status deployment/orders   # waits for it
+kubectl rollout history deployment/orders
+kubectl rollout undo deployment/orders     # previous revision
+kubectl rollout undo deployment/orders --to-revision=3
+kubectl scale deployment/orders --replicas=6
+kubectl get hpa orders             # current vs target
+kubectl top pods -l app=orders                # needs metrics-server
+kubectl describe pod &lt;pod&gt; | grep -A3 "Last State"
+kubectl get pdb orders-pdb                    # allowed disruptions
+kubectl drain node-2 --ignore-daemonsets --delete-emptydir-data</code></pre>
+<p>Helm, to install and upgrade a chart with environment values:</p>
+<pre><code class="sh">helm upgrade --install orders ./chart -f values-prod.yaml
+helm history orders                 # every release, with status
+helm rollback orders 3              # back to release 3
+helm template ./chart -f values-prod.yaml | less   # render, check</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Delivery: Git repo, CI pipeline, Helm chart
+tier Cluster: Deployment, HPA, PodDisruptionBudget
+tier Pods: orders pods, payments pods
+tier Capacity: Node autoscaler, Node group
+tier Signals: Metrics server, Prometheus
+CI pipeline -> Helm chart: render values
+Helm chart -> Deployment: helm upgrade
+Deployment -> orders pods: rolling update
+HPA -> Deployment: scale replicas
+Metrics server -> HPA: CPU use
+Prometheus -> Node autoscaler: pending pods
+Node autoscaler -> Node group: add node
+@hi Deployment
+</pre><figcaption>Simplified. Git and CI describe the release, Helm renders it, the Deployment rolls it out, and metrics drive the HPA and the node autoscaler.</figcaption></figure>
+<p><b>How it scales.</b> Pods scale with the HPA, which needs requests set and a metric source. Nodes scale with the cluster autoscaler (it adds node-group capacity for Pending pods) or Karpenter (it picks an instance type for the pending pods). A PodDisruptionBudget stops a drain or an upgrade from taking too many pods at once.</p>
+<p><b>How it fails.</b> A rollout stalls when new pods fail readiness; the old pods keep serving, so users see no outage, but the deploy is stuck. A bad version that passes readiness but fails under load needs a rollback. An OOMKilled pod restarts with exit code 137 and a growing <code>restartCount</code>. A drain can block if a PodDisruptionBudget would be violated. HPA lag means a traffic spike can overload pods for about a minute before new ones are ready.</p>
+<p><b>How you monitor it.</b> Track rollout progress (<code>rollout status</code> in CI), the number of ready versus desired replicas, restart counts, HPA current versus desired, pods in Pending, and request latency and error rate per version during a deploy. Compare the error rate of the new ReplicaSet against the old one.</p>
+<p><b>Numbers to know.</b></p>
+<table>
+<thead><tr><th>Item</th><th>Default</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>maxSurge, maxUnavailable</td><td>25% each</td><td>Speed versus spare capacity</td></tr>
+<tr><td>progressDeadlineSeconds</td><td>600 s</td><td>When a stuck rollout is reported</td></tr>
+<tr><td>HPA sync</td><td>About 15 s</td><td>How often the HPA checks</td></tr>
+<tr><td>HPA scale-down window</td><td>300 s</td><td>Stops replica flapping</td></tr>
+<tr><td>Probe defaults</td><td>10 s period, 3 failures</td><td>How fast a bad pod is pulled out</td></tr>
+</tbody>
+</table>
+<div class="mine"><b>From my projects: VoiceLens</b> The VoiceLens AWS setup used ECS Fargate, where a service keeps a desired task count and replaces unhealthy tasks, which is the same idea as a Deployment. Explain that the rollout pattern and the probe design are the parts that carry over to Kubernetes. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How did VoiceLens deploy a new version (rolling, blue-green or otherwise), how many tasks did each service run, and what was the health check path? Fill in these from memory before an interview.</div>
+
+<h2>Design it</h2>
+<p>The objects behind a safe rollout, and how they depend on each other:</p>
+<figure class="dg" data-type="class"><pre>
+class Deployment
+  + strategy: RollingUpdate
+  + maxSurge: int
+  + maxUnavailable: int
+  + progressDeadlineSeconds: int
+class HorizontalPodAutoscaler
+  + minReplicas: int
+  + maxReplicas: int
+  + targetCPU: percent
+class PodDisruptionBudget
+  + minAvailable: int
+class Probe
+  + kind: liveness, readiness, startup
+  + periodSeconds: int
+  + failureThreshold: int
+class HelmRelease
+  + revision: int
+  + values: map
+Deployment *-- Probe : checks each pod
+HorizontalPodAutoscaler --> Deployment : scales
+PodDisruptionBudget ..> Deployment : limits evictions
+HelmRelease --> Deployment : renders
+</pre><figcaption>Simplified. The Deployment owns the probes; the HPA scales it; the PDB limits voluntary evictions; Helm renders and records each release.</figcaption></figure>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Strategy</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Rolling update</td><td>Most stateless services</td><td>Old and new versions run together</td></tr>
+<tr><td>Recreate</td><td>Cannot run two versions at once</td><td>Downtime while pods restart</td></tr>
+<tr><td>Blue-green</td><td>Instant switch and rollback</td><td>Double the capacity for the change</td></tr>
+<tr><td>Canary</td><td>Test on a slice of traffic</td><td>Needs a traffic router or service mesh</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with a rolling update and good readiness probes; it is the default for a reason. Use blue-green when a rollback must be instant and you can afford the spare capacity. Use canary when you need evidence from real traffic before a full rollout. Helm versus plain YAML is a separate choice: Helm adds templating and release history, and costs a learning curve and a dependency on the chart's shape.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: no readiness probe.</b> A pod is "Ready" as soon as its container starts, so traffic hits an app that is still loading and users see errors during every deploy. Fix: add a readiness probe that checks the app can serve requests.</div>
+<div class="trap"><b>Pitfall: liveness probe that checks the database.</b> A slow database makes every pod fail liveness and restart together, which is a self-inflicted outage. Fix: liveness checks the process only; put dependencies in readiness.</div>
+<div class="trap"><b>Pitfall: HPA with no CPU requests.</b> Utilisation is computed against requests, so with none set the HPA cannot act. Fix: set requests on every container.</div>
+<div class="trap"><b>Pitfall: a PodDisruptionBudget that blocks every drain.</b> <code>minAvailable</code> equal to the replica count means no pod can be evicted, so upgrades hang. Fix: leave at least one pod of headroom, or use <code>maxUnavailable: 1</code>.</div>
+<div class="trap"><b>Pitfall: OOMKilled read as a restart glitch.</b> A pod that restarts with exit 137 is hitting its memory limit, and each restart drops in-flight requests. Fix: check the memory trend, fix the leak or raise the limit, and do not just let it restart.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A rolling update adds new pods first and removes old ones only as new pods become ready.</li>
+<li><code>maxSurge</code> and <code>maxUnavailable</code> control the pace; both default to 25 percent.</li>
+<li>Readiness controls traffic and gates rollouts; liveness restarts stuck containers only.</li>
+<li>A startup probe protects slow boots from being killed by liveness.</li>
+<li><code>kubectl rollout undo</code> returns to the previous ReplicaSet; the history is kept.</li>
+<li>Kubernetes does not roll back by itself; a stuck rollout reports ProgressDeadlineExceeded.</li>
+<li>The HPA scales replicas on a metric against requests; it needs metrics-server and requests set.</li>
+<li>A PodDisruptionBudget limits voluntary evictions, not node crashes.</li>
+<li>The cluster autoscaler or Karpenter adds nodes when pods are Pending.</li>
+<li>Helm renders templates with values per environment and records each release for rollback.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between liveness and readiness?</summary><p>A failing liveness probe restarts the container. A failing readiness probe removes the pod from Service endpoints without restarting it. Liveness detects stuck processes; readiness decides whether the pod can take traffic.</p></details>
+<details class="quiz"><summary>How do you deploy a new version without downtime?</summary><p>Use a rolling update with readiness probes, <code>maxUnavailable: 0</code> and a surge. New pods start first, traffic only goes to ready pods, and old pods are removed one at a time. A PodDisruptionBudget protects against drains during the rollout.</p></details>
+<details class="quiz"><summary>What do maxSurge and maxUnavailable control?</summary><p>maxSurge is how many pods may exist above the desired count during the rollout. maxUnavailable is how many may be missing below it. Together they set speed against spare capacity.</p></details>
+<details class="quiz"><summary>How do you roll back a bad Deployment?</summary><p><code>kubectl rollout undo deployment/name</code> returns to the previous ReplicaSet, or <code>--to-revision</code> picks a specific one. For Helm, <code>helm rollback</code> returns to an earlier release.</p></details>
+<details class="quiz"><summary>What is a startup probe for?</summary><p>It holds off liveness and readiness until the app has started. Slow-starting apps are protected from being killed by a liveness check that runs before they are ready.</p></details>
+<details class="quiz"><summary>How does the HPA decide how many replicas to run?</summary><p>It computes desired = ceil(current × current metric ÷ target), within min and max replicas. It checks about every 15 seconds and waits 300 seconds before scaling down by default.</p></details>
+<details class="quiz"><summary>What does a PodDisruptionBudget protect against?</summary><p>Voluntary disruptions such as kubectl drain and node upgrades, which go through the eviction API. It does not stop a node crash, which is involuntary.</p></details>
+<details class="quiz"><summary>A pod keeps getting OOMKilled. How do you diagnose it?</summary><p>Check the restart count, the exit code 137 and the Last State reason in <code>describe</code>, and the memory trend in metrics. Then find the leak, or set a higher limit after checking the app's real working set.</p></details>
+<details class="quiz"><summary>What does a cluster autoscaler react to?</summary><p>Pods stuck in Pending because no node has room for their requests. It adds nodes to a node group and removes underused ones. Karpenter does the same by choosing suitable instance types directly.</p></details>
+<details class="quiz"><summary>What does Helm add on top of plain YAML?</summary><p>Templates filled from values files per environment, packaged as charts, and release history with rollback. The cost is a templating layer to read and maintain.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments: rolling update</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/">Liveness, readiness and startup probes</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/run-stateless-application-deployment/">Run a stateless application with a Deployment</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions and PodDisruptionBudgets</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource management for containers</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/">Determine the reason for pod failure</a>, Kubernetes docs</li>
+<li><a href="https://helm.sh/docs/">Helm documentation</a>, Helm project</li>
+<li><a href="https://karpenter.sh/docs/">Karpenter documentation</a>, Karpenter project</li>
+</ul>

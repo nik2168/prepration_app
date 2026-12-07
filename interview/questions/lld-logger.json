@@ -1,0 +1,181 @@
+[
+ {
+  "id": "lld-logger-01",
+  "q": "Design a logging framework.",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Start with a Logger that owns a chain of handlers. Each handler has a level and a formatter and writes what it should, then passes the record on. The logger drops events below its level before doing any work. Name the Chain of Responsibility and the Strategy for formatting, then the lock per sink.",
+  "long": "<p>Start with the requirements: five levels, named loggers, several sinks with their own levels, pluggable formats, and safety under threads. Then the classes. <code>Logger</code> checks its own level and builds a <code>LogRecord</code>. It hands the record to the head of a handler chain. Each <code>Handler</code> checks its own level, formats the record with its <code>Formatter</code>, writes it under its own lock, and calls <code>next.handle()</code>.</p><p>Say why the chain: sinks are independent, so each decides for itself, and adding one means linking a handler. Say why Strategy for formatting: plain text and JSON are interchangeable, so the handler receives a formatter and never branches on the format.</p><p>Close with the two things interviewers probe: thread safety (one lock per sink, so lines never interleave) and slow sinks (a bounded queue and a background thread).</p>",
+  "followups": [
+   "Where does the level check happen, and why there?",
+   "How would you add a remote HTTP sink?"
+  ],
+  "mistakes": [
+   "Putting one global lock on the logger, so a slow file blocks the console",
+   "Formatting inside the lock, which makes every write slower"
+  ],
+  "sources": [
+   {
+    "label": "awesome-low-level-design",
+    "url": "https://github.com/ashishps1/awesome-low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "System design: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Low level design interview questions 2026",
+    "url": "https://papersadda.com/article/low-level-design-interview-questions-2026/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 3
+ },
+ {
+  "id": "lld-logger-02",
+  "q": "What is the difference between a logger's level and a handler's level?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 0,
+  "short": "The logger's level is the first filter: events below it are dropped before any work. Each handler's level is a second filter for its own output. A console at INFO and a file at WARNING can share one logger.",
+  "long": "<p>Two filters, two purposes. The logger's level decides which events exist at all. A DEBUG call on a logger at INFO costs one comparison and nothing else, so code can keep debug calls.</p><p>The handler's level decides which events reach one destination. A console handler at INFO shows operational lines; a file handler at WARNING keeps only problems. One event can reach some sinks and not others.</p><p>The rule to remember: a record must pass the logger's level and the handler's level to be written by that handler. If a line is missing from the file but present on the console, check the handler's level, not the logger's.</p>",
+  "followups": [
+   "What if the logger is at ERROR and the handler at DEBUG?"
+  ],
+  "mistakes": [
+   "Setting the level only on the handler, so the logger still builds every debug record"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-logger-03",
+  "q": "Why is a chain of responsibility a good fit for log sinks?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Each sink is independent: it has its own level, format and destination. A chain lets each one decide and pass the record on, so a new sink is one more link. The pattern also lets a sink stop the chain if it needs to.",
+  "long": "<p>In a chain, every handler gets the same record in the same order. The first handler checks its level and writes. It then calls the next handler, and so on. Nothing in the logger knows how many sinks exist.</p><p>Adding a sink means creating one more object and linking it. Removing one means unlinking it. The logger's code does not change. This is the central claim of the pattern: the sender does not know the receivers.</p><p>Be honest about the cost: a chain runs in a fixed order and a slow link delays the links after it. That is why the background-queue fix exists. Also note that Python's <code>logging</code> module does not stop the chain by default; records propagate to parent loggers unless you turn that off.</p>",
+  "followups": [
+   "Could you use Observer instead? What changes?"
+  ],
+  "mistakes": [
+   "Calling every sink from the logger's loop, which is a chain with the logic in the wrong place"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-logger-04",
+  "q": "Two threads log to the same file at the same moment. What goes wrong, and how do you fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 5,
+  "short": "Their writes can interleave, so one line contains parts of two messages. Hold a lock around each write in the file handler, so each line is written whole. Keep the formatting outside the lock to keep the critical section short.",
+  "long": "<p>A single <code>write()</code> call is not guaranteed to be atomic across threads for every stream type, and a log line is often formatted and written in several steps. Two threads can then produce a line that mixes their text, or can lose a flush.</p><p>The fix is one <code>threading.Lock</code> per sink. The handler formats the record first, outside the lock, then takes the lock, writes the complete line and flushes. The lock belongs to the file, so the console is not blocked by file writes.</p><p>Mention the second layer too: if many processes write to the same file, a lock inside one process does not help. Use one file per process, or a log shipper that reads each process's file.</p>",
+  "followups": [
+   "Does the lock have to be per logger or per sink?",
+   "What about multiple processes?"
+  ],
+  "mistakes": [
+   "Assuming print() or write() is always safe across threads for any amount of text"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-logger-05",
+  "q": "Why should a slow sink not slow down the request thread?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 5,
+  "short": "A file on a slow disk or an HTTP call to a log collector blocks the thread that logged. Put the record on a bounded queue and let one background thread write to the sinks. Decide what happens when the queue is full: drop the newest and count the drops, or block briefly.",
+  "long": "<p>Logging sits inside request handling, so a slow log write slows every request. A remote collector that is down can add seconds to each call if the handler waits for a timeout.</p><p>The standard fix is a queue with a worker. The request thread only does <code>put_nowait()</code>. A background thread takes records off the queue and calls the sinks. Python's <code>logging.handlers.QueueHandler</code> and <code>QueueListener</code> implement this shape.</p><p>The policy for a full queue is the real design choice. Dropping the newest keeps requests fast but loses lines, so count the drops and log the count. Blocking keeps every line but can stall requests. Pick by what the log is for: audit logs should not drop, debug logs can.</p>",
+  "followups": [
+   "How do you flush the queue at shutdown?",
+   "Why build the record before queueing it?"
+  ],
+  "mistakes": [
+   "Making the queue unbounded, so a slow sink eats all the memory"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-logger-06",
+  "q": "How would you change the output from plain text to JSON without touching the call sites?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Make the format a Strategy. Define a Formatter interface with one format(record) method, implement PlainFormatter and JsonFormatter, and give each handler its formatter at setup time. The call sites only pass a level and a message.",
+  "long": "<p>The call sites should not know about formats. They call <code>logger.info('order placed')</code>. The format is a property of the sink, so it is set when the sink is created: <code>ConsoleHandler(formatter=JsonFormatter())</code>.</p><pre><code class=\"py\">class JsonFormatter:\n    def format(self, record):\n        return json.dumps({\"level\": record.level.name, \"msg\": record.message})</code></pre><p>Two sinks can use two formats at once: JSON to a file for a log search tool, plain text to the console for a developer. That is impossible if the format is a flag inside the logger.</p>",
+  "followups": [
+   "Where would you add a field such as the request ID?"
+  ],
+  "mistakes": [
+   "Adding an if format == 'json' branch inside every log call"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-logger-07",
+  "q": "How would you let one module log at DEBUG while everything else stays at WARNING?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Give loggers dotted names and a tree. Look up the nearest named ancestor that has a level, so payments.retry can be DEBUG while the root stays at WARNING. Cache the lookup per logger.",
+  "long": "<p>Name loggers by module path: <code>payments</code>, <code>payments.retry</code>. Each logger may have a level. When a logger has no level of its own, it inherits the level of its nearest ancestor that has one. The root has a level, so nothing is unset.</p><p>This is the model Python's <code>logging</code> module uses. Records also propagate to the handlers of ancestors, so a root console handler sees the children's records, unless a child stops propagation.</p><p>Say the cost: the lookup walks up the tree, so cache the effective level on the logger and clear the cache when a level changes.</p>",
+  "followups": [
+   "What happens when a level is changed at runtime?"
+  ],
+  "mistakes": [
+   "Setting DEBUG on the root, which turns on every module's debug output"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-logger-08",
+  "q": "Write the core of the Logger: check the level, build a record, and pass it to the chain.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Check the level first and return early. Only then build the LogRecord and call handler.handle(record). Keep the level check as the first line so filtered events cost one comparison.",
+  "long": "<p>The method is short on purpose:</p><pre><code class=\"py\">def log(self, level, message):\n    if level &lt; self.level or self.handler is None:\n        return False\n    self.handler.handle(LogRecord(level, self.name, message))\n    return True</code></pre><p>Explain each line. The early return means a filtered event never allocates a record, which matters on hot paths. The record is created here, in the calling thread, so its timestamp is correct. The handler chain decides the rest.</p>",
+  "followups": [
+   "Why is the record immutable?"
+  ],
+  "mistakes": [
+   "Building the record and formatting the string before checking the level"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-logger-09",
+  "q": "How would you keep passwords, card numbers and OTPs out of the logs?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Redact in one place, before the record fans out to sinks: a filter or formatter that masks known patterns and known field names. Do not rely on each sink or each call site to remember.",
+  "long": "<p>Two defences. First, do not log sensitive values at the call site: log an order ID, not the card. Second, a central filter masks what slips through, such as a token inside an error message. Mask by field name for structured logs and by pattern (for example, a 16-digit number) for free text.</p><p>Put the filter before fan-out. If each sink redacts, a new sink can forget, and a copy of the raw line may already have been written by another sink. Test the filter with a list of known bad strings.</p>",
+  "followups": [
+   "Pattern matching misses some values. What else would you do?"
+  ],
+  "mistakes": [
+   "Redacting only in the file sink, so the console still shows the card number"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

@@ -1,0 +1,252 @@
+<p class="key">Interviewers check four things: that you keep one long-lived connection per user and route messages between servers, that you guarantee order and no duplicates, that you handle the offline user with store-and-forward and push, and that you can size the system with real numbers. Expect a full "design WhatsApp" round, with ordering, receipts and group fan-out as the follow-ups.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a Diwali sweet-shop counter that never closes. Each customer stands at the counter and waits for their order, and the shop passes messages between people across the counter in the right order. If a customer has left the shop, the shop keeps the note and tells the phone (a push notification) that a note is waiting. Chat is that counter, built for millions of customers at once.</div>
+<div class="def"><b>Definition</b> A chat system delivers messages between users in near real time over long-lived connections (usually WebSockets), stores every message durably, keeps each conversation in order, reports delivery and read receipts, and sends push notifications to users who are offline.</div>
+<ul>
+<li><b>Connections:</b> each online user holds one WebSocket to a gateway server. A WebSocket is a single two-way connection over HTTP upgrade (RFC 6455).</li>
+<li><b>Routing:</b> a registry maps each user to the gateway that holds their connection, so a message can be sent to the right server.</li>
+<li><b>Order:</b> messages are ordered per conversation, not across the whole system. Give each conversation a sequence number.</li>
+<li><b>Receipts:</b> sent (reached the server), delivered (reached the device), read (the user saw it).</li>
+<li><b>Offline users:</b> store the message and send a push notification. Deliver when the device reconnects.</li>
+</ul>
+
+<h2>Requirements</h2>
+<h3>Functional</h3>
+<ul>
+<li>One-to-one and group chat (group size up to about 256 members, illustrative).</li>
+<li>Real-time delivery to online users, and delivery later for offline users.</li>
+<li>Sent, delivered and read receipts, and typing indicators (best effort).</li>
+<li>Message history, synced across a user's devices.</li>
+<li>Media (images, voice notes, documents) up to a size limit, sent by reference.</li>
+</ul>
+<h3>Non-functional</h3>
+<ul>
+<li><b>Latency:</b> a message reaches an online recipient in under a second at the 99th percentile, within one region.</li>
+<li><b>Durability:</b> a message the server accepted is never lost. Duplicates must be harmless.</li>
+<li><b>Ordering:</b> messages in one conversation appear in the same order for every member.</li>
+<li><b>Availability:</b> the system stays up through a gateway failure; a user reconnects and catches up.</li>
+<li><b>Scale:</b> about 50 million daily active users (illustrative) and peaks several times the average.</li>
+</ul>
+<h3>Out of scope</h3>
+<ul>
+<li>Voice and video calls (a different media stack, WebRTC).</li>
+<li>Search and backups (mention as follow-ups).</li>
+</ul>
+<p>Ask first: is this one-to-one, group, or both? Is end-to-end encryption required? Is history kept forever, or for a time? Each answer changes the store and the key design.</p>
+
+<h2>Estimates</h2>
+<p>Assume 50 million daily active users, 40 messages sent per user per day, and about 200 bytes per stored message. These are illustrative numbers. Say so, then do the arithmetic.</p>
+<p class="eq"><span>50 M × 40 messages</span> = <b>2 billion messages a day</b></p>
+<p class="eq"><span>2 B ÷ 86,400 s</span> ≈ <b>23,000 messages/s</b> on average, <b>about 70,000/s</b> at a 3× peak</p>
+<p class="eq"><span>2 B × 200 bytes</span> = <b>400 GB a day</b>, about <b>730 TB over 5 years</b></p>
+<p class="eq"><span>730 TB × 3 replicas</span> ≈ <b>2.2 PB</b> stored</p>
+<p class="eq"><span>50 M DAU × 20% online at peak</span> = <b>10 M connections</b></p>
+<p class="eq"><span>10 M ÷ 100,000 connections per gateway</span> ≈ <b>100 gateways</b>, plan 150 for headroom</p>
+<p>The 100,000 connections per gateway is a planning figure. Memory per idle connection and the kernel's limits decide the real number, so say you would load-test it.</p>
+<div class="ex"><b>Example</b> "About 70,000 messages a second at peak means the write path is the first limit, so I would batch writes per conversation and keep the store partitioned by conversation." That sentence tells the interviewer which part to design hardest.</div>
+
+<h2>API</h2>
+<pre><code class="sh"># Connect once, then exchange JSON frames over the socket
+GET /v1/socket   Upgrade: websocket   Authorization: Bearer &lt;token&gt;
+
+# Client -&gt; server: send a message
+{"type": "msg", "client_id": "c-7f3a", "conv": "conv_981",
+ "body": "Are we still on for 7?", "media": null}
+
+# Server -&gt; client: ack, with the server-assigned ID and order number
+{"type": "ack", "client_id": "c-7f3a", "msg_id": 1837264, "seq": 412}
+
+# Server -&gt; client: a new message
+{"type": "msg", "msg_id": 1837265, "conv": "conv_981", "seq": 413, "from": "u_22"}
+
+# Client -&gt; server: read receipt up to a sequence number
+{"type": "read", "conv": "conv_981", "up_to_seq": 413}
+
+# REST, for history and media
+GET /v1/conversations/conv_981/messages?before_seq=413&amp;limit=50
+POST /v1/media/upload-url   -&gt; signed URL for direct upload to object storage</code></pre>
+<p>The <code>client_id</code> is made on the device. If the network drops after the server saved the message but before the ack arrived, the client resends with the same <code>client_id</code>, and the server returns the existing message instead of saving a copy. That is how the system stays correct when retries happen.</p>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Store</th><th>Key</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td>messages</td><td>partition: conv_id; clustering: seq</td><td>Body, sender, msg_id, created_at</td></tr>
+<tr><td>conversations</td><td>conv_id</td><td>Members, last_seq, created_at</td></tr>
+<tr><td>receipts</td><td>conv_id, user_id</td><td>Last read seq and last delivered seq</td></tr>
+<tr><td>presence (Redis)</td><td>user_id</td><td>Gateway ID, last heartbeat (time to live)</td></tr>
+<tr><td>inbox (per user)</td><td>user_id; clustering: seq</td><td>Pointers to undelivered messages</td></tr>
+</tbody>
+</table>
+<pre><code class="sql">-- One partition per conversation: reading a chat is one range scan
+CREATE TABLE messages (
+  conv_id    BIGINT      NOT NULL,
+  seq        BIGINT      NOT NULL,   -- per-conversation order
+  msg_id     BIGINT      NOT NULL,   -- time-sortable, unique
+  sender_id  BIGINT      NOT NULL,
+  client_id  TEXT        NOT NULL,   -- for idempotent retries
+  body       TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (conv_id, seq),
+  UNIQUE (conv_id, client_id)
+);</code></pre>
+<p>A wide-column store such as Cassandra fits this shape well: the partition key is the conversation, and the clustering key is the sequence number. The unique constraint on <code>(conv_id, client_id)</code> makes retries safe.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Phone app, Web app
+tier Edge: Load balancer, Connection gateways
+tier Services: Chat service, Group service, Receipt service
+tier Async: Message bus, Push sender
+tier Data: Messages store, Presence registry, Media store
+Phone app -> Load balancer: WebSocket
+Web app -> Load balancer: WebSocket
+Load balancer -> Connection gateways: sticky route
+Connection gateways -> Chat service: send msg
+Chat service -> Messages store: write, assign seq
+Chat service --> Message bus: new message event
+Message bus --> Connection gateways: deliver to recipient's gateway
+Message bus --> Push sender: user offline
+Push sender --> Phone app: push, via FCM or APNs
+Connection gateways -> Presence registry: where is user?
+Receipt service -> Messages store: update receipts
+Phone app -> Media store: upload media (signed URL)
+Chat service = assigns order and IDs
+@hi Chat service
+</pre><figcaption>Figure. A message enters through a gateway, is saved with its order number, and is then routed to the recipient's gateway, or pushed if the recipient is offline.</figcaption></figure>
+<p>The gateways hold the sockets and nothing else. The chat service owns order and storage. The bus is the seam between them, so either side can scale or restart on its own.</p>
+
+<h2>Deep dives</h2>
+
+<h3>1. Routing a message to the right gateway</h3>
+<p>A message for Asha must reach the gateway that holds Asha's socket. Keep a registry in Redis: <code>user_id</code> to gateway ID, with a time to live that the gateway refreshes with each heartbeat. When the connection closes or the heartbeat stops, the entry expires and the user is offline.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Sender app, Gateway A, Chat service, Registry, Gateway B
+@num
+Sender app -> Gateway A: msg to Asha
+Gateway A -> Chat service: save and assign seq
+Chat service -> Registry: where is Asha?
+Registry --> Chat service: Gateway B
+Chat service --> Gateway B: deliver event
+Gateway B --> Sender app: ack via A (msg saved)
+== Asha offline ==
+Chat service -> Registry: where is Asha?
+Registry --> Chat service: none
+Chat service -> Push: send push
+</pre><figcaption>Figure. The registry lookup decides between a live delivery and a push. The sender's ack comes once the message is saved, not once it is delivered.</figcaption></figure>
+<p>Use the message bus, not Redis pub/sub, for this hop when messages must not be lost. Redis pub/sub is fire-and-forget: a message sent while the subscriber is down is gone. Pub/sub is fine for presence and typing, which can be dropped.</p>
+
+<h3>2. Order, duplicates and receipts</h3>
+<ul>
+<li><b>Order per conversation.</b> One writer owns each conversation's sequence (a partition leader or a single service instance per conversation). It assigns <code>seq = last_seq + 1</code> in one atomic step. Every member sees the same order, because they all sort by <code>seq</code>.</li>
+<li><b>No global order.</b> Two conversations do not need to be ordered against each other. Do not promise global order; it would need one writer for everything.</li>
+<li><b>No duplicates.</b> The <code>client_id</code> with a unique key makes a resend a no-op. The server returns the existing message.</li>
+<li><b>Receipts.</b> Sent means the server saved it and acked the sender. Delivered means the recipient's device acked the event. Read means the user opened the chat, and the client sent <code>up_to_seq</code>. Store the highest sequence each member has read, not one flag per message.</li>
+</ul>
+<div class="trap"><b>Pitfall: sorting by time</b> Clocks on phones and servers disagree, so two messages can arrive "out of order" by timestamp. Sort by the per-conversation sequence number that the server assigned, and show the device time only as a label.</div>
+
+<h3>3. Offline users, store and forward, and push</h3>
+<p>The message is always saved first. Delivery to an offline user is a pointer in their inbox plus a push notification. The push itself carries no secret content: it says "New message from Asha", and the app fetches the body when it opens. This keeps the push providers from seeing message text when you use end-to-end encryption.</p>
+<ol class="steps">
+<li>Save the message with its sequence number.</li>
+<li>Look up the recipient in the registry. If online, deliver over the socket.</li>
+<li>If offline, add a pointer to the recipient's inbox and send a push through FCM (Android and web) or APNs (Apple devices).</li>
+<li>On reconnect, the client sends its last seen sequence per conversation; the server returns everything after it, in order.</li>
+</ol>
+<p>Push delivery is best effort. Providers can delay or drop it, so the app must catch up on its own when it opens, and never depend on the push for correctness.</p>
+
+<h3>Going deeper: the catch-up on reconnect</h3>
+<p>A phone loses signal in a lift, comes back five minutes later, and must show every message it missed, in order, without duplicates. The client keeps one cursor per conversation: the last sequence number it stored. On reconnect it asks for everything after that cursor.</p>
+<pre><code class="py">def catch_up(store, user_id, cursors):
+    """cursors: {conv_id: last_seq_on_device}. Returns new messages per chat."""
+    out = {}
+    for conv_id in store.conversations_for(user_id):
+        after = cursors.get(conv_id, 0)
+        rows = store.messages_after(conv_id, after, limit=200)
+        if rows:
+            out[conv_id] = rows              # already sorted by seq
+    return out
+
+# Client side: store by (conv_id, seq) so a replay is harmless
+seen = set()
+def on_message(msg):
+    key = (msg["conv"], msg["seq"])
+    if key in seen:
+        return                               # duplicate from a retry
+    seen.add(key)
+    save_locally(msg)
+    cursors[msg["conv"]] = max(cursors.get(msg["conv"], 0), msg["seq"])</code></pre>
+<p>Two details matter. The cursor moves only when a message is stored on the device, so a crash mid-sync re-fetches the gap. And the limit (200 here) is paged: a user who was away for a week gets pages of messages, not one huge response.</p>
+<div class="ex"><b>Example</b> Asha's phone last saw seq 410 in conv_981. After reconnect it asks for seq greater than 410, gets 411 to 419, stores them, and moves its cursor to 419. A message 420 that arrived during the sync is then fetched by the next call.</div>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Gateways:</b> stateless except for their sockets. A gateway crash drops its connections; clients reconnect with backoff (not all at once, or the reconnect storm takes down the next gateway), and catch up from their last sequence.</li>
+<li><b>Large groups:</b> do not push one event per member on every message at 256 members. Fan out through the bus by gateway: one event per gateway, and the gateway delivers to its local members.</li>
+<li><b>Presence:</b> heartbeats every 20 to 30 seconds, with a time to live. Do not broadcast every presence change to every contact; send presence only when a chat is open, which cuts the fan-out a lot.</li>
+<li><b>Storage:</b> partition by conversation, so a chat's reads and writes stay on one node. Add replicas across zones, and move old history to cheaper storage.</li>
+<li><b>Store down:</b> the write fails, and the client keeps the message in its outbox and retries with the same <code>client_id</code>. Nothing is lost and nothing is duplicated.</li>
+<li><b>Monitoring:</b> end-to-end delivery latency (send time to receive time), delivery rate per receipt state, reconnect rate, push success rate, and per-partition write latency.</li>
+</ul>
+<div class="mine"><b>From my projects: Brihat Infotech</b> The live session platform used Socket.IO events for live sessions on a Node.js backend, together with REST APIs, authentication and multi-tenant, role-based authorisation. The lesson is the one in this design: keep the socket layer thin, and enforce access and room membership on the server. In an interview, say "the socket is a transport; the server decides who may join a room." <a data-proj="brihat">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How many concurrent live-session users did the Socket.IO platform carry, and how did you handle a reconnect? Have the numbers ready, or say you do not know them.</div>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Use when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>WebSocket</td><td>Two-way, low-latency chat</td><td>One connection per user; gateways must scale</td></tr>
+<tr><td>Long polling</td><td>Fallback where sockets are blocked</td><td>More requests, higher latency</td></tr>
+<tr><td>Redis pub/sub</td><td>Presence and typing, drops are fine</td><td>No persistence; lost if no subscriber</td></tr>
+<tr><td>Message bus (Kafka)</td><td>Routing that must not lose messages</td><td>More operations to run</td></tr>
+<tr><td>Wide-column store</td><td>Huge write volume, reads by conversation</td><td>Limited queries; design the keys first</td></tr>
+</tbody>
+</table>
+<p>Pick WebSockets for the live path, a durable bus for routing, and a conversation-partitioned store for history. Use pub/sub only for data you can lose. Pick long polling only as a fallback for networks that block sockets, because the same design works with both.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>How do you guarantee order across devices?</b> Each device syncs by sequence number from the server, so all devices show the same order. Local timestamps are not used.</li>
+<li><b>What about end-to-end encryption?</b> The clients encrypt with keys the server does not hold; the server routes and stores ciphertext. WhatsApp's approach follows the Signal protocol. The server cannot search or read bodies, so search runs on the device.</li>
+<li><b>How do you show "typing"?</b> Best effort over pub/sub, throttled to one event every few seconds. It can be lost without harm.</li>
+<li><b>How do you handle a user with 10 devices?</b> Each device has its own socket and its own read cursor; the registry maps the user to several gateways.</li>
+<li><b>How do you delete a message for everyone?</b> Write a tombstone with a new sequence number, so every client removes the body on its next sync.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>One WebSocket per online user, to a stateless gateway.</li>
+<li>A Redis registry maps each user to a gateway, with a time to live.</li>
+<li>Save every message before you ack; the ack means "saved", not "delivered".</li>
+<li>Assign a per-conversation sequence number in one writer; order is per conversation.</li>
+<li>A client ID with a unique key makes retries safe.</li>
+<li>Delivered and read receipts are cursors, not one flag per message.</li>
+<li>Offline users get an inbox pointer and a push that carries no secret body.</li>
+<li>Use a durable bus for routing; pub/sub only for data you can lose.</li>
+<li>Partition history by conversation; scale on writes at peak.</li>
+<li>Fan out large groups per gateway, not per member.</li>
+</ul></div>
+<details class="quiz"><summary>Why does the server ack the sender before delivery?</summary><p>The ack means the message is saved, so it survives a crash. Delivery to the recipient is a separate step, with its own receipt.</p></details>
+<details class="quiz"><summary>How does the server know which gateway holds a user's socket?</summary><p>A registry, often in Redis, maps the user to the gateway ID with a time to live that heartbeats refresh.</p></details>
+<details class="quiz"><summary>How do you keep messages in order?</summary><p>One writer assigns a sequence number per conversation, and clients sort by it. Global order across all chats is not needed.</p></details>
+<details class="quiz"><summary>How are duplicate sends prevented when the network drops?</summary><p>The client sends a client ID with each message, and a unique key on it makes a resend return the existing message.</p></details>
+<details class="quiz"><summary>Why is Redis pub/sub not enough for message routing?</summary><p>It does not persist messages. A message sent while the subscriber is down is lost.</p></details>
+<details class="quiz"><summary>How do you store read receipts efficiently?</summary><p>As a cursor per member per conversation: the highest sequence number read, not a flag on every message.</p></details>
+<details class="quiz"><summary>What does an offline user get?</summary><p>The message is already saved. The user gets an inbox pointer and a push notification, and catches up by sequence when they reconnect.</p></details>
+<details class="quiz"><summary>What should a push notification contain?</summary><p>A short alert with no secret body. The app fetches the content after it opens, so push providers never need the message text.</p></details>
+<details class="quiz"><summary>How do you fan out a message to a group of 256?</summary><p>Publish one event per gateway on the bus, and let each gateway deliver to its local members, instead of one event per member.</p></details>
+<details class="quiz"><summary>Why partition the messages table by conversation?</summary><p>A chat's reads and writes then stay on one partition, so history loads with one range scan and ordering is local.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455: The WebSocket Protocol</a>, IETF</li>
+<li><a href="https://redis.io/docs/latest/develop/interact/pubsub/">Pub/Sub</a>, Redis documentation (no persistence for pub/sub messages)</li>
+<li><a href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a>, Apache Software Foundation</li>
+<li><a href="https://cassandra.apache.org/doc/latest/">Apache Cassandra documentation</a>, Apache Software Foundation (partition and clustering keys)</li>
+<li><a href="https://blog.twitter.com/engineering/en_us/a/2010/announcing-snowflake">Announcing Snowflake</a>, Twitter Engineering (time-sortable unique IDs)</li>
+<li><a href="https://firebase.google.com/docs/cloud-messaging">Firebase Cloud Messaging</a>, Google</li>
+<li><a href="https://developer.apple.com/documentation/usernotifications">User Notifications</a>, Apple Developer documentation (APNs)</li>
+<li><a href="https://signal.org/docs/">Signal protocol documentation</a>, Signal</li>
+<li><a href="https://socket.io/docs/v4/">Socket.IO documentation</a></li>
+</ul>

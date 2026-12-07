@@ -1,14 +1,242 @@
+<p class="key">Interviewers check that you can read a model's errors, not just its score. They look for three things: that you can derive precision, recall and F1 from a confusion matrix without notes, that you know why accuracy fails on rare events, and that you can say which metric matches a business cost. For regression they check that you know what each error measure penalises. Expect "your model is 99% accurate, is it good?" in the first two minutes.</p>
+
 <h2>In one minute</h2>
-<p>Evaluate on data representative of future use. Choose metrics that match the costs of errors and inspect behavior across cohorts.</p>
-<div class="ex"><b>Example</b> For 10 real defects, 8 found, and 4 false alarms, recall is 8/10 and precision is 8/12. A threshold can trade one for the other.</div>
-<figure class="dg" data-type="flow"><pre>Model scores -&gt; Choose a threshold
-Choose a threshold -&gt; Predicted positive: Above threshold
-Predicted positive -&gt; True or false positive
-Choose a threshold -&gt; Predicted negative: Below threshold
-Predicted negative -&gt; True or false negative</pre><figcaption>How the threshold changes the outcome</figcaption></figure>
+<div class="easy"><b>In simple words</b> A smoke alarm can be "right" 99% of the time by never ringing in a house that never burns. That score is useless. Metrics ask a sharper question: when the alarm rings, is there really a fire (precision), and of all the fires, how many did it catch (recall)?</div>
+<div class="def"><b>Definition</b> For a classifier, <b>precision</b> is the share of predicted positives that are truly positive, and <b>recall</b> is the share of actual positives that the model finds. <b>F1</b> is their harmonic mean. For regression, error metrics measure how far predictions are from actual values in the target's own units.</div>
+<ul>
+<li><b>Start from the confusion matrix.</b> Four counts: true positive (TP), false positive (FP), false negative (FN), true negative (TN). Every classification metric comes from them.</li>
+<li><b>Accuracy lies on rare classes.</b> If 1% of cases are positive, always saying "no" scores 99%.</li>
+<li><b>Precision and recall trade off.</b> Lowering the threshold catches more positives (recall up) and adds false alarms (precision down).</li>
+<li><b>ROC-AUC ranks, it does not pick a cutoff.</b> It is the chance a random positive gets a higher score than a random negative. Use PR-AUC when positives are rare.</li>
+<li><b>Regression: RMSE punishes big misses;</b> MAE treats all misses equally. Both are in the target's units, which makes them easy to explain.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<h3>The confusion matrix</h3>
+<table>
+<thead><tr><th>Actual \ Predicted</th><th>Predicted positive</th><th>Predicted negative</th></tr></thead>
+<tbody>
+<tr><td>Actually positive</td><td>TP, correct alarm</td><td>FN, missed case</td></tr>
+<tr><td>Actually negative</td><td>FP, false alarm</td><td>TN, correct all-clear</td></tr>
+</tbody>
+</table>
+<div class="cards">
+<div><h3>Precision</h3><p><b>TP / (TP + FP)</b>. Of the emails I flagged as spam, how many really were? Precision is about trust in a positive prediction.</p></div>
+<div><h3>Recall</h3><p><b>TP / (TP + FN)</b>, also called sensitivity or true positive rate. Of the real spam, how much did I catch? Recall is about not missing positives.</p></div>
+<div><h3>F1</h3><p><b>2 × P × R / (P + R)</b>. The harmonic mean is low unless both are high, so it rewards balance. It ignores TN, which is why it suits rare positives. F-beta weights recall more when beta is above 1.</p></div>
+<div><h3>ROC-AUC</h3><p>Plot the true positive rate against the false positive rate (FP / (FP + TN)) at every threshold. The area under that curve is 0.5 for random scores and 1.0 for perfect ranking.</p></div>
+<div><h3>PR-AUC</h3><p>The area under the precision-recall curve. Its baseline is the positive rate, so at 1% positives a random model scores about 0.01. It is far more sensitive than ROC-AUC when positives are rare.</p></div>
+<div><h3>Calibration</h3><p>A calibrated model that says 0.8 is right about 80% of the time. AUC does not measure this. Log loss and the Brier score do, and matter when the probability feeds a price or a decision.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+Pick a metric
+  Classification?
+    Classes balanced, errors cost the same: accuracy
+    Rare positives: precision, recall, F1, PR-AUC
+    Ranking quality, threshold free: ROC-AUC
+    Probability matters: log loss, Brier score
+  Regression?
+    Outliers matter a lot: RMSE
+    Outliers should not dominate: MAE
+    Compare to a mean baseline: R-squared
+@hi Rare positives
+</pre><figcaption>Figure. The decision starts from the class balance and from which error costs more; the metric follows from that.</figcaption></figure>
+
+<h3>Regression metrics</h3>
+<ul>
+<li><b>MAE</b> (mean absolute error): average size of the miss, in the target's units. Robust to outliers.</li>
+<li><b>MSE</b> (mean squared error): averages the squared miss. Big misses dominate.</li>
+<li><b>RMSE</b> (root mean squared error): the square root of MSE, so it is back in the target's units and still punishes large errors.</li>
+<li><b>R-squared</b>: the share of variance explained, <b>1 − SS_res / SS_tot</b>. It is 0 for a model that always predicts the mean. On held-out data it can be negative.</li>
+<li><b>MAPE</b> (mean absolute percentage error): intuitive as a percentage, but it breaks when actual values are zero or near zero.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>From raw scores to a decision, step by step.</p>
+<ol class="steps">
+<li><b>Get scores.</b> Most classifiers output a probability or score per row. Scores are not decisions yet.</li>
+<li><b>Choose a threshold.</b> Predict positive when the score is at or above the cutoff. The default 0.5 is only a convention; it is rarely the right cutoff for a rare class.</li>
+<li><b>Count the four outcomes.</b> Build the confusion matrix at that threshold: TP, FP, FN, TN.</li>
+<li><b>Compute the ratio metrics.</b> Precision, recall, F1, accuracy and specificity all come from those four counts.</li>
+<li><b>Sweep thresholds for threshold-free metrics.</b> ROC-AUC and PR-AUC summarise the whole curve, so they do not depend on one cutoff.</li>
+<li><b>Pick the operating point.</b> Choose the threshold that meets the business rule, for example "recall at least 0.9" or "precision at least 0.8", and report the other metric at that point.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Model scores = probability per row
+Threshold = cutoff you choose
+Counts = TP, FP, FN, TN
+Ratios = precision, recall, F1
+Curves = ROC-AUC, PR-AUC over all cutoffs
+Operating point = cutoff that meets the rule
+Scores --> Threshold -> Counts -> Ratios
+Counts -> Operating point
+@hi Threshold
+</pre><figcaption>Figure. A threshold turns scores into counts; the ratios and curves are two ways to read those counts.</figcaption></figure>
+
+<h3>Worked example: 1,000 emails, 50 spam</h3>
+<p>The model flags 60 emails as spam. 40 of them really are spam, so TP = 40 and FP = 20. It misses 10 spam emails, so FN = 10, and the other 930 legitimate emails are TN = 930. Then:</p>
+<p class="eq"><span>Accuracy</span> = (40 + 930) / 1000 = <b>0.97</b></p>
+<p class="eq"><span>Precision</span> = 40 / (40 + 20) = <b>0.667</b></p>
+<p class="eq"><span>Recall</span> = 40 / (40 + 10) = <b>0.80</b></p>
+<p class="eq"><span>F1</span> = 2 × 0.667 × 0.80 / (0.667 + 0.80) = <b>0.727</b></p>
+<p>The accuracy of 0.97 looks strong, but a model that flags nothing scores 0.95 here. The precision and recall show the real picture: one in three flags is wrong, and one in five spam emails gets through.</p>
+
+<figure class="ch" data-type="bar" data-x="Model" data-y="Score"><pre>
+x: Always not fraud, Model A, Model B
+Accuracy: 0.99, 0.991, 0.985
+Recall: 0.00, 0.35, 0.78
+</pre><figcaption>Figure. Illustrative numbers for a 1% fraud rate. Accuracy barely separates the three; recall shows which one finds fraud.</figcaption></figure>
+<h3>Going deeper: how the thresholds move the numbers</h3>
+<p>Each threshold gives one (precision, recall) point. Plotting them traces the precision-recall curve. The chart below is illustrative: it shows the typical shape, where recall falls and precision rises as the cutoff goes up.</p>
+<figure class="ch" data-type="line" data-x="Threshold" data-y="Score"><pre>
+x: 0.1, 0.3, 0.5, 0.7, 0.9
+Precision: 0.41, 0.55, 0.68, 0.80, 0.91
+Recall: 0.98, 0.93, 0.85, 0.70, 0.45
+</pre><figcaption>Figure. Illustrative numbers for one classifier. Raising the threshold buys precision and pays in recall; the right point depends on the cost of each error.</figcaption></figure>
+<p>Why ROC-AUC can flatter a rare-class model: its false positive rate divides by all the negatives. With 99% negatives, a large number of false alarms still gives a small FPR, so the curve looks good. PR-AUC divides by the predicted positives and shows the damage directly.</p>
+
+<p>Log loss scores the probabilities themselves. It is the average of <b>−[y·log(p) + (1 − y)·log(1 − p)]</b>, so a confident wrong answer costs far more than an unsure one. A model that says 0.99 and is wrong is punished hard. Log loss and the Brier score (the mean squared error of the probability) matter when the number feeds a price, a bid or a risk limit. A well-ranked model can still have poor calibration, so check both.</p>
+<p>For several classes, the same counts work per class. Macro averaging takes the mean of the per-class F1 scores; micro averaging pools all the TP, FP and FN counts first. On a dataset where one class is rare, macro F1 shows the rare class's weakness, while micro F1 mostly reflects the common classes.</p>
+
 <h2>Hands-on</h2>
-<pre><code class="py">tp, fp, fn = 8, 4, 2
-precision = tp / (tp + fp)  # 0.667
-recall = tp / (tp + fn)     # 0.8</code></pre>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Using overall accuracy to judge performance on a rare class.</div>
+<p>This script computes every metric in the worked example and the regression example. Install with <code>pip install scikit-learn numpy</code>.</p>
+<pre><code class="py">from sklearn.metrics import (confusion_matrix, accuracy_score,
+    precision_score, recall_score, f1_score, roc_auc_score,
+    mean_absolute_error, mean_squared_error, r2_score)
+import numpy as np
+
+y_true = [1] * 50 + [0] * 950        # 50 spam, 950 not spam
+y_pred = [1] * 40 + [0] * 10 + [1] * 20 + [0] * 930
+print(confusion_matrix(y_true, y_pred))
+print("accuracy ", accuracy_score(y_true, y_pred))
+print("precision", round(precision_score(y_true, y_pred), 3))
+print("recall   ", recall_score(y_true, y_pred))
+print("f1       ", round(f1_score(y_true, y_pred), 3))
+print("all-legit accuracy:", 950 / 1000)
+
+print("ROC-AUC", roc_auc_score([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8]))
+
+actual = [100, 200, 300]
+pred = [110, 190, 330]
+print("MAE ", round(mean_absolute_error(actual, pred), 2))
+print("MSE ", round(mean_squared_error(actual, pred), 2))
+print("RMSE", round(np.sqrt(mean_squared_error(actual, pred)), 2))
+print("R2  ", round(r2_score(actual, pred), 3))</code></pre>
+<pre><code class="txt">[[930  20]
+ [ 10  40]]
+accuracy  0.97
+precision 0.667
+recall    0.8
+f1        0.727
+all-legit accuracy: 0.95
+ROC-AUC 0.75
+MAE  16.67
+MSE  366.67
+RMSE 19.15
+R2   0.945</code></pre>
+<p>The confusion matrix prints rows as actual and columns as predicted, so the top-left is TN and the bottom-right is TP. The regression example uses three rows: the errors are +10, −10 and +30, so MAE is 16.67 while RMSE is 19.15, which is pulled up by the single +30 miss.</p>
+
+<h3>Threshold and ROC points</h3>
+<pre><code class="py">from sklearn.metrics import roc_curve, roc_auc_score
+
+y = [0, 0, 1, 1]
+s = [0.1, 0.4, 0.35, 0.8]
+fpr, tpr, thr = roc_curve(y, s)
+for a, b, c in zip(fpr, tpr, thr):
+    print(f"fpr={a:.1f} tpr={b:.1f} threshold={c:.2f}")
+print("AUC", roc_auc_score(y, s))</code></pre>
+<pre><code class="txt">fpr=0.0 tpr=0.0 threshold=inf
+fpr=0.0 tpr=0.5 threshold=0.80
+fpr=0.5 tpr=0.5 threshold=0.40
+fpr=0.5 tpr=1.0 threshold=0.35
+fpr=1.0 tpr=1.0 threshold=0.10
+AUC 0.75</code></pre>
+<p>Each row of the output is one threshold. Lowering the threshold moves right and up on the ROC curve. The area under those points is 0.75, the same as the ranking view: 3 of the 4 positive-negative pairs are ordered correctly.</p>
+
+<h2>In a real system</h2>
+<p>Metrics in production are a plan, not a single number. Compute them on a fixed held-out set and on a recent sample, because a score that held last quarter can drop as users and data change. Slice the numbers by segment (language, region, device, customer size) so a good average does not hide a failing group. Keep the threshold in configuration so it can change without a redeploy.</p>
+<ul>
+<li><b>Scale:</b> metrics are cheap to compute from logged predictions and outcomes. The hard part is the label: outcomes can arrive days later, so the most recent window has few labels.</li>
+<li><b>Failure modes:</b> the label definition changes, a class mix shifts, or a threshold is moved and nobody re-checks recall. Each shows up as a metric that moves while the code does not.</li>
+<li><b>Monitoring:</b> track precision and recall at the live threshold per segment, the positive rate of predictions, and the score distribution. Alert on drops against a baseline window.</li>
+</ul>
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Quantity</th><th>Range</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>ROC-AUC</td><td>0.5 to 1.0</td><td>0.5 is random ranking</td></tr>
+<tr><td>R-squared</td><td>At most 1.0</td><td>0 is the mean baseline</td></tr>
+<tr><td>PR-AUC baseline</td><td>The positive rate</td><td>1% positives gives about 0.01</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>R²</span> = 1 − (sum of squared errors) / (sum of squared deviations from the mean)</p>
+
+<h2>Design it</h2>
+<p>An evaluation module needs three parts: one function that turns a confusion matrix into metrics, one that sweeps thresholds, and one that reports metrics per segment. Keeping them separate lets you change the operating point without touching the model.</p>
+<figure class="dg" data-type="class"><pre>
+class ConfusionCounts
+  + tp: int
+  + fp: int
+  + fn: int
+  + tn: int
+class Evaluator
+  + at_threshold(scores, labels, cut): ConfusionCounts
+  + sweep(scores, labels): List
+  + by_segment(rows, key): Report
+Evaluator ..> ConfusionCounts : returns
+</pre><figcaption>Figure. The evaluator produces counts; the metrics are computed from counts, so every report uses the same arithmetic.</figcaption></figure>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Metric</th><th>Choose when</th><th>Watch out for</th></tr></thead>
+<tbody>
+<tr><td>Accuracy</td><td>Classes are balanced and errors cost the same</td><td>Misleading on rare classes</td></tr>
+<tr><td>Precision, recall, F1</td><td>Rare positives, a clear cost for each error</td><td>Need a threshold; F1 hides which error is bigger</td></tr>
+<tr><td>ROC-AUC</td><td>Comparing rankings across thresholds</td><td>Looks good on rare classes</td></tr>
+<tr><td>PR-AUC</td><td>Rare positives, ranking quality matters</td><td>Baseline is the positive rate, so compare with it</td></tr>
+<tr><td>MAE or RMSE</td><td>Regression, in the target's units</td><td>RMSE is pulled by outliers; MAE is not</td></tr>
+</tbody>
+</table>
+<p>To pick, write the costs first: what does a false alarm cost, and what does a miss cost? If misses are worse, favour recall and set a threshold that meets a recall floor. If false alarms are worse, favour precision. Report one threshold-free number for ranking and one operating-point number for the decision.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Reporting accuracy on a rare class</b> The trivial model scores the majority rate, so the number looks good while the model finds nothing. <b>Fix:</b> report recall and precision for the positive class, and the baseline next to them.</div>
+<div class="trap"><b>Pitfall: Trusting ROC-AUC alone on heavy imbalance</b> The large negative count keeps the false positive rate small, so the curve looks strong. <b>Fix:</b> add PR-AUC and precision at the operating threshold.</div>
+<div class="trap"><b>Pitfall: Keeping the 0.5 threshold</b> The default is a convention, not a fit to your costs. <b>Fix:</b> sweep thresholds on validation data and choose one that meets a stated precision or recall floor.</div>
+<div class="trap"><b>Pitfall: Averaging per-class scores without saying how</b> Macro averages give each class equal weight; micro averages pool counts and favour the big classes. <b>Fix:</b> name the averaging and report per-class numbers for the rare class.</div>
+<div class="trap"><b>Pitfall: MAPE with zeros, or R-squared on a new test set alone</b> MAPE divides by the actual value, so zeros break it. R-squared can go negative on held-out data. <b>Fix:</b> use MAE or RMSE with a zero-safe baseline, and read R-squared against the mean-prediction baseline.</div>
+<div class="mine"><b>From my projects: PGRS</b> I added a DeepEval prompt evaluation suite to the multilingual voice IVR. In the interview, say what each test scored, what counted as a pass, and how a regression in the suite would have been caught before release. <a data-proj="pgrs">Read the project</a>
+<div class="ex"><b>Prepare</b> Which metrics did the suite report, what were the pass thresholds, and how many test cases did it run? These details are not in the project notes, so have the numbers ready from memory.</div></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Every classification metric comes from TP, FP, FN and TN.</li>
+<li>Precision = TP / (TP + FP): trust in a positive prediction. Recall = TP / (TP + FN): how many positives you find.</li>
+<li>F1 is the harmonic mean of precision and recall, so it is low unless both are high.</li>
+<li>Accuracy is misleading on rare classes; always-no can score 99% at 1% positives.</li>
+<li>ROC-AUC is threshold-free ranking quality; PR-AUC is better when positives are rare.</li>
+<li>Choose the threshold from the cost of each error, not from the default 0.5.</li>
+<li>RMSE is in the target's units and punishes big misses; MAE treats all misses equally.</li>
+<li>R-squared is 0 at the mean baseline and can be negative on held-out data.</li>
+</ul></div>
+<details class="quiz"><summary>Define precision and recall in one line each.</summary><p>Precision is TP / (TP + FP): of the predicted positives, how many are real. Recall is TP / (TP + FN): of the real positives, how many the model finds.</p></details>
+<details class="quiz"><summary>What is F1, and why is it a harmonic mean?</summary><p>F1 = 2PR / (P + R). A harmonic mean is pulled toward the smaller value, so F1 is only high when both precision and recall are high. An arithmetic mean would let a very high value hide a very low one.</p></details>
+<details class="quiz"><summary>A model has 99% accuracy on a dataset with 1% positives. Is it good?</summary><p>Not by itself. Always predicting negative also scores 99%. Check recall and precision for the positive class and compare with the trivial baseline.</p></details>
+<details class="quiz"><summary>What does ROC-AUC measure?</summary><p>The probability that a random positive gets a higher score than a random negative. It is threshold-independent: 0.5 is random ranking and 1.0 is perfect ranking.</p></details>
+<details class="quiz"><summary>When is PR-AUC more informative than ROC-AUC?</summary><p>When positives are rare. ROC-AUC uses the false positive rate, whose denominator is the huge negative count, so it looks good even with many false alarms. PR-AUC uses precision and recall, which show the false alarms directly.</p></details>
+<details class="quiz"><summary>How does changing the threshold affect precision and recall?</summary><p>Raising the threshold makes the model more conservative: precision usually rises and recall falls. Lowering it does the reverse. The trade-off is set by the costs of false alarms and misses.</p></details>
+<details class="quiz"><summary>What is the difference between MAE and RMSE?</summary><p>Both are in the target's units. MAE averages absolute errors. RMSE squares errors before averaging and takes the root, so large misses weigh more. Use RMSE when big misses are especially bad, and MAE when outliers should not dominate.</p></details>
+<details class="quiz"><summary>What does R-squared of 0 mean?</summary><p>The model does no better than predicting the mean of the target. R-squared = 1 − SS_res / SS_tot, so a model that predicts the mean has SS_res equal to SS_tot and scores 0. On held-out data it can be negative.</p></details>
+<details class="quiz"><summary>Why is 0.5 a poor default threshold for a rare class?</summary><p>It is a convention. With rare positives, the scores are often low, so 0.5 can give high precision and very low recall. Choose the threshold on validation data to meet a stated recall or precision floor.</p></details>
+<details class="quiz"><summary>What is the difference between macro and micro averaging?</summary><p>Macro averages the per-class metric with equal weight per class, so a rare class counts as much as a common one. Micro pools the counts across classes first, so common classes dominate. Name which one you report.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://scikit-learn.org/stable/modules/model_evaluation.html">Metrics and scoring: quantifying the quality of predictions</a>, scikit-learn documentation</li>
+<li><a href="https://scikit-learn.org/stable/modules/generated/sklearn.metrics.confusion_matrix.html">confusion_matrix</a>, scikit-learn API reference</li>
+<li><a href="https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html">roc_auc_score</a>, scikit-learn API reference</li>
+<li><a href="https://scikit-learn.org/stable/modules/generated/sklearn.metrics.precision_recall_curve.html">precision_recall_curve</a>, scikit-learn API reference</li>
+<li><a href="https://scikit-learn.org/stable/modules/generated/sklearn.metrics.r2_score.html">r2_score</a>, scikit-learn API reference</li>
+<li><a href="https://developers.google.com/machine-learning/crash-course/classification/roc-and-auc">ROC and AUC</a>, Google Machine Learning Crash Course</li>
+<li><a href="https://developers.google.com/machine-learning/crash-course">Machine Learning Crash Course</a>, Google for Developers</li>
+</ul>

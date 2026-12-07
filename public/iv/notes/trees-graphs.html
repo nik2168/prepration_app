@@ -1,0 +1,283 @@
+<p class="key">Interviewers check three things: that you pick the right traversal (breadth-first for levels and fewest hops, depth-first for exploring everything and for answers that flow up from the children), that you guard every graph walk with a visited set, and that you can explain a cost of O(V + E) without hand-waving. A typical round has one tree question, one grid or "islands" question, and one ordering question on dependencies.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a company org chart and a city road map. The org chart is a tree: one boss at the top, every person reports to exactly one manager, and nobody reports in a circle. The road map is a graph: many roads, loops allowed, and if you do not remember the junctions you have already visited you drive round the same roundabout forever. A traversal is a plan for visiting every node exactly once, in a known order.</div>
+<div class="def"><b>Definition</b> A <b>tree</b> is a connected graph with no cycles; it has one root, and every other node has exactly one parent. A <b>graph</b> is a set of vertices joined by edges, which may be directed, weighted and may contain cycles. A <b>traversal</b> visits every vertex once. <b>BFS</b> (breadth-first search) walks level by level with a queue; <b>DFS</b> (depth-first search) goes as deep as it can first, using recursion or a stack.</div>
+<ul>
+<li><b>Tree shape:</b> a tree with n nodes has exactly n - 1 edges. A binary tree gives each node at most two children, called left and right.</li>
+<li><b>BFS</b> finds the fewest-edge path in an unweighted graph, because it reaches every node at distance d before any node at distance d + 1.</li>
+<li><b>DFS</b> is the natural choice for "explore everything", connected components, cycle detection and answers that a node builds from its children (tree height, subtree sums).</li>
+<li><b>Visited set:</b> any graph walk needs one, or it loops forever on a cycle. Trees have no cycles, but a naive walk can still go back to the parent, so pass the parent or only follow child pointers.</li>
+<li><b>Cost:</b> O(V + E) time for a full walk, where V is vertices and E is edges. Extra memory is the visited set plus the queue or stack.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Tree or graph?</h3><p>A tree is a graph that is <b>connected and acyclic</b>. Most "graph" interview problems are really a grid (each cell is a vertex, each neighbour up, down, left and right is an edge) or a dependency list (each task points at the tasks it waits for). Ask first: can I reach a node twice? If yes, you need a visited set.</p></div>
+<div><h3>Three orders of a tree</h3><p><b>Preorder</b> visits root, left, right. <b>Inorder</b> visits left, root, right, and on a binary search tree it returns the values in sorted order. <b>Postorder</b> visits left, right, root, so every child is finished before its parent, which is what you want when a parent needs its children's answers.</p></div>
+<div><h3>BFS: a queue</h3><p>Put the start in a <b>queue</b>. Take the front item, process it, and add its unvisited neighbours to the back. Items leave in the order they arrived, so each layer finishes before the next one starts. In Python use <b>collections.deque</b>, because <b>popleft</b> is O(1).</p></div>
+<div><h3>DFS: a stack or recursion</h3><p>Recursion uses the call stack for you. An explicit stack does the same job without the recursion limit. Either way, the walk goes down one branch to the end before it comes back up, which is why it can answer "what is the height below this node" in one pass.</p></div>
+<div><h3>Answers that flow up</h3><p>Many tree questions are a <b>post-order</b> walk where each call returns a small value (a height, a best sum, a yes or no) and also updates a best answer kept outside. Keep the two apart: the value you <b>return</b> must be a path that can be extended by the parent, and the value you <b>record</b> can use both children.</p></div>
+<div><h3>Adjacency list</h3><p>The usual graph shape is a dictionary from each vertex to the list of its neighbours. It takes O(V + E) space and lets you read a vertex's neighbours in time proportional to how many it has. A matrix takes V squared space, which is wasteful when the graph is sparse.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+1
+  2
+    4
+    5
+  3
+@hi 2
+</pre><figcaption>Figure. A binary tree. Preorder is 1 2 4 5 3, inorder is 4 2 5 1 3, postorder is 4 5 2 3 1. The highlighted node 2 has two children.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Every graph traversal, whether it is BFS, DFS or a topological sort, follows the same loop. Only the container and the order change.</p>
+<ol class="steps">
+<li><b>Model the input.</b> Turn the problem into vertices and edges. A grid becomes cells with four neighbours; a list of "task B needs task A" becomes a directed edge from A to B.</li>
+<li><b>Pick the container.</b> A queue for BFS (level order, fewest hops), a stack or recursion for DFS (deep first), a queue of zero-indegree nodes for Kahn's topological sort.</li>
+<li><b>Mark when you enqueue.</b> For BFS, mark a node visited the moment you add it, or the same node can sit in the queue many times. For DFS, mark when you enter the node.</li>
+<li><b>Process and expand.</b> Do the work for the node, then look at each neighbour and add only the ones not yet seen.</li>
+<li><b>Stop or answer.</b> A full walk ends when the container is empty. A search can stop early on the first match, which keeps BFS shortest-path answers correct.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Start A = queue [A]
+A -> B: level 1
+A -> C: level 1
+B -> D: level 2
+C -> D: already seen, skip
+D -> E: level 3
+@hi A
+</pre><figcaption>Figure. BFS from A reaches B and C first, then D once, then E. The second edge into D is skipped because D is already marked.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>Python first. Every block below was run with <code>python3 -I</code>, so the output shown is what you will see. The four problems are LeetCode-style: the statement, the idea, the code, the output, and the complexity. Keep the helper class and the sample tree in your head; the problems reuse them.</p>
+<pre><code class="sh">python3 -I tg.py    # runs the demos for problems 1 to 4</code></pre>
+<pre><code class="py">class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+</code></pre>
+
+<h3>Problem 1: Diameter of a binary tree (LeetCode 543)</h3>
+<p><b>Statement.</b> Return the length, in edges, of the longest path between any two nodes. The path may or may not pass through the root.</p>
+<p><b>Idea.</b> Every node is a possible top of the longest path. The path that bends at a node uses the tallest left branch plus the tallest right branch. So compute each node's height with a post-order walk, and at each node update a best value with <i>left + right</i>, but return only <i>1 + max(left, right)</i> to the parent, because a parent cannot use a path that bends twice.</p>
+<pre><code class="py">def diameter(root):
+    """Longest path in edges between any two nodes."""
+    best = 0
+
+    def height(node):
+        nonlocal best
+        if node is None:
+            return 0
+        left = height(node.left)
+        right = height(node.right)
+        best = max(best, left + right)  # path bending at this node
+        return 1 + max(left, right)
+
+    height(root)
+    return best</code></pre>
+<pre><code class="txt">Input: the sample tree above (1 with children 2 and 3; 2 with children 4 and 5)
+Longest path: 4 -> 2 -> 1 -> 3, which has 3 edges</code></pre>
+<pre><code class="txt">diameter: 3</code></pre>
+<p><b>Complexity.</b> O(n) time, because each node is visited once. O(h) space for the recursion, where h is the height; for a tree shaped like a linked list h is n.</p>
+
+<h3>Problem 2: Level order traversal (LeetCode 102)</h3>
+<p><b>Statement.</b> Return the values of a binary tree one level at a time, left to right.</p>
+<p><b>Idea.</b> BFS with a queue. Before you process a level, record how many nodes it has (<code>len(q)</code>), then pop exactly that many. Those popped nodes form one level, and their children form the next level. The inner <code>for _ in range</code> loop is the trick that keeps levels separate.</p>
+<pre><code class="py">def level_order(root):
+    if root is None:
+        return []
+    out, q = [], deque([root])
+    while q:
+        level = []
+        for _ in range(len(q)):
+            node = q.popleft()
+            level.append(node.val)
+            if node.left:
+                q.append(node.left)
+            if node.right:
+                q.append(node.right)
+        out.append(level)
+    return out</code></pre>
+<pre><code class="txt">level order: [[1], [2, 3], [4, 5]]</code></pre>
+<p><b>Complexity.</b> O(n) time. O(w) space, where w is the widest level, up to about n / 2 for a complete tree.</p>
+
+<h3>Problem 3: Number of islands (LeetCode 200)</h3>
+<p><b>Statement.</b> A grid of "1" (land) and "0" (water). Count the connected groups of land, where two cells touch if they share a side.</p>
+<p><b>Idea.</b> Each land cell is a vertex with up to four neighbours. Scan the grid; each time you meet unseen land, you have found a new island. Start a DFS (here with an explicit stack) from it, marking every land cell it reaches, so the same island is never counted twice. The <i>seen</i> set plays the role of the visited set; you can also overwrite visited land with "0" to save memory, but that changes the input, so say so if you do it.</p>
+<pre><code class="py">def num_islands(grid):
+    rows, cols = len(grid), len(grid[0])
+    seen = set()
+    count = 0
+    for r in range(rows):
+        for c in range(cols):
+            if grid[r][c] != "1" or (r, c) in seen:
+                continue
+            count += 1
+            seen.add((r, c))
+            stack = [(r, c)]
+            while stack:
+                y, x = stack.pop()
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    ny, nx = y + dy, x + dx
+                    if not (0 &lt;= ny &lt; rows and 0 &lt;= nx &lt; cols):
+                        continue
+                    if grid[ny][nx] == "1" and (ny, nx) not in seen:
+                        seen.add((ny, nx))
+                        stack.append((ny, nx))
+    return count</code></pre>
+<pre><code class="txt">islands: 3</code></pre>
+<p><b>Complexity.</b> O(R x C) time and space for a grid with R rows and C columns. A 1000 x 1000 grid has a million cells, which is fine in Python for one pass.</p>
+
+<h3>Problem 4: Course schedule order (LeetCode 210, Kahn's algorithm)</h3>
+<p><b>Statement.</b> There are n courses. Each prerequisite pair says one course must come before another. Return an order that respects all of them, or nothing if the prerequisites contain a cycle.</p>
+<p><b>Idea.</b> This is a <b>topological sort</b>. Count, for each course, how many prerequisites are still unfinished (its <i>indegree</i>). Put every course with indegree 0 in a queue. Take one out, add it to the answer, and reduce the indegree of the courses that wait for it. When one reaches 0, queue it. If you can output all n courses, the order is valid. If some course never reaches 0, the leftover courses wait on each other in a loop, so there is a cycle.</p>
+<figure class="dg" data-type="flow"><pre>
+C0 = no prerequisites
+C0 -> C1: must come first
+C0 -> C2: must come first
+C1 -> C3: must come first
+C2 -> C3: must come first
+@hi C0
+</pre><figcaption>Figure. Course 0 has indegree 0 and goes first. Course 3 waits for both 1 and 2, so its indegree starts at 2.</figcaption></figure>
+<pre><code class="py">def course_order(n, prereqs):
+    """Kahn's algorithm. Returns [] when there is a cycle."""
+    graph = [[] for _ in range(n)]
+    indeg = [0] * n
+    for after, before in prereqs:
+        graph[before].append(after)
+        indeg[after] += 1
+    q = deque(i for i in range(n) if indeg[i] == 0)
+    order = []
+    while q:
+        node = q.popleft()
+        order.append(node)
+        for nxt in graph[node]:
+            indeg[nxt] -= 1
+            if indeg[nxt] == 0:
+                q.append(nxt)
+    return order if len(order) == n else []</code></pre>
+<pre><code class="txt">course order: [0, 1, 2, 3]
+with cycle: []</code></pre>
+<p><b>Complexity.</b> O(V + E) time and space, where V is courses and E is prerequisites. Building the adjacency list and the indegree array each take one pass over the edges.</p>
+
+<div class="ex"><b>Example</b> Ask the interviewer whether the answer must be one specific order. Usually any valid order is accepted, and that is why the queue can be a plain FIFO. If they want the lexicographically smallest order, swap the queue for a min-heap; that is the link to the heaps topic.</div>
+
+<h3>Going deeper</h3>
+<p>Shortest paths on <b>weighted</b> graphs cannot use plain BFS, because a 10-edge path with cheap edges can beat a 2-edge path with expensive ones. Dijkstra's algorithm keeps a priority queue (a heap) of the best distance found so far. See <a data-topic="heaps">Heaps and top-k</a>. Plain BFS still works when every edge costs the same.</p>
+<p>Iterative DFS with an explicit stack is the standard fix for deep inputs. It reads the same as recursion, but the stack lives on the heap and the default Python recursion limit does not apply. Pairing a post-order value with an explicit stack needs a little more care: push a marker that says "children done" before the node.</p>
+
+<h2>In a real system</h2>
+<p>Trees and graphs are everywhere in production code, even when no one calls them that. A file system is a tree of directories. The DOM of a web page is a tree, and React builds its own tree of components. Build tools such as make and Bazel, and workflow schedulers such as Airflow, treat tasks as a directed acyclic graph (DAG): a job runs only after the jobs it depends on. Package managers solve a dependency graph, and access control is often a tree of roles that inherit permissions from parents. Social features such as "people you may know" run a BFS limited to two hops.</p>
+<p><b>Scaling.</b> A single machine can usually walk a graph of a few million edges in seconds. Beyond that, the graph is partitioned and each partition is walked on its own server, and the frontier of each BFS round is sent over the network. This is where graph databases and Pregel-style systems start.</p>
+<p><b>Failure modes.</b> A cycle that appears in a DAG (for example, a circular import or two jobs that depend on each other) breaks the whole schedule, so detect it at write time and reject the change. A huge recursion depth crashes a worker. A missing visited set makes a walk loop until a timeout.</p>
+<p><b>Monitoring.</b> Log the size of the graph walked, the time taken and the number of cycles found. For a scheduler, alert when the number of jobs stuck with indegree above zero for longer than normal stays high.</p>
+<table>
+<thead><tr><th>Operation</th><th>Cost</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Full BFS or DFS</td><td>O(V + E)</td><td>One visit per vertex and edge</td></tr>
+<tr><td>deque popleft / append</td><td>O(1)</td><td>Queue never shifts items</td></tr>
+<tr><td>list pop(0)</td><td>O(n)</td><td>Turns a BFS quadratic</td></tr>
+<tr><td>Default recursion limit</td><td>1000 frames</td><td>Deep trees need a stack</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The low-level view of a traversal library is small: a graph that stores neighbours, a tree node type, and two walks that share the same visited logic.</p>
+<figure class="dg" data-type="class"><pre>
+class TreeNode
+  + val: int
+  + left: TreeNode
+  + right: TreeNode
+class Graph
+  - adj: dict
+  - directed: bool
+  + add_edge(u, v)
+  + neighbors(u): list
+  + bfs(start): list
+  + dfs(start): list
+</pre><figcaption>Figure. Two small classes. The graph owns the walks, so the visited rule lives in one place.</figcaption></figure>
+<pre><code class="py">from collections import defaultdict, deque
+
+
+class Graph:
+    def __init__(self, directed=False):
+        self.adj = defaultdict(list)
+        self.directed = directed
+
+    def add_edge(self, u, v):
+        self.adj[u].append(v)
+        if not self.directed:
+            self.adj[v].append(u)
+
+    def bfs(self, start):
+        seen, order, q = {start}, [], deque([start])
+        while q:
+            u = q.popleft()
+            order.append(u)
+            for v in self.adj[u]:
+                if v not in seen:
+                    seen.add(v)
+                    q.append(v)
+        return order
+</code></pre>
+<p>Run on the edges A-B, A-C, B-D, C-D and D-E, <code>bfs("A")</code> returns <code>['A', 'B', 'C', 'D', 'E']</code>. A quick test like this is the kind of check to mention in an interview.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Choose it when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>BFS (queue)</td><td>Fewest hops, level by level, shortest unweighted path</td><td>Memory is the widest level</td></tr>
+<tr><td>DFS (recursion)</td><td>Components, paths, tree answers built from children</td><td>Depth limit on skewed input</td></tr>
+<tr><td>DFS (explicit stack)</td><td>Same as recursion, but deep input</td><td>A little more code</td></tr>
+<tr><td>Topological sort (Kahn)</td><td>Ordering dependencies, detecting cycles</td><td>Only works on directed acyclic graphs</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with the question, not the structure. "Shortest number of steps" means BFS. "Can I reach it, or how many pieces are there" means DFS or BFS, and either is fine; pick the one that you can write without a bug in five minutes. "Order these tasks" means topological sort. Say the complexity, say whether the graph is sparse, and say how you handle a cycle. A strong answer also names the recursion risk and the fix.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: no visited set on a graph</b> A cycle sends the walk round forever, or the queue grows without end. Fix: keep a seen set, and add a node to it when you enqueue it.</div>
+<div class="trap"><b>Pitfall: list.pop(0) as a queue</b> Removing from the front of a Python list shifts every item, so a BFS over a million nodes becomes quadratic. Fix: use collections.deque with popleft().</div>
+<div class="trap"><b>Pitfall: RecursionError on a deep tree</b> The default limit is 1000 frames (sys.getrecursionlimit()). A chain of 3000 nodes fails. The run above printed <code>skewed tree of 3000: RecursionError</code>. Fix: an explicit stack, or raise the limit only with care, because the C stack can still overflow.</div>
+<div class="trap"><b>Pitfall: marking visited too late in BFS</b> If you mark a node only when you pop it, the same node can be queued several times, and the level count goes wrong. Fix: mark it when you add it to the queue.</div>
+<div class="trap"><b>Pitfall: undirected edges added once</b> In an undirected graph, each edge must be stored in both directions, or a walk from the other end misses it. In a directed graph, storing both directions invents edges that do not exist. Fix: the flag in the Graph class above.</div>
+<div class="trap"><b>Pitfall: returning the wrong value up the tree</b> In the diameter problem the value returned to the parent must be one branch only. Returning left + right makes the parent count a path that bends twice. Fix: record left + right in the outside best, return 1 + max(left, right).</div>
+<div class="mine"><b>From my projects: Codespark Labs</b> I resolved circular dependencies between React components and cut page load times by 60% through memoisation, lazy loading and asset optimisation. A component import graph is a directed graph, and a cycle in it is exactly the "course schedule with a cycle" case above. The notes do not say how the cycle was found, so prepare that story. Say it as: "Components that import each other form a loop; I treated the imports as a directed graph and broke the loop by moving the shared code out." <a data-proj="codespark">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which imports formed the circle, and how did you find it: a build warning, a manual search, or a tool? Have one concrete example ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A tree is a connected graph with no cycles and n - 1 edges. A graph may have cycles, so it needs a visited set.</li>
+<li>BFS uses a queue and walks level by level; it gives the fewest-hop path on unweighted graphs.</li>
+<li>DFS uses recursion or a stack; it suits components, paths and answers that flow up from children.</li>
+<li>Use collections.deque for queues; list.pop(0) costs O(n) per call.</li>
+<li>Inorder on a binary search tree gives sorted order; postorder finishes children before parents.</li>
+<li>Topological sort (Kahn's algorithm) orders a directed acyclic graph; if you cannot output all vertices, there is a cycle.</li>
+<li>Every full walk costs O(V + E). Keep the visited rule in one place.</li>
+<li>Python's default recursion limit is 1000; deep trees need an explicit stack.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between a tree and a graph?</summary><p>A tree is a connected graph with no cycles, with one root and exactly n - 1 edges. A general graph can have cycles and several components, so any walk over it needs a visited set.</p></details>
+<details class="quiz"><summary>Why does BFS give the shortest path in an unweighted graph?</summary><p>It visits all nodes at distance d before any node at distance d + 1. The first time it reaches a node, it has used the fewest edges possible.</p></details>
+<details class="quiz"><summary>When would you pick DFS over BFS?</summary><p>When you need to explore everything (connected components, cycle detection), or when a node's answer is built from its children, such as height or a best path sum. Both are O(V + E).</p></details>
+<details class="quiz"><summary>Why must the queue in BFS be a deque?</summary><p>popleft on a deque is O(1). Removing from the front of a Python list with pop(0) shifts every element, which is O(n) per call and makes the whole walk quadratic.</p></details>
+<details class="quiz"><summary>What does inorder traversal of a binary search tree return?</summary><p>The values in sorted ascending order, because it visits the left subtree, then the node, then the right subtree.</p></details>
+<details class="quiz"><summary>How do you detect a cycle in a directed graph with Kahn's algorithm?</summary><p>Run the algorithm. If the number of vertices output is less than n, the leftover vertices never reach indegree 0, which means they wait on each other in a cycle.</p></details>
+<details class="quiz"><summary>Why does the diameter function return 1 + max(left, right) but record left + right?</summary><p>The parent can only extend one branch, so the return value uses the taller side. The path that bends at this node uses both sides, so it is recorded in the outside best value.</p></details>
+<details class="quiz"><summary>What is the default recursion limit in CPython, and what do you do about it?</summary><p>It is 1000 frames, from sys.getrecursionlimit(). For deep inputs, convert the recursion to an explicit stack instead of raising the limit.</p></details>
+<details class="quiz"><summary>What is the cost of a full BFS or DFS, and why?</summary><p>O(V + E) time: each vertex is processed once and each edge is looked at a constant number of times. Extra space is O(V) for the visited set and the queue or stack.</p></details>
+<details class="quiz"><summary>When is an adjacency list better than an adjacency matrix?</summary><p>For sparse graphs, where E is much smaller than V squared. The list uses O(V + E) space; a matrix uses O(V squared) even when most cells are empty.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/collections.html#collections.deque">collections: deque</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/sys.html#sys.getrecursionlimit">sys.getrecursionlimit</a>, Python documentation</li>
+<li><a href="https://wiki.python.org/moin/TimeComplexity">Time Complexity of Python operations</a>, Python wiki</li>
+<li><a href="https://en.wikipedia.org/wiki/Tree_traversal">Tree traversal</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Breadth-first_search">Breadth-first search</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Depth-first_search">Depth-first search</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Topological_sorting">Topological sorting</a>, Wikipedia (Kahn's algorithm)</li>
+<li><a href="https://leetcode.com/problems/diameter-of-binary-tree/">Diameter of Binary Tree (LeetCode 543)</a>, LeetCode</li>
+<li><a href="https://leetcode.com/problems/binary-tree-level-order-traversal/">Binary Tree Level Order Traversal (LeetCode 102)</a>, LeetCode</li>
+<li><a href="https://leetcode.com/problems/number-of-islands/">Number of Islands (LeetCode 200)</a>, LeetCode</li>
+<li><a href="https://leetcode.com/problems/course-schedule-ii/">Course Schedule II (LeetCode 210)</a>, LeetCode</li>
+</ul>

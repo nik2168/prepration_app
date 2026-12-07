@@ -1,0 +1,262 @@
+[
+ {
+  "id": "turn-taking-01",
+  "q": "What is barge-in, and how do you implement it correctly?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Barge-in is the caller speaking while the bot talks. On detected speech that lasts a minimum time, stop the audio, cancel the LLM stream and store only what the caller heard.",
+  "long": "<p>Barge-in means the caller starts speaking while the bot's voice is still playing. A correct implementation has four steps.</p><ol><li><b>Detect speech during playback.</b> The VAD keeps running while the bot talks. Echo cancellation removes the bot's own voice first, or the bot interrupts itself.</li><li><b>Require a minimum duration.</b> Wait for about 150 to 300 ms of sustained speech, so a cough or a door does not stop the bot.</li><li><b>Stop everything downstream.</b> Flush the outgoing audio buffer, cancel the TTS request and cancel the LLM stream. Stopping only the audio leaves the model still generating, and its next turn starts with stale text.</li><li><b>Fix the record.</b> Mark the bot turn as interrupted and store the words that were actually spoken before the stop. Otherwise the next prompt refers to a sentence the caller never heard.</li></ol><p>Say the latency target as well: the bot should go quiet within a few hundred milliseconds of the caller's speech onset. Mention that backchannels ('hmm', 'okay') are filtered out, because they are not interruptions.</p>",
+  "followups": [
+   "How do you stop the TTS audio already sent to the phone network?",
+   "How do you stop backchannels from counting as interruptions?"
+  ],
+  "mistakes": [
+   "Stopping the audio but not the LLM stream",
+   "Keeping the full generated reply in the history after an interruption"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "turn-taking-02",
+  "q": "Callers keep talking over the bot, and transcripts show it answering questions nobody asked. What do you do?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Check the logs first: find the turns where the bot was still speaking when the caller's speech started, and see whether the trigger was real speech, echo or noise. Then fix the one that matches, usually echo cancellation, a barge-in duration or the endpointing timeout.",
+  "long": "<p>Treat this as a debugging problem with a clear order of checks.</p><ol><li><b>Pull a sample of calls.</b> For each interruption, look at the audio and the transcript side by side. Did the caller really speak, or did the transcript show nothing?</li><li><b>Check echo.</b> If the 'interruptions' come right after the bot starts a sentence, the bot is hearing itself. Confirm that acoustic echo cancellation runs on the media path.</li><li><b>Check the barge-in threshold.</b> If the bot stops on single syllables or noise, raise the minimum sustained speech time.</li><li><b>Check endpointing.</b> If the bot answers too early, the caller was still speaking and the silence timeout was too short. Answering questions nobody asked is the symptom: the bot treated a pause as the end of the turn.</li><li><b>Check the transcript delay.</b> If the ASR final result arrives late, the bot may start its reply on a partial transcript and then receive the rest.</li></ol><p>Then change one setting at a time, replay the same call audio, and compare the count of false interruptions and early replies. Never tune on a single call.</p>",
+  "followups": [
+   "How would you measure false barge-ins across a day of calls?",
+   "Would you make the timeout longer for every question?"
+  ],
+  "mistakes": [
+   "Changing the LLM prompt when the problem is in the audio path",
+   "Tuning on one call instead of a replay set"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "turn-taking-03",
+  "q": "What is endpointing, and what is the trade-off in tuning it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Endpointing decides the user has finished speaking, usually after a set silence. A short timeout feels fast but cuts callers off; a long one adds dead air to every turn.",
+  "long": "<p>Endpointing is the rule that turns a stream of speech into a finished turn. The simplest rule is a silence timeout: when the VAD reports silence for 300 to 800 ms after speech, the turn ends and the final transcript goes to the LLM.</p><p>The trade-off is simple to state and hard to tune. A short timeout means fast replies, but callers who pause to think get interrupted by their own bot. A long timeout means nobody is cut off, but every turn waits longer, and the bot feels slow.</p><p>Better systems do not use one number. They combine the silence with the words so far: a sentence ending in a finished question can end the turn sooner, and a sentence ending in 'and' or a number can wait longer. Some systems use a small semantic model for this. Name the cost of the semantic model: it adds time and needs training data from your own calls.</p><p>Give the reader a number to say: start near 500 ms, measure how often callers are cut off, and move the threshold by small steps.</p>",
+  "followups": [
+   "How does ASR endpointing differ from your own end-of-turn logic?",
+   "What do you change for number-heavy questions such as account numbers?"
+  ],
+  "mistakes": [
+   "Using one timeout for every question",
+   "Tuning endpointing without measuring cut-off callers"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "turn-taking-04",
+  "q": "What does a Voice Activity Detector do, and why does it matter?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "A VAD labels each short audio frame as speech or silence. The turn controller, barge-in and endpointing all depend on its labels, so its errors spread through the whole voice pipeline.",
+  "long": "<p>A voice activity detector looks at each short slice of audio, usually 10 to 30 ms, and says speech or not speech. It is the cheapest decision in the pipeline, but everything else depends on it.</p><ul><li><b>Endpointing</b> counts silence frames to find the end of a turn.</li><li><b>Barge-in</b> counts speech frames while the bot talks to find an interruption.</li><li><b>Speech recognition</b> is often started or stopped using VAD output, so it saves compute and cost on silence.</li></ul><p>Older detectors use energy thresholds or Gaussian mixture models, which are fast but easy to fool with background noise. Neural detectors, such as Silero VAD, handle TV, traffic and crowds better at a small CPU cost. Always state the failure: a VAD that misses speech makes the bot talk over the caller, and a VAD that hears noise makes the bot never answer.</p>",
+  "followups": [
+   "What frame size does the WebRTC VAD accept?",
+   "How does a neural VAD differ from an energy threshold?"
+  ],
+  "mistakes": [
+   "Calling VAD the same as speech recognition",
+   "Ignoring that VAD errors show up as interruption and dead-air bugs"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "turn-taking-05",
+  "q": "How do you handle silence, long pauses and filler words like 'um' in a voice conversation?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Do not treat every pause as the end of the turn. Use a longer timeout after questions that expect an answer, keep a filler word from ending the turn, and after a long silence prompt the caller gently instead of guessing.",
+  "long": "<p>Three different things look alike on the audio: a pause for thought, a filler ('um', 'uh'), and the end of the turn. A good design treats each one differently.</p><ol><li><b>Filler words.</b> Ignore short filler sounds when deciding the turn is over. The transcript may contain them, so the LLM prompt should say that 'um' is not a request.</li><li><b>Thinking pauses.</b> After a question that expects a number, name or date, allow a longer silence before ending the turn. Repeat the question only after the second timeout.</li><li><b>Long silence.</b> After about 5 to 8 seconds with no speech, say something short such as 'Are you still there?' Do not guess an answer for the caller. Count the prompts and end the call politely after the limit.</li></ol><p>Log these events separately, so you can tell whether a bad experience came from a timeout, a filler or a misheard word.</p>",
+  "followups": [
+   "How long should the bot wait before a reprompt?",
+   "How would you handle a caller who is speaking another language mid-call?"
+  ],
+  "mistakes": [
+   "Answering the first half of a sentence",
+   "Repeating the question while the caller is still thinking"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "turn-taking-06",
+  "q": "Calls from a retail store have constant TV and crowd noise, and the bot keeps responding to the background. How do you fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Use a neural VAD, raise the speech threshold, require a longer sustained speech time before barge-in, and add noise suppression on the media path. Then test with recorded store audio, not clean studio samples.",
+  "long": "<p>Background speech is the hardest case for a VAD, because it sounds like human speech. Fix it in layers.</p><ol><li><b>Better detector.</b> Move from an energy or GMM detector to a neural VAD that is trained on noisy audio.</li><li><b>Thresholds.</b> Raise the speech probability threshold and the minimum speech duration for barge-in. A caller who really wants to interrupt will speak for longer than a TV line.</li><li><b>Noise suppression.</b> A noise suppressor on the media path cleans the audio before the VAD and the ASR see it. Check that it does not clip the start of words.</li><li><b>Speaker focus.</b> If the platform supports it, use speaker verification or a directional microphone so the caller's voice is preferred.</li><li><b>Evaluate on the real environment.</b> Replay recorded calls from that store and count false barge-ins and missed turns before and after each change.</li></ol>",
+  "followups": [
+   "When would you use speaker verification instead of a higher threshold?",
+   "What do you measure to prove the fix worked?"
+  ],
+  "mistakes": [
+   "Only raising the timeout, which slows every normal turn",
+   "Testing on clean audio from a quiet office"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "turn-taking-07",
+  "q": "How would you design a voice agent that handles user interruptions gracefully?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Run VAD and turn control on the media tier, stop the TTS and the LLM stream on barge-in, store only the heard text, and let the orchestrator restart with the caller's new words. Keep the audio path free of round trips to the brain.",
+  "long": "<p><b>Requirements.</b> The bot must stop within a few hundred milliseconds, must not stop for noise or backchannels, and must keep the conversation coherent after the interruption.</p><p><b>Design.</b></p><ul><li><b>Media tier:</b> the telephony or WebRTC gateway delivers frames to a VAD and a turn controller close to the media, so barge-in does not wait for a cloud round trip.</li><li><b>Controller:</b> counts speech and silence, applies the barge-in duration and the endpointing timeout, and emits events.</li><li><b>Output:</b> a TTS player that can be flushed immediately, and an LLM stream that can be cancelled.</li><li><b>State:</b> each turn stores the generated text, the heard text and an interrupted flag. The next prompt uses the heard text.</li><li><b>Backchannel filter:</b> very short speech with a common acknowledgement word does not cancel the reply.</li></ul><p>Name the cost: a neural VAD and extra state add complexity, and you must test with real interruptions. Explain how you would measure it: the rate of false barge-ins, time to stop, and the share of turns that end with a caller complaint or a repeated question.</p>",
+  "followups": [
+   "Where does the turn controller run in a multi-region setup?",
+   "How do you handle an interruption during a tool call?"
+  ],
+  "mistakes": [
+   "Putting the barge-in check behind the LLM call",
+   "Keeping the full generated reply in history"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "turn-taking-08",
+  "q": "What is the difference between VAD, endpointing and barge-in?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "VAD labels each audio frame as speech or silence. Endpointing uses those labels to decide the caller's turn is over. Barge-in uses them to decide the caller has interrupted the bot while it talks.",
+  "long": "<p>The three words describe three decisions built on one signal.</p><ul><li><b>VAD</b> works on single frames: is this 20 ms of audio speech? It has no notion of a turn.</li><li><b>Endpointing</b> works on a run of frames: how much silence since the last speech? When the silence passes a threshold, the turn ends.</li><li><b>Barge-in</b> works on speech during bot playback: has the caller spoken for long enough to interrupt? If yes, stop the output and the generation.</li></ul><p>A good answer names what breaks when each one fails. A bad VAD breaks both others. A bad endpointing setting makes replies early or late. A bad barge-in setting makes the bot stop for noise or ignore a real interruption.</p>",
+  "followups": [
+   "Which of the three would you tune first on a new bot?",
+   "Does a semantic end-of-turn model replace endpointing?"
+  ],
+  "mistakes": [
+   "Treating barge-in as the same as endpointing",
+   "Describing VAD without saying what it feeds"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "turn-taking-09",
+  "q": "Why does echo cancellation matter for a voice bot?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Without echo cancellation the bot's own voice returns through the microphone, the VAD hears it as the caller, and the bot interrupts itself. Acoustic echo cancellation removes the bot's known output from the input.",
+  "long": "<p>When a bot speaks through a phone or a speaker, part of that sound goes back into the microphone. The VAD sees speech while the bot talks and triggers barge-in. The symptom is a bot that stops after its first word, or one that never finishes a sentence.</p><p>Acoustic echo cancellation (AEC) keeps a copy of the bot's output and subtracts an estimate of its echo from the input. Phones and many WebRTC stacks include AEC. Telephony paths can also produce echo from the hybrid circuit at the carrier, so test on real calls, not only in the lab. A workaround, if AEC is not available, is to ignore input during bot audio except for loud, long speech, but that makes real interruptions slower.</p>",
+  "followups": [
+   "Does AEC work the same on a PSTN call and a browser call?",
+   "How would you test for echo?"
+  ],
+  "mistakes": [
+   "Testing barge-in with headphones only",
+   "Assuming the phone network removes all echo"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "turn-taking-10",
+  "q": "How do you tell a backchannel such as 'hmm' or 'okay' from a real interruption?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Require a minimum speech duration, then check the transcript: a short acknowledgement word while the bot talks does not stop it, but a longer utterance or a question does.",
+  "long": "<p>Backchannels are sounds that say 'I am listening' without taking the floor. Counting them as interruptions makes the bot stop for every 'hmm'.</p><ol><li><b>Duration.</b> Real interruptions usually last longer than a backchannel. A minimum of 150 to 300 ms filters most of them.</li><li><b>Transcript check.</b> When the ASR returns a short final result that is only an acknowledgement ('okay', 'haan', 'ji'), keep speaking. Keep a list per language.</li><li><b>Content.</b> If the caller says a question or a correction, stop even if the speech is short.</li></ol><p>Test with real calls in each language you support. Acknowledgement words differ across languages and dialects, and a list built in English will miss them.</p>",
+  "followups": [
+   "How would the list of acknowledgement words change for code-mixed Hindi and English?",
+   "What if the ASR is slow to return the transcript?"
+  ],
+  "mistakes": [
+   "Stopping on every sound",
+   "Using one English list for all Indian languages"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

@@ -1,0 +1,283 @@
+<p class="key">Interviewers check that you can stop two people booking the same seat, and that you know why a seat is <b>held</b> before it is <b>booked</b>. They look for the data model (a seat is per show, not per screen), a hold that expires, and a payment that never runs while a database lock is open. Expect the same ideas at scale: the single-process lock in the code is only the first step.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> You open BookMyShow, pick a movie and a 7:30 show, and choose seats A4 and A5. For a few minutes those two seats are yours, shown as held. You pay, and they become booked. If you walk away, they go back on sale. Meanwhile, nobody else can take A4 or A5. The system's whole job is to make that promise true when thousands of people click at the same moment.</div>
+<div class="def"><b>Definition</b> A movie ticket booking system lets users reserve specific seats for a show. Each seat for each show moves from <b>available</b> to <b>held</b> (a short, expiring reservation) to <b>booked</b> (paid and confirmed), and any move that would give one seat to two people is refused.</div>
+<ul>
+<li><b>Seat per show.</b> The screen's seat layout is shared, but the status belongs to each show. A3 can be booked for the 7:30 and free for the 10:00.</li>
+<li><b>Hold, then confirm.</b> Holding is cheap and reversible. Payment is slow and can fail, so it comes after the hold.</li>
+<li><b>All or nothing.</b> Holding A4 and A5 either succeeds for both or changes nothing.</li>
+<li><b>Holds expire.</b> A user who abandons checkout must not block the seat forever.</li>
+<li><b>No lock during payment.</b> The database or in-memory lock is held only for the status change, never for the network call.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional.</b></p>
+<ul>
+<li>A screen has a fixed seat layout (rows A to J, seats 1 to 30). A show is one movie on one screen at one time.</li>
+<li>A user holds one or more seats in one show. The hold lasts a fixed time, for example 10 minutes.</li>
+<li>A user confirms the hold by paying. Payment succeeds: the seats become booked and a booking is returned.</li>
+<li>Payment fails, or the hold has expired: the seats are released and the user sees an error.</li>
+<li>Two users can never hold or book the same seat in the same show.</li>
+<li>A user can cancel a booking, and the seats are released. (Refund rules are out of scope.)</li>
+</ul>
+<p><b>Non-functional.</b> A hot show (a big film on a Friday evening) gets thousands of requests in a minute, so the seat check must be fast and correct under contention. A double booking is much worse than a rejected click. Availability can dip briefly, but the seat state must never be wrong.</p>
+<p><b>Out of scope.</b> Search, recommendations, offers, dynamic pricing (say it is a strategy), the seat map picture, and the payment provider itself.</p>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+class BookingService
+  - shows: dict
+  - payments: PaymentGateway
+  + hold(user, show_id, labels)
+  + confirm(user, show_id, labels): dict
+class Show
+  - show_id: str
+  - movie: str
+  - start: str
+class ShowSeat
+  - price: int
+  - status: SeatStatus
+  - held_by: str
+  - hold_until: float
+class Seat
+  - row: str
+  - number: int
+enum SeatStatus
+  AVAILABLE
+  HELD
+  BOOKED
+interface PaymentGateway
+  + charge(user, amount): bool
+  + refund(user, amount)
+class FakePayment
+BookingService --&gt; Show : manages
+BookingService --&gt; PaymentGateway : uses
+Show *-- ShowSeat : has
+ShowSeat --&gt; Seat : for
+ShowSeat --&gt; SeatStatus : in state
+PaymentGateway &lt;|.. FakePayment
+</pre><figcaption>Figure. A show owns its seat rows, so status is per show. The service coordinates holds and payments through an interface.</figcaption></figure>
+<p>The data model in the database follows the same idea. A <code>seats</code> table holds the layout of each screen (fixed). A <code>show_seats</code> table holds one row per show and seat, with <code>status</code>, <code>held_by</code> and <code>hold_until</code>. A <code>bookings</code> table holds the confirmed purchases. The code returns a dict where a real system would write a booking row.</p>
+
+<h2>Patterns used and why</h2>
+<div class="cards">
+<div><h3>Strategy</h3><p><b>Payments.</b> <code>PaymentGateway</code> is an interface. A card provider, UPI or a fake for tests implement it, and the booking logic does not change.</p></div>
+<div><h3>Hold then confirm</h3><p><b>A reservation pattern.</b> The seat moves through three states. The hold is a short lease; confirm checks the lease is still held by this user before it books.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Available -> Held: hold, 10 min lease
+Held -> Booked: pay succeeds
+Held --> Available: pay fails
+Held --> Available: lease expires
+</pre><figcaption>Figure. Only a held seat can become booked, and a lapsed hold always goes back on sale.</figcaption></figure>
+<p>Inject the clock. <code>BookingService</code> takes a <code>clock</code> argument, so a test can move time forward and check that a hold expires, without sleeping for ten minutes. This is dependency injection in its simplest form.</p>
+<h3>Going deeper</h3>
+<p>Why hold first? Because payment takes seconds and can fail. If you charged first, two users paying for A4 at once would both be charged, and one would be refunded later. The hold is the cheap, reversible step that decides who may pay. In the design talk, say this in one sentence: "the lock protects the seat, not the payment".</p>
+
+<h2>Code</h2>
+<p>The full program is about 150 lines, with an in-memory lock. It runs on Python 3.9 or later. The three parts are: the data classes, the payment interface and the hold logic, then confirm and a demo.</p>
+<h3>Part 1: seats and shows</h3>
+<pre><code class="py">from __future__ import annotations
+
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import Enum
+
+
+class SeatStatus(Enum):
+    AVAILABLE = "available"
+    HELD = "held"
+    BOOKED = "booked"
+
+
+@dataclass(frozen=True)
+class Seat:
+    """A physical seat. Every show reuses it."""
+    row: str
+    number: int
+
+
+@dataclass
+class ShowSeat:
+    """One seat for one show. Status lives here."""
+    seat: Seat
+    price: int                       # paise
+    status: SeatStatus = SeatStatus.AVAILABLE
+    held_by: str | None = None
+    hold_until: float = 0.0
+
+
+@dataclass
+class Show:
+    show_id: str
+    movie: str
+    start: str                       # for example "19:30"
+    seats: dict[str, ShowSeat] = field(default_factory=dict)</code></pre>
+<h3>Part 2: payments and holds</h3>
+<pre><code class="py">class PaymentGateway:
+    """Interface. Tests use a fake; production calls a provider."""
+
+    def charge(self, user: str, amount: int) -&gt; bool:
+        raise NotImplementedError
+
+    def refund(self, user: str, amount: int) -&gt; None:
+        raise NotImplementedError
+
+
+class FakePayment(PaymentGateway):
+    def __init__(self, succeed: bool = True):
+        self.succeed = succeed
+
+    def charge(self, user: str, amount: int) -&gt; bool:
+        return self.succeed
+
+    def refund(self, user: str, amount: int) -&gt; None:
+        pass
+
+
+class BookingService:
+    HOLD_SECONDS = 600               # the seats are released after 10 minutes
+
+    def __init__(self, payments: PaymentGateway, clock=time.monotonic):
+        self.shows: dict[str, Show] = {}
+        self.payments = payments
+        self.clock = clock           # injected, so tests can move time
+        self._lock = threading.Lock()
+
+    def add_show(self, show: Show) -&gt; None:
+        self.shows[show.show_id] = show
+
+    def _expire_holds(self, show: Show) -&gt; None:
+        now = self.clock()
+        for s in show.seats.values():
+            if s.status is SeatStatus.HELD and s.hold_until &lt;= now:
+                s.status = SeatStatus.AVAILABLE
+                s.held_by = None
+
+    def hold(self, user: str, show_id: str, labels: list[str]) -&gt; None:
+        """All or nothing: either every seat is held, or none is."""
+        with self._lock:
+            show = self.shows[show_id]
+            self._expire_holds(show)
+            seats = [show.seats[label] for label in labels]
+            if any(s.status is not SeatStatus.AVAILABLE for s in seats):
+                raise RuntimeError("one or more seats are not available")
+            until = self.clock() + self.HOLD_SECONDS
+            for s in seats:
+                s.status = SeatStatus.HELD
+                s.held_by = user
+                s.hold_until = until
+
+    def _release(self, show: Show, labels: list[str], user: str) -&gt; None:
+        for label in labels:
+            s = show.seats[label]
+            if s.held_by == user:
+                s.status, s.held_by = SeatStatus.AVAILABLE, None</code></pre>
+<h3>Part 3: confirm and a demo</h3>
+<pre><code class="py">    def confirm(self, user: str, show_id: str, labels: list[str]) -&gt; dict:
+        with self._lock:
+            show = self.shows[show_id]
+            self._expire_holds(show)
+            seats = [show.seats[label] for label in labels]
+            if any(s.status is not SeatStatus.HELD or s.held_by != user
+                   for s in seats):
+                raise RuntimeError("hold expired or belongs to someone else")
+            amount = sum(s.price for s in seats)
+        # Charge outside the lock: a slow gateway blocks no other user.
+        paid = self.payments.charge(user, amount)
+        with self._lock:
+            self._expire_holds(show)
+            still_ours = all(s.status is SeatStatus.HELD and s.held_by == user
+                             for s in seats)
+            if not paid or not still_ours:
+                self._release(show, labels, user)
+                if paid:                      # paid, but the hold lapsed meanwhile
+                    self.payments.refund(user, amount)
+                raise RuntimeError("booking failed, seats released")
+            for s in seats:
+                s.status = SeatStatus.BOOKED
+                s.held_by = None
+            return {"id": str(uuid.uuid4()), "labels": labels, "amount": amount}
+
+
+if __name__ == "__main__":
+    now = [0.0]
+    seats = {f"A{n}": ShowSeat(Seat("A", n), 25000) for n in range(1, 6)}
+    svc = BookingService(FakePayment(), clock=lambda: now[0])
+    svc.add_show(Show("s1", "Movie X", "19:30", seats))
+    svc.hold("alice", "s1", ["A1", "A2"])
+    try:
+        svc.hold("bob", "s1", ["A2", "A3"])
+    except RuntimeError as err:
+        print("bob:", err)
+    print("booked", svc.confirm("alice", "s1", ["A1", "A2"])["amount"])
+    now[0] = 100.0
+    svc.hold("bob", "s1", ["A3"])
+    now[0] = 1000.0                      # bob's hold (600 s) has lapsed
+    try:
+        svc.confirm("bob", "s1", ["A3"])
+    except RuntimeError as err:
+        print("bob:", err)
+    print("A3:", seats["A3"].status.name)</code></pre>
+<p>Output of the demo:</p>
+<pre><code>bob: one or more seats are not available
+booked 50000
+bob: hold expired or belongs to someone else
+A3: AVAILABLE</code></pre>
+<div class="ex"><b>Example</b> Alice holds A1 and A2 at 0 seconds. Bob's hold on A2 and A3 is refused, so A3 stays free. Alice pays 2 × ₹250 = 50000 paise and the seats are booked. Bob holds A3 at 100 seconds; at 1000 seconds his 600-second lease has lapsed, so his confirm fails and A3 is back on sale.</div>
+
+<h2>Concurrency</h2>
+<p>Within one process, the <code>threading.Lock</code> makes each hold and confirm atomic. Across many servers, a Python lock does nothing, so the guarantee moves into the database.</p>
+<ol class="steps">
+<li><b>Unique constraint.</b> Put a unique key on <code>(show_id, seat_id)</code> in the booking table. A second booking for the same seat fails at the database, whatever the server. This is the last line of defence and should exist even when other checks pass.</li>
+<li><b>Conditional update for the hold.</b> <code>UPDATE show_seats SET status = 'HELD', held_by = ?, hold_until = ? WHERE show_id = ? AND seat_id = ? AND status = 'AVAILABLE'</code>. Check the number of rows changed. For several seats, do it in one transaction and roll back if any row changed zero rows.</li>
+<li><b>Lock order.</b> If a transaction locks several seat rows with <code>SELECT ... FOR UPDATE</code>, always lock them in the same order (for example by seat label). Otherwise two transactions can wait on each other, a deadlock. See the <a href="https://www.postgresql.org/docs/current/explicit-locking.html">PostgreSQL explicit locking</a> page.</li>
+<li><b>Holds in a shared store.</b> Redis can hold the lease: <code>SET key value NX EX 600</code> creates a key only if it is missing and expires it after 600 seconds. Use one key per seat and show, and a transaction-like script for many seats.</li>
+<li><b>Retries.</b> A user who taps Pay twice must create one booking. Send an idempotency key with the confirm request and store the result against it.</li>
+</ol>
+<div class="trap"><b>Pitfall: a database lock held during payment</b> Opening a transaction, locking the seat rows and then calling the payment provider keeps the lock for seconds. Every other user on that show waits. The fix is the one in the code: hold in a short transaction, pay with no lock, then confirm in another short transaction, and refund if the second step fails.</div>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Hot shows and a waiting room.</b> Put users in a queue when a show is very popular, and let a few hundred at a time into the seat map. This protects the database from a stampede.</li>
+<li><b>Adjacent seats for groups.</b> Find k free seats in a row. This is a search over the seat map, cached briefly, and the final check is still the hold.</li>
+<li><b>Seat categories and pricing.</b> The price lives on the show seat, so dynamic pricing is a strategy that sets it when the show is created.</li>
+<li><b>Cancellation and refunds.</b> A cancel releases the seats and calls <code>refund()</code>. The refund rule (time before the show, fees) is a strategy.</li>
+<li><b>Payment webhooks.</b> Some providers confirm the payment later, by callback. The hold must survive until the webhook arrives, or the refund path must run.</li>
+<li><b>Scale.</b> Shard the shows by city or by theatre, cache seat maps for a second or two, and keep the seat status itself uncached.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A seat's status belongs to a show, not to the screen.</li>
+<li>Booking is two steps: hold (short, expiring lease), then confirm after payment.</li>
+<li>Hold is all or nothing: every seat or none.</li>
+<li>Expired holds go back to available, checked on every read and write.</li>
+<li>Within one process, a lock; across servers, a unique constraint and a conditional update.</li>
+<li>Never hold a database lock while calling the payment provider.</li>
+<li>Make confirm idempotent, so a retried request books once.</li>
+<li>Inject the clock, and test expiry without sleeping.</li>
+</ul></div>
+<details class="quiz"><summary>Why is a seat per show and not per screen?</summary><p>The same physical seat is sold for many shows. Its status (available, held, booked) differs by show, so the status must be stored per show and seat.</p></details>
+<details class="quiz"><summary>Why hold seats before taking payment?</summary><p>Payment is slow and can fail. A hold is cheap and reversible, so it decides who may pay. Charging first lets two users pay for one seat.</p></details>
+<details class="quiz"><summary>What does all-or-nothing mean for a hold?</summary><p>Holding A4 and A5 either marks both held or marks neither. If one seat is taken, nothing changes, and the user is told which seats failed.</p></details>
+<details class="quiz"><summary>What happens to a hold that the user abandons?</summary><p>It expires after a fixed time (for example 10 minutes) and the seat goes back to available. The check runs on each read and write, and can also run in a sweeper.</p></details>
+<details class="quiz"><summary>Why does a Python lock not solve double booking across servers?</summary><p>A threading lock lives inside one process. Two servers each have their own lock, so both can take the same seat. The guarantee must come from the shared database, through a unique constraint or a conditional update.</p></details>
+<details class="quiz"><summary>What is a conditional update and why use it?</summary><p>An UPDATE with a WHERE clause that requires the seat to be available, such as <code>WHERE status = 'AVAILABLE'</code>. If zero rows change, someone else got the seat first. It is atomic in the database, with no separate read.</p></details>
+<details class="quiz"><summary>Why must the locks be taken in a fixed order?</summary><p>If one transaction locks A4 then A5 and another locks A5 then A4, each can wait for the other forever (a deadlock). Locking in one order, such as by seat label, prevents it.</p></details>
+<details class="quiz"><summary>What is an idempotency key for?</summary><p>A user who taps Pay twice, or a client that retries after a timeout, sends the same key. The server returns the result of the first request and creates one booking, not two.</p></details>
+<details class="quiz"><summary>Why inject the clock?</summary><p>Tests can move time forward instantly and check that a hold expires, without waiting ten minutes. The production code passes the real monotonic clock.</p></details>
+<details class="quiz"><summary>How would you handle a very popular release that gets a million requests?</summary><p>A waiting room: a queue that admits a limited number of users into the seat map at a time. Cache the seat map briefly, keep the seat status and the hold path uncached, and shard by show if needed.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/threading.html">threading: thread-based parallelism</a>, Python docs (Lock)</li>
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses</a>, Python docs</li>
+<li><a href="https://www.postgresql.org/docs/current/explicit-locking.html">Explicit locking</a>, PostgreSQL docs</li>
+<li><a href="https://www.postgresql.org/docs/current/transaction-iso.html">Transaction isolation</a>, PostgreSQL docs</li>
+<li><a href="https://redis.io/docs/latest/commands/set/">SET</a>, Redis command reference (NX and EX options)</li>
+<li><a href="https://refactoring.guru/design-patterns/strategy">Strategy</a>, Refactoring.Guru</li>
+</ul>

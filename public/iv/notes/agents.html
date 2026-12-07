@@ -1,0 +1,224 @@
+<p class="key">Interviewers check that you know an agent is a loop in which a model picks the next action, and that you can say when that loop is worth its cost. They check the stop conditions, the step budget, how you measure success, and whether you would use a fixed workflow instead. Expect "what is an agent, and when would you not use one?" as a concept question, then "design a support agent" with follow-ups on loops and cost.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a clerk handling an IRCTC refund. The clerk does not follow a fixed script. They look at the ticket, decide which form to check, read the answer, decide the next step, and repeat until the refund is done or they must hand it to a supervisor. An AI agent is that clerk: a model that chooses the next step from what it has seen so far, with a limit on how many steps it may take.</div>
+<div class="def"><b>Definition</b> An agent is a language model run in a loop that observes results, decides on the next action (usually a tool call), and stops when it reaches an answer or a limit. The model chooses the path; the application sets the tools, the budget and the stop rules.</div>
+<ul>
+<li><b>Workflow vs agent:</b> a workflow has fixed steps written by you; an agent lets the model choose the steps. Anthropic's guidance is to start with the simplest pattern that works, and add agency only where needed.</li>
+<li><b>The loop:</b> think, act (a tool call), observe (the result), repeat.</li>
+<li><b>Stop rules:</b> a final answer, a step budget, a cost budget, a timeout, or a human handoff.</li>
+<li><b>Cost:</b> each step is a model call, so an agent costs several times a single call and is slower.</li>
+<li><b>Evaluation:</b> measure task success on a test set, not whether the agent seemed clever.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Plan</h3><p>The model decides what to do next. A <b>plan-and-execute</b> agent writes a list of steps first, then runs them, and can revise the plan when a step fails.</p></div>
+<div><h3>Act</h3><p>Usually a tool call (see tool calling). The action changes state or fetches data, and its result becomes the next observation.</p></div>
+<div><h3>Observe</h3><p>The tool result, or a model error, goes back into the context. A bad observation leads to a bad next step, so keep results short and accurate.</p></div>
+<div><h3>Memory</h3><p><b>Short-term</b> is the context window. <b>Long-term</b> is a store the agent reads from, such as past conversations or a notes file. Summaries keep long histories inside the context limit.</p></div>
+<div><h3>Reflect</h3><p>The agent critiques its own output and tries again. Reflexion-style agents store the lesson from a failed attempt and use it on the next try.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Goal -> Model: think about next step
+Model -> Tool: action, for example search or lookup
+Tool -> Observation: result
+Observation -> Model: add to context
+Model --> Answer: when the goal is met
+Step budget = max steps and cost cap
+Model --> Handoff: when stuck or unsure
+@hi Model
+</pre><figcaption>Figure. The model cycles between thinking, acting and observing; the budget and the handoff are the exits that keep the cycle from running forever.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>The ReAct pattern (Yao and colleagues, 2022) is the classic agent loop. The model writes a short thought, names an action, and reads back an observation. The version below is the standard step sequence.</p>
+<ol class="steps">
+<li><b>Set the goal and the tools.</b> Give the model the goal, the tool list and the rules for finishing.</li>
+<li><b>Ask for the next step.</b> The model returns a thought and one action, or a final answer.</li>
+<li><b>Parse the action.</b> Check that the tool exists and the arguments are valid. An unparseable reply gets an observation that says so, not a crash.</li>
+<li><b>Run the tool</b> with a timeout, and record the result as an observation.</li>
+<li><b>Append and repeat.</b> Add thought, action and observation to the transcript, and go back to step two.</li>
+<li><b>Stop and report.</b> Return the final answer, or a clear failure when the budget runs out or a handoff is needed.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>This is a runnable ReAct-style loop with no API key. A scripted fake model stands in for the LLM, so you can see the parse, run and stop logic.</p>
+<pre><code class="py">import re
+
+TOOLS = {
+    "price": lambda item: {"tea": 15, "samosa": 20}.get(item, "unknown"),
+    "add": lambda a, b: a + b,
+}
+
+SCRIPT = [
+    "Thought: I need the price of one samosa.\nAction: price[samosa]",
+    "Thought: Two samosas cost twice that.\nAction: add[20, 20]",
+    "Thought: I have the total.\nFinal Answer: 40 rupees",
+]
+
+def fake_llm(transcript, step):
+    # Stand-in for the model: returns the next scripted step.
+    return SCRIPT[step]
+
+def run_agent(question, max_steps=5):
+    transcript = f"Question: {question}\n"
+    for step in range(max_steps):
+        text = fake_llm(transcript, step)
+        transcript += text + "\n"
+        if "Final Answer:" in text:
+            return text.split("Final Answer:")[1].strip()
+        m = re.search(r"Action: (\w+)\[(.*)\]", text)
+        if not m:
+            transcript += "Observation: could not parse action\n"
+            continue
+        name, raw = m.group(1), m.group(2)
+        args = [int(a) if a.strip().isdigit() else a.strip()
+                for a in raw.split(",")]
+        tool = TOOLS.get(name)
+        obs = tool(*args) if tool else f"no tool named {name}"
+        print(obs)
+        transcript += f"Observation: {obs}\n"
+    raise RuntimeError("step budget spent")
+
+print(run_agent("What do two samosas cost?"))</code></pre>
+<pre><code class="sh">20
+40
+40 rupees</code></pre>
+<p>Points to make in an interview: the parser never trusts the model's text blindly; an unknown tool becomes an observation the model can react to; the step budget guarantees the loop ends; and the transcript is the agent's memory for this run. A production version would use native tool calling instead of parsing text, add per-step logging, and cap the cost.</p>
+
+<h3>Workflow patterns to know</h3>
+<p>Anthropic's "Building effective agents" (December 2024) describes a set of simpler patterns before a full agent. Naming them shows judgement:</p>
+<ul>
+<li><b>Prompt chaining:</b> fixed steps, each feeding the next, with a check between steps.</li>
+<li><b>Routing:</b> one call classifies the input and sends it to a specialised prompt or tool.</li>
+<li><b>Parallelisation:</b> independent subtasks run at once, or the same task is run several times for a vote.</li>
+<li><b>Orchestrator-workers:</b> one model splits the task and hands pieces to worker calls.</li>
+<li><b>Evaluator-optimizer:</b> one call produces, another critiques, and the loop repeats until the critic is satisfied.</li>
+</ul>
+
+<h3>Going deeper</h3>
+<p>Plan-and-execute separates planning from acting. It costs one planning call, and the executor runs cheap steps. It is easier to inspect, but a bad plan is expensive to fix mid-run, so good agents re-plan after each failure. Reflexion adds a memory of past attempts, which helps on tasks with clear pass or fail signals (code tests, for example) and little benefit where feedback is vague.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Operator console, Customer chat
+tier Services: Agent runner, Tool gateway
+tier Models: LLM provider
+tier Data: Run store, Trace log, Eval set
+Customer chat -> Agent runner: goal
+Agent runner -> LLM provider: next step
+Agent runner -> Tool gateway: action
+Tool gateway -> Run store: state
+Agent runner -> Trace log: every step
+Eval set --> Agent runner: offline tests
+@hi Agent runner
+</pre><figcaption>Figure. The runner owns the loop, the budget and the trace; the model only proposes the next step.</figcaption></figure>
+<ul>
+<li><b>Scaling:</b> each run holds state, so store the run state outside the process so a crash can resume. Long runs need time limits and background execution.</li>
+<li><b>Cost and latency:</b> a run of eight steps is about eight model calls. Use a smaller model for routine steps and the strongest one for decisions.</li>
+<li><b>Failure modes:</b> endless loops, a wrong tool result believed as true, drift away from the goal, context overflow in long runs, and a confident final answer that is wrong.</li>
+<li><b>Monitoring:</b> success rate on the eval set, steps per run, cost per run, handoff rate, and a trace of every step for debugging.</li>
+</ul>
+<div class="eq"><span>Cost per run</span> ≈ <span>steps</span> × <span>cost per model call</span>; <b>handoff rate</b> = runs sent to a person ÷ all runs</div>
+
+<h2>Design it</h2>
+<p>The LLD view: the runner depends on a model interface, a tool registry and a budget, and records a trace. That split makes the loop testable with a fake model.</p>
+<figure class="dg" data-type="class"><pre>
+interface Planner
+  + next_step(state: RunState): Step
+class RunState
+  + goal: str
+  + transcript: list
+  + steps_used: int
+class Step
+  + thought: str
+  + action: str
+  + args: dict
+  + final: str
+class Runner
+  + run(goal): Result
+  - max_steps: int
+  - tools: ToolRegistry
+  - trace: TraceLog
+class Result
+  + answer: str
+  + status: str
+Runner ..> Planner : uses
+Runner *-- RunState : owns
+Runner ..> Result : returns
+</pre><figcaption>Figure. The planner proposes steps; the runner enforces the budget, runs the tools and writes the trace.</figcaption></figure>
+<ul>
+<li><b>Data model:</b> a run with its goal, status, steps, costs and trace; a step with thought, action, arguments, observation and duration.</li>
+<li><b>API:</b> start a run, read its status and trace, cancel a run, and resume a stopped run from the store.</li>
+<li><b>Skeleton:</b> <code>Runner.run</code> loops until final, budget or handoff, saving state after each step.</li>
+</ul>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Single model call</td><td>One answer from one input</td><td>Cheapest; no loop</td></tr>
+<tr><td>Fixed workflow</td><td>Steps are known in advance</td><td>Less flexible; easy to test</td></tr>
+<tr><td>Agent loop</td><td>Steps depend on what is found</td><td>Costly; harder to test and bound</td></tr>
+</tbody>
+</table>
+<p>Pick the simplest option that meets the goal. Use a fixed workflow when the steps are always the same, and add a model decision only at the point where the path really varies. Use an agent loop for open tasks such as research or support triage, and budget it hard. An agent is the wrong tool for a task with one correct path, a strict latency target, or no way to check success.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: no stop rule beyond "when done".</b> The model keeps searching or says it is almost finished. Why it bites: cost and time grow with no end. Fix: a step budget, a cost cap and a handoff path.</div>
+<div class="trap"><b>Pitfall: believing a bad observation.</b> A tool returns an error or an empty result and the model invents an answer. Fix: return explicit error observations and tell the model to say when it has no data.</div>
+<div class="trap"><b>Pitfall: scoring the final text.</b> A fluent answer can hide a wrong path. Fix: score task success and the trace (did it call the right tools with the right data), not just the answer.</div>
+<div class="trap"><b>Pitfall: long runs overflow the context.</b> The transcript grows until the model loses the goal. Fix: summarise old steps, keep the goal in every prompt, and store the raw trace outside the context.</div>
+<div class="trap"><b>Pitfall: an agent where a workflow would do.</b> A fixed sequence wrapped in a loop costs more and fails more. Fix: list the steps first; if they never change, write them as a pipeline.</div>
+<div class="mine"><b>From my projects: PGRS</b> The grievance pipeline in PGRS processes speech, images and documents, then classifies intent, translates and checks an image, using LangGraph. Those steps are known in advance, so the design is a graph of fixed stages with model calls inside, closer to a workflow than an open agent. Interview line: "The steps were known, so I made them a graph with checks between stages instead of letting a model pick the next step." <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which stages in the PGRS graph were decided by a model, and which were fixed? Have one example of a failed stage and what the graph did next.</div>
+
+<h3>Going deeper: a trace you can read</h3>
+<p>A trace is the record that makes an agent debuggable. Log one line per step with the same fields every time, so you can filter, count and replay runs. A failing run from a support agent looks like this (illustrative, with made-up order numbers):</p>
+<pre><code class="json">{"run": "r-3381", "step": 1, "action": "lookup_order",
+ "args": {"order_id": "SW1042"}, "status": "ok", "ms": 212}
+{"run": "r-3381", "step": 2, "action": "lookup_order",
+ "args": {"order_id": "SW1042"}, "status": "ok", "ms": 198,
+ "repeat": true}
+{"run": "r-3381", "step": 3, "action": "handoff",
+ "reason": "repeat detected", "status": "handed_off"}</code></pre>
+<p>Reading this trace, the fault is clear: the agent asked for the same order twice and the repeat detector ended the run. The next question is why the second answer did not satisfy the model, and the usual answers are an unclear observation field or a missing field the model needed. Each fix then becomes a regression case in the evaluation set.</p>
+<ul>
+<li><b>Fields to log every step:</b> run id, step number, action, arguments, status, duration, tokens and cost, and the stop reason of the model call.</li>
+<li><b>Redaction:</b> log identifiers and summaries, not full personal data; keep the raw data in a store with access control.</li>
+<li><b>Replay:</b> with the trace, a failed run can be rerun against a fake model that returns the same tool results, so the fix can be tested offline.</li>
+</ul>
+<p>A useful interview point: the trace, not the prompt, is the main debugging tool for agents, because agent behaviour changes with the data and the tool results, and the trace records both.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>An agent is a model in a loop: think, act with a tool, observe, repeat.</li>
+<li>The model chooses the next step; the application sets tools, budget and stop rules.</li>
+<li>Always stop on a budget, a timeout or a handoff, not only on success.</li>
+<li>Start with the simplest pattern: a single call, then a workflow, then an agent.</li>
+<li>Anthropic's patterns (chaining, routing, parallelisation, orchestrator-workers, evaluator-optimizer) cover most needs.</li>
+<li>Each step is a model call, so cost and latency add up.</li>
+<li>Memory is the transcript plus a store; summarise long runs.</li>
+<li>Return explicit errors as observations, so the model does not invent results.</li>
+<li>Evaluate on task success and the trace, not on how the final text reads.</li>
+<li>Log every step; you cannot debug a run you did not record.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between a workflow and an agent?</summary><p>A workflow has steps you write in advance; an agent lets the model choose the next step, inside limits you set.</p></details>
+<details class="quiz"><summary>What are the parts of the ReAct loop?</summary><p>Thought (reasoning), action (a tool call), and observation (the tool result), repeated until a final answer.</p></details>
+<details class="quiz"><summary>Why is a step budget essential?</summary><p>Without one, the loop may never end, and cost and time grow without bound.</p></details>
+<details class="quiz"><summary>When would you not use an agent?</summary><p>When the steps are fixed, the path has one correct answer, latency must be tight, or success cannot be checked.</p></details>
+<details class="quiz"><summary>What is plan-and-execute?</summary><p>The agent writes a plan of steps, runs them, and re-plans when a step fails. It separates planning from acting.</p></details>
+<details class="quiz"><summary>What is Reflexion?</summary><p>An agent that stores a verbal lesson from a failed attempt and uses it on the next try. It helps most where a clear pass or fail signal exists.</p></details>
+<details class="quiz"><summary>How do you give an agent long-term memory?</summary><p>Store past summaries or facts outside the context, and retrieve the relevant ones into the prompt for each run.</p></details>
+<details class="quiz"><summary>What does a handoff do?</summary><p>It passes the run to a person when the agent is stuck, unsure or about to take a risky action.</p></details>
+<details class="quiz"><summary>How would you evaluate an agent?</summary><p>Task success on a labelled set, steps and cost per run, handoff rate, and a check of the trace for wrong tool use.</p></details>
+<details class="quiz"><summary>What is orchestrator-workers?</summary><p>One model splits a task into subtasks, workers run them, and the orchestrator combines the results.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.anthropic.com/engineering/building-effective-agents">Building effective agents</a>, Anthropic engineering</li>
+<li><a href="https://arxiv.org/abs/2210.03629">ReAct: Synergizing Reasoning and Acting in Language Models</a>, Yao et al., arXiv</li>
+<li><a href="https://arxiv.org/abs/2303.11366">Reflexion: Language Agents with Verbal Reinforcement Learning</a>, Shinn et al., arXiv</li>
+<li><a href="https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons">Stop reasons and fallback</a>, Anthropic documentation</li>
+<li><a href="https://langchain-ai.github.io/langgraph/">LangGraph documentation</a></li>
+</ul>

@@ -1,0 +1,271 @@
+[
+ {
+  "id": "aws-events-01",
+  "q": "What is the difference between SQS and SNS?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "SQS is a queue: one consumer group takes each message and deletes it when done. SNS is a topic: it pushes each message to every subscriber. For durable fan-out, subscribe one SQS queue per consumer to the SNS topic.",
+  "long": "<p>Both are managed and both decouple producers from consumers, but they answer different questions.</p><p><b>SQS</b> holds a message until a consumer receives it, hides it for the visibility timeout, and removes it after the consumer deletes it. Work is shared: one message is handled once by whichever worker takes it.</p><p><b>SNS</b> publishes a message to a topic and pushes a copy to every subscriber (SQS queues, Lambda, HTTP endpoints, email, SMS). It does not store messages for a subscriber that is offline, so an endpoint that is down can miss the event.</p><p>The pattern that combines them is <b>fan-out</b>: publish once to SNS, subscribe a separate SQS queue per consumer. Each queue keeps its own backlog, retries and DLQ, so the billing team's slow worker never delays the email team.</p>",
+  "followups": [
+   "Where would you use both together?",
+   "What happens to an SNS message if the subscriber is down?"
+  ],
+  "mistakes": [
+   "Using SNS alone for work that must not be lost",
+   "Sending a task to a topic, so several workers do it"
+  ],
+  "sources": [
+   {
+    "label": "Amazon SNS developer guide",
+    "url": "https://docs.aws.amazon.com/sns/latest/dg/welcome.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-02",
+  "q": "Standard queue or FIFO queue? When do you pick each?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Standard: nearly unlimited throughput, at-least-once delivery, best-effort order. FIFO: order within a message group and deduplication inside 5 minutes, with a lower throughput limit. Choose FIFO only when order per key must hold, such as one account's ledger.",
+  "long": "<p>A <b>standard</b> queue is the default. It scales to nearly any rate and can deliver a message twice or out of order. Consumers must be idempotent.</p><p>A <b>FIFO</b> queue (name ends in .fifo) keeps messages in order inside a <b>message group</b> (set with MessageGroupId), so one account's events are processed one at a time while other accounts run in parallel. It deduplicates sends that carry the same MessageDeduplicationId within a 5-minute window, which gives exactly-once processing for the send side. Its throughput limit is lower than standard's by default; high throughput mode raises it.</p><p>My answer in an interview: default to standard and make the consumer idempotent. Use FIFO when the business rule needs order, and say what the message group key is, because a single group serialises all its messages.</p>",
+  "followups": [
+   "What happens if one message group gets a poison message?",
+   "How do you dedupe in a standard queue?"
+  ],
+  "mistakes": [
+   "Choosing FIFO for speed",
+   "Forgetting that one message group is processed serially"
+  ],
+  "sources": [
+   {
+    "label": "Amazon SQS FIFO queues",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-03",
+  "q": "What is the visibility timeout, and what goes wrong if it is too short?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "The visibility timeout hides a received message from other consumers for a set time (30 seconds by default). If work takes longer, the message reappears and a second worker processes it too. Set it above worst-case processing time or extend it during long jobs.",
+  "long": "<p>When a worker receives a message, SQS does not delete it. It hides it for the visibility timeout. If the worker deletes the message in time, the job is done. If not, the message becomes visible again and another worker can take it.</p><p>That is how SQS survives a crashed worker, and it is also the source of duplicate work. If processing takes 90 seconds and the timeout is 60, the second worker starts while the first is still writing. Fixes: set the timeout above the p99 processing time, call <code>ChangeMessageVisibility</code> to extend it for a long step, and make the work idempotent anyway, because a retry can still happen after a crash.</p><p>The timeout can be set per queue (default 30 seconds, maximum 12 hours) and per receive call.</p>",
+  "followups": [
+   "How would you handle a 20-minute job on SQS?",
+   "Why must the consumer still be idempotent?"
+  ],
+  "mistakes": [
+   "Leaving the default 30 seconds for a job that takes minutes",
+   "Deleting the message before the work is saved"
+  ],
+  "sources": [
+   {
+    "label": "Amazon SQS visibility timeout",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-04",
+  "q": "What is a dead-letter queue and how do you use it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "A DLQ receives messages that failed more than maxReceiveCount times, set in the source queue's redrive policy. It stops one poison message from blocking the queue, and an alarm on its depth tells you a bug is live.",
+  "long": "<p>Some messages always fail: bad JSON, a missing record, a code bug for one input. Without a limit, SQS keeps redelivering them and the queue backs up.</p><p>A <b>redrive policy</b> on the source queue names a DLQ and a <b>maxReceiveCount</b>. After that many receives without a delete, SQS moves the message to the DLQ. The DLQ must be the same type as the source (a FIFO queue needs a FIFO DLQ).</p><p>Operating it: alarm when the DLQ has any messages, inspect a sample, fix the bug, then redrive messages back to the source (the console and the API both support it). Keep the DLQ retention longer than the source's so you have time to act.</p>",
+  "followups": [
+   "How do you pick maxReceiveCount?",
+   "How do you replay DLQ messages safely?"
+  ],
+  "mistakes": [
+   "No DLQ at all",
+   "A DLQ with no alarm, so failures sit unseen for days"
+  ],
+  "sources": [
+   {
+    "label": "Amazon SQS dead-letter queues",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-05",
+  "q": "How do you make a consumer idempotent when messages can arrive twice?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Give each event a stable ID. In the same database transaction as the side effect, insert the ID into a processed_events table with a unique key. If the insert fails, the event was handled before, so skip it.",
+  "long": "<p>At-least-once delivery means duplicates are normal, not a rare bug. The rule is to make the side effect and the record of it succeed or fail together.</p><p>Steps: (1) the producer puts a unique <code>event_id</code> in every message; (2) the consumer opens a transaction; (3) it inserts the event_id into <code>processed_events</code>, which has a unique index; (4) if the insert conflicts, it commits nothing and returns; (5) otherwise it does the work and commits both in one transaction.</p><p>If the side effect is outside the database (an email, a payment call), pass an idempotency key to that API where it is supported, and record the call's result before acknowledging. Clean the processed table after the retention window, which must be longer than the longest possible redelivery.</p>",
+  "followups": [
+   "What if the side effect is an external payment API?",
+   "How long do you keep processed IDs?"
+  ],
+  "mistakes": [
+   "Checking 'already processed?' with a select before the write, which races with a second worker",
+   "Using a timestamp as the ID"
+  ],
+  "sources": [
+   {
+    "label": "Transactional outbox pattern",
+    "url": "https://microservices.io/patterns/data/transactional-outbox.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-06",
+  "q": "What is long polling and why use it?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "Long polling lets ReceiveMessage wait up to 20 seconds for a message instead of returning empty straight away. Fewer empty responses means fewer API calls, lower cost and faster pickup than short polling.",
+  "long": "<p>A consumer that polls in a tight loop with short polling gets many empty answers. Each call is billed, and most do no work.</p><p>With <b>long polling</b>, set <code>WaitTimeSeconds</code> (1 to 20). SQS queries more servers for a short time before it answers, so a message that arrives during the wait is returned at once. Set it on the queue (ReceiveMessageWaitTimeSeconds) or per call. Use 20 in production unless you need a shorter wait for a reason.</p>",
+  "followups": [
+   "What is the difference between short and long polling?"
+  ],
+  "mistakes": [
+   "Polling in a loop with no wait",
+   "Setting the wait to 0 by default"
+  ],
+  "sources": [
+   {
+    "label": "Amazon SQS developer guide",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-07",
+  "q": "When would you choose Kinesis over SQS?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Choose Kinesis Data Streams when you need an ordered stream that several consumers read at their own pace and can replay for up to a year. SQS removes a message once it is consumed and is better for one task with one worker group.",
+  "long": "<p>SQS and Kinesis both buffer messages, but their models differ. SQS is a queue: a message is consumed and deleted, and every message is handled by one consumer group. Kinesis is a log: records are kept for a retention period (24 hours by default, up to 365 days) and each consumer tracks its own position.</p><p>Choose Kinesis for clickstream, IoT telemetry, logs, or any feed where a new consumer must read history, or where several independent readers need the same data. Capacity is set by <b>shards</b>: about 1 MB/s or 1,000 records/s in per shard and 2 MB/s out shared by standard readers. The partition key picks the shard, so records for one key stay in order.</p><p>Choose SQS when you need a task queue with retries and a DLQ and no replay.</p>",
+  "followups": [
+   "What happens if a Kinesis consumer falls behind?",
+   "How do you avoid a hot shard?"
+  ],
+  "mistakes": [
+   "Using Kinesis as a task queue and writing your own retry logic",
+   "Forgetting that shard count caps throughput"
+  ],
+  "sources": [
+   {
+    "label": "Amazon Kinesis Data Streams developer guide",
+    "url": "https://docs.aws.amazon.com/streams/latest/dev/introduction.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-08",
+  "q": "When would you choose EventBridge over SNS?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use EventBridge when events need routing by content (rules on event fields), schema discovery, SaaS or cross-account sources, or scheduled triggers. SNS is simpler and fits plain broadcast to a few subscribers.",
+  "long": "<p>Both push events to targets. EventBridge is an <b>event bus</b>: rules match events by pattern (for example <code>source = orders and amount &gt; 10000</code>) and send them to up to several targets per rule. It takes events from AWS services, SaaS partners and your own apps, and it can archive and replay events.</p><p>SNS is a topic with subscription filter policies. It is cheaper and simpler for broadcast to a known set of subscribers, and it has more mature delivery to mobile push and SMS.</p><p>In an answer, name the routing need: if only the publisher decides the audience, SNS is enough; if the audience is decided by rules on the event body, or events come from many accounts, use EventBridge. EventBridge Pipes adds filtering and enrichment between a source (such as an SQS queue or a stream) and a target.</p>",
+  "followups": [
+   "What is EventBridge Pipes?",
+   "How do you replay events after a consumer bug?"
+  ],
+  "mistakes": [
+   "Using EventBridge for simple high-volume broadcast where SNS is cheaper",
+   "Forgetting targets have their own retry rules"
+  ],
+  "sources": [
+   {
+    "label": "What is Amazon EventBridge",
+    "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-09",
+  "q": "How would you design an event-driven order processing system on AWS?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "The API writes the order and an outbox row in one transaction, a relay publishes OrderPlaced to an SNS topic, and each consumer (payment, email, inventory) has its own SQS queue with a DLQ. Consumers are idempotent, and alarms watch backlog age and DLQ depth.",
+  "long": "<p><b>Requirements first.</b> Orders per second at peak (say a sale spike), latency expected by the user (the API returns in under a few hundred milliseconds), and what must not be lost (the order and the payment).</p><p><b>Write path.</b> The Order API saves the order and an outbox row in one database transaction. Writing to SNS directly after the commit can lose the event if the process dies between the two steps, so a relay reads the outbox and publishes.</p><p><b>Fan-out.</b> The relay publishes to an SNS topic. Payment, email and inventory each get an SQS queue subscribed to the topic, with a filter policy if they need only some events.</p><p><b>Consumers.</b> Each worker is idempotent, uses long polling, sets a visibility timeout above its p99 time and has a redrive policy to a DLQ.</p><p><b>Operations.</b> Alarm on oldest message age, backlog, DLQ depth, and payment API errors. For a saga across payment and inventory, use compensating messages (release stock if payment fails) rather than distributed transactions.</p>",
+  "followups": [
+   "Why not call the services directly?",
+   "How do you guarantee ordering per order?"
+  ],
+  "mistakes": [
+   "Publishing after the database commit with no outbox",
+   "No DLQ, so one failing consumer stalls the rest"
+  ],
+  "sources": [
+   {
+    "label": "Using Lambda with Amazon SQS",
+    "url": "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-events-10",
+  "q": "How do you handle a poison message?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Set a redrive policy so a message that fails maxReceiveCount times moves to a DLQ. Log the error with the message ID, alarm on DLQ depth, fix the bug, then redrive. Do not let it retry forever or block the queue.",
+  "long": "<p>A poison message is one that fails every time: malformed payload, an unexpected state, a bug for one input. Retrying it in place wastes capacity and, in a FIFO queue, blocks every later message in the same group.</p><p>Steps: (1) validate early and reject bad schemas to the DLQ quickly; (2) with Lambda, return failed item IDs as a partial batch response so only the bad messages retry; (3) after maxReceiveCount, SQS moves the message to the DLQ; (4) the alarm pages someone; (5) after the fix, redrive from the DLQ. Keep the original message ID and body so you can match logs.</p>",
+  "followups": [
+   "What is partial batch response?",
+   "What if the poison message is in a FIFO queue?"
+  ],
+  "mistakes": [
+   "Catching all exceptions and deleting the message, so the error is lost",
+   "Retrying a bad payload with backoff for hours"
+  ],
+  "sources": [
+   {
+    "label": "Dead-letter queues",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ }
+]

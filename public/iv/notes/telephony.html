@@ -1,0 +1,232 @@
+<p class="key">Interviewers check that you can separate call setup (signalling) from the audio itself (media), that you know which codec a phone call really uses, and that you can explain how a phone call reaches your server and how a voice bot's audio gets back to the caller. Expect a concept question ("SIP, PSTN or WebRTC?") and a debugging question about latency or dropped audio.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A phone call has two parts. First, the phone network rings your number and sets up the call, like a receptionist who answers, asks who is calling and connects the line. Second, the voice itself travels as small packets, one every 20 ms, like a stream of parcels. A voice bot must receive those packets, understand them and send its own packets back, fast enough that nobody notices a delay.</div>
+<div class="def"><b>Definition</b> <b>Telephony</b> is how voice calls are set up, carried and ended. The <b>PSTN</b> (public switched telephone network) is the classic phone network. <b>SIP</b> (Session Initiation Protocol) is the signalling that sets calls up. <b>RTP</b> (Real-time Transport Protocol) carries the audio. <b>WebRTC</b> is a browser and app standard for real-time audio and video.</div>
+<ul>
+<li><b>PSTN:</b> the carrier network that rings ordinary phones. Your bot usually reaches it through a provider or a SIP trunk.</li>
+<li><b>SIP:</b> the signalling. It sends <code>INVITE</code> to start a call, <code>BYE</code> to end it, and uses SDP to agree codecs and ports.</li>
+<li><b>RTP:</b> the media. Each packet carries about 20 ms of audio, a sequence number and a timestamp.</li>
+<li><b>Codecs:</b> phone calls usually use G.711 (8 kHz, 64 kbps) or G.722. WebRTC usually uses Opus, which handles 8 to 48 kHz.</li>
+<li><b>DTMF:</b> the keypad tones (press 1 for sales). They can be sent as RTP events (RFC 4733) or as tones inside the audio.</li>
+<li><b>Your server:</b> most providers call a webhook when a call starts and open a WebSocket that streams the audio to you.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Signalling and media</h3><p>Two separate paths. <b>Signalling</b> (SIP, or a provider's webhook) sets the call up and tears it down. <b>Media</b> (RTP, or a WebSocket stream) carries the voice. A bug in one rarely shows in the other, so debug them separately.</p></div>
+<div><h3>PSTN, SIP and WebRTC</h3><p><b>PSTN</b> reaches any phone but gives you narrowband audio. <b>SIP</b> is the standard way to connect your system to the phone network over IP. <b>WebRTC</b> runs in browsers and apps, uses encryption by default and usually carries wideband Opus audio, but it reaches a phone only through a gateway.</p></div>
+<div><h3>Codecs and sample rates</h3><p>G.711 (µ-law in North America and Japan, A-law in Europe and much of the rest of the world) is 8 kHz and 64 kbps per direction. ASR and TTS may work at 16 kHz, so you must resample. Getting this wrong silently hurts recognition.</p></div>
+<div><h3>DTMF</h3><p>Keypad digits matter for account numbers, menus and PIN checks. Speech recognition is weak on long digit strings, so many systems ask callers to press digits. Use RFC 4733 events where the provider supports them.</p></div>
+<div><h3>Streaming to your server</h3><p>Provider media streams send audio as small WebSocket messages, often 8 kHz µ-law in frames of about 20 ms. Your bot must read them in order, handle gaps and reply on the same socket.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Caller phone -> Carrier network: PSTN call
+Carrier network -> SIP trunk: INVITE
+SIP trunk -> Media gateway: signalling
+Media gateway -> Voice bot: RTP or WebSocket audio
+Voice bot --> Media gateway: reply audio
+Media gateway --> Caller phone: voice
+Provider -> Your webhook: call status
+Your webhook = HTTPS endpoint
+@hi Media gateway
+</pre><figcaption>Figure. The call is set up by signalling, and the voice travels as a separate stream of audio frames in both directions.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>An inbound call from a phone to your bot, step by step.</p>
+<ol class="steps">
+<li><b>The phone dials.</b> The carrier routes the call to your provider's number or to your SIP trunk. The number is in E.164 format, a country code followed by the national number, up to 15 digits.</li>
+<li><b>Signalling arrives.</b> A SIP <code>INVITE</code> comes in. Its body is an SDP offer listing the codecs the caller can use and the IP and port for RTP. Your side answers with <code>200 OK</code> and an SDP answer that picks one codec, such as PCMU (G.711 µ-law).</li>
+<li><b>Webhook fires.</b> Most cloud providers also POST to your webhook with the call id and status. Your app looks up the agent, loads the greeting and returns instructions, such as "connect this call to the media stream".</li>
+<li><b>Media starts.</b> RTP packets (or WebSocket messages) begin to flow. Each one carries about 20 ms of audio. Your jitter buffer puts them in order and hides small delays.</li>
+<li><b>The bot speaks.</b> TTS audio is encoded to the agreed codec and sent back in frames of the same size, paced at real time. Sending faster than real time floods the buffer; sending slower makes audio stutter.</li>
+<li><b>Events arrive.</b> DTMF digits, transfer requests and hang-ups come in as events. A transfer uses a SIP <code>REFER</code> or a provider API call. Hang-up ends with <code>BYE</code> and a final webhook.</li>
+<li><b>Tidy up.</b> Store the end time, the duration, the outcome and any recording reference. Treat webhooks as at-least-once: the same event can arrive twice.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, Carrier, Your app, Voice bot
+@num
+Caller -> Carrier: dials the number
+Carrier -> Your app: INVITE with SDP offer
+Your app --> Carrier: 200 OK with chosen codec
+Carrier -> Your app: webhook: call ringing
+Carrier &lt;-&gt; Voice bot: RTP audio, 20 ms frames
+Voice bot -> Caller: greeting
+Caller -> Voice bot: DTMF 2 (RFC 4733)
+Carrier -> Your app: webhook: call ended
+Caller -> Carrier: hangs up (BYE)
+</pre><figcaption>Figure. Signalling and webhooks start and end the call; the audio flows between the caller and the bot as a separate stream.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Reading an RTP header</h3>
+<p>Every RTP packet starts with a 12-byte header. This runnable sketch builds one packet for 20 ms of µ-law audio and reads its fields back.</p>
+<pre><code class="py">import struct
+
+def parse_rtp(packet: bytes):
+    b0, b1, seq, ts, ssrc = struct.unpack("!BBHII", packet[:12])
+    return {
+        "version": b0 &gt;&gt; 6,               # always 2 in RTP
+        "payload_type": b1 &amp; 0x7F,        # 0 means PCMU (G.711 mu-law)
+        "marker": b1 &gt;&gt; 7,
+        "seq": seq,                       # goes up by 1 per packet
+        "timestamp": ts,                  # 8000 units per second for G.711
+        "ssrc": hex(ssrc),                # stream id
+        "payload_bytes": len(packet) - 12,
+    }
+
+# 20 ms of G.711 at 8 kHz = 160 samples = 160 bytes
+header = struct.pack("!BBHII", 0x80, 0, 1234, 160000, 0xDEADBEEF)
+packet = header + bytes([0xFF]) * 160
+print(parse_rtp(packet))</code></pre>
+<pre><code class="txt">{'version': 2, 'payload_type': 0, 'marker': 0, 'seq': 1234, 'timestamp': 160000, 'ssrc': '0xdeadbeef', 'payload_bytes': 160}</code></pre>
+<p>Two things to notice. The payload is 160 bytes for 20 ms, which is the 64 kbps rate of G.711 (160 bytes × 50 packets a second × 8 bits). The timestamp counts samples at 8000 per second, so 160000 is 20 seconds into the stream.</p>
+<div class="trap"><b>Pitfall: audioop is gone</b> Python's <code>audioop</code> module, which many snippets use to convert µ-law to linear PCM, was removed in Python 3.13 (PEP 594). Use a maintained package or a lookup table, and say so if an interviewer asks for the code.</div>
+
+<h3>A Twilio Media Streams setup and a webhook</h3>
+<p>The provider's answer is a short XML document that tells the provider to open a WebSocket to your server. Field names differ by provider; check the docs for the one you use.</p>
+<pre><code class="txt">&lt;Response&gt;
+  &lt;Connect&gt;
+    &lt;Stream url="wss://voice.example/media/abc123" /&gt;
+  &lt;/Connect&gt;
+&lt;/Response&gt;</code></pre>
+<pre><code class="sh">pip install fastapi uvicorn python-multipart   # python-multipart parses form webhooks
+uvicorn app:app --host 0.0.0.0 --port 8000</code></pre>
+
+<h2>In a real system</h2>
+<p>The telephony edge sits between the carrier and your voice bot. Your bot never talks to the phone network directly; a gateway does.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Callers: PSTN phone, Browser or app
+tier Edge: Carrier or SIP trunk, Telephony provider, Asterisk PBX
+tier Media: Media gateway, Jitter buffer and codec
+tier Voice: Voice bot server, VAD and TTS
+tier Data: Call store, Recordings
+Carrier or SIP trunk -> Telephony provider: SIP and PSTN
+Telephony provider -> Media gateway: RTP or WebSocket
+Asterisk PBX -> Media gateway: SIP
+Media gateway -> Voice bot server: audio frames
+Voice bot server -> Call store: call events
+Media gateway -> Recordings: optional copy
+@hi Media gateway
+</pre><figcaption>Figure. Simplified. The gateway converts whatever the carrier sends into the one audio format the bot expects, and the bot never speaks SIP itself.</figcaption></figure>
+<h3>How it scales and fails</h3>
+<ul>
+<li><b>Latency:</b> the caller's voice crosses the carrier, the gateway and your server before the bot can react. Put media servers near callers, use a codec that suits the path, and keep the bot's audio path free of slow calls.</li>
+<li><b>Jitter and packet loss:</b> packets arrive late or out of order. A jitter buffer fixes order at the cost of delay; loss causes a click or a missed word. Measure both with RTCP reports.</li>
+<li><b>Dropped sockets:</b> a WebSocket can close mid-call. Detect the close, end the turn cleanly and log the cause. Do not leave the caller in silence.</li>
+<li><b>Duplicate webhooks:</b> providers retry. Make status handlers idempotent so a repeated "ringing" does not dial twice.</li>
+<li><b>Monitor:</b> per call, log setup time (INVITE to answer), media start delay, packet loss, codec in use, transfer success and the final hang-up reason.</li>
+</ul>
+<div class="mine"><b>From my projects: PGRS and VoiceLens</b> The PGRS multilingual voice IVR runs on Exotel and also integrates Asterisk, and VoiceLens adds live handoff from the AI agent to a person over Exotel. Fixing reliability in VoiceLens meant handling early hang-ups, dropped sockets and duplicate dials, which are exactly the webhook and socket failures above. Say what you changed and how you confirmed each fix. <a data-proj="voicelens">Read the project</a></div>
+
+<h3>Numbers to know</h3>
+<p class="eq"><span>G.711</span> = <b>8 kHz</b>, <b>8 bits</b> per sample, so <b>64 kbps</b> per direction</p>
+<p class="eq"><span>RTP packet</span> = <b>20 ms</b> of audio, <b>160 bytes</b> for G.711, <b>12 bytes</b> of header</p>
+<p class="eq"><span>Opus</span> = <b>6 to 510 kbps</b>, sample rates from <b>8 to 48 kHz</b>, typically 20 ms frames</p>
+<p class="eq"><span>E.164</span> = up to <b>15 digits</b> including the country code</p>
+
+<h2>Design it</h2>
+<p>Model a call as a session with two legs of media and a lifecycle that the webhooks and the socket both update.</p>
+<figure class="dg" data-type="class"><pre>
+class CallSession
++ call_id: str
++ direction: str
++ state: str
++ start(): void
++ end(reason: str): void
+class MediaStream
++ codec: str
++ sample_rate: int
++ send_frame(pcm: bytes): void
++ on_frame(cb): void
+class SignalingEvent
++ type: str
++ payload: dict
+class CallStore
++ upsert(call: CallSession): void
+CallSession o-- MediaStream : owns
+CallSession ..> SignalingEvent : reacts to
+CallSession --> CallStore : saves
+</pre><figcaption>Figure. The call session owns its media stream and reacts to signalling events, so a webhook and a socket close can both end the call safely.</figcaption></figure>
+<p><b>Data model.</b> One row per call: provider call id (unique), direction, from and to in E.164 form, state (<code>ringing</code>, <code>answered</code>, <code>transferred</code>, <code>ended</code>), codec, start and end times, end reason, and a transfer target if any. The provider call id is the idempotency key for webhooks.</p>
+<p><b>API.</b> Three endpoints are enough for a first design: a status webhook that updates the call row, a WebSocket that carries audio for one call id, and a transfer endpoint that asks the provider to connect a human.</p>
+<pre><code class="py">from fastapi import FastAPI, Request, WebSocket
+
+app = FastAPI()
+seen = set()   # production: a unique key in the call table
+
+@app.post("/webhooks/call-status")
+async def call_status(request: Request):
+    form = await request.form()            # field names vary by provider
+    key = (form.get("CallSid"), form.get("CallStatus"))
+    if key in seen:                        # providers retry; ignore repeats
+        return {"ok": True, "duplicate": True}
+    seen.add(key)
+    # update the call row here
+    return {"ok": True}
+
+@app.websocket("/media/{call_id}")
+async def media(ws: WebSocket, call_id: str):
+    await ws.accept()
+    async for message in ws.iter_text():   # JSON frames with base64 audio
+        pass  # decode, feed VAD and the bot, send replies on the same socket</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Reach</th><th>Control</th><th>Pick it when</th></tr></thead>
+<tbody>
+<tr><td>Cloud provider with media streams</td><td>Any phone, quick setup</td><td>Medium; provider limits apply</td><td>Most product teams</td></tr>
+<tr><td>SIP trunk plus your own media gateway</td><td>Any phone</td><td>High, more to run</td><td>Large volume, cost control</td></tr>
+<tr><td>Self-hosted Asterisk PBX</td><td>Any phone, you run the PBX</td><td>High, a PBX to operate</td><td>Call-centre features, on-prem</td></tr>
+<tr><td>WebRTC in a browser or app</td><td>Only users with the app</td><td>High, wideband audio</td><td>Web voice, demos, in-app help</td></tr>
+</tbody>
+</table>
+<p>To choose, ask who calls (phone numbers or app users), how many concurrent calls you expect, and who runs the telephony. Use a provider first, measure latency and cost, and move to a SIP gateway only when volume or control justifies the extra work.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: wrong sample rate</b> Phone audio is 8 kHz narrowband, but the ASR model expects 16 kHz. Without resampling, recognition quality drops quietly. Fix it by converting at the gateway and logging the format of the first frame.</div>
+<div class="trap"><b>Pitfall: digits read by speech recognition</b> Long account numbers fail in ASR more often than in a keypad. Fix it by collecting digits with DTMF, and read them back for confirmation.</div>
+<div class="trap"><b>Pitfall: a webhook runs twice</b> Providers retry failed webhooks, so a status update or a dial can happen twice. Fix it with an idempotency key per call and per event.</div>
+<div class="trap"><b>Pitfall: silent socket close</b> A WebSocket can drop mid-call and the bot keeps talking to nobody. Fix it with heartbeats, a close handler that ends the call state, and a log entry with the reason.</div>
+<div class="trap"><b>Pitfall: transfer loses context</b> A transfer that only connects the audio drops the summary the human needs. Send the transcript and collected fields with the transfer request.</div>
+<div class="trap"><b>Pitfall: codec mismatch</b> If the SDP answer picks a codec the gateway cannot encode, the call connects with no audio. Check the negotiated codec in the call log on every call.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Signalling (SIP or a provider webhook) sets calls up; media (RTP or a WebSocket) carries the voice.</li>
+<li>SIP uses INVITE and 200 OK with SDP to agree codecs and ports, and BYE to end the call.</li>
+<li>RTP packets carry about 20 ms of audio, with a sequence number and timestamp.</li>
+<li>Phone audio is usually G.711 at 8 kHz, 64 kbps; resample before ASR.</li>
+<li>WebRTC uses Opus, is encrypted by default and reaches phones only through a gateway.</li>
+<li>DTMF (RFC 4733) is the reliable way to collect digits; ASR is weak on long numbers.</li>
+<li>Webhooks are at-least-once, so make handlers idempotent.</li>
+<li>Most reliability bugs are in the call lifecycle: early hang-ups, dropped sockets, duplicate dials.</li>
+</ul></div>
+
+<details class="quiz"><summary>What is the difference between signalling and media?</summary><p>Signalling sets up, changes and ends a call (SIP, or a provider webhook). Media carries the voice (RTP, or a WebSocket audio stream).</p></details>
+<details class="quiz"><summary>What does SIP's INVITE carry?</summary><p>A session description (SDP) with the codecs the caller supports and the IP address and port for media. The answer picks a codec and returns with 200 OK.</p></details>
+<details class="quiz"><summary>What is G.711?</summary><p>An ITU-T codec at 8 kHz with 8 bits per sample, so 64 kbps. µ-law (PCMU) and A-law (PCMA) are its two variants, and it is the standard for phone calls.</p></details>
+<details class="quiz"><summary>How big is a G.711 RTP payload for 20 ms?</summary><p>160 bytes: 160 samples at 8 kHz, one byte per sample. The RTP header adds 12 bytes on top.</p></details>
+<details class="quiz"><summary>Why is WebRTC not a direct route to a phone?</summary><p>WebRTC runs between browsers and apps. Reaching the PSTN needs a gateway that converts WebRTC media and signalling to SIP or to the carrier's interface.</p></details>
+<details class="quiz"><summary>What is DTMF, and how is it sent in VoIP?</summary><p>The keypad tones. In VoIP they are usually sent as RTP telephone-event packets (RFC 4733) rather than as audio tones, which is more reliable.</p></details>
+<details class="quiz"><summary>Why must you handle duplicate webhooks?</summary><p>Providers retry when they do not get a timely response, so the same event can arrive twice. Use a unique key per call and event, and ignore repeats.</p></details>
+<details class="quiz"><summary>What does REFER do in SIP?</summary><p>It asks the other side to set up a new call, which is how a SIP transfer works (RFC 3515). Provider APIs offer the same feature in their own terms.</p></details>
+<details class="quiz"><summary>Why can high latency appear only in some regions?</summary><p>The media path crosses networks and gateways, so distance, carrier routing and jitter differ by region. Measure per region and place media servers closer to callers.</p></details>
+<details class="quiz"><summary>What is a jitter buffer for?</summary><p>It holds incoming packets briefly so they can be played in order despite variable arrival times. It fixes order and smooths jitter at the cost of some extra delay.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc3261">RFC 3261: SIP, Session Initiation Protocol</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc3515">RFC 3515: The SIP REFER Method</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8866">RFC 8866: SDP, Session Description Protocol</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc3550">RFC 3550: RTP, A Transport Protocol for Real-Time Applications</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc3551">RFC 3551: RTP Profile for Audio and Video Conferences</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc4733">RFC 4733: RTP Payload for DTMF Digits, Telephony Tones and Telephony Signals</a>, IETF</li>
+<li><a href="https://www.itu.int/rec/T-REC-G.711">ITU-T G.711: Pulse code modulation of voice frequencies</a></li>
+<li><a href="https://www.itu.int/rec/T-REC-E.164">ITU-T E.164: The international public telecommunication numbering plan</a></li>
+<li><a href="https://www.w3.org/TR/webrtc/">WebRTC 1.0: Real-Time Communication Between Browsers</a>, W3C</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8825">RFC 8825: Overview of WebRTC</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6716">RFC 6716: Definition of the Opus Audio Codec</a>, IETF</li>
+<li><a href="https://peps.python.org/pep-0594/">PEP 594: Removing dead batteries from the standard library</a>, audioop removal</li>
+<li><a href="https://www.twilio.com/docs/voice/media-streams">Twilio Media Streams</a>, real-time call audio over WebSocket</li>
+<li><a href="https://docs.asterisk.org/">Asterisk documentation</a>, open-source PBX</li>
+</ul>

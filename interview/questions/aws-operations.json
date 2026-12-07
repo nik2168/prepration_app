@@ -1,0 +1,272 @@
+[
+ {
+  "id": "aws-operations-01",
+  "q": "Explain CloudWatch Logs, Metrics and Alarms.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Metrics are numeric time series such as latency and error counts. Logs are the event records, grouped into log groups. Alarms watch a metric and act when it crosses a threshold, for example by notifying an SNS topic.",
+  "long": "<p>CloudWatch is the AWS service for observability. Three parts work together.</p><p><b>Metrics</b> are named numbers over time, in a namespace and split by dimensions (for example per load balancer). AWS services publish them automatically; your code can publish custom metrics. You query a statistic over a period, and percentiles such as p99 are good for latency.</p><p><b>Logs</b> are text or JSON events from your apps and AWS services, stored in log groups and log streams. Set a retention period, because the default keeps them forever.</p><p><b>Alarms</b> evaluate a metric against a threshold over several datapoints and move to OK, ALARM or INSUFFICIENT_DATA. The action is usually an SNS notification or an Auto Scaling action.</p>",
+  "followups": [
+   "What is the difference between a metric and a log?",
+   "How do you stop an alarm from flapping?"
+  ],
+  "mistakes": [
+   "Using averages for latency",
+   "Leaving log retention at forever"
+  ],
+  "sources": [
+   {
+    "label": "What is Amazon CloudWatch",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/WhatIsCloudWatch.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-02",
+  "q": "What is CloudWatch Logs Insights and how do you use it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Logs Insights is a query tool over CloudWatch log groups. You filter with filter, aggregate with stats, and sort and limit results. It discovers JSON fields automatically, so structured logs are easy to query. You pay for the data scanned, so narrow the time range first.",
+  "long": "<p>Logs Insights runs a short query language over one or more log groups. A typical query is <code>fields @timestamp, route, status | filter status &gt;= 500 | stats count(*) by route | sort count(*) desc | limit 20</code>.</p><p>Useful commands: <code>filter</code> for conditions, <code>stats</code> for count, sum, avg and percentiles with <code>pct()</code>, <code>bin()</code> to group by time, <code>parse</code> to pull fields out of plain text, and <code>sort</code> and <code>limit</code>.</p><p>Tips to say out loud: write logs as JSON with the same keys in every service; keep the time range tight, because cost follows bytes scanned; save queries that the on-call team uses.</p>",
+  "followups": [
+   "How would you query logs stored in S3?",
+   "How do you find the slowest 1% of requests?"
+  ],
+  "mistakes": [
+   "Querying a week of logs when an hour is enough",
+   "Writing regexes for fields that are already JSON keys"
+  ],
+  "sources": [
+   {
+    "label": "CloudWatch Logs Insights query syntax",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-03",
+  "q": "CloudWatch vs CloudTrail: which one tells you what broke and which tells you who changed what?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "CloudWatch tells you what is broken: metrics, logs and alarms about your running system. CloudTrail records AWS API calls, so it tells you who created, changed or deleted a resource, and when, from which address.",
+  "long": "<p>Both record events, but for different questions. <b>CloudWatch</b> is about health and behaviour: CPU, latency, error rates, application logs. You use it during an incident.</p><p><b>CloudTrail</b> records API activity across your AWS account: console logins, IAM changes, a security group edit, a bucket policy change. Each event shows the caller identity, the API call, the time and the source. You use it for audits and security investigations, such as finding who opened port 22.</p><p>Say both in an interview: an outage might show in CloudWatch, and the cause might be a change that CloudTrail shows.</p>",
+  "followups": [
+   "How long does CloudTrail keep events by default?",
+   "Where would you store CloudTrail logs?"
+  ],
+  "mistakes": [
+   "Using CloudTrail to debug latency",
+   "Assuming CloudWatch shows API changes"
+  ],
+  "sources": [
+   {
+    "label": "AWS CloudTrail user guide",
+    "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-04",
+  "q": "How would you debug a spike in latency in a service on AWS?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 2,
+  "short": "Scope it first with the metric by route, AZ and version, and check whether it began with a deploy. Then query the logs for errors and slow requests in the same window, and open X-Ray traces to find the slow call. Fix it, then confirm the metric returns to baseline.",
+  "long": "<p>Work from the widest signal to the narrowest, and keep notes on the time window.</p><p><b>1. Scope.</b> Look at p99 latency by route, load balancer target, AZ and version. Compare with the deploy log. A spike on one route after a release points at code; a spike across everything points at a shared dependency such as the database or a quota.</p><p><b>2. Logs.</b> Run a Logs Insights query for the same window grouped by route and error type. Look for timeouts, retries, 429 responses from a downstream API, or slow query log lines.</p><p><b>3. Trace.</b> Filter X-Ray for slow traces on that route. The longest subsegment is the answer: a database call without an index, a third-party API, or a lock.</p><p><b>4. Fix and verify.</b> Roll back or fix, then check the metric. Add an alarm or a dashboard panel for whatever the first signal missed.</p>",
+  "followups": [
+   "What if the trace does not show the slow call?",
+   "How do you know the spike is not just more traffic?"
+  ],
+  "mistakes": [
+   "Changing code before scoping",
+   "Looking only at averages"
+  ],
+  "sources": [
+   {
+    "label": "AWS X-Ray concepts",
+    "url": "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-05",
+  "q": "How do you monitor an application running on AWS?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Emit the same three signals from every service: structured logs, RED metrics (rate, errors, duration) and traces with a trace ID. Use CloudWatch dashboards and alarms on percentiles and error rates, send alarms to on-call through SNS, and set log retention on every group.",
+  "long": "<p>Start with the questions you must answer during an incident: is the service up, how many requests fail, how slow is it, and which dependency is the cause.</p><p><b>Signals.</b> Metrics from the load balancer and the service (request count, 5xx count, p99 latency, CPU and memory for containers, queue depth for workers). Structured JSON logs with a request ID. Traces for requests that cross services.</p><p><b>Alarms.</b> Error rate above a threshold for a few minutes, p99 above the SLO, health check failures, DLQ depth above zero, and a missing-data alarm for the service itself.</p><p><b>Routing.</b> Alarms go to an SNS topic that fans out to the on-call tool. Severity decides whether it pages or just posts to a channel.</p><p><b>Hygiene.</b> Log retention per group, a dashboard per service, and a review of alarms that fired without action.</p>",
+  "followups": [
+   "Which alarms would you set for an ECS service?",
+   "What is a missing-data alarm?"
+  ],
+  "mistakes": [
+   "Monitoring only the load balancer",
+   "Paging on every error instead of on user impact"
+  ],
+  "sources": [
+   {
+    "label": "CloudWatch concepts",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-06",
+  "q": "What CloudWatch metrics would you alert on for an SQS queue?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Alert on ApproximateAgeOfOldestMessage (how late the work is), ApproximateNumberOfMessagesVisible (backlog) and the DLQ's visible message count (any failure). Backlog alone can be normal during a spike, so pair it with age.",
+  "long": "<p>A queue has three useful signals. <b>ApproximateAgeOfOldestMessage</b> measures how long the oldest message has waited: it is the best measure of user impact, because it says how late the system is. <b>ApproximateNumberOfMessagesVisible</b> is the backlog; a rising backlog with stable age means the consumers are keeping up but busy. <b>DLQ visible messages</b> above zero means some work failed for good; alarm immediately.</p><p>For the workers, add the Lambda errors and throttles metrics if Lambda consumes the queue, or CPU and task count if ECS does. Alarm on age with a threshold that matches the business deadline, such as 5 minutes for emails and 30 seconds for OTPs.</p>",
+  "followups": [
+   "Why is backlog alone a bad alarm?",
+   "What would you do when the DLQ alarm fires?"
+  ],
+  "mistakes": [
+   "Alarming on message count only",
+   "No alarm on the DLQ"
+  ],
+  "sources": [
+   {
+    "label": "Amazon SQS developer guide",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-07",
+  "q": "How do you monitor Amazon VPC traffic?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Turn on VPC Flow Logs for the VPC, a subnet or a network interface, and send them to CloudWatch Logs or S3. They show accepted and rejected traffic by IP, port and protocol, which helps with security group and NACL debugging.",
+  "long": "<p>VPC Flow Logs record IP traffic metadata for network interfaces: source and destination address and port, protocol, bytes, packets, and whether it was accepted or rejected. They do not capture the payload.</p><p>Create the flow log at the VPC level for broad coverage, or narrower for cost. Send it to CloudWatch Logs for quick Logs Insights queries, or to S3 for cheap long-term storage queried with Athena. Use a custom log format to add fields like the flow direction or the AZ.</p><p>Debug steps: look for REJECT entries on the port you expect to be open, then check the security group (stateful) and the NACL (stateless, rules apply in both directions).</p>",
+  "followups": [
+   "How do you tell a security group rejection from a NACL rejection?",
+   "How would you query flow logs in S3?"
+  ],
+  "mistakes": [
+   "Enabling flow logs for everything without a retention plan",
+   "Forgetting NACLs are stateless"
+  ],
+  "sources": [
+   {
+    "label": "CloudWatch concepts",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-08",
+  "q": "What is the difference between a metric alarm and a composite alarm, and why use composite alarms?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 2,
+  "short": "A metric alarm watches one metric. A composite alarm combines other alarms with AND, OR and NOT, so one page can mean API slow AND queue backing up, instead of paging on each symptom.",
+  "long": "<p>Metric alarms are the base. On their own, they create noise: a slow API, a rising queue and a 5xx spike all page at once during one incident.</p><p>A <b>composite alarm</b> takes child alarms and a rule such as <code>ALARM(api-p99) AND ALARM(queue-age)</code>. It goes to ALARM only when the rule holds, so one notification describes the incident. It can also suppress actions while a child is in a maintenance state, if you configure it that way.</p><p>Use composites for symptoms users feel, and keep the metric alarms as the detail for the on-call engineer.</p>",
+  "followups": [
+   "Can a composite alarm trigger Auto Scaling?",
+   "How do you avoid alarm fatigue?"
+  ],
+  "mistakes": [
+   "Paging on every child alarm",
+   "Building composites with too many levels to debug"
+  ],
+  "sources": [
+   {
+    "label": "CloudWatch concepts",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-09",
+  "q": "What does X-Ray give you that CloudWatch logs and metrics do not?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "X-Ray shows one request's path across services as a trace, with the time spent in each call and a service map. Logs and metrics show what happened per service; a trace connects them for a single request.",
+  "long": "<p>Metrics show that p99 is high. Logs show what one service logged. Neither shows how a request moved through five services and which hop took the time.</p><p>X-Ray adds a <b>trace ID</b> to each request (carried in the <code>X-Amzn-Trace-Id</code> header), records a <b>segment</b> per service and <b>subsegments</b> for downstream calls such as database queries and HTTP requests. The console draws a <b>service map</b> with latency and error rates per edge.</p><p>Caveat for the answer: X-Ray samples requests, so a rare error may not be traced. Use annotations for fields you filter on, such as the order ID.</p>",
+  "followups": [
+   "How does sampling work?",
+   "How do you pass a trace across an SQS message?"
+  ],
+  "mistakes": [
+   "Expecting every request to be traced",
+   "Putting filter fields in metadata, which is not indexed"
+  ],
+  "sources": [
+   {
+    "label": "AWS X-Ray concepts",
+    "url": "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-operations-10",
+  "q": "How would you use CloudWatch to monitor the health and performance of AWS resources?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Use the built-in service metrics for each resource (load balancer, ECS, RDS, Lambda), build one dashboard per service, alarm on the metrics that reflect user impact, and send alarms to SNS. Add custom metrics where the service metrics stop short.",
+  "long": "<p>Start from what each resource already publishes. Load balancers give request counts, 5xx and target response time. ECS gives CPU and memory per service. RDS gives CPU, free storage, connections and read and write latency. Lambda gives invocations, errors, throttles and duration.</p><p>Build one dashboard per service with the user-facing signals at the top and the resources underneath. Alarm on the few signals that mean impact: 5xx rate, p99 latency, free storage, and throttles. Custom metrics fill gaps, such as business counts (orders placed per minute) or a job's age.</p>",
+  "followups": [
+   "Which RDS metric warns you before the disk fills?",
+   "What is the cost of detailed monitoring?"
+  ],
+  "mistakes": [
+   "Alarming on every available metric",
+   "Ignoring free storage on RDS until it is full"
+  ],
+  "sources": [
+   {
+    "label": "CloudWatch concepts",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ }
+]

@@ -1,0 +1,250 @@
+<p class="key">Interviewers check three things: that you scale in the right order (fix queries and indexes, pool connections, add replicas, partition, and only then shard), that you know replicas lag behind the primary and what that does to a user who has just written something, and that you can explain why a connection pooler sits in front of PostgreSQL. Expect it as "our database is slow, what do you do?" or as a follow-up the moment you say "read replica".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Picture a busy railway booking office. One clerk (the <b>primary</b>) takes every booking and keeps the master register. You open copies of the register at other counters (<b>replicas</b>) so people can check seats without queueing at the main desk. A copy is always a few moments behind the master. A <b>connection pooler</b> is like a small team of staff who serve a long queue of customers, instead of giving every customer a personal clerk.</div>
+<div class="def"><b>Definition</b> Scaling PostgreSQL means spreading its work over more capacity. <b>Read replicas</b> copy the primary's changes to standby servers that serve reads. A <b>connection pooler</b> such as PgBouncer shares a small set of server connections among many clients. <b>Partitioning</b> splits one big table into smaller physical pieces on one server. <b>Sharding</b> splits the data across several independent database servers.</div>
+<ul>
+<li><b>Fix first:</b> slow queries and missing indexes are the cheapest gain. Measure with <code>EXPLAIN ANALYZE</code> before you add hardware.</li>
+<li><b>Pool connections:</b> each PostgreSQL connection is a separate operating system process, so thousands of direct connections waste memory and slow everything down.</li>
+<li><b>Replicas:</b> they copy the <b>WAL</b> (write-ahead log, the change log every write goes through) from the primary. They are <b>asynchronous</b> by default, so they lag.</li>
+<li><b>Partition</b> large time-based tables (for example by month) so old data can be dropped as a whole, and queries on recent data touch only recent pieces.</li>
+<li><b>Shard</b> only when one primary cannot take the write load. You then pay for cross-shard joins and transactions.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Replication</h3><p>The primary streams its WAL to one or more standbys. A <b>hot standby</b> answers read-only queries while it replays that log. Use it for reads, reports and failover. It does not make writes faster.</p></div>
+<div><h3>Replication lag</h3><p>The time or bytes between a commit on the primary and the moment a replica has replayed it. Usually milliseconds on a healthy network. It grows under heavy write load, a slow replica, or a long query on the replica that blocks replay.</p></div>
+<div><h3>Connection pooling</h3><p>A <b>pooler</b> keeps, say, 20 real server connections and lends them to 2,000 client connections for the length of one transaction. PgBouncer is the common choice. Its <b>pool mode</b> decides when a server connection goes back to the pool.</p></div>
+<div><h3>Partitioning</h3><p>One logical table, many child tables, split by a <b>partition key</b> (range, list or hash). The planner skips children that cannot match the query (<b>partition pruning</b>). Deleting old data becomes dropping a child table, which is fast.</p></div>
+<div><h3>Sharding</h3><p>Each shard is a full database holding a slice of the rows, chosen by a <b>shard key</b> (for example tenant ID). A router sends each query to the right shard. You give up cross-shard joins and easy transactions across shards.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: App servers
+tier Edge: PgBouncer
+tier Data: Primary, Replica A, Replica B
+PgBouncer = transaction pool
+App servers -> PgBouncer: queries
+PgBouncer -> Primary: writes
+PgBouncer -> Replica A: reads
+Primary --> Replica A
+Primary --> Replica B
+</pre><figcaption>Figure. Writes go to the primary, reads can go to replicas, and both reach PostgreSQL through one pool.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li>The app runs <code>UPDATE orders SET status = 'paid'</code> on the primary. The primary writes the change to its WAL and then commits.</li>
+<li>The primary streams the WAL record to each replica. Replicas receive it and replay it, a few milliseconds later on a good network.</li>
+<li>A read that hits a replica before replay finishes still sees the old status. This is the read-your-writes problem.</li>
+<li>Failover: when the primary dies, a standby is promoted to primary and the others follow it. Tools such as Patroni automate this with a consensus store.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: App, Primary, Replica
+App -> Primary: UPDATE orders set paid
+Primary -> Replica: WAL record (async)
+Primary --> App: COMMIT ok
+App -> Replica: SELECT status
+Replica --> App: pending (not replayed yet)
+note Replica: lag is a few ms here, more under load
+</pre><figcaption>Figure. The commit returns before the replica has the change, so a read straight after can be stale.</figcaption></figure>
+<h3>Going deeper</h3>
+<p><b>Synchronous replication</b> makes the primary wait for a standby to confirm the WAL flush before the commit returns. You set it with <code>synchronous_standby_names</code> and <code>synchronous_commit</code>. It removes lag-based stale reads for committed data, but a slow or down standby slows every commit. Many teams use one synchronous standby and the rest asynchronous.</p>
+<p><b>Lag is measured</b> on the primary in <code>pg_stat_replication</code> (fields such as <code>write_lag</code>, <code>flush_lag</code>, <code>replay_lag</code>). Replay lag is the one that matters for reads.</p>
+
+<h2>Hands-on</h2>
+<p><b>1. Check lag on the primary.</b></p>
+<pre><code class="sql">SELECT application_name,
+       state,
+       sync_state,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)) AS replay_gap
+FROM pg_stat_replication;</code></pre>
+<p>Sample output (illustrative):</p>
+<pre><code class="txt"> application_name | state     | sync_state | replay_gap
+------------------+-----------+------------+------------
+ replica_a        | streaming | async      | 48 kB
+ replica_b        | streaming | async      | 2112 kB</code></pre>
+<p><b>2. Route reads and writes, and send read-your-writes to the primary</b> (Python, psycopg 3 with its pool).</p>
+<pre><code class="py">import psycopg_pool  # pip install "psycopg[binary,pool]"
+
+primary = psycopg_pool.ConnectionPool(
+    "postgresql://app@pgbouncer:6432/shop", min_size=2, max_size=10)
+replica = psycopg_pool.ConnectionPool(
+    "postgresql://app@replica:6432/shop", min_size=2, max_size=10)
+
+def set_status(order_id: int, status: str) -> None:
+    with primary.connection() as conn:   # commits on clean exit
+        conn.execute("UPDATE orders SET status = %s WHERE id = %s",
+                     (status, order_id))
+
+def get_status(order_id: int, just_wrote: bool = False) -> str | None:
+    # Right after a write, read from the primary; otherwise use a replica.
+    pool = primary if just_wrote else replica
+    with pool.connection() as conn:
+        row = conn.execute("SELECT status FROM orders WHERE id = %s",
+                           (order_id,)).fetchone()
+        return row[0] if row else None
+
+set_status(42, "paid")
+print(get_status(42, just_wrote=True))   # paid
+</code></pre>
+<p>Note: the two pools point at PgBouncer, which is why the ports are 6432 here.</p>
+<p><b>3. A PgBouncer config</b> (<code>pgbouncer.ini</code>):</p>
+<pre><code class="txt">[databases]
+shop = host=primary.internal port=5432 dbname=shop
+
+[pgbouncer]
+listen_port = 6432
+pool_mode = transaction
+max_client_conn = 2000
+default_pool_size = 20
+</code></pre>
+<p><b>4. Partition a time-based table, then drop old data.</b></p>
+<pre><code class="sql">CREATE TABLE events (
+    id         bigint GENERATED ALWAYS AS IDENTITY,
+    created_at timestamptz NOT NULL,
+    payload    jsonb,
+    PRIMARY KEY (id, created_at)   -- the key must include the partition key
+) PARTITION BY RANGE (created_at);
+
+CREATE TABLE events_2026_11 PARTITION OF events
+    FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
+
+-- retire a month without a slow DELETE
+ALTER TABLE events DETACH PARTITION events_2026_11 CONCURRENTLY;
+DROP TABLE events_2026_11;</code></pre>
+<p><b>5. Check that pruning works.</b> A query with the partition key in its <code>WHERE</code> should touch one child only.</p>
+<pre><code class="sql">EXPLAIN SELECT count(*) FROM events
+WHERE created_at >= '2026-11-05' AND created_at < '2026-11-06';</code></pre>
+<p>Trimmed sample output: the plan shows a scan on <code>events_2026_11</code> only, with no scan of other months. If you see every partition listed, the filter is not on the partition key or it uses a function that hides the value.</p>
+<p><b>6. Commands people type:</b></p>
+<pre><code class="sh">psql "$DATABASE_URL" -c "SHOW max_connections;"        # default 100
+psql "$DATABASE_URL" -c "SELECT count(*) FROM pg_stat_activity;"
+psql -h pgbouncer -p 6432 pgbouncer -c "SHOW POOLS;"   # cl_waiting > 0 means clients queue
+</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Workers
+tier Edge: PgBouncer
+tier Data: Primary, Standby, Replica
+tier Ops: Patroni, Metrics
+PgBouncer = pool per database
+Patroni = failover
+Metrics = lag and pool wait
+Web app -> PgBouncer: short transactions
+Workers -> PgBouncer: batch jobs
+PgBouncer -> Primary: writes
+PgBouncer -> Replica: reads
+Primary --> Standby
+Primary --> Replica
+Patroni -> Primary: health and promotion
+</pre><figcaption>Figure. Simplified. Patroni promotes a standby when the primary fails, and the pool keeps clients connected to the right host.</figcaption></figure>
+<p><b>How it scales.</b> First add indexes and fix queries, then raise the pool's efficiency, then add replicas for read load, then partition the large tables, and last shard. Each step costs more in operations and in application changes than the one before.</p>
+<p><b>How it fails.</b></p>
+<ul>
+<li><b>Stale reads:</b> a replica is behind, so a user sees old data. Fix it by reading from the primary for a short window after a write, or by checking a log position.</li>
+<li><b>Connection exhaustion:</b> <code>max_connections</code> is reached and new clients get "too many connections". Pooling and short transactions prevent it.</li>
+<li><b>Primary loss:</b> a failover promotes a standby. Asynchronous standbys may be missing the last few commits, which is data loss you must accept or prevent with synchronous replication.</li>
+<li><b>Pool starvation:</b> long transactions hold server connections, so other clients wait. Watch <code>cl_waiting</code> in <code>SHOW POOLS</code>.</li>
+</ul>
+<p><b>Numbers to know</b> (rough, check your version and hardware):</p>
+<table>
+<thead><tr><th>Item</th><th>Typical value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td><code>max_connections</code></td><td>100 by default</td><td>Hard cap; every connection is a process</td></tr>
+<tr><td>PgBouncer <code>default_pool_size</code></td><td>20 per database and user</td><td>Real server connections in use</td></tr>
+<tr><td>Replica lag, healthy</td><td>Milliseconds</td><td>Grows with write bursts and slow replicas</td></tr>
+<tr><td>Managed failover</td><td>About a minute or two</td><td>Writes stop until promotion finishes</td></tr>
+</tbody>
+</table>
+<p><b>Monitor:</b> replay lag per replica, active and idle connections against <code>max_connections</code>, pool wait time and <code>cl_waiting</code>, the slowest queries from <code>pg_stat_statements</code>, and free disk for WAL, which piles up when a replica falls far behind or a replication slot is stuck.</p>
+<div class="mine"><b>From my projects: PGRS</b> A grievance dashboard for a state portal, over 14M+ records, went from 90 seconds to 4 seconds through database indexing and caching, while the portal served 100k+ monthly users. The lesson for an interview: the first big win was in the query and index layer, not in adding servers. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which queries were slow, which indexes fixed them, and how did the plan change? Have the before and after <code>EXPLAIN ANALYZE</code> output ready. The sources do not say which columns were indexed.</div>
+
+<h2>Design it</h2>
+<p>The design question is usually "how does the app talk to the database?" The class view below keeps reads and writes behind one router, so the rest of the code never knows about replicas.</p>
+<figure class="dg" data-type="class"><pre>
+interface Pool
++ connection(): Conn
+class PsycopgPool
+Pool <|.. PsycopgPool
+class DbRouter
++ write(sql, params): Rows
++ read(sql, params, after_write: bool): Rows
+DbRouter --> Pool : primary
+DbRouter --> Pool : replicas
+</pre><figcaption>Figure. One router, two pool roles. Replicas can be added without touching callers.</figcaption></figure>
+<pre><code class="py">class DbRouter:
+    def __init__(self, primary: Pool, replicas: list[Pool]):
+        self.primary = primary
+        self.replicas = replicas
+        self._next = 0
+
+    def write(self, sql, params=()):
+        with self.primary.connection() as c:
+            return c.execute(sql, params).fetchall()
+
+    def read(self, sql, params=(), after_write=False):
+        if after_write or not self.replicas:
+            pool = self.primary            # read-your-writes, or no replica
+        else:
+            pool = self.replicas[self._next % len(self.replicas)]
+            self._next += 1                # simple round robin
+        with pool.connection() as c:
+            return c.execute(sql, params).fetchall()
+</code></pre>
+<p><b>Data model.</b> Keep big append-only tables (events, logs, ledger lines) partitioned by time, with the partition key in the primary key. Keep small reference tables unpartitioned. Put the tenant or shard key on every row you might shard later.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Helps with</th><th>Costs</th><th>Choose when</th></tr></thead>
+<tbody>
+<tr><td>Index and query fixes</td><td>Slow reads</td><td>Engineering time, slower writes</td><td>Always first</td></tr>
+<tr><td>Connection pooler</td><td>Too many connections</td><td>One more hop, pool-mode limits</td><td>Many app instances or serverless</td></tr>
+<tr><td>Read replicas</td><td>Read load, reports</td><td>Lag, stale reads, failover work</td><td>Read-heavy and small lag is fine</td></tr>
+<tr><td>Partitioning</td><td>Huge tables, cheap retention</td><td>Many partitions slow planning; unique keys must include the key</td><td>Time-series, logs, retention rules</td></tr>
+<tr><td>Sharding</td><td>Write load past one primary</td><td>Cross-shard joins, rebalancing, harder transactions</td><td>One primary truly cannot keep up</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start from the symptom. If queries are slow, look at plans. If the server is out of connections, add a pool. If reads dominate and users can accept a second or two of staleness, add replicas. If one table keeps growing and you delete by date, partition it. Shard last, when measurements say one primary cannot take the writes even after all of these.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: reading from a replica right after a write.</b> The user saves a profile and the next page still shows the old name. Why: the replica has not replayed the commit yet. Fix: read from the primary for a short window after the write, or pass the commit log position to the replica and wait for it.</div>
+<div class="trap"><b>Pitfall: one connection per request, with no pool.</b> Under load, the database refuses connections or slows to a crawl. Why: every connection is a process with its own memory. Fix: a pooler in front, short transactions, and a pool size chosen from the database's CPU count, not from the number of app instances.</div>
+<div class="trap"><b>Pitfall: partitioning without the key in the query.</b> A query without a <code>created_at</code> filter scans every partition, which can be slower than one big table. Why: pruning needs the partition key in the <code>WHERE</code>. Fix: filter on the key, and check with <code>EXPLAIN</code>.</div>
+<div class="trap"><b>Pitfall: session state with transaction pooling.</b> <code>SET</code> values, temporary tables and session advisory locks may leak to another client or disappear, because the server connection is shared between transactions. Fix: keep state inside the transaction (<code>SET LOCAL</code>), or use session mode for that one service.</div>
+<div class="mine"><b>From my projects: PGRS</b> The dashboard speed-up came from indexes and from caching LLM answers and front-end data. In an interview, say which layer gave the largest gain and how you measured it, then name the trade-off of each cache: staleness and invalidation. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Scale in order: queries and indexes, then pooling, then replicas, then partitioning, then sharding.</li>
+<li>Replicas copy the WAL. They are asynchronous by default, so they lag and can serve stale reads.</li>
+<li>Send reads that must see a just-made write to the primary.</li>
+<li>PgBouncer shares a few server connections among many clients. Transaction mode is the usual choice for web apps.</li>
+<li>Each PostgreSQL connection is a process, so raw connection counts are a cost.</li>
+<li>Partition by a key that queries filter on. Retention then becomes dropping a partition.</li>
+<li>Sharding buys write capacity and costs cross-shard queries and transactions.</li>
+<li>Failover promotes a standby; asynchronous standbys can lose the last commits.</li>
+</ul></div>
+<details class="quiz"><summary>What does a read replica do, and what does it not do?</summary><p>It copies the primary's WAL and serves read-only queries, which spreads read load. It does not make writes faster or add write capacity.</p></details>
+<details class="quiz"><summary>Why can a user not see their own change on a replica?</summary><p>Replication is asynchronous, so the replica may not have replayed the commit yet. The read returns the old data until replay catches up.</p></details>
+<details class="quiz"><summary>What is the difference between synchronous and asynchronous replication?</summary><p>With synchronous replication the commit waits for a standby to confirm the WAL flush. With asynchronous, the commit returns at once and the standby catches up later, so a failover can lose the last commits.</p></details>
+<details class="quiz"><summary>Why does PostgreSQL need a connection pooler?</summary><p>Each connection is a separate server process with its own memory. A pooler lets many clients share a small number of real connections, which keeps the server healthy.</p></details>
+<details class="quiz"><summary>What is the difference between PgBouncer session and transaction pool modes?</summary><p>In session mode a client keeps one server connection until it disconnects. In transaction mode the connection returns to the pool after each transaction, so more clients fit, but session state does not carry over.</p></details>
+<details class="quiz"><summary>What is partition pruning?</summary><p>The planner skips partitions that cannot contain rows matching the query's filter on the partition key. It is what makes a partitioned query fast.</p></details>
+<details class="quiz"><summary>Why must a primary key on a partitioned table include the partition key?</summary><p>Each partition has its own unique index, and PostgreSQL can only enforce uniqueness across partitions through the partition key. A key without it is rejected.</p></details>
+<details class="quiz"><summary>What is the difference between partitioning and sharding?</summary><p>Partitioning splits one table into pieces inside one server. Sharding splits data across several independent database servers, which adds write capacity but makes cross-shard queries and transactions hard.</p></details>
+<details class="quiz"><summary>What is a good shard key?</summary><p>A key that spreads writes evenly, keeps related rows together (for example a tenant ID), and appears in most queries, so the router can send each query to one shard.</p></details>
+<details class="quiz"><summary>How do you retire old data from a partitioned table?</summary><p>Detach the old partition, then drop it or archive it. This is fast, unlike a large DELETE, which leaves dead rows and bloat.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.postgresql.org/docs/current/high-availability.html">PostgreSQL docs: High Availability, Load Balancing, and Replication</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://www.postgresql.org/docs/current/hot-standby.html">PostgreSQL docs: Hot Standby</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://www.postgresql.org/docs/current/ddl-partitioning.html">PostgreSQL docs: Table Partitioning</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://www.postgresql.org/docs/current/monitoring-stats.html">PostgreSQL docs: Monitoring Statistics (pg_stat_replication)</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://www.pgbouncer.org/features.html">PgBouncer docs: Features and pool modes</a>, PgBouncer project</li>
+<li><a href="https://www.pgbouncer.org/config.html">PgBouncer docs: Config</a>, PgBouncer project</li>
+<li><a href="https://www.psycopg.org/psycopg3/docs/advanced/pool.html">psycopg 3 docs: Connection pools</a>, Psycopg project</li>
+<li><a href="https://docs.citusdata.com/">Citus documentation: distributed PostgreSQL</a>, Citus Data</li>
+</ul>

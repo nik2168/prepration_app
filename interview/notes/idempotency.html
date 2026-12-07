@@ -1,0 +1,217 @@
+<p class="key">Interviewers check whether you can make retries safe: that you know which HTTP methods are idempotent and how to make a POST safe with an idempotency key, that you can keep a database write and an event in step with the outbox pattern, and that you can handle a multi-service workflow with a saga instead of a distributed transaction. Expect "how do you make a payment API safe to retry", then "how do you keep the order, stock and payment consistent".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> You press the lift button twice because nothing seemed to happen. An idempotent button is one where the second press changes nothing: the lift is already coming. Networks force us to retry because a reply can get lost while the work itself succeeded, so every operation that can be retried must be built so that doing it twice has the same effect as doing it once.</div>
+<div class="def"><b>Definition</b> An operation is <b>idempotent</b> if applying it several times leaves the same result as applying it once. An <b>idempotency key</b> is a client-generated unique ID sent with a request, so the server can recognise a repeat and return the stored result instead of acting again.</div>
+<ul>
+<li><b>Why it matters:</b> clients and load balancers retry on timeouts. A timeout does not tell you whether the work happened.</li>
+<li><b>HTTP:</b> GET, PUT and DELETE are defined as idempotent; POST is not. Make POST safe with a key.</li>
+<li><b>Across services:</b> use an outbox to publish events reliably, and sagas with compensating actions instead of one transaction.</li>
+<li><b>Exactly-once in practice:</b> at-least-once delivery plus an idempotent consumer (a record of processed IDs in the same transaction).</li>
+<li><b>Two-phase commit</b> gives atomicity across databases, but it blocks when the coordinator fails, so most designs avoid it.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Idempotent by method</h3><p>RFC 9110 defines GET, HEAD, OPTIONS and TRACE as safe (no effect), and PUT and DELETE as idempotent. A PUT that sets a value to 5 can run ten times and still leave 5. A POST that creates a row creates ten rows.</p></div>
+<div><h3>Idempotency key</h3><p>The client sends a unique key (a UUID) in a header such as <code>Idempotency-Key</code>. The server stores the key with the request fingerprint and the response. A repeat with the same key returns the stored response; a key reused with a different body is an error.</p></div>
+<div><h3>Unique constraint</h3><p>A database unique index on a natural key (order ID, event ID, or tenant plus billing month) makes a duplicate insert fail. It is the strongest guard, because it works even if the application check races.</p></div>
+<div><h3>Outbox</h3><p>Write the business change and an event row in the same database transaction. A relay publishes the event from the table. The event exists if and only if the change committed.</p></div>
+<div><h3>Saga</h3><p>A workflow of local transactions with a compensating action for each step. If payment fails after stock is reserved, the saga releases the stock. Compensations can run twice too, so they must be idempotent.</p></div>
+</div>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API, Store, Payment
+Client -> API: POST /pay Idempotency-Key k1
+API -> Store: lookup k1
+Store --> API: none
+API -> Payment: charge 499
+Payment --> API: timeout (charge may have succeeded)
+API --> Client: 504
+Client -> API: retry POST /pay Idempotency-Key k1
+API -> Store: lookup k1
+Store --> API: stored result
+API --> Client: 200 paid (no second charge)
+</pre><figcaption>Figure. The client cannot tell whether the charge happened, so it retries with the same key; the server answers from its record and charges only once.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is a safe payment request, step by step, from the client to the server.</p>
+<ol class="steps">
+<li><b>Generate the key once per intent.</b> The client creates a UUID when the user taps Pay, stores it with the order, and reuses it for every retry of that same payment. A new click is a new intent with a new key.</li>
+<li><b>Claim the key.</b> The server inserts the key into an idempotency table with a unique constraint and status <code>in_progress</code>. If the insert fails, a request with that key is already running or done.</li>
+<li><b>Handle the repeat.</b> If the key is done, return the stored response. If it is in progress, return 409 Conflict or wait briefly, so two parallel requests never both charge.</li>
+<li><b>Do the work and store the response.</b> Charge the card, then save the status code and body against the key in the same transaction as the order change, if the work is local.</li>
+<li><b>Expire keys.</b> Keep keys for a fixed period (Stripe documents 24 hours) and then delete them. A key reused after expiry is treated as new.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Client -> API: POST with key
+API -> Key store: claim key (unique)
+Key store -> API: new or stored result
+API -> Payment provider: charge, with same key
+Payment provider -> API: result
+API -> Key store: save response
+API --> Client: response
+Key store --> API: duplicate key: replay
+@hi Key store
+</pre><figcaption>Figure. The key store decides whether the work runs; the payment provider gets the same key, so its own dedupe covers a retry after a crash.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A runnable version of the key store, with the charge counted. The second call uses the same key, as a client does after a timeout, and gets the stored answer. Real code would keep the store in a database table with a unique index, not a dict.</p>
+<pre><code class="py">charges, saved = [], {}
+
+def charge_card(order_id, amount):
+    charges.append((order_id, amount))   # the side effect we must not repeat
+    return {"status": "paid", "amount": amount}
+
+def pay(idempotency_key, order_id, amount):
+    if idempotency_key in saved:          # seen before: replay the stored answer
+        return saved[idempotency_key], "replayed"
+    result = charge_card(order_id, amount)
+    saved[idempotency_key] = result       # in production: a DB row with a unique key
+    return result, "new"
+
+print(pay("k-7f3a", "order-9", 499))
+print(pay("k-7f3a", "order-9", 499))     # client retried after a timeout
+print("charges made:", len(charges))</code></pre>
+<p>Output:</p>
+<pre><code>({'status': 'paid', 'amount': 499}, 'new')
+({'status': 'paid', 'amount': 499}, 'replayed')
+charges made: 1
+</code></pre>
+<p>The same idea over HTTP. The header name is the common convention (an IETF draft and Stripe use it); the endpoint is an example:</p>
+<pre><code class="sh">curl -X POST https://api.example.com/v1/payments \
+  -H "Idempotency-Key: 7f3a2c9e-1b4d-4e8a-9c3f-2d6b1a0e5f11" \
+  -H "Content-Type: application/json" \
+  -d '{"order_id": "order-9", "amount": 499}'</code></pre>
+<p>The database side: a unique index is the guard that works under concurrency. The insert either creates the row or does nothing:</p>
+<pre><code class="sql">CREATE TABLE processed_events (
+  event_id   text PRIMARY KEY,           -- unique: a second insert fails
+  handled_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- inside the same transaction as the business change
+INSERT INTO processed_events (event_id) VALUES ('evt-1842')
+ON CONFLICT (event_id) DO NOTHING;
+-- 0 rows inserted means: already handled, skip the work</code></pre>
+
+<h2>In a real system</h2>
+<p>An order flow touches several services: the order service writes the order, the inventory service reserves stock, the payment service charges the card, and the notification service sends the receipt. No single transaction spans all four, and any call can time out or be repeated.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Mobile app, Web app
+tier Services: Order service, Inventory service, Payment service, Notifications
+tier Async: Message broker, Outbox relay
+tier Data: Orders DB, Inventory DB, Payments DB
+Mobile app -> Order service: place order
+Order service -> Orders DB: order + outbox row
+Outbox relay -> Message broker
+Message broker -> Inventory service: order placed
+Message broker -> Payment service: order placed
+Message broker -> Notifications: payment done
+Inventory service -> Inventory DB
+Payment service -> Payments DB
+</pre><figcaption>Figure. Each service commits its own change; events move between them through the broker, and the outbox keeps the event in step with the order.</figcaption></figure>
+<p><b>How it scales.</b> Idempotency keys and unique indexes cost one extra write per request. The key table grows with traffic, so expire keys and index them by key. Outbox relays scale by partitioning the outbox table.</p>
+<p><b>How it fails.</b> A timeout on a payment call: retry with the same key, and the provider or your store returns the first answer. A crash after the charge but before the response is saved: the retry finds the key in progress, so reconcile it with the provider before charging again. A compensation fails: retry it (it is idempotent), and alert if it keeps failing, because money or stock may be held.</p>
+<p><b>How you monitor it.</b> Count replayed responses and key conflicts, the age of in-progress keys (stuck ones point to crashed workers), outbox lag (time from commit to publish), saga failure rate, and compensations run.</p>
+<div class="cards">
+<div><h3>Key lifetime</h3><p>Keep keys long enough to cover client retries, typically hours to a day; Stripe documents 24 hours.</p></div>
+<div><h3>Retry budget</h3><p>Three to five attempts with exponential backoff and jitter; stop on a 4xx that is not 409 or 429.</p></div>
+<div><h3>Outbox lag</h3><p>Seconds at most in a healthy system; alert when it grows, because consumers see the change late.</p></div>
+<div><h3>Saga window</h3><p>Users may see an order as pending for the length of the saga, often seconds; design the screen for it.</p></div>
+</div>
+<p class="eq"><span>at-least-once delivery</span> + <span>idempotent consumer</span> = <b>exactly-once effect</b></p>
+
+<h2>Design it</h2>
+<p>The design has three parts: a key store, an outbox, and a saga coordinator. Each is small.</p>
+<figure class="dg" data-type="class"><pre>
+class IdempotencyStore
+  + claim(key, fingerprint): Status
+  + save(key, response)
+  + load(key): Response
+class OutboxRelay
+  + poll(batchSize): Event[]
+  + markPublished(ids)
+class Saga
+  - steps: Step[]
+  + run(order)
+  + compensate(failedStep)
+class Step
+  + execute()
+  + compensate()
+Saga *-- Step : runs
+Saga ..&gt; IdempotencyStore : checks
+OutboxRelay ..&gt; Saga : feeds events
+</pre><figcaption>Figure. A key store protects each request, an outbox feeds events, and a saga runs the steps with compensations.</figcaption></figure>
+<p><b>Data model.</b> <code>idempotency_keys(key PK, request_hash, status, response_code, response_body, created_at)</code>. <code>outbox(id, aggregate_id, type, payload, created_at, published_at)</code>. A saga table records each step and whether it was compensated.</p>
+<p><b>API.</b> <code>POST /orders</code> and <code>POST /payments</code> accept <code>Idempotency-Key</code>. Responses return 200 or 201 for the first call, the stored response for a repeat, and 409 while the first call is still running. Compensations are internal.</p>
+<pre><code class="py">def place_order(db, key, body):
+    with db.transaction():
+        claimed = db.execute(
+            "INSERT INTO idempotency_keys (key, status) VALUES (%s, 'in_progress') "
+            "ON CONFLICT (key) DO NOTHING", (key,)).rowcount
+        if claimed == 0:
+            return db.load_response(key)          # repeat: replay or 409
+        order = db.insert_order(body)
+        db.insert_outbox("order.placed", order.id, order.as_event())
+        db.save_response(key, 201, order.as_json())
+    return 201, order.as_json()</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Choose when</th><th>Cost and limit</th></tr></thead>
+<tbody>
+<tr><td>Idempotency key</td><td>Any client-facing write that can be retried, such as payments and orders</td><td>A key table to run and expire; the client must send the key</td></tr>
+<tr><td>Outbox plus relay</td><td>A DB change must always produce an event</td><td>Extra table and relay; events arrive after the commit, not at it</td></tr>
+<tr><td>Saga</td><td>A workflow across services with money or stock held</td><td>Compensations to write and test; a visible pending state</td></tr>
+<tr><td>Two-phase commit</td><td>Atomicity across a few databases you control, short transactions</td><td>Blocks if the coordinator fails; poor fit across services and vendors</td></tr>
+</tbody>
+</table>
+<p>To pick, ask whether the step is one HTTP call (key), a write that must emit an event (outbox), or several services that each commit (saga). Avoid two-phase commit across services unless you can accept blocking and you control every participant.</p>
+
+<h3>Going deeper</h3>
+<p><b>Inbox and dedupe window.</b> On the consumer side, the inbox pattern is the processed-events table shown above. Keep IDs for at least as long as the broker can redeliver, which is usually the retention or the maximum retry age. A short dedupe window leaves a gap.</p>
+<p><b>Optimistic and pessimistic concurrency.</b> Idempotency handles repeats; concurrency handles two different requests that touch the same row. Use a version column with an update that checks it (optimistic), or <code>SELECT ... FOR UPDATE</code> to lock the row (pessimistic), so two stock reservations cannot both take the last unit.</p>
+<p><b>Two-phase commit in brief.</b> A coordinator asks each participant to prepare, then commits everywhere if all said yes. The protocol blocks: a participant that prepared and then lost its coordinator must wait, holding locks, until the coordinator returns. That is why XA transactions are rare in microservices.</p>
+
+<p><b>Request fingerprints.</b> Store a hash of the request body with the key. If the same key arrives with a different body, that is a client bug (two different payments sharing a key), and returning the first response would hide it. Return 422 with a clear message instead. This check is cheap and catches a real class of bugs in SDKs that reuse keys.</p>
+<p><b>Retries at several layers.</b> A request may be retried by the mobile SDK, a load balancer, a service mesh and the application itself. Each layer that retries multiplies the attempts. Keep one layer responsible for retries where you can, and make the rest of the stack idempotent so that whichever layer retries, the result is the same.</p>
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: checking for a duplicate, then acting.</b> Two requests check, both see nothing, and both charge. Fix: claim the key with a unique insert in the same transaction, and act only if the claim succeeded.</div>
+<div class="trap"><b>Pitfall: a new key on every retry.</b> The client generates a fresh UUID each time, so the server sees a new payment. Fix: generate the key once per intent, and store it with the order.</div>
+<div class="trap"><b>Pitfall: saving the event before the change.</b> The event goes out, the change rolls back, and a consumer acts on a payment that never happened. Fix: the outbox writes the event in the same transaction.</div>
+<div class="trap"><b>Pitfall: compensations that are not idempotent.</b> A refund runs twice after a retry and returns double the money. Fix: each compensation checks its own state first, or uses its own key.</div>
+<div class="trap"><b>Pitfall: retrying 4xx errors.</b> A validation error will fail every time; retrying it wastes capacity and can hide the bug. Fix: retry only timeouts and 5xx, and 429 with its Retry-After header.</div>
+<div class="mine"><b>From my projects: HomeKeyy</b> The rent and utility billing used cron-based bill generation and reminders, and I fixed duplicate and incorrect bills in production. A cron job that runs twice must not create a second bill for the same tenant and month, so the bill needs a natural key with a unique constraint. Prepare the answer: which key I used and how I fixed the existing duplicates. <a data-proj="homekeyy">Read the project</a></div>
+<div class="mine"><b>From my projects: VoiceLens</b> Duplicate dials were among the call reliability problems I fixed in VoiceLens. The principle to state: any path that can start a call twice (a retry, a webhook, a scheduler run) needs one key per intended call, checked before dialling. Prepare the answer: what caused the duplicates in my case, and what key the fix used. <a data-proj="voicelens">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>An operation is idempotent when repeating it leaves the same result.</li>
+<li>GET, PUT and DELETE are idempotent by HTTP definition; POST needs an idempotency key.</li>
+<li>Generate the key once per intent and reuse it on every retry.</li>
+<li>Claim the key with a unique insert; act only if the claim succeeds.</li>
+<li>Use an outbox so a change and its event commit together.</li>
+<li>Use a saga with idempotent compensations instead of a distributed transaction.</li>
+<li>Exactly-once in practice is at-least-once delivery plus an idempotent consumer.</li>
+<li>Avoid two-phase commit across services; it blocks when the coordinator fails.</li>
+</ul></div>
+<details class="quiz"><summary>Which HTTP methods are idempotent?</summary><p>GET, HEAD, OPTIONS and TRACE are safe; PUT and DELETE are idempotent by definition. POST is not, so it needs an idempotency key to be retried safely.</p></details>
+<details class="quiz"><summary>Why do clients retry a payment after a timeout?</summary><p>A timeout does not say whether the server did the work. The client cannot know, so it retries, and the server must make the retry safe with an idempotency key.</p></details>
+<details class="quiz"><summary>How should a client choose an idempotency key?</summary><p>Generate a unique value (such as a UUID) once per user intent, store it, and reuse it for every retry of that intent. A new key on each retry defeats the purpose.</p></details>
+<details class="quiz"><summary>Why is a unique index better than checking the table first?</summary><p>A check followed by an insert can race: two requests both see nothing and both insert. The unique constraint makes the database reject the second insert, even under concurrency.</p></details>
+<details class="quiz"><summary>What problem does the outbox pattern solve?</summary><p>It keeps a database change and its event consistent. Both are written in one transaction, so an event is published only for changes that committed, and no change goes unannounced.</p></details>
+<details class="quiz"><summary>What is a saga?</summary><p>A sequence of local transactions across services, where each step has a compensating action. If a later step fails, earlier steps are undone by their compensations.</p></details>
+<details class="quiz"><summary>What is wrong with two-phase commit across services?</summary><p>It blocks: if the coordinator fails after participants prepare, they hold their locks until it recovers. It also needs every participant to support it, which many vendors and services do not.</p></details>
+<details class="quiz"><summary>What does exactly-once processing mean in practice?</summary><p>The broker delivers at least once, and the consumer records processed IDs in the same transaction as its work, so a repeat has no further effect. The effect happens once even though the message arrives more than once.</p></details>
+<details class="quiz"><summary>Should you retry a 400 Bad Request?</summary><p>No. A validation error fails every time. Retry timeouts, 5xx responses and 429 (after its Retry-After delay), but not other 4xx errors.</p></details>
+<details class="quiz"><summary>Why must compensations be idempotent?</summary><p>They can run more than once after a retry or a crash. A refund that runs twice returns double the money, so each compensation must check whether it already ran.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110: HTTP Semantics (safe and idempotent methods)</a>, IETF</li>
+<li><a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">The Idempotency-Key HTTP Header Field</a>, IETF draft</li>
+<li><a href="https://docs.stripe.com/api/idempotent_requests">Idempotent requests</a>, Stripe docs</li>
+<li><a href="https://microservices.io/patterns/data/transactional-outbox.html">Transactional outbox</a>, Chris Richardson, microservices.io</li>
+<li><a href="https://microservices.io/patterns/data/saga.html">Pattern: Saga</a>, Chris Richardson, microservices.io</li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html">Amazon DynamoDB transactions</a>, AWS docs</li>
+<li><a href="https://www.postgresql.org/docs/current/sql-insert.html">INSERT, ON CONFLICT clause</a>, PostgreSQL docs</li>
+</ul>

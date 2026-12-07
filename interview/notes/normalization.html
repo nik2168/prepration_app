@@ -1,0 +1,227 @@
+<p class="key">Interviewers check that you can name the anomalies normalization removes (insert, update and delete), that you can walk a table to 3NF using functional dependencies, and that you know when to stop and denormalise on purpose. Expect a definition question at the start of a round, then a schema the interviewer gives you to normalise on the whiteboard.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Imagine a school register where every line repeats the student's name, address and class teacher. When a student moves house, you must fix every line, and if you miss one the register now disagrees with itself. Normalisation is the rule that each fact is written in one place only, and other tables point to it. You then change a fact once and it is right everywhere.</div>
+<div class="def"><b>Definition</b> <b>Database normalisation</b> is the process of organising tables and columns so that each fact depends only on the key of its own table, which removes redundancy and the update, insert and delete <b>anomalies</b> that redundancy causes. The normal forms (1NF, 2NF, 3NF, BCNF) are the tests for that.</div>
+<ul>
+<li><b>Why:</b> one fact, one place. A change is one <code>UPDATE</code>, not a hunt through many rows.</li>
+<li><b>The three anomalies:</b> updating one copy of a repeated fact leaves others stale; a new fact cannot be stored without an unrelated row; deleting the last row for a fact loses the fact.</li>
+<li><b>How:</b> find the functional dependencies (which column determines which), split tables so every non-key column depends on the whole key and nothing but the key.</li>
+<li><b>3NF is the usual target</b> for OLTP (transactional) systems. BCNF is a stricter version that matters when a table has overlapping candidate keys.</li>
+<li><b>Denormalise on purpose</b> when reads dominate and a join is measured to be the bottleneck, and keep the copies correct with constraints, triggers or application code.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Functional dependency</h3><p>Column A <b>determines</b> B (written A → B) when two rows with the same A must have the same B. <code>order_id → customer_name</code> holds if one order has one customer. Normalisation is the act of reading these arrows off the table.</p></div>
+<div><h3>1NF: atomic values</h3><p>Each cell holds one value, and there are no repeating groups. A column <code>phones</code> with "98xxx, 97xxx" breaks 1NF. Split it into a child table, one row per phone.</p></div>
+<div><h3>2NF and 3NF</h3><p><b>2NF</b>: no non-key column depends on only part of a composite key. <b>3NF</b>: no non-key column depends on another non-key column (a <b>transitive</b> dependency). In <code>order_lines(order_id, product_id, product_name, qty)</code>, <code>product_name</code> depends on <code>product_id</code> alone, so it moves to <code>products</code>.</p></div>
+<div><h3>BCNF</h3><p>Every determinant must be a candidate key. It fixes the rare case where a 3NF table still has a dependency whose left side is not a key, usually with overlapping candidate keys.</p></div>
+<div><h3>Anomalies</h3><p><b>Update:</b> a repeated fact changed in one row only. <b>Insert:</b> you cannot record a new product until someone orders it. <b>Delete:</b> removing the last order also deletes the only copy of the customer's city.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+1NF = one value per cell, no repeating groups
+2NF = every non-key column depends on the whole key
+3NF = no non-key column depends on another non-key column
+BCNF = every determinant is a candidate key
+@hi 3NF
+</pre><figcaption>Figure. Each normal form adds one test. Most production schemas stop at 3NF.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Start with the facts.</b> Write the table as the business sees it, with all the columns in one place.</li>
+<li><b>List the dependencies.</b> For each column ask, "if I know this, do I know that?" Write the arrows.</li>
+<li><b>Fix 1NF.</b> Pull repeating groups into their own rows or tables.</li>
+<li><b>Fix 2NF.</b> For a composite key, move columns that depend on half the key into a table keyed by that half.</li>
+<li><b>Fix 3NF.</b> For each non-key column that depends on another non-key column, move both into a new table, with the determinant as the key, and keep it as a foreign key in the old table.</li>
+<li><b>Check the result.</b> Each fact should now be written in exactly one table. Re-join to confirm you get the original data back (lossless join).</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Flat orders table = one row per order line, customer repeated
+Flat orders table -> Find arrows: order_id -> customer
+Find arrows -> Split: customers, products, orders, order_lines
+Split -> Join back: same facts, each stored once
+</pre><figcaption>Figure. Normalising is splitting along the arrows, then joining back to check nothing was lost.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>Lossless join.</b> A split is safe only if joining the parts gives back exactly the original rows. Splitting <code>orders(order_id, customer_id, customer_city)</code> into <code>(order_id, customer_id)</code> and <code>(customer_id, customer_city)</code> is lossless when <code>customer_id → customer_city</code> holds, because the join on <code>customer_id</code> cannot create false rows.</p>
+<p><b>Dependency preservation.</b> A good decomposition keeps every functional dependency checkable inside one table. BCNF can break this, as the teacher example in the BCNF question shows. 3NF always preserves dependencies and is lossless, which is one reason it is the usual target.</p>
+<p><b>Keys and closure.</b> To test whether a set of columns is a candidate key, compute its closure: start with the set, add any column that a known dependency determines, and repeat. If the closure contains every column, the set is a superkey. A minimal superkey is a candidate key.</p>
+
+<h2>Hands-on</h2>
+<p><b>1. A flat table with an update anomaly</b> (Python, built-in <code>sqlite3</code>, runs as written):</p>
+<pre><code class="py">import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE orders_flat (
+    order_id INTEGER PRIMARY KEY, customer_name TEXT,
+    customer_city TEXT, product TEXT, unit_price INTEGER, qty INTEGER);
+INSERT INTO orders_flat VALUES
+ (1, 'Asha', 'Hyderabad', 'Keyboard', 1500, 1),
+ (2, 'Asha', 'Hyderabad', 'Mouse',     600, 2),
+ (3, 'Ravi', 'Pune',      'Keyboard', 1500, 1);
+""")
+
+# Asha moves city, but only one row gets updated.
+db.execute("UPDATE orders_flat SET customer_city = 'Bengaluru' "
+           "WHERE order_id = 1")
+print(db.execute("SELECT DISTINCT customer_name, customer_city "
+                 "FROM orders_flat WHERE customer_name = 'Asha'").fetchall())
+</code></pre>
+<p>Output:</p>
+<pre><code class="txt">[('Asha', 'Bengaluru'), ('Asha', 'Hyderabad')]</code></pre>
+<p>Asha now has two cities. That is the update anomaly.</p>
+<p><b>2. The 3NF version</b> (SQL, shown as the schema you would write):</p>
+<pre><code class="sql">CREATE TABLE customers (
+    customer_id INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    city        TEXT NOT NULL
+);
+CREATE TABLE products (
+    product_id INTEGER PRIMARY KEY,
+    name       TEXT UNIQUE NOT NULL,
+    price      INTEGER NOT NULL          -- paise, not rupees, as an integer
+);
+CREATE TABLE orders (
+    order_id    INTEGER PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customers(customer_id)
+);
+CREATE TABLE order_lines (
+    order_id   INTEGER NOT NULL REFERENCES orders(order_id),
+    product_id INTEGER NOT NULL REFERENCES products(product_id),
+    qty        INTEGER NOT NULL CHECK (qty &gt; 0),
+    PRIMARY KEY (order_id, product_id)
+);</code></pre>
+<p><b>3. Re-join to rebuild the report.</b></p>
+<pre><code class="sql">SELECT o.order_id, c.name, c.city, p.name AS product,
+       ol.qty, p.price * ol.qty AS amount
+FROM orders o
+JOIN customers   c  ON c.customer_id = o.customer_id
+JOIN order_lines ol ON ol.order_id   = o.order_id
+JOIN products    p  ON p.product_id  = ol.product_id
+ORDER BY o.order_id;</code></pre>
+<p>Output, from the same data after the split (city already updated once, in <code>customers</code>):</p>
+<pre><code class="txt">[(1, 'Asha', 'Bengaluru', 'Keyboard', 1, 1500),
+ (2, 'Asha', 'Bengaluru', 'Mouse', 2, 1200),
+ (3, 'Ravi', 'Pune', 'Keyboard', 1, 1500)]</code></pre>
+<p><b>4. Commands people type</b> to check a design (PostgreSQL): <code>\d+ orders</code> shows the keys and foreign keys; a query such as <code>SELECT customer_id, count(DISTINCT city) FROM customers GROUP BY 1 HAVING count(DISTINCT city) &gt; 1;</code> finds a duplicated fact that still exists.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Checkout service, Admin console
+tier Services: Orders API, Billing job
+tier Data: Normalised tables, Read model
+Read model = denormalised view
+Checkout service -> Orders API: place order
+Admin console -> Orders API: edit customer
+Orders API -> Normalised tables: writes, constraints
+Billing job -> Normalised tables: reads, joins
+Normalised tables --> Read model
+</pre><figcaption>Figure. Simplified. Writes go to normalised tables; a denormalised read model serves dashboards without repeated heavy joins.</figcaption></figure>
+<p><b>How it scales.</b> Normalised tables scale well for writes because each write touches few rows. Reads that join many tables are the cost. The standard fix is not to denormalise the source of truth, but to add indexes on the join keys and, where needed, a separate read model or materialised view for reports.</p>
+<p><b>How it fails.</b> The usual failure is a copy that drifts: a denormalised column updated by one code path and not another. Use one writer for each fact, and foreign keys so orphans cannot be stored.</p>
+<p><b>Changing a normalised schema in production.</b> Splitting a live table is a migration, not a refactor. The usual safe path is additive: create the new table, backfill it in batches, write to both during the transition, switch reads, then remove the old column. Each step can be rolled back, and no step needs a long lock on a large table. Say this out loud, because interviewers often ask how you would split a table with millions of rows without downtime.</p>
+<p><b>Numbers to know.</b> These are design rules of thumb, not fixed limits.</p>
+<table>
+<thead><tr><th>Item</th><th>Rule of thumb</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Joins on a hot query</td><td>As few as the query needs</td><td>Each join adds planning and I/O</td></tr>
+<tr><td>Copies of one fact</td><td>One source of truth</td><td>More copies, more drift</td></tr>
+<tr><td>Money columns</td><td>Integers in the smallest unit</td><td>Avoids float rounding</td></tr>
+</tbody>
+</table>
+<p><b>Monitor:</b> slow queries with many joins (<code>pg_stat_statements</code>), constraint violations in logs, and drift checks that compare a denormalised column with its source.</p>
+<div class="ex"><b>Prepare</b> HomeKeyy's billing (rent, deposit, electricity, water) generated bills on a schedule, and duplicate and incorrect bills were fixed in production. Have an answer ready for how a unique key on (lease, billing month) or a single writer for each bill would stop duplicates. The sources do not say how that was fixed, so describe what you would do and check it against the code.</div>
+<div class="mine"><b>From my projects: HomeKeyy</b> A flat booking app on Prisma and PostgreSQL, with monthly bill generation. The lesson is that bills are a derived fact: the normalised rule (one bill per lease per month) should be enforced in the schema, not only in the cron job. <a data-proj="homekeyy">Read the project</a></div>
+
+<h2>Design it</h2>
+<p>Designing a schema is the core of this topic. Start with the entities and their relations, then check each table against the normal forms.</p>
+<figure class="dg" data-type="class"><pre>
+class Customer
++ customer_id: int
++ name: text
++ city: text
+class Order
++ order_id: int
++ placed_at: timestamp
+class Product
++ product_id: int
++ name: text
++ price_paise: int
+class OrderLine
++ qty: int
+Customer --> Order : places
+Order *-- OrderLine : owns
+OrderLine --> Product : refers
+</pre><figcaption>Figure. Each fact lives in one class. The order line is the link table that holds the many-to-many fact.</figcaption></figure>
+<p><b>Data model rules to say out loud:</b> one table per entity; a link table for many-to-many relations, with a composite key; a unique constraint on any natural key (for example, one bill per lease per month); a foreign key for every reference; and a check constraint for values that must be positive.</p>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Customer:
+    customer_id: int
+    name: str
+    city: str            # the only place a customer's city is stored
+
+@dataclass(frozen=True)
+class OrderLine:
+    order_id: int
+    product_id: int      # no product name here; it lives in Product
+    qty: int
+
+    def __post_init__(self):
+        if self.qty &lt;= 0:
+            raise ValueError("qty must be positive")
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Good for</th><th>Costs</th><th>Choose when</th></tr></thead>
+<tbody>
+<tr><td>Normalised to 3NF</td><td>Writes, integrity, one source of truth</td><td>More joins on reads</td><td>OLTP and most apps</td></tr>
+<tr><td>Denormalised copy</td><td>Fast reads, simple queries</td><td>Drift, extra writes</td><td>Measured hot reads, reports</td></tr>
+<tr><td>Read model or view</td><td>Dashboards without touching the source</td><td>Refresh lag, more storage</td><td>Analytics next to OLTP</td></tr>
+<tr><td>Document store</td><td>Whole aggregate read at once</td><td>Duplicated fields across docs</td><td>Aggregate reads dominate, shape stable</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Normalise first. It is easy to add a copy later when a measured query needs it, and hard to remove a copy after many services depend on it. Denormalise only where you can name the query, measure its cost, and say who keeps the copy correct.</p>
+<p><b>A short way to say it in an interview:</b> "I model the data in 3NF so each fact has one owner. When a read is slow and measured, I add an index first, then a read model, and a denormalised column only if the others are not enough, with a named writer and a drift check."</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: normalising past what the app needs.</b> A dozen tiny tables for every attribute make every screen a 10-table join. Why: 3NF is a means, not a goal. Fix: stop at 3NF for OLTP, and denormalise a read path only when it is measured.</div>
+<div class="trap"><b>Pitfall: storing a derived value as a plain column.</b> A <code>total</code> column that nobody recomputes drifts from its lines. Why: it depends on other rows, not on the key. Fix: compute it in a view, or update it in the same transaction as the lines, with a check.</div>
+<div class="trap"><b>Pitfall: using floats for money.</b> Rounding errors appear in sums. Fix: store the smallest unit (paise or cents) as an integer, or use <code>NUMERIC</code> with a fixed scale.</div>
+<div class="trap"><b>Pitfall: a surrogate ID that hides duplicates.</b> Adding an auto-increment ID to a table does not stop two rows describing the same bill or the same customer. Why: the ID is unique by definition, but the business key is not. Fix: keep the ID as the primary key and add a <code>UNIQUE</code> constraint on the natural key, such as (lease, billing month).</div>
+<div class="trap"><b>Pitfall: skipping foreign keys.</b> Orphan rows (order lines with no order) appear, and joins quietly drop them. Fix: declare the foreign key, and check for orphans in a test.</div>
+<div class="mine"><b>From my projects: HomeKeyy</b> Duplicate and incorrect bills were a production problem, which is a schema problem as much as a code problem. Say how a unique constraint and a single bill-generation path would have prevented the duplicates. <a data-proj="homekeyy">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Normalisation puts each fact in one place, so updates cannot disagree.</li>
+<li>The anomalies are update, insert and delete; each comes from repeated or mixed facts.</li>
+<li>1NF: one value per cell. 2NF: no partial dependency on a composite key. 3NF: no transitive dependency.</li>
+<li>BCNF: every determinant is a candidate key; it matters when keys overlap.</li>
+<li>Find functional dependencies first, then split along them.</li>
+<li>Use 3NF for OLTP, and denormalise on purpose, with measurement and one owner per copy.</li>
+<li>Enforce rules in the schema: keys, foreign keys, unique and check constraints.</li>
+<li>Store money as integers in the smallest unit.</li>
+</ul></div>
+<details class="quiz"><summary>What is normalisation?</summary><p>Organising tables so each fact is stored once, depending only on its own key. It removes redundancy and the anomalies that come with it.</p></details>
+<details class="quiz"><summary>Name the three anomalies normalisation prevents.</summary><p>Update anomaly (a repeated fact changed in one row only), insert anomaly (a fact cannot be stored without an unrelated row), and delete anomaly (removing a row deletes the only copy of another fact).</p></details>
+<details class="quiz"><summary>What does 2NF require?</summary><p>Every non-key column depends on the whole primary key. A column that depends on only part of a composite key must move to its own table.</p></details>
+<details class="quiz"><summary>What is a transitive dependency, and which normal form removes it?</summary><p>A non-key column depends on another non-key column, for example zip code determines city. 3NF removes it by moving both into their own table.</p></details>
+<details class="quiz"><summary>How does BCNF differ from 3NF?</summary><p>BCNF requires every determinant to be a candidate key. 3NF allows a dependency whose left side is not a key if the right side is part of a candidate key. BCNF is stricter and can lose a dependency.</p></details>
+<details class="quiz"><summary>Why is 3NF the usual target for transactional systems?</summary><p>It removes the anomalies while keeping the number of joins reasonable, and it lets each fact be changed in one place.</p></details>
+<details class="quiz"><summary>When would you denormalise on purpose?</summary><p>When a read path is measured to be slow because of joins, and the copy's owner and update rule are clear. Keep the source of truth normalised.</p></details>
+<details class="quiz"><summary>What is a functional dependency?</summary><p>A column or set of columns A determines B when two rows with the same A must have the same B, written A → B. Normalisation is built on these.</p></details>
+<details class="quiz"><summary>Why store money as an integer?</summary><p>Binary floating-point cannot represent most decimal amounts exactly, so sums drift. Integers in the smallest unit, or a fixed-scale decimal type, avoid this.</p></details>
+<details class="quiz"><summary>Why declare foreign keys if the app already checks references?</summary><p>The database enforces them for every writer, including scripts and future services, and prevents orphan rows that the app might miss.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://dl.acm.org/doi/10.1145/362384.362685">A Relational Model of Data for Large Shared Data Banks</a>, E. F. Codd, Communications of the ACM, 1970</li>
+<li><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">PostgreSQL docs: Constraints (primary, unique, foreign key, check)</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://www.postgresql.org/docs/current/datatype-numeric.html">PostgreSQL docs: Numeric Types</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://www.sqlite.org/lang_createtable.html">SQLite docs: CREATE TABLE</a>, SQLite project</li>
+</ul>

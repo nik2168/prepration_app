@@ -1,0 +1,231 @@
+<p class="key">Interviewers check four things: that you can pick a write pattern and say how it goes stale, that you can explain what happens when a hot key expires under load (a stampede), that you know what to evict and why, and that you can place caches at the right layers, from the browser and CDN to Redis. Expect a "where would you add a cache" question, then a follow-up on invalidation or a cache stampede.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A cache is the notepad by the kitchen phone. You write down the answer you got from the head office, so the next person with the same question gets it from the notepad. It is faster, but the notepad can go out of date when the head office changes its mind, so you cross out old notes and set a rule for how long a note stays valid.</div>
+<div class="def"><b>Definition</b> A cache is a fast, smaller store that keeps copies of data from a slower source (a database, an API, a file) so repeat reads are served quickly. A <b>hit</b> returns the copy; a <b>miss</b> loads from the source and usually stores the copy with a <b>TTL</b> (time to live).</div>
+<ul>
+<li><b>Why:</b> lower latency (RAM and nearby servers are far faster than a database query across the network), and less load on the database.</li>
+<li><b>The cost:</b> stale data. Every cache trades freshness for speed, so decide how stale a value may be.</li>
+<li><b>Where:</b> browser, CDN edge, API gateway, in-process memory, and a shared store such as Redis or Memcached.</li>
+<li><b>The main pattern:</b> cache-aside (the application reads the cache, loads from the database on a miss, and writes the copy back).</li>
+<li><b>The two hard problems:</b> invalidation (when is the copy wrong, and how do you fix it) and stampedes (many misses at the same moment).</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Read patterns</h3><p><b>Cache-aside</b>: the app checks the cache, then loads and fills it. <b>Read-through</b>: the cache library loads on a miss for you. Both give lazy filling: only data that is read gets cached.</p></div>
+<div><h3>Write patterns</h3><p><b>Write-through</b>: write the cache and the database together, so reads are fresh but writes are slower. <b>Write-behind</b>: write the cache and flush to the database later, fast but a crash can lose writes. <b>Write-around</b>: write the database only and let reads fill the cache later.</p></div>
+<div><h3>Expiry (TTL)</h3><p>Each copy lives for a time (for example 300 seconds), then is treated as a miss. TTL is your upper bound on staleness, even when invalidation misses something.</p></div>
+<div><h3>Eviction</h3><p>When memory is full, the cache removes something. <b>LRU</b> (least recently used) suits most workloads; <b>LFU</b> (least frequently used) keeps long-term favourites; <b>random</b> and <b>TTL-first</b> are simpler.</p></div>
+<div><h3>Invalidation</h3><p>After a write, delete the cache key (not update it) so the next read reloads the fresh row. Deleting avoids two writers racing to store different values.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+App -> Cache: get(key)
+Cache -> App: hit: value
+App -> Database: miss: query
+Database -> App: row
+App --> Cache: set(key, value, TTL)
+App -> Database: write: update row
+App --> Cache: delete(key)
+@hi Cache
+</pre><figcaption>Figure. Cache-aside: reads fill the cache on a miss; writes update the database and delete the key, so the next read reloads it.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is a cache-aside read and write, step by step, for a product page.</p>
+<ol class="steps">
+<li><b>Build the key.</b> Use a stable, namespaced key such as <code>product:v2:42</code>. Include a version so a schema change does not read old copies.</li>
+<li><b>Read the cache.</b> A hit returns the value in about a millisecond. Count hits and misses; the hit ratio decides whether the cache is worth its cost.</li>
+<li><b>Load on a miss.</b> Query the database, store the result with a TTL, and return it. Cache a "not found" result briefly too, so repeated lookups of missing items do not hit the database each time.</li>
+<li><b>Write the database first.</b> On an update, write the new row, then delete the cached key. Deleting means the next read loads the new value.</li>
+<li><b>Let the TTL cover the gaps.</b> If a delete is lost, the old copy still expires on its TTL. That is the bound on how wrong the page can be.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API, Cache, Database
+Client -> API: GET product 42
+API -> Cache: get product:v2:42
+Cache --> API: miss
+API -> Database: select product 42
+Database --> API: row
+API -> Cache: set with TTL 300 s
+API --> Client: 200 OK
+Client -> API: PUT product 42 (new price)
+API -> Database: update row
+API -> Cache: delete product:v2:42
+</pre><figcaption>Figure. A miss costs one database read; the write deletes the key so the next read fetches the new price.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A runnable cache-aside with a stampede guard. One lock per key means that when 100 requests miss at the same moment, only one goes to the database; the others wait and then read the copy the first one stored.</p>
+<pre><code class="py">import threading, time
+
+db_calls = 0
+cache, locks = {}, {}
+guard = threading.Lock()
+
+def load_from_db(key):
+    global db_calls
+    db_calls += 1
+    time.sleep(0.05)              # the slow query
+    return f"row for {key}"
+
+def get(key, ttl=30):
+    hit = cache.get(key)
+    if hit and hit[1] &gt; time.time():
+        return hit[0]
+    with guard:                   # one lock per key: single-flight
+        lock = locks.setdefault(key, threading.Lock())
+    with lock:
+        hit = cache.get(key)      # someone may have filled it while we waited
+        if hit and hit[1] &gt; time.time():
+            return hit[0]
+        value = load_from_db(key)
+        cache[key] = (value, time.time() + ttl)
+        return value
+
+threads = [threading.Thread(target=get, args=("product:42",)) for _ in range(100)]
+for t in threads: t.start()
+for t in threads: t.join()
+print("100 concurrent misses, DB calls:", db_calls)
+print(get("product:42"), "| DB calls now:", db_calls)</code></pre>
+<p>Output:</p>
+<pre><code>100 concurrent misses, DB calls: 1
+row for product:42 | DB calls now: 1
+</code></pre>
+<p>Without the lock, each of those 100 threads would have seen a miss and queried the database. The lock is per process; across many servers you need a distributed lock or a short Redis lock (<code>SET key token NX EX 5</code>), or an approach such as serving stale data while one refresh runs.</p>
+<p>The Redis commands you actually type, with a TTL and an eviction policy:</p>
+<pre><code class="sh"># store a copy that expires in 5 minutes
+redis-cli SET product:v2:42 '{"price":499}' EX 300
+
+# how long is left, and is it still there?
+redis-cli TTL product:v2:42
+
+# when memory is full, evict the least recently used key among those with a TTL
+redis-cli CONFIG SET maxmemory-policy volatile-lru</code></pre>
+<p>A CDN or HTTP cache is controlled by headers the server sends:</p>
+<pre><code class="yaml">Cache-Control: public, max-age=60, stale-while-revalidate=300
+ETag: "v17"        # next request sends If-None-Match; server answers 304
+Vary: Accept-Language</code></pre>
+
+<h2>In a real system</h2>
+<p>A typical web system has caches at several layers: the browser (and its HTTP cache), a CDN at the edge for static files and cacheable pages, the application server (in-process memory, for small hot data), and a shared store such as Redis for query results, sessions and computed values. Each layer has a different freshness rule, and you should know which one you are reading from.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: CDN, Load balancer
+tier Services: API servers, Worker
+tier Data: Redis, Primary database, Read replica
+Browser -> CDN: static and pages
+Mobile app -> Load balancer: API calls
+CDN -> Load balancer: cache miss
+Load balancer -> API servers
+API servers -> Redis: get and set
+API servers -> Primary database: writes
+API servers -> Read replica: reads
+Worker -> Redis: invalidate keys
+</pre><figcaption>Figure. Cache layers from the browser to Redis; the CDN and Redis absorb most reads before the database is touched.</figcaption></figure>
+<p><b>How it scales.</b> Add Redis replicas for read volume, and shard keys across a Redis Cluster for memory and writes. A single very hot key can overload one node even when the cluster has room; then replicate that key, or keep a copy in each server's memory for a few seconds.</p>
+<p><b>How it fails.</b> Redis down: the API falls back to the database, which may not cope with full load, so set timeouts and a circuit breaker and decide whether to serve stale data. Cold start: a restarted cache is empty, so all traffic hits the database at once (a stampede at system level). Warm the cache before switching traffic back. A stale value: the TTL bounds it, and invalidation shrinks it.</p>
+<p><b>How you monitor it.</b> Hit ratio (a falling ratio means the cache is too small, the TTL too short, or keys are wrong), latency, evictions per second, memory use, and database load: if the database load does not drop when the hit ratio rises, the cache is not doing its job.</p>
+<p class="eq"><span>average latency</span> = <span>hit rate</span> × <span>cache time</span> + (1 − <span>hit rate</span>) × <span>database time</span></p>
+<p class="eq"><span>hit rate 0.9</span>, <span>cache 1 ms</span>, <span>database 50 ms</span>: <b>0.9 + 5 = 5.9 ms</b>, and at 0.99 it is <b>1.5 ms</b>, so a few points of hit ratio matter a lot</p>
+<div class="cards">
+<div><h3>RAM vs disk</h3><p>A memory access takes about 100 nanoseconds; a random SSD read takes tens to hundreds of microseconds. That gap is why caches help.</p></div>
+<div><h3>Redis latency</h3><p>A simple Redis GET on a nearby server is typically around a millisecond or less, including the network round trip.</p></div>
+<div><h3>Stampede window</h3><p>A hot key expires; for the duration of one slow query (say 200 ms), every request misses. At 2,000 requests a second that is about 400 requests that reach the database in that window.</p></div>
+<div><h3>TTL jitter</h3><p>Give keys TTLs of, say, 300 plus or minus 30 seconds, so a batch of keys loaded together does not expire together.</p></div>
+</div>
+
+<h2>Design it</h2>
+<p>The design is a repository that owns the cache-aside logic and a cache client that hides the store.</p>
+<figure class="dg" data-type="class"><pre>
+interface CacheStore
+  + get(key): Value or null
+  + set(key, value, ttl)
+  + delete(key)
+class RedisCacheStore
+  - client: RedisClient
+class ProductRepository
+  - cache: CacheStore
+  - db: ProductDB
+  + getProduct(id): Product
+  + updatePrice(id, price)
+ProductRepository o-- CacheStore : uses
+CacheStore <|.. RedisCacheStore : implements
+ProductRepository ..&gt; ProductDB : reads and writes
+</pre><figcaption>Figure. The repository owns the cache-aside rules, so callers never see the cache, and the store can be swapped for tests.</figcaption></figure>
+<p><b>Data model.</b> The cache holds values keyed by a string: the key includes the entity, its ID and a version (<code>product:v2:42</code>). Values are serialised compactly (JSON or a binary format); keep them small.</p>
+<p><b>API.</b> The public API is unchanged: <code>GET /products/42</code> returns the product; the cache is an internal detail. Responses can also carry <code>Cache-Control</code> and <code>ETag</code> so the CDN and browser cache them too.</p>
+<pre><code class="py">class ProductRepository:
+    def __init__(self, cache, db, ttl=300):
+        self.cache, self.db, self.ttl = cache, db, ttl
+
+    def get_product(self, product_id):
+        key = f"product:v2:{product_id}"
+        value = self.cache.get(key)
+        if value is not None:
+            return value
+        value = self.db.find_product(product_id)
+        if value is not None:
+            self.cache.set(key, value, self.ttl)
+        return value
+
+    def update_price(self, product_id, price):
+        self.db.update_price(product_id, price)           # write the source first
+        self.cache.delete(f"product:v2:{product_id}")     # then drop the copy</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost and limit</th></tr></thead>
+<tbody>
+<tr><td>In-process memory</td><td>Small, hot, per-server data; lookups in microseconds</td><td>Each server has its own copy; invalidation is per server; memory is per process</td></tr>
+<tr><td>Redis</td><td>Shared cache, sessions, counters, rich data types, optional persistence</td><td>A network hop; more to run; a failure must not take the app down</td></tr>
+<tr><td>Memcached</td><td>Simple, multi-threaded key-value cache for big read volume</td><td>Only strings; no persistence; fewer data structures</td></tr>
+<tr><td>CDN</td><td>Public content: images, scripts, cacheable pages, anything the same for many users</td><td>Purges are slow or limited; personal data must not be cached at the edge</td></tr>
+</tbody>
+</table>
+<p>To pick, start from who reads the data and how fresh it must be. Public content goes to the CDN with a max-age. Per-user data goes to Redis with a short TTL. Data that must be exact after each write needs write-through or no cache at all; the cache is not the place to hide a race.</p>
+
+<h3>Going deeper</h3>
+<p><b>Stampede defences.</b> Four options. A lock or single-flight per key (shown above). Probabilistic early refresh, where a request refreshes the value a little before the TTL, with a chance that grows as expiry nears (the XFetch idea). Stale-while-revalidate, where the old value is served while one request refreshes it. TTL jitter, so keys do not expire together.</p>
+<p><b>Penetration and avalanche.</b> Penetration: requests for keys that do not exist always miss, so they reach the database. Fix with a cached "not found" marker or a Bloom filter in front. Avalanche: a large set of keys expires together, or the cache restarts. Fix with TTL jitter, warming and gradual rollout.</p>
+<p><b>Eviction policies in Redis.</b> The default <code>noeviction</code> returns errors when memory is full. Policies with <code>lru</code>, <code>lfu</code> or <code>random</code> in the name evict keys; <code>volatile-*</code> policies evict only keys with a TTL. A cache should use an eviction policy, not noeviction.</p>
+
+<p><b>Caching in the database itself.</b> Databases cache too. PostgreSQL keeps recently used pages in its shared buffers and relies on the operating system page cache, and a query plan can be cached for a prepared statement. These caches are invisible to your code, so a query that is fast on a warm database can be slow after a restart. When you benchmark, run the query twice, or measure the cold and warm cases separately, and say which one you are reporting.</p>
+<p><b>Cache keys and privacy.</b> A key must name everything the value depends on: the entity, the version, the locale, the user role where the data differs by role. A missing part in the key returns one user's data to another. Review keys for personal data before you cache it in a shared store.</p>
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: update the cache, not delete it.</b> Two writers update the database and the cache in different orders, and the cache keeps the older value. Fix: delete the key after the database write, and keep a TTL as the backstop.</div>
+<div class="trap"><b>Pitfall: a stampede on a hot key.</b> A popular key expires and hundreds of requests query the database at once. Fix: single-flight, early refresh, or stale-while-revalidate, plus TTL jitter.</div>
+<div class="trap"><b>Pitfall: caching data with no TTL.</b> Entries live forever, memory fills, and stale data stays. Fix: a TTL on every key, and an eviction policy in Redis.</div>
+<div class="trap"><b>Pitfall: treating the cache as the source of truth.</b> A restart or eviction then loses data. Fix: the database is the truth; the cache can always be rebuilt.</div>
+<div class="trap"><b>Pitfall: caching per-user data at the CDN.</b> One user's page is served to another. Fix: <code>Cache-Control: private</code> or no-store for personal responses, and a Vary header where the response differs.</div>
+<div class="mine"><b>From my projects: PGRS</b> The analytics dashboards on the state grievance portal took 90 seconds to load on a 14-million-record dataset. Indexing and caching (at the API, for LLM responses, and in the frontend) brought it to 4 seconds, with 100k+ monthly users. Say which of the two did which share, if you can measure it, because interviewers ask. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A cache stores copies of slower data; a hit is fast, a miss loads and stores.</li>
+<li>Cache-aside is the default: read the cache, load on a miss, write the database, then delete the key.</li>
+<li>Every cached value gets a TTL; the TTL bounds how stale it can be.</li>
+<li>Write-through is fresh but slow on writes; write-behind is fast but can lose data.</li>
+<li>Evict with LRU or LFU when memory is full; Redis needs an eviction policy set.</li>
+<li>Stampedes happen on hot keys: use single-flight, early refresh or stale-while-revalidate, plus TTL jitter.</li>
+<li>Cache at the right layer: CDN for public content, Redis for shared data, memory for tiny hot data.</li>
+<li>Judge a cache by hit ratio and by what happens to the database load when it is gone.</li>
+</ul></div>
+<details class="quiz"><summary>What is cache-aside?</summary><p>The application reads the cache first, and on a miss loads from the database and stores the result in the cache. Writes update the database and delete the cache key.</p></details>
+<details class="quiz"><summary>Why delete the key after a write instead of updating it?</summary><p>Two concurrent writers can store values in the wrong order and leave the older one in the cache. Deleting means the next read loads the current database row.</p></details>
+<details class="quiz"><summary>What is a cache stampede?</summary><p>Many requests miss the cache for the same key at the same moment, usually after it expires, and all query the database. Single-flight locks, early refresh and stale-while-revalidate prevent it.</p></details>
+<details class="quiz"><summary>What does TTL do?</summary><p>It sets how long a cached value lives before it counts as a miss. It is the upper bound on how stale a value can be, even if invalidation fails.</p></details>
+<details class="quiz"><summary>What is the difference between write-through and write-behind?</summary><p>Write-through writes to the cache and the database together, so data is never behind. Write-behind writes to the cache and flushes to the database later, which is faster but can lose writes if the cache fails first.</p></details>
+<details class="quiz"><summary>Which eviction policy would you choose by default?</summary><p>LRU, which evicts the least recently used key. It works well for most workloads where recent data is likely to be used again. LFU suits data with long-lived favourites.</p></details>
+<details class="quiz"><summary>How do you cache something that does not exist?</summary><p>Store a short-lived "not found" marker, so repeated lookups of missing keys do not reach the database each time. A Bloom filter can also reject unknown keys early.</p></details>
+<details class="quiz"><summary>What does Cache-Control: public, max-age=60 tell a browser or CDN?</summary><p>The response may be stored by shared caches and reused for 60 seconds without asking the server again. private restricts it to the user's browser, and no-store forbids storing it.</p></details>
+<details class="quiz"><summary>Why use TTL jitter?</summary><p>Keys loaded together would otherwise expire together and cause a stampede. Random variation in the TTL spreads the misses over time.</p></details>
+<details class="quiz"><summary>How do you estimate the benefit of a cache?</summary><p>Use the average latency formula: hit rate times cache time, plus miss rate times database time. A small rise in hit rate near 100 percent cuts the average latency a lot.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://redis.io/docs/latest/develop/reference/eviction/">Key eviction</a>, Redis docs</li>
+<li><a href="https://redis.io/docs/latest/commands/set/">SET command (EX, NX)</a>, Redis docs</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching">HTTP caching</a>, MDN Web Docs</li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9111">RFC 9111: HTTP Caching</a>, IETF</li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc5861">RFC 5861: HTTP Cache-Control extensions for stale content</a>, IETF</li>
+<li><a href="https://memcached.org/about">About Memcached</a>, Memcached project</li>
+</ul>

@@ -1,0 +1,265 @@
+[
+ {
+  "id": "hld-video-streaming-01",
+  "q": "How would you design YouTube, or a video streaming service like Netflix?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Split the system in two: ingest (upload, transcode into renditions, package into segments) and delivery (CDN edge caches serving immutable segments, plus a small playback API). Estimate delivery bandwidth first, since it is the main cost. Use adaptive bitrate on the player side, and make transcode jobs idempotent so retries are cheap.",
+  "long": "<p><b>Requirements.</b> Upload large videos, transcode into several qualities, play with fast start and adaptive quality, show status. Out of scope: recommendations, comments, live streaming (raised as a follow-up).</p>\n<p><b>Estimates.</b> 500k uploads a day at 500 MB is about 250 TB of raw ingest a day. 10 M viewers at 30 minutes and 3 Mbps is about 6.75 PB of delivery a day, about 78 GB/s on average. Delivery dominates.</p>\n<p><b>Architecture.</b> Upload goes to object storage through multipart upload. A queue starts transcode jobs per chunk and rendition. A packager writes HLS and DASH segments and playlists into the segment store. Viewers get a playback URL and fetch segments from CDN edges, which fetch misses from origin.</p>\n<p><b>Why it scales.</b> Segments are immutable, so the CDN caches them for a long time. A regional shield protects origin during spikes.</p>",
+  "followups": [
+   "How does adaptive bitrate work?",
+   "How would you add live streaming?"
+  ],
+  "mistakes": [
+   "Designing the transcoder before estimating delivery",
+   "Serving video bytes from application servers"
+  ],
+  "sources": [
+   {
+    "label": "Design YouTube",
+    "url": "https://www.aced.io/blog/rate-limiter-system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "How do you design a video streaming service (like YouTube/Netflix)?",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Design a video streaming service like YouTube or Netflix",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "How do you design a video streaming platform?",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 4
+ },
+ {
+  "id": "hld-video-streaming-02",
+  "q": "What is adaptive bitrate streaming, and how does the player choose a quality?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "A video is stored as several renditions, each cut into segments of a few seconds. The player downloads the list of renditions, starts at a reasonable level, and after each segment measures throughput and buffer level. It steps down when the buffer drains and steps up when it is full and the network is steady.",
+  "long": "<p><b>Storage side.</b> Each rendition (for example 240p at 400 kbps up to 1080p at 5 Mbps) is cut into segments aligned across renditions, so the player can switch at any segment boundary.</p>\n<p><b>Player side.</b> The master playlist lists the renditions and their bitrates. The player picks a start level, requests segments, and times each download to estimate throughput.</p>\n<p><b>Decision.</b> Use the throughput estimate and the buffer level. A draining buffer means step down now, because a stall is worse than a blur. A full buffer and steady throughput allows a step up, but slowly, to avoid flicker.</p>\n<p><b>Why it matters.</b> Viewers on weak mobile networks keep playing instead of stalling, and fast networks get the best picture. The server stays simple because it only serves files.</p>",
+  "followups": [
+   "Why are segments aligned across renditions?",
+   "What happens on a sudden network drop?"
+  ],
+  "mistakes": [
+   "Choosing a fixed quality for all viewers",
+   "Stepping up after every segment, which makes the picture flicker"
+  ],
+  "sources": [
+   {
+    "label": "RFC 8216: HTTP Live Streaming",
+    "url": "https://www.rfc-editor.org/rfc/rfc8216",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-video-streaming-03",
+  "q": "Walk me through the transcoding pipeline for an uploaded video.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "After upload, a job splits the video at keyframes into chunks. Each chunk is encoded at every rendition by a separate worker. Encoded pieces are stitched and packaged into HLS and DASH segments and playlists. The video is marked ready only after every rendition passes a check. Each job has a fixed key so retries overwrite the same output.",
+  "long": "<p><b>Steps.</b> 1. Upload completes and a message enters the queue. 2. A splitter cuts the source at keyframes into chunks of a fixed duration. 3. Encode jobs run per (chunk, rendition) in parallel. 4. A stitcher or packager assembles segments and playlists per rendition. 5. A validation step checks durations, codecs and frame counts. 6. The status becomes ready.</p>\n<p><b>Why keyframes.</b> A chunk must start with a frame that needs no earlier frame, or it cannot be decoded alone.</p>\n<p><b>Why parallel.</b> A two-hour video encoded as one job at several resolutions takes too long. Parallel chunks finish in minutes, and a failed chunk is retried alone.</p>\n<p><b>Idempotency.</b> Key each output by video, rendition and chunk index so re-running a job is safe.</p>",
+  "followups": [
+   "What if one chunk takes much longer than others?",
+   "How do you prioritise a creator's new upload?"
+  ],
+  "mistakes": [
+   "Marking the video ready after the first rendition",
+   "Splitting at arbitrary byte offsets"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-video-streaming-04",
+  "q": "How do you deliver a viral video to millions of viewers without overloading your origin storage?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "Serve from a CDN with edge caches close to viewers, since segments are immutable and cache well. Add a regional shield so many edges missing the same segment send one request to origin. Use request coalescing at each layer, and rate-limit origin reads. Monitor cache hit rate, because it decides origin load.",
+  "long": "<p><b>The spike.</b> A new video is requested by thousands of viewers in the same minute, and every edge misses the first segment at once. Without protection, all those misses hit origin together.</p>\n<p><b>Layers.</b> Edge caches serve most requests. A regional shield caches what the edges miss, so one request per region reaches origin. Coalescing makes concurrent misses for the same key wait for one fetch.</p>\n<p><b>Immutable segments.</b> Once a segment is cached it never needs invalidation, so the hit rate for a hot video approaches 100% after the first few requests.</p>\n<p><b>Capacity.</b> State the arithmetic: if 95% of 78 GB/s is served from edges, origin sees about 4 GB/s across regions. Origin must be sized for that, plus headroom.</p>\n<p><b>Failover.</b> A second CDN or region can serve the same immutable segments if the first fails.</p>",
+  "followups": [
+   "How do you handle a video that is new and not yet cached anywhere?",
+   "What is the cost of a CDN miss?"
+  ],
+  "mistakes": [
+   "Scaling application servers instead of the cache layers",
+   "Invalidating segments on each change, which is unnecessary"
+  ],
+  "sources": [
+   {
+    "label": "Netflix Open Connect",
+    "url": "https://openconnect.netflix.com/en/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-video-streaming-05",
+  "q": "Estimate the bandwidth and storage for 10 million daily viewers on a video platform.",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Viewers times minutes times bitrate gives bytes. 10 M viewers at 30 minutes at 3 Mbps is about 6.75 PB a day, roughly 78 GB/s on average, or 600 Gbit/s, with peak about 2 to 3 times that. Storage is the ingest times the number of renditions, so delivery is the bigger number.",
+  "long": "<p><b>Delivery.</b> 3 Mbps for 1,800 seconds is 5,400 megabits, which is 0.675 GB per viewer. Ten million viewers is 6.75 PB a day. Divide by 86,400 seconds and you get about 78 GB/s, about 625 Gbit/s on average.</p>\n<p><b>Peak.</b> Evening peaks run two to three times the average. Size the CDN for peak, not average.</p>\n<p><b>Storage.</b> 500,000 uploads of 500 MB is 250 TB of raw video a day. With several renditions and segments the stored output is about 1.5 times that, roughly 375 TB a day. Archive old originals.</p>\n<p><b>Read the answer.</b> Delivery is about 27 times raw ingest. That tells you the CDN bill and the cache hit rate matter more than the transcoder.</p>",
+  "followups": [
+   "How does codec choice change these numbers?",
+   "What changes with a 4K catalogue?"
+  ],
+  "mistakes": [
+   "Estimating storage and forgetting delivery",
+   "Using bits and bytes interchangeably"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-video-streaming-06",
+  "q": "HLS or MPEG-DASH: which would you choose for a streaming platform?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 8,
+  "short": "Both deliver adaptive bitrate over plain HTTP files. HLS is required on Apple platforms and is the common default. DASH is an open standard with more flexibility in codecs and manifests. Many platforms package once and serve both, or choose by their device mix.",
+  "long": "<table><thead><tr><th>Format</th><th>Strength</th><th>Watch out</th></tr></thead><tbody>\n<tr><td>HLS (RFC 8216)</td><td>Works on Apple devices; widely supported</td><td>Historically tied to Apple; needs a playlist per rendition</td></tr>\n<tr><td>MPEG-DASH</td><td>Open ISO standard; codec-flexible manifest</td><td>Not native on some Apple players</td></tr>\n</tbody></table>\n<p><b>How to pick.</b> Check the device mix. If the audience is mostly Apple and Android browsers, HLS and DASH are both needed in practice. Package once into fragmented MP4 segments and generate both manifests, so the storage cost is the same.</p>\n<p><b>Say it plainly.</b> The difference matters less than the packaging and CDN design. Both give the player the same thing: a list of renditions and segments.</p>",
+  "followups": [
+   "Can one set of segments serve both?",
+   "What does low-latency mode change?"
+  ],
+  "mistakes": [
+   "Packaging the same video separately for each format"
+  ],
+  "sources": [
+   {
+    "label": "RFC 8216: HTTP Live Streaming",
+    "url": "https://www.rfc-editor.org/rfc/rfc8216",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "DASH Industry Forum",
+    "url": "https://dashif.org/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-video-streaming-07",
+  "q": "H.264 or AV1: which codec would you use, and why?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 8,
+  "short": "H.264 is the safe default because almost every device plays it. AV1 compresses better, so it saves bandwidth, which is the main cost, but encoding is much slower and older devices may not decode it. Use H.264 for everything, add AV1 for the most-watched titles where the saving pays for the encoding, and fall back by device.",
+  "long": "<p><b>Trade-off.</b> A newer codec can give the same picture at a lower bitrate, which cuts CDN bytes. Against that, encoding costs more CPU time, and the device must decode it. Decode support on old phones and TVs is the blocker.</p>\n<p><b>Decision rule.</b> Estimate the bytes saved per title times expected views, and compare with the extra encoding cost. High-view titles pay back; long-tail videos do not.</p>\n<p><b>Serving.</b> Keep an H.264 ladder for everyone and add an AV1 ladder. The player picks the best codec it supports from the manifest.</p>\n<p><b>Licensing.</b> AV1 is royalty-free from the Alliance for Open Media; H.264 and H.265 have patent licensing to consider. Say it, but check the current terms before quoting them.</p>",
+  "followups": [
+   "How would you decide which titles get AV1?",
+   "What is per-title encoding?"
+  ],
+  "mistakes": [
+   "Choosing a codec without checking device decode support"
+  ],
+  "sources": [
+   {
+    "label": "AV1 Bitstream and Decoding Process Specification",
+    "url": "https://aomediacodec.github.io/av1-spec/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "hld-video-streaming-08",
+  "q": "Viewers say videos take about 8 seconds to start. How do you debug that?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Split startup into its parts and measure each: the playback API call, the master playlist, the first segment and the decoder start. Check edge cache hit rate for the first segment, the rendition the player starts on, and the CDN region the viewer reaches. Fix the largest part first; a cold first segment is the usual cause.",
+  "long": "<p><b>Measure, do not guess.</b> Add time-to-first-frame as a metric, broken into API time, playlist time, first segment time and decode time. Look at the p95 by region, device and network type.</p>\n<p><b>Likely causes.</b> A cold cache, so the first segment is a miss that goes to origin. A slow region with no nearby edge. A start rendition that is too high for the network, so the first segments are large. A slow playback API or a signed-URL check that calls a database.</p>\n<p><b>Fixes.</b> Pre-warm the first segments of popular videos. Start on a lower rendition for the first few seconds. Serve the playlist from the cache. Add an edge location in the slow region.</p>\n<p><b>Confirm.</b> Compare before and after on the same metric, by the same segment.</p>",
+  "followups": [
+   "How would you pre-warm the cache?",
+   "Why does a lower first rendition help?"
+  ],
+  "mistakes": [
+   "Scaling the transcoder for a playback latency problem"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-video-streaming-09",
+  "q": "A transcode job fails at 90% for a two-hour video. What happens?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 6,
+  "short": "Because the work was split into chunk and rendition jobs with fixed keys, only the failed chunk retries. Completed chunks are kept. The job retries with backoff, and after a limit it marks that rendition failed, alerts, and keeps the video in processing or failed, never half-published.",
+  "long": "<p><b>Why splitting helps.</b> If the whole video were one job, a failure at 90% wastes the whole run. With chunk jobs, the other chunks are already done and stored.</p>\n<p><b>Retry.</b> The job key (video, rendition, chunk) is fixed, so a retry overwrites its own output. Use exponential backoff with a limit on attempts.</p>\n<p><b>After the limit.</b> Mark the job failed, record the error, and alert. Do not publish a ladder with a missing rendition; either publish the renditions that passed with a clear status, or hold the video.</p>\n<p><b>Find the cause.</b> A corrupt source, an unsupported codec, or a worker out of memory. The error should say which, so the fix is not guesswork.</p>",
+  "followups": [
+   "How do you tell a bad source from a bad worker?",
+   "What if the same input always fails?"
+  ],
+  "mistakes": [
+   "Retrying forever with no limit",
+   "Publishing a video with one rendition silently missing"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-video-streaming-10",
+  "q": "How would you add live streaming to this design?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 9,
+  "short": "Produce segments while the stream arrives, and update the playlist frequently with short cache times. Latency is set by segment length and playlist updates. Low-latency HLS or DASH use partial segments to cut delay to a few seconds. The CDN and origin change: short TTLs and more origin reads, so the shield matters more.",
+  "long": "<p><b>What changes.</b> On-demand video has immutable segments and long caching. Live video has a playlist that changes every few seconds, so its cache time must be short, and the origin sees many more requests per viewer.</p>\n<p><b>Ingest.</b> A live encoder sends the stream to ingest servers, which transcode in real time into the same renditions and write segments as they complete.</p>\n<p><b>Latency.</b> Classic HLS delay is roughly a few segments of buffer. Low-latency HLS and DASH use partial segments, so the delay drops to a few seconds.</p>\n<p><b>Scale.</b> A regional shield and request coalescing matter more here, and the CDN must handle the playlist refresh of every viewer.</p>\n<p><b>Trade-off.</b> Lower latency costs more requests and a more complex CDN setup. A sports match and a lecture have different needs.</p>",
+  "followups": [
+   "What is the latency of normal HLS?",
+   "How do you support a DVR-style rewind?"
+  ],
+  "mistakes": [
+   "Caching the live playlist for minutes",
+   "Using the on-demand design unchanged"
+  ],
+  "sources": [
+   {
+    "label": "RFC 8216: HTTP Live Streaming",
+    "url": "https://www.rfc-editor.org/rfc/rfc8216",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ }
+]

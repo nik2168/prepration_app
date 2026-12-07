@@ -1,6 +1,239 @@
+<p class="key">Interviewers check that you can pick a managed data store from the access pattern, not from habit: relational (RDS or Aurora) for joins and transactions, DynamoDB for known key-based access at scale, ElastiCache for fast reads in front of either. They also check high availability and read scaling: what Multi-AZ does versus read replicas, and what a cache can and cannot be trusted with.</p>
+
 <h2>In one minute</h2>
-<p>S3 stores objects. RDS and Aurora handle relational databases. DynamoDB suits key-based access patterns. ElastiCache supplies managed in-memory caching.</p>
-<div class="ex"><b>Example</b> Store uploaded files in S3, transactional metadata in PostgreSQL on RDS or Aurora, and derived dashboard responses in ElastiCache.</div>
-<figure class="dg" data-type="flow"><pre>Upload -&gt; S3 object -&gt; Relational metadata -&gt; Query and optional cache</pre><figcaption>How s3, RDS, Aurora, DynamoDB, and ElastiCache works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Assuming DynamoDB works best with arbitrary joins or filters chosen after schema design.</div>
+<div class="easy"><b>In simple words</b> Think of three kinds of storage in a railway station. A ticket counter with a ledger (RDS, Aurora) can answer any question and keeps every booking consistent, but it has limited lanes. A row of lockers, each opened by its own number (DynamoDB), opens instantly and never gets crowded, but you can only search by the number you were given. A notice board in front of the counter (ElastiCache) shows the answers people ask for most, so they do not queue, but the board can be out of date and is not the official record.</div>
+<div class="def"><b>Definition</b> AWS offers managed data stores so you do not run the database software yourself. <b>RDS</b> runs standard relational engines (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server). <b>Aurora</b> is AWS's own engine, compatible with MySQL and PostgreSQL, with storage built for the cloud. <b>DynamoDB</b> is a serverless key-value and document database. <b>ElastiCache</b> is managed in-memory caching with Redis OSS, Valkey or Memcached.</div>
+<ul>
+<li><b>Relational (RDS, Aurora):</b> SQL, joins, transactions, constraints. Scale reads with replicas; scale writes by moving to bigger instances or sharding.</li>
+<li><b>DynamoDB:</b> design the table around known access patterns. Put and get by key in single-digit milliseconds at almost any scale.</li>
+<li><b>ElastiCache:</b> sits beside the database as a cache. It is fast and volatile. It is not the source of truth.</li>
+<li><b>High availability:</b> Multi-AZ failover for RDS and Aurora; DynamoDB replicates across AZs by design.</li>
+<li><b>Rule of thumb:</b> start relational unless you have a clear, key-based access pattern at a scale where it does not fit.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Multi-AZ is for failure, not for reads</h3><p>A Multi-AZ RDS instance keeps a synchronous standby in another Availability Zone. If the primary fails, AWS flips DNS to the standby, usually within a minute or two. The standby does not serve your reads in the classic single-standby setup.</p></div>
+<div><h3>Read replicas are for read load</h3><p>A read replica copies the primary <b>asynchronously</b>, so it lags behind and can be in another Region. Send reporting and read-heavy traffic to it, and never assume a read there sees the latest write.</p></div>
+<div><h3>Aurora separates compute from storage</h3><p>Aurora keeps six copies of the data across three AZs in one shared storage layer. Replicas read the same storage, so they lag less and failover is usually faster than with classic RDS.</p></div>
+<div><h3>DynamoDB is shaped by its keys</h3><p>Each item has a partition key and an optional sort key. Queries must name the partition key; anything else is a scan or an index. Design the keys for the questions you will ask, before you write any code.</p></div>
+<div><h3>A cache is a copy with a clock</h3><p>ElastiCache holds data for a time-to-live (TTL) and drops it under memory pressure. The usual pattern is cache-aside: read the cache, on a miss read the database and fill the cache, and invalidate on write.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app
+tier Services: API service
+tier Data: ElastiCache Redis, RDS PostgreSQL primary, RDS standby, DynamoDB table
+tier Replicas: Read replica
+Web app -> API service: HTTPS
+Mobile app -> API service: HTTPS
+API service -> ElastiCache Redis: cache read
+API service -> RDS PostgreSQL primary: writes and transactions
+API service -> DynamoDB table: key lookups
+RDS PostgreSQL primary --> RDS standby: sync (other AZ)
+RDS PostgreSQL primary --> Read replica: async
+API service --> Read replica: reports
+@hi RDS PostgreSQL primary
+</pre><figcaption>Simplified. Each store has one job: the primary takes writes, the standby waits for failover, the replica serves reads that can be slightly stale, and the cache takes the hottest reads.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>A read request against a relational database behind a cache, step by step.</p>
+<ol class="steps">
+<li><b>Check the cache.</b> The service asks ElastiCache for the key. A hit returns in about a millisecond.</li>
+<li><b>Handle a miss.</b> The service queries RDS or Aurora. A read replica is fine here if the data may be a few seconds stale; the primary is needed when the caller must see its own last write.</li>
+<li><b>Fill the cache.</b> The result is written to ElastiCache with a TTL, so a stale value expires on its own.</li>
+<li><b>Handle a write.</b> The service writes to the primary, in a transaction where needed, then deletes or updates the cached key. Deleting is usually safer than updating.</li>
+<li><b>Failover.</b> If the primary fails, RDS promotes the standby and updates the DNS name. Clients should reconnect on error, using the same endpoint name, and retry the operation if it was idempotent.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API, Cache, DB
+Client -> API: GET /orders/A-101
+API -> Cache: GET order:A-101
+Cache --> API: miss
+API -> DB: SELECT ... WHERE id = A-101
+DB --> API: row
+API -> Cache: SET order:A-101 with TTL
+API --> Client: 200 order
+@num
+</pre><figcaption>Figure. Cache-aside on a miss: one database read, then the cache is filled with a TTL.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A cache-aside function in Python. The cache and the database are dictionaries here, so it runs locally; in production they are a redis client and a database driver.</p>
+<pre><code class="py">import time
+
+class FakeCache:
+    def __init__(self):
+        self.data = {}
+    def get(self, key):
+        item = self.data.get(key)
+        if item and item[1] &gt; time.time():
+            return item[0]
+        return None
+    def set(self, key, value, ttl_seconds):
+        self.data[key] = (value, time.time() + ttl_seconds)
+    def delete(self, key):
+        self.data.pop(key, None)
+
+DB = {"A-101": {"id": "A-101", "status": "SHIPPED"}}
+DB_READS = {"count": 0}
+
+def read_db(order_id):
+    DB_READS["count"] += 1
+    return DB.get(order_id)
+
+def get_order(cache, order_id, ttl=60):
+    hit = cache.get(f"order:{order_id}")
+    if hit is not None:
+        return hit, "hit"
+    row = read_db(order_id)
+    if row is not None:
+        cache.set(f"order:{order_id}", row, ttl)
+    return row, "miss"
+
+def update_order(cache, order_id, status):
+    DB[order_id]["status"] = status
+    cache.delete(f"order:{order_id}")  # delete, so the next read refills it
+
+if __name__ == "__main__":
+    cache = FakeCache()
+    print(get_order(cache, "A-101"))
+    print(get_order(cache, "A-101"))
+    update_order(cache, "A-101", "DELIVERED")
+    print(get_order(cache, "A-101"))
+    print("database reads:", DB_READS["count"])
+</code></pre>
+<p>Output:</p>
+<pre><code class="txt">({'id': 'A-101', 'status': 'SHIPPED'}, 'miss')
+({'id': 'A-101', 'status': 'SHIPPED'}, 'hit')
+({'id': 'A-101', 'status': 'DELIVERED'}, 'miss')
+database reads: 2</code></pre>
+<p>A DynamoDB read and conditional write with boto3. This needs AWS credentials, so it is shown rather than run. The table and key names are placeholders.</p>
+<pre><code class="py">import boto3
+from botocore.exceptions import ClientError
+
+table = boto3.resource("dynamodb", region_name="ap-south-1").Table("orders")
+
+def create_order(order_id: str, customer: str) -> bool:
+    try:
+        table.put_item(
+            Item={"order_id": order_id, "customer": customer, "status": "PLACED"},
+            ConditionExpression="attribute_not_exists(order_id)",  # no overwrite
+        )
+        return True
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return False  # duplicate: the id already exists
+        raise
+
+def orders_for_customer(customer: str):
+    # Needs a global secondary index on customer; a scan would read the whole table.
+    resp = table.query(
+        IndexName="by_customer",
+        KeyConditionExpression="customer = :c",
+        ExpressionAttributeValues={":c": customer},
+    )
+    return resp["Items"]
+</code></pre>
+<p>The commands people type to inspect a database:</p>
+<pre><code class="sh"># Describe an RDS instance: engine, Multi-AZ flag, endpoint.
+aws rds describe-db-instances --db-instance-identifier orders-db \
+  --query 'DBInstances[0].{engine:Engine,multiAZ:MultiAZ,endpoint:Endpoint.Address}'
+
+# Create a read replica for reporting queries.
+aws rds create-db-instance-read-replica \
+  --db-instance-identifier orders-db-replica \
+  --source-db-instance-identifier orders-db
+
+# Turn on point-in-time recovery for a DynamoDB table (restore up to 35 days back).
+aws dynamodb update-continuous-backups --table-name orders \
+  --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true
+
+# Check cache node and replication health on ElastiCache.
+aws elasticache describe-replication-groups --query 'ReplicationGroups[].{id:ReplicationGroupId,status:Status}'</code></pre>
+<h3>Going deeper</h3>
+<p>Two DynamoDB details come up in senior rounds. First, <b>partition limits</b>: each partition serves up to 3,000 read capacity units and 1,000 write capacity units per second, so a hot key caps throughput no matter how much capacity the table has. Spread writes with a high-cardinality partition key, or add a random suffix for a known hot key and read the shards back. Second, <b>single-table design</b>: several entity types share one table, with generic key names, so one query fetches a customer and their orders. It is powerful and hard to read, so use it only when the access patterns are fixed.</p>
+
+<h2>In a real system</h2>
+<p>The data tier sits behind the services and is the hardest part to change later. Most systems run one relational database for the core records, a cache in front of the hottest reads, and a key-value store for high-volume, key-based data such as sessions, device state or event logs. Analytics usually goes to a separate warehouse or to Athena over S3, so reporting does not slow the operational database.</p>
+<p><b>How it scales.</b> Relational stores scale reads with replicas (up to five read replicas for most RDS engines, and up to 15 Aurora replicas) and writes by vertical growth first, then by partitioning. DynamoDB scales writes and reads by partition, and on-demand mode handles unpredictable traffic without capacity planning. ElastiCache scales by adding shards or nodes; memory is the limit, so set TTLs and an eviction policy on purpose.</p>
+<p><b>How it fails.</b> RDS Multi-AZ fails over to the standby in about a minute or two, so clients see a few seconds to a minute of errors and must reconnect. Aurora failover is usually faster. Read replicas lag, so a user who just wrote data may read old data from a replica. DynamoDB failures are mostly throttling on hot keys, which shows as errors on a specific key rather than the whole table. A cache failure is safe if the database can take the full load; if it cannot, the cache becomes a single point of failure, and you need to plan for a cold cache after a restart.</p>
+<p><b>How you monitor it.</b> RDS and Aurora: CPU, free storage, connections, replica lag, and slow query logs. DynamoDB: ThrottledRequests, ConsumedReadCapacityUnits and SystemErrors per table and index. ElastiCache: cache hit rate, evictions, memory use and replication lag. A falling hit rate is often the first sign of a cache key bug or a TTL that is too short.</p>
+<table>
+<thead><tr><th>Number</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Multi-AZ instance failover</td><td>About 1 to 2 minutes</td><td>Clients see errors until the standby takes over</td></tr>
+<tr><td>Read replicas per source (RDS)</td><td>Up to 5 for most engines</td><td>Caps read scaling without sharding</td></tr>
+<tr><td>DynamoDB item size</td><td>400 KB maximum</td><td>Store large blobs in S3 and keep a pointer</td></tr>
+<tr><td>DynamoDB per partition</td><td>3,000 RCU and 1,000 WCU per second</td><td>A hot key caps throughput at this</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The design is the data model: tables or collections, keys, indexes and the cache keys. For DynamoDB, write the access patterns first, then the keys. For relational, write the tables and the foreign keys, then add indexes for the slow queries you can name.</p>
+<pre><code class="json">{
+  "TableName": "orders",
+  "KeySchema": [{"AttributeName": "order_id", "KeyType": "HASH"}],
+  "AttributeDefinitions": [
+    {"AttributeName": "order_id", "AttributeType": "S"},
+    {"AttributeName": "customer", "AttributeType": "S"}
+  ],
+  "GlobalSecondaryIndexes": [{
+    "IndexName": "by_customer",
+    "KeySchema": [{"AttributeName": "customer", "KeyType": "HASH"}],
+    "Projection": {"ProjectionType": "ALL"}
+  }],
+  "BillingMode": "PAY_PER_REQUEST"
+}</code></pre>
+<p>Cache keys follow the same discipline: a name with the entity and id, such as <code>order:A-101</code>, a TTL on every key, and one owner in the code that writes it.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost and limits</th><th>Ops effort</th></tr></thead>
+<tbody>
+<tr><td>RDS or Aurora (relational)</td><td>Joins, transactions, ad-hoc queries, reporting on the same data</td><td>Instance and storage cost; writes scale up, not out; Aurora for faster failover and more replicas</td><td>Medium</td></tr>
+<tr><td>DynamoDB</td><td>Known key-based access at very large scale; serverless; spiky traffic</td><td>Pay per request or per capacity; access patterns are fixed; hard to query freely</td><td>Low</td></tr>
+<tr><td>ElastiCache</td><td>Hot reads, sessions, rate-limit counters, short-lived data</td><td>Memory-bound; not durable as a primary store</td><td>Low to medium</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Describe the three most important queries. If they need joins or a transaction across rows, use RDS or Aurora. If they are all "get by id" or "get by customer" at high volume, DynamoDB fits. Put ElastiCache in front of whichever store the reads hit hardest, and only after you have measured the load. Say that this is a choice you can change: the boundary between the store and the service is where the migration happens.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a read replica returns old data after a write.</b> Replication is asynchronous, so a user who just saved a change may see the old value. Fix: read from the primary for the caller's own writes, or accept the lag for reports only.</div>
+<div class="trap"><b>Pitfall: a DynamoDB scan on a large table.</b> A scan reads every item and costs for all of them. Fix: design a key or a global secondary index for the query, and query on it.</div>
+<div class="trap"><b>Pitfall: a cache without a TTL, or a cache treated as the database.</b> Stale data lives forever, and a cache flush loses data. Fix: a TTL on every key, a cache-aside pattern, and a rebuild path from the source of truth.</div>
+<div class="trap"><b>Pitfall: connection storms after failover.</b> Every app server reconnects at once and overwhelms the new primary. Fix: connection pooling with RDS Proxy or in the app, and backoff with jitter on reconnect.</div>
+<div class="trap"><b>Pitfall: a slow query nobody noticed.</b> A missing index turns a 4-second page into a 90-second one. Fix: read the query plan with EXPLAIN, add the index that matches the filter, and watch slow query logs.</div>
+<div class="mine"><b>From my projects: PGRS</b> On the PGRS state grievance portal, the analytics dashboards took 90 seconds to load on a constantly updating dataset of over 14 million records. Database indexing, plus caching at the API, for LLM responses and in the frontend, brought the response time to 4 seconds, for 100k+ monthly users. In an interview, say which layer fixed which symptom: the index fixed the query cost, the caches fixed repeated work. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which queries were slow, and which indexes fixed them? Have the before and after EXPLAIN plans ready. How did you decide what to cache, and what TTL or invalidation rule did you use when the data kept updating? These details are not in the stored notes, so fill them in from memory.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Relational (RDS, Aurora) for joins and transactions; DynamoDB for known key-based access at scale; ElastiCache for hot reads and short-lived data.</li>
+<li>Multi-AZ is for failover: a synchronous standby in another AZ, not for read scaling.</li>
+<li>Read replicas are asynchronous and can lag; never read your own write from a replica when freshness matters.</li>
+<li>Aurora keeps six copies of data across three AZs and usually fails over faster than classic RDS.</li>
+<li>DynamoDB design starts from the access patterns; a hot partition key caps throughput, and a scan is almost always wrong.</li>
+<li>Items in DynamoDB are up to 400 KB; store large blobs in S3 and keep the key.</li>
+<li>A cache is a copy with a TTL: cache-aside, delete on write, and never the only copy of the data.</li>
+</ul></div>
+<details class="quiz"><summary>When would you use DynamoDB instead of RDS?</summary><p>When the access is known and key-based (get by id, get by customer), the scale is very large or the traffic is spiky, and you do not need joins or multi-row transactions. Otherwise start with RDS or Aurora.</p></details>
+<details class="quiz"><summary>What is the difference between Multi-AZ and a read replica?</summary><p>Multi-AZ gives a synchronous standby for failover; it does not serve your reads in the classic setup. A read replica is asynchronous and exists to serve read traffic, and it can lag.</p></details>
+<details class="quiz"><summary>How long does an RDS Multi-AZ failover take?</summary><p>Typically about one to two minutes, during which clients see errors. Aurora usually fails over faster. Clients should reconnect on error and use the same endpoint name.</p></details>
+<details class="quiz"><summary>What is the difference between DynamoDB on-demand and provisioned capacity?</summary><p>On-demand charges per request and handles unpredictable traffic without planning. Provisioned capacity sets read and write units per second, with auto scaling, and is cheaper for steady, predictable load.</p></details>
+<details class="quiz"><summary>What is cache-aside?</summary><p>The application reads the cache first; on a miss it reads the database, then fills the cache with a TTL. On a write it updates the database and deletes the cached key.</p></details>
+<details class="quiz"><summary>Why can a DynamoDB table be slow even with plenty of total capacity?</summary><p>Capacity is split across partitions. A hot partition key sends most requests to one partition, which has a per-partition limit (3,000 RCU and 1,000 WCU per second), so it throttles.</p></details>
+<details class="quiz"><summary>When is ElastiCache the wrong choice?</summary><p>When it is the only copy of the data, or when the data must survive a restart without loss. A cache is volatile and sized by memory, so it suits derived or short-lived data.</p></details>
+<details class="quiz"><summary>What is Aurora's storage model?</summary><p>One shared, distributed storage layer that keeps six copies of the data across three AZs. Replicas read the same storage, which lowers replica lag and speeds failover.</p></details>
+<details class="quiz"><summary>What does RDS Proxy do for a Lambda-heavy workload?</summary><p>It pools database connections between many short-lived Lambda environments and the database, so a burst does not exhaust the database's connection limit.</p></details>
+<details class="quiz"><summary>What is the DynamoDB item size limit, and what do you do with bigger data?</summary><p>400 KB per item. Store the large object in S3 and keep its key in the item.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html">Configuring and managing a Multi-AZ deployment with Amazon RDS</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html">Working with read replicas</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html">High availability for Amazon Aurora</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html">What is Amazon DynamoDB</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html">Designing partition keys to distribute your workload</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ServiceQuotas.html">Amazon DynamoDB service quotas</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/red-ug/WhatIs.html">What is Amazon ElastiCache for Redis</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html">Amazon RDS Proxy</a>, AWS documentation</li>
+</ul>

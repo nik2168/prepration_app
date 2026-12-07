@@ -1,0 +1,196 @@
+<p class="key">Interviewers check that you know what Lambda is good at and where it breaks: cold starts and how to reduce them, concurrency and throttling, the hard limits (timeout, payload, package size), and how events are retried. Expect "EC2 or Lambda for this?" and a follow-up on what happens when one function eats all the concurrency.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a food stall at a railway station that only opens when a customer arrives. You pay for the time the stall is busy, not for rent on an empty shop. The first customer waits while the stall sets up its counter. Later customers get served at once, until the rush is so big that the stall opens a second counter, and then a third. Lambda runs your function the same way: AWS starts a small environment when a request arrives, reuses it while requests keep coming, and adds more environments as load grows.</div>
+<div class="def"><b>Definition</b> AWS Lambda is a function-as-a-service: you upload code, and AWS runs it in response to events (an HTTP request, a queue message, a file upload, a schedule) without you managing servers. You pay per request and per GB-second of compute time.</div>
+<ul>
+<li><b>Unit of work:</b> one invocation handles one event (or one batch of events from a queue or stream).</li>
+<li><b>Scaling:</b> automatic and per function. Each concurrent request runs in its own execution environment.</li>
+<li><b>Hard limits:</b> a 15-minute maximum timeout, 128 MB to 10,240 MB of memory, and a 6 MB payload for synchronous calls.</li>
+<li><b>Cold starts:</b> the first request on a new environment is slower, because AWS has to start the runtime and run your initialization code.</li>
+<li><b>Good fit:</b> spiky or unpredictable traffic, event processing, glue code, small APIs. <b>Poor fit:</b> long-running jobs, steady heavy load, and anything that holds connections open for a long time.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The execution environment</h3><p>A small isolated sandbox with your runtime and code. It handles one request at a time. After a request ends, AWS may freeze and reuse it, so anything you stored in memory during an earlier request is still there on the next warm call.</p></div>
+<div><h3>Init and invoke</h3><p>Code outside the handler runs once, in the <b>init</b> phase, when the environment starts. The handler runs on every <b>invoke</b>. Put clients, config and model loading in init; keep the handler thin.</p></div>
+<div><h3>Concurrency</h3><p>The number of environments busy at the same moment. It is an account-level pool shared by all functions, with a default quota of about 1,000 per Region (a soft limit you can ask to raise). A function can be given <b>reserved concurrency</b>: a cap that also reserves capacity for it.</p></div>
+<div><h3>Sync, async and polling</h3><p>An API Gateway call is <b>synchronous</b>: the caller waits. An S3 event or an EventBridge rule is <b>asynchronous</b>: Lambda queues the event and retries on failure. A queue or stream is <b>polled</b>: Lambda reads batches from SQS, Kinesis or DynamoDB Streams and invokes your function.</p></div>
+<div><h3>Limits that shape design</h3><p>Timeout 15 minutes. Synchronous request and response payload 6 MB. Asynchronous event payload 256 KB. Zip deployment package 50 MB when uploaded directly, 250 MB unzipped; container images up to 10 GB.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Client -> API Gateway: HTTPS request
+API Gateway -> Lambda: invoke (sync)
+Lambda -> DynamoDB: read and write
+Lambda --> SQS: enqueue slow work
+SQS --> Worker Lambda: batch (polled)
+Lambda --> Dead-letter queue: failed events
+@hi Lambda
+</pre><figcaption>Figure. A synchronous API path and an asynchronous queue path. The dashed arrows are the parts that do not block the caller.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens on a cold request, step by step.</p>
+<ol class="steps">
+<li><b>Event arrives.</b> API Gateway (or a queue, a schedule, an S3 event) calls the Lambda service with an event payload.</li>
+<li><b>Find or create an environment.</b> If a warm environment is free, it is used. If not, Lambda creates one: it downloads your code (or container image) and starts the runtime. This is the cold start.</li>
+<li><b>Run init.</b> Your module-level code runs once: imports, client creation, config reads.</li>
+<li><b>Run the handler.</b> The handler receives the event and a context object (with the remaining time). It returns a response or raises an error.</li>
+<li><b>Freeze and reuse.</b> When the request ends, the environment waits for the next request. Idle environments are eventually stopped, so a quiet function goes cold again.</li>
+<li><b>Failure path.</b> A synchronous error goes back to the caller. An asynchronous error is retried (two retries by default for async invocations, configurable from 0 to 2), then sent to a dead-letter queue or an on-failure destination if you set one.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API Gateway, Lambda, Runtime
+Client -> API Gateway: GET /orders/A-101
+API Gateway -> Lambda: invoke (no warm environment)
+Lambda -> Runtime: download code, start runtime
+note Runtime: init runs once here (cold start)
+Lambda -> Runtime: handler(event, context)
+Runtime --> API Gateway: 200 + body
+API Gateway --> Client: response
+@num
+</pre><figcaption>Figure. Simplified. The init step is the cold-start cost; a warm invoke skips straight to the handler.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A function that keeps its client at module level and a local test that calls it twice, to show the warm reuse. The store is a dictionary standing in for DynamoDB, so the script runs with no AWS account.</p>
+<pre><code class="py">import json
+
+# Init phase: runs once per execution environment.
+# Real code creates the DynamoDB or database client here, not in handler().
+FAKE_DB = {}
+TABLE_NAME = "orders"
+
+def handler(event, context):
+    # Handler phase: runs on every invoke. Keep it thin.
+    order_id = event["order_id"]
+    FAKE_DB.setdefault(order_id, {"status": "PLACED"})
+    return {
+        "statusCode": 200,
+        "body": json.dumps({
+            "order_id": order_id,
+            "table": TABLE_NAME,
+            "status": FAKE_DB[order_id]["status"],
+        }),
+    }
+
+class FakeContext:
+    function_name = "orders-api"
+    aws_request_id = "local-1"
+
+    def get_remaining_time_in_millis(self):
+        return 30000
+
+if __name__ == "__main__":
+    print(handler({"order_id": "A-101"}, FakeContext()))
+    print(handler({"order_id": "A-101"}, FakeContext()))
+</code></pre>
+<p>Output: the second call reuses the state built by the first, because the environment is warm.</p>
+<pre><code class="txt">{'statusCode': 200, 'body': '{"order_id": "A-101", "table": "orders", "status": "PLACED"}'}
+{'statusCode': 200, 'body': '{"order_id": "A-101", "table": "orders", "status": "PLACED"}'}</code></pre>
+<p>The commands people type to manage concurrency and debug a function:</p>
+<pre><code class="sh"># Cap this function at 50 concurrent executions and reserve that capacity for it.
+aws lambda put-function-concurrency --function-name orders-api \
+  --reserved-concurrent-executions 50
+
+# Keep 10 environments initialized on a published version (removes most cold starts, costs extra).
+aws lambda put-provisioned-concurrency-config --function-name orders-api \
+  --qualifier 3 --provisioned-concurrent-executions 10
+
+# Follow the logs for the function.
+aws logs tail /aws/lambda/orders-api --follow
+
+# Invoke it by hand with a test event.
+aws lambda invoke --function-name orders-api \
+  --payload '{"order_id":"A-101"}' --cli-binary-format raw-in-base64-out response.json</code></pre>
+<h3>Going deeper</h3>
+<p>Be ready for a follow-up on <b>event source mappings</b>. A queue, stream or table stream is polled by the Lambda service, which reads a batch and invokes your function with it. The batch size and the batching window control how many messages each invoke gets and how long Lambda waits to fill a batch. If the function fails, the whole batch is retried by default, so a single bad message can block a shard of a stream until it is removed or sent to a failure destination. Use partial batch responses, where the function reports which messages failed, to retry only those.</p>
+<p>The init phase is the part most people can shorten. Smaller packages load faster, so drop unused libraries and avoid heavy frameworks on the hot path. More memory also gives more CPU, which speeds up init. For runtimes that support it, <b>SnapStart</b> takes a snapshot of an initialized environment and restores it on a cold start; it was first offered for Java and later extended to other runtimes. Check the current list in the docs before naming a runtime in an interview.</p>
+
+<h2>In a real system</h2>
+<p>Lambda usually sits at the edge of a service (an API handler) or beside a queue (a worker). Its state lives elsewhere, in DynamoDB, RDS, S3 or ElastiCache. It is connected to the rest of the system by IAM roles, event sources and, when it reads a private database, a VPC configuration.</p>
+<p><b>How it scales.</b> Each function scales on its own, up to its concurrency limit. Lambda adds capacity quickly, but not instantly: each function can add up to 1,000 concurrent executions every 10 seconds, up to the account concurrency quota (1,000 by default per Region). A queue in front of a worker smooths spikes, so the function is not asked to scale faster than it can.</p>
+<p><b>How it fails.</b> A function that exceeds its concurrency is <b>throttled</b>: synchronous callers get a 429-style error and asynchronous events are retried for up to six hours (the default maximum event age). For queues, a failing batch is retried until it is removed or sent to a dead-letter queue. A function that crashes during init is retried too, so an init bug shows up as a loop of errors. A runaway function with no reserved concurrency can use up the account pool and throttle other functions in the same account, which is why production functions set reserved concurrency.</p>
+<p><b>How you monitor it.</b> CloudWatch metrics per function: Invocations, Errors, Throttles, Duration, ConcurrentExecutions, and IteratorAge for stream sources. Alarms on error rate and throttles. Logs and the REPORT line show duration, billed duration, memory used and whether it was a cold start.</p>
+<table>
+<thead><tr><th>Limit</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Timeout</td><td>15 minutes maximum</td><td>Long jobs need Step Functions, ECS or Batch instead</td></tr>
+<tr><td>Memory</td><td>128 MB to 10,240 MB</td><td>CPU scales with memory; more memory can be cheaper overall</td></tr>
+<tr><td>Sync payload</td><td>6 MB request and response</td><td>Send large files through S3 with a presigned URL</td></tr>
+<tr><td>Async event</td><td>256 KB</td><td>Store big payloads in S3 and pass the key</td></tr>
+</tbody>
+</table>
+
+<p>A worked example of the cost decision. A function that runs 5 million requests a month, each taking 200 ms at 512 MB, bills about 500,000 GB-seconds in compute, plus the per-request charge. At a steady rate of 2 requests per second the same work would keep a small container busy most of the time, so the cost comparison depends on how much idle time the container would waste. Run the numbers for your own traffic and memory, and say so in the interview instead of quoting a price.</p>
+
+<h2>Design it</h2>
+<p>The design question is how the handler is split. Keep business logic in plain modules that take their dependencies as arguments; keep the handler as an adapter that reads the event and writes the response. The store is an interface, so the same logic runs in a unit test with a fake and in production with DynamoDB.</p>
+<pre><code class="py">from typing import Protocol
+
+class OrderStore(Protocol):
+    def put_if_absent(self, order_id: str, item: dict) -> bool:
+        """Write the order only if the id is new. Return False on a duplicate."""
+        ...
+
+def place_order(store: OrderStore, order_id: str) -> dict:
+    created = store.put_if_absent(order_id, {"status": "PLACED"})
+    return {"order_id": order_id, "created": created}
+
+def handler(event, context, store=None):
+    # store is built once at init in the real module; it is a parameter here for tests.
+    return {"statusCode": 200, "body": str(place_order(store, event["order_id"]))}
+</code></pre>
+<p>The data model is the store's. For an idempotent write, the key is the order id, and the conditional write makes a retry of the same event harmless. That detail matters because asynchronous events are delivered at least once.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost and limits</th><th>Ops effort</th></tr></thead>
+<tbody>
+<tr><td>Lambda</td><td>Spiky or low traffic, event handlers, glue code</td><td>Pay per request and GB-second; 15-minute cap; cold starts</td><td>Very low</td></tr>
+<tr><td>ECS on Fargate</td><td>Steady services, longer requests, long-running workers</td><td>Pay for task time, even when idle; no cold starts in the Lambda sense</td><td>Low to medium</td></tr>
+<tr><td>EC2</td><td>Steady heavy load, custom runtime tuning, long-lived connections</td><td>Pay for instances all the time; you patch them</td><td>High</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start from the traffic shape and the job length. Bursty, short, event-driven work is Lambda's sweet spot. Steady high load, jobs over a few minutes, or workloads that keep connections open favour containers or EC2. At very high steady volume, Lambda can cost more per unit than a container, so do the arithmetic before committing.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a new database connection on every invoke.</b> Each warm environment opens its own connection, and a burst opens hundreds at once, exhausting the database. Fix: create the client at init, and put RDS Proxy in front of a relational database so it pools connections.</div>
+<div class="trap"><b>Pitfall: the API Gateway timeout is shorter than the Lambda timeout.</b> API Gateway integrations time out at 29 seconds, so a Lambda that runs for 60 seconds returns a gateway error to the client while the work keeps running. Fix: keep synchronous work short, and move long work to a queue with a status endpoint.</div>
+<div class="trap"><b>Pitfall: retries cause duplicate side effects.</b> Asynchronous and queue-driven events are delivered at least once, so a retry can charge a card twice. Fix: make the write idempotent (a conditional write on the event or order id).</div>
+<div class="trap"><b>Pitfall: one hot function takes all the account concurrency.</b> Other functions in the account get throttled. Fix: reserved concurrency on the hot function, and a queue in front of it.</div>
+<div class="trap"><b>Pitfall: a large package slows every cold start.</b> Unused libraries and big model files are loaded on every new environment. Fix: trim dependencies, load optional code lazily, or use a container image with only what is needed.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> VoiceLens is built on ECS Fargate and FastAPI, not on Lambda, so the honest answer is that I chose containers for the long-lived voice connections. For the call and scheduling work, say why a long-running process fit better than short invocations, and what you would still put on Lambda, such as a scheduled report. The sources do not describe any Lambda use, so do not claim one. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> If you used Lambda anywhere in a project, which trigger did it use (API Gateway, SQS, EventBridge), what was its timeout and memory, and how did you handle a retry? If you did not, be ready to say why a container or a queue worker was the better choice for the workload.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Lambda runs a function per event, scales per concurrent request, and bills for request count and GB-seconds.</li>
+<li>Init code runs once per environment; the handler runs per invoke. Put clients at init.</li>
+<li>Cold starts come from creating the environment and running init. Reduce them with smaller packages, more memory, provisioned concurrency or SnapStart where supported.</li>
+<li>Hard limits: 15-minute timeout, 6 MB synchronous payload, 256 KB asynchronous payload, 10 GB container image.</li>
+<li>Reserved concurrency caps a function and protects the account pool; throttled sync calls fail, async events retry.</li>
+<li>Async and queue events are at-least-once, so make writes idempotent.</li>
+<li>API Gateway times out at 29 seconds; long work belongs in a queue.</li>
+<li>Use Lambda for bursty, short, event-driven work; containers or EC2 for steady or long-running load.</li>
+</ul></div>
+<details class="quiz"><summary>What is a cold start, and what causes it?</summary><p>The delay when a request needs a new execution environment. Lambda downloads the code, starts the runtime and runs the init code before the handler can run.</p></details>
+<details class="quiz"><summary>What is the difference between reserved concurrency and provisioned concurrency?</summary><p>Reserved concurrency caps a function and reserves that much of the account pool for it. Provisioned concurrency keeps environments already initialized, to remove cold starts; it costs extra while it is on.</p></details>
+<details class="quiz"><summary>What is the maximum timeout for a Lambda function?</summary><p>15 minutes. For longer work, use Step Functions, ECS, Batch or a queue-driven worker.</p></details>
+<details class="quiz"><summary>What happens when a synchronous invocation is throttled?</summary><p>The caller gets a throttling error (429-style) and the event is not stored by Lambda. The caller must retry. Asynchronous events are retried by Lambda instead.</p></details>
+<details class="quiz"><summary>How many times are asynchronous invocations retried by default?</summary><p>Two retries after the first failure by default, configurable from 0 to 2. Events older than the maximum event age (up to six hours) are dropped or sent to a failure destination.</p></details>
+<details class="quiz"><summary>Why would an API Gateway call fail even though the Lambda succeeded?</summary><p>If the Lambda ran longer than the integration timeout (29 seconds for API Gateway), the gateway returns an error to the caller while the function keeps running.</p></details>
+<details class="quiz"><summary>How do you stop Lambda from exhausting a database's connections?</summary><p>Create the connection at init, not per invoke, and use RDS Proxy to pool connections between many environments and the database.</p></details>
+<details class="quiz"><summary>What does at-least-once delivery mean for a queue-driven function?</summary><p>A message can be delivered more than once, for example after a retry. The handler must be idempotent, so a repeated event does not repeat the side effect.</p></details>
+<details class="quiz"><summary>When is Lambda the wrong choice?</summary><p>For long-running jobs, steady high load where per-request pricing costs more, long-lived connections such as WebSockets held in your code, and workloads that need tight control of the host.</p></details>
+<details class="quiz"><summary>What should you put in init and what in the handler?</summary><p>Init: clients, configuration and heavy imports, created once per environment. Handler: per-request logic that depends on the event.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/welcome.html">What is AWS Lambda</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">AWS Lambda quotas</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html">Configuring Lambda function concurrency</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html">Asynchronous invocation</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-invocation.html">Lambda invocation</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html">Amazon API Gateway quotas</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html">Improving startup performance with Lambda SnapStart</a>, AWS documentation</li>
+</ul>

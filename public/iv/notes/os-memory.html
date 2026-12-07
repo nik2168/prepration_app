@@ -1,0 +1,240 @@
+<p class="key">Interviewers check that you can explain virtual memory as a per-process address space mapped to RAM in pages, what a page fault is and why it is normal, why a TLB miss and a cache miss cost time, and where stack and heap memory come from. Expect a concept question, then a debugging question such as "why is my service's memory growing but nothing leaks?" or "why did my server slow down the moment it started swapping?"</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a large hotel. Every guest has a room number on their card, and that number is the same for every guest on their floor. The front desk keeps a ledger that says which real room each guest's number points to. The guest never sees the real room, and the hotel can move a guest's things to another room, or to storage, without telling them. A small key-card cache at the door (the TLB) saves the trip to the ledger. When a guest's things are in storage, the desk must fetch them first, and the guest waits. That wait is a page fault.</div>
+<div class="def"><b>Definition</b> <b>Virtual memory</b> gives each process its own address space of virtual addresses. The CPU's memory management unit (MMU) translates each virtual address to a physical address using <b>page tables</b>, which map fixed-size <b>pages</b> (usually 4 KiB on x86-64 Linux) to physical <b>frames</b> in RAM. A <b>page fault</b> is the CPU's signal that a page is not mapped, and the kernel then fixes the mapping.</div>
+<ul>
+<li><b>Isolation:</b> two processes can both use address 0x7f00... for different data, because the translation is per process.</li>
+<li><b>Lazy allocation:</b> memory you reserve is only backed by RAM when you first touch it.</li>
+<li><b>TLB:</b> a small cache of recent translations. A TLB miss walks the page table; it is still fast, but slower than a hit.</li>
+<li><b>Stack and heap:</b> the stack holds call frames and local variables and grows and shrinks by function calls; the heap holds dynamic objects and grows by malloc or the runtime.</li>
+<li><b>Caches:</b> RAM is far slower than the CPU, so L1, L2 and L3 caches keep recently used bytes close. Access patterns decide how often they help.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Address space</h3><p>Each process sees one large, flat range of addresses: code at the bottom, then data, the heap growing up, and the stack growing down from the top. Those addresses are <b>virtual</b>. Only the parts that are mapped to real memory use RAM.</p></div>
+<div><h3>Pages and frames</h3><p>Memory is handled in fixed blocks. A <b>page</b> is the virtual block, a <b>frame</b> is the physical block in RAM. Usual size is 4 KiB on x86-64 Linux and 16 KiB on Apple Silicon Macs, though huge pages (2 MiB) exist too. The page table entry holds the frame number and flags such as present, writable and dirty.</p></div>
+<div><h3>Page fault</h3><p>Touching a page that is not mapped traps into the kernel. A <b>minor</b> fault only sets up a mapping (for example, a fresh zero page, or a page already in the page cache). A <b>major</b> fault must read from disk or swap, which takes microseconds to milliseconds.</p></div>
+<div><h3>TLB</h3><p>The <b>translation lookaside buffer</b> is a small cache of page table entries inside the CPU. A hit is almost free. A miss makes the hardware walk the page table, which takes several memory reads on x86-64 unless the entries are in cache.</p></div>
+<div><h3>Stack and heap</h3><p>The <b>stack</b> is per thread, allocated as needed by calls, and freed by returns (fast, fixed size, overflow if too deep). The <b>heap</b> is shared by the process, allocated by malloc or a runtime's allocator, and freed by the allocator or a garbage collector.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+CPU -> TLB: virtual address
+TLB -> RAM: hit, translated
+TLB --> Page table: miss, walk
+Page table -> RAM: frame number
+Page table --> Disk: not in RAM
+Disk --> RAM: load the page
+</pre><figcaption>Figure. A hit in the TLB goes straight to RAM. A miss walks the page table, and a missing page goes to disk before the access can finish.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is one memory access from start to finish, for a page that is not yet in RAM.</p>
+<ol class="steps">
+<li><b>The CPU issues a virtual address.</b> The instruction loads from an address the program thinks is its own.</li>
+<li><b>The TLB is checked.</b> On a hit, the frame number comes back and the access goes to RAM through the caches. This is the common path.</li>
+<li><b>On a TLB miss, the page table is walked.</b> The hardware reads each level of the table. On x86-64 there are four levels for 48-bit addresses. The result is cached in the TLB.</li>
+<li><b>The present bit is checked.</b> If set, the translation is done. If not, the CPU raises a page fault and the kernel takes over.</li>
+<li><b>The kernel fixes the mapping.</b> For new heap or stack memory it maps a zeroed frame. For a file it reads the page. For swapped-out data it reads from swap. Then it updates the page table.</li>
+<li><b>The instruction is retried.</b> The program never sees the fault. Only its timing changes.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: CPU, TLB, Kernel, Disk
+CPU -> TLB: translate address
+TLB --> CPU: miss
+note CPU, TLB: walk the page table
+CPU -> Kernel: page fault
+Kernel -> Disk: read the page
+Disk --> Kernel: page loaded
+Kernel --> CPU: mapping set, retry
+</pre><figcaption>Figure. The program only sees a slower load. The kernel does the work and the CPU runs the instruction again.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>Copy-on-write.</b> After <code>fork()</code>, parent and child share frames marked read-only. The first write in either one faults, and the kernel copies that single page. This is why forking a big process is fast, and also why memory use can jump after a fork when both sides write.</p>
+<p><b>Replacement.</b> When RAM is full, the kernel picks a frame to evict. Linux approximates LRU with active and inactive lists, and a page that was written (dirty) must be written back before reuse. Clean pages can simply be dropped and read again later.</p>
+<p><b>Cache lines.</b> CPUs move memory in cache lines, typically 64 bytes on x86-64 chips and 128 bytes on some Apple Silicon chips. Walking an array in order uses each line fully. Jumping around, such as striding across rows in a large matrix, loads a new line for every element, which is why access order can change speed by a large factor.</p>
+<p><b>Demand paging and read-ahead.</b> The kernel loads pages lazily, on first touch. For file reads it also reads ahead: when it sees sequential access, it fetches the next pages before you ask, so a sequential scan has far fewer major faults than random reads. This is one reason a memory-mapped file is fast to scan and slow to probe at random the first time.</p>
+<p><b>Heap fragmentation.</b> A long-running allocator can end up with many small free holes that are too small for the next large object. RSS then stays high even though the live data is small. Pools, arenas and fewer, larger allocations are the usual cure, and restarting a worker is the blunt one.</p>
+<p><b>Multi-level page tables.</b> A flat table for a 48-bit address space would be huge, so x86-64 uses a tree of four levels. Each level is a 4 KiB table of 512 entries of 8 bytes. A lookup walks the tree; the TLB exists so that this walk happens rarely.</p>
+
+<h2>Hands-on</h2>
+<p>This program measures page faults directly. It maps 64 MiB of anonymous memory, which the OS only reserves. Writing one byte per page makes the kernel back each page, so each write is one minor fault.</p>
+<pre><code class="py">import mmap
+import resource
+
+
+def minor_faults():
+    usage = resource.getrusage(resource.RUSAGE_SELF)
+    return usage.ru_minflt
+
+
+PAGE = resource.getpagesize()
+SIZE = 64 * 1024 * 1024  # 64 MiB
+
+m = mmap.mmap(-1, SIZE)  # reserved, not yet touched
+before = minor_faults()
+for off in range(0, SIZE, PAGE):
+    m[off] = 1  # first write to each page: one fault
+print("page size:", PAGE)
+print("pages touched:", SIZE // PAGE)
+print("faults while touching:", minor_faults() - before)
+</code></pre>
+<pre><code class="txt">Output on an Apple Silicon Mac (16 KiB pages):
+page size: 16384
+pages touched: 4096
+faults while touching: 4096
+On Linux x86-64 (4 KiB pages) the same code should give about 16384.
+</code></pre>
+<p>Next, a toy MMU with two frames and first-in first-out (FIFO) eviction. It shows what the page table and a page fault do, in a few lines.</p>
+<pre><code class="py">from collections import OrderedDict
+
+PAGE_SIZE = 4096
+
+
+class ToyMMU:
+    def __init__(self, frames):
+        self.frames = frames
+        self.table = OrderedDict()  # page -> frame, oldest first
+        self.faults = 0
+
+    def translate(self, vaddr):
+        vpn, offset = divmod(vaddr, PAGE_SIZE)
+        if vpn not in self.table:              # page fault
+            self.faults += 1
+            if len(self.table) == self.frames:
+                self.table.popitem(last=False)  # evict oldest
+            used = set(self.table.values())
+            frame = next(f for f in range(self.frames)
+                         if f not in used)
+            self.table[vpn] = frame
+        return self.table[vpn] * PAGE_SIZE + offset
+</code></pre>
+<pre><code class="py">if __name__ == "__main__":
+    mmu = ToyMMU(frames=2)
+    for addr in [0, 100, 4096, 8192, 0, 4200]:
+        print(addr, "->", mmu.translate(addr))
+    print("page faults:", mmu.faults)
+</code></pre>
+<pre><code class="txt">Output:
+0 -> 0
+100 -> 100
+4096 -> 4096
+8192 -> 0
+0 -> 4096
+4200 -> 104
+page faults: 5
+</code></pre>
+<p>Commands to look at memory on a real machine:</p>
+<pre><code class="sh"># resident (RSS) and virtual (VSZ) size of a process, in KB
+ps -o pid,rss,vsz,comm -p 1234
+# Linux: the memory map of a process, one line per region
+cat /proc/1234/maps | head
+# Linux: total, used, free and swap
+free -h
+# macOS: page-ins, page-outs and swap use
+vm_stat 1 3
+sysctl vm.swapusage
+# stack limit per thread on Linux, in KB
+ulimit -s
+</code></pre>
+
+<h2>In a real system</h2>
+<p>Memory is a shared resource between processes, the kernel, and the page cache that holds files. A server's memory picture looks like this.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Process: Heap objects, Thread stacks
+tier Kernel: Page tables, Page cache
+tier Hardware: RAM, TLB and caches
+tier Storage: Swap, Files on SSD
+Heap objects -> Page tables: translated
+Thread stacks -> Page tables: translated
+Page tables -> RAM: frames
+Page cache -> Files on SSD: file I/O
+Page tables --> Swap: page out
+</pre><figcaption>Simplified. Each process only sees its own virtual pages; the kernel decides which frames hold them and where the rest are stored.</figcaption></figure>
+
+<h3>Numbers to know</h3>
+<p>These are orders of magnitude. Hardware, load and kernel settings change them, so say "about" when you quote them.</p>
+<table>
+<thead><tr><th>Event</th><th>About</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>L1 cache hit</td><td>1 ns</td><td>The fast path</td></tr>
+<tr><td>Main memory (RAM) access</td><td>about 100 ns</td><td>About 100 L1 hits</td></tr>
+<tr><td>Minor page fault</td><td>about 1 µs</td><td>Kernel work, no disk</td></tr>
+<tr><td>SSD random read (major fault)</td><td>about 100 µs</td><td>About 1,000 times RAM</td></tr>
+<tr><td>HDD random read</td><td>about 5 to 10 ms</td><td>Why swapping to HDD is painful</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>4 KiB</span> page = <b>4,096 bytes</b>; <span>1 GiB</span> = <b>262,144 pages</b>. A 1 GiB working set on 4 KiB pages needs that many page table entries.</p>
+<p><b>How it fails.</b> A process with a memory leak grows its heap until the kernel's out-of-memory killer (OOM killer) stops it. A server that starts swapping gets slow in a way that looks like a CPU problem: threads wait on page-ins, and tail latency explodes. A large heap that the allocator never returns to the OS can keep RSS high after the work is done.</p>
+<p><b>What to monitor.</b> RSS per process over time (a steady climb means a leak, a sawtooth means normal caching). Major page faults per second and swap in and out rates. Available memory, not just free memory, because the page cache is reclaimable. Set container memory limits so one service cannot push the node into swap.</p>
+<div class="ex"><b>Example</b> A Python API worker's RSS climbs from 300 MB to 1.2 GB over a day, then stops. The cause is often a cache that grows without a size limit, not a leak. Check with a bounded cache and a heap snapshot before you call it a leak.</div>
+
+<h2>Design it</h2>
+<p>The design view for memory is about who owns the mappings and how big the working set can be. For an application, that means choosing data structures and pool sizes, not writing a kernel. The class view below is the toy MMU from above, with the parts a reader should be able to name.</p>
+<figure class="dg" data-type="class"><pre>
+class PageTable
+  - entries: Map
+  - present: Set
+  + lookup(page: int): int
+  + map(page: int, frame: int): None
+class MMU
+  - frames: int
+  + translate(vaddr: int): int
+  - handle_fault(page: int): None
+MMU o-- PageTable
+MMU ..&gt; PageTable : walks on miss
+</pre><figcaption>Figure. The MMU asks the page table for a mapping, and the fault handler creates one when it is missing.</figcaption></figure>
+<p>In application code, the design decision is the pool. A pool of 8 pre-allocated buffers reused for each request keeps the heap steady. A new buffer per request grows the heap and gives the allocator more work.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Gain</th><th>Cost</th><th>Use when</th></tr></thead>
+<tbody>
+<tr><td>4 KiB pages (default)</td><td>Fine-grained, flexible</td><td>More TLB misses on large sets</td><td>Almost everything</td></tr>
+<tr><td>Huge pages (2 MiB)</td><td>Far fewer TLB misses</td><td>Waste, reserved in advance</td><td>Big in-memory databases, JVM heaps</td></tr>
+<tr><td>Memory-mapped file</td><td>No copy, pages load on use</td><td>Unpredictable first-touch latency</td><td>Large read-mostly files</td></tr>
+<tr><td>Swap</td><td>Run more than RAM</td><td>Very slow, risk of thrashing</td><td>Safety net, not a plan</td></tr>
+</tbody>
+</table>
+<p>To pick, start with the default page size and measure. Use huge pages when the TLB is the bottleneck, which you see as high TLB miss counts in a profiler. Use memory mapping for large files that many processes read, because the kernel shares the page cache. Keep latency-sensitive services off swap, and set memory limits so that an unhappy neighbour does not push them there.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: reading VSZ as memory use.</b> Virtual size counts reserved address space, including thread stacks you never touched. Fix: use RSS (resident set size) for real use, and PSS when several processes share pages.</div>
+<div class="trap"><b>Pitfall: calling growth a leak.</b> A cache, an allocator that keeps freed memory, or the page cache can all grow without a leak. Fix: check whether memory is reclaimed under pressure, and take a heap snapshot before you change code.</div>
+<div class="trap"><b>Pitfall: too many threads.</b> Each thread reserves a stack (8 MB default on Linux). A thousand threads reserve 8 GB of address space. Fix: a bounded pool, and a smaller stack size only if the code needs it.</div>
+<div class="trap"><b>Pitfall: swap as headroom.</b> A server that swaps still responds, but latency rises by orders of magnitude. Fix: set memory limits, alert on swap-in rate, and size the box for the working set.</div>
+<div class="trap"><b>Pitfall: stack overflow from deep recursion.</b> Each call uses stack, and the limit is small (about 8 MB on Linux). Fix: convert deep recursion to a loop with an explicit stack in the heap.</div>
+<div class="trap"><b>Pitfall: one huge object per element.</b> A list of a million small Python objects costs far more RAM than the data itself, because each object has its own header and pointer. Fix: use arrays, NumPy or a columnar layout for numbers.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Each process has a <b>virtual address space</b>; the MMU maps it to RAM in <b>pages</b> through <b>page tables</b>.</li>
+<li>A <b>page fault</b> is normal. Minor faults just set a mapping; major faults read disk or swap and are slow.</li>
+<li>The <b>TLB</b> caches translations. A miss walks the page table, which costs time, so keep working sets small and access patterns local.</li>
+<li>The <b>stack</b> is per thread and grows with calls; the <b>heap</b> is per process and grows with allocations.</li>
+<li><b>RSS</b> is the real resident memory; <b>VSZ</b> counts reserved address space and overstates use.</li>
+<li>Swapping turns memory pressure into huge latency. Set limits and alert on swap-in rate.</li>
+<li>CPU caches and cache lines reward sequential access; random access to large data is slow even with enough RAM.</li>
+</ul></div>
+<details class="quiz"><summary>What is virtual memory?</summary><p>A mechanism where each process has its own address space of virtual addresses, and the MMU maps those to physical RAM in pages through page tables.</p></details>
+<details class="quiz"><summary>What is a page fault, and is it always an error?</summary><p>A page fault is a trap when a virtual page is not mapped. It is not always an error: the kernel maps the page, often a zeroed frame, and the instruction is retried.</p></details>
+<details class="quiz"><summary>What is the difference between a minor and a major page fault?</summary><p>A minor fault only sets up a mapping, with no disk read. A major fault must read the page from disk or swap, which is much slower.</p></details>
+<details class="quiz"><summary>What does the TLB do?</summary><p>It caches recent virtual-to-physical translations in the CPU. A hit skips the page table walk. A miss walks the table and fills the TLB.</p></details>
+<details class="quiz"><summary>What lives on the stack and what lives on the heap?</summary><p>The stack holds call frames and local variables for each thread and is freed on return. The heap holds dynamically allocated objects, shared by the process, freed by the allocator or the garbage collector.</p></details>
+<details class="quiz"><summary>Why is RSS a better measure than VSZ for real memory use?</summary><p>RSS counts the pages actually resident in RAM. VSZ counts all reserved virtual address space, including untouched memory and thread stacks.</p></details>
+<details class="quiz"><summary>What is copy-on-write?</summary><p>After fork, parent and child share pages marked read-only. The first write faults, and the kernel copies just that page for the writer.</p></details>
+<details class="quiz"><summary>Why does sequential array access run faster than random access?</summary><p>Memory moves in cache lines, often 64 bytes. Sequential access uses each line fully and benefits from prefetching. Random access loads a new line for almost every element.</p></details>
+<details class="quiz"><summary>What is thrashing?</summary><p>The system spends most of its time moving pages between RAM and swap because the working set does not fit. Throughput collapses and latency rises sharply.</p></details>
+<details class="quiz"><summary>Why does a service with a growing RSS not always have a leak?</summary><p>An unbounded cache, a fragmented allocator, or a growing page cache can all raise RSS without a leak. Check whether the memory is released under pressure and what holds it.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/vm-intro.pdf">OSTEP, Introduction to Virtual Memory</a>, Arpaci-Dusseau</li>
+<li><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/vm-paging.pdf">OSTEP, Paging: Introduction</a>, Arpaci-Dusseau</li>
+<li><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/vm-tlbs.pdf">OSTEP, Paging: Faster Translations (TLBs)</a>, Arpaci-Dusseau</li>
+<li><a href="https://man7.org/linux/man-pages/man2/mmap.2.html">mmap(2) man page</a>, Linux man-pages project</li>
+<li><a href="https://man7.org/linux/man-pages/man2/fork.2.html">fork(2) man page</a>, Linux man-pages project</li>
+<li><a href="https://docs.python.org/3/library/mmap.html">mmap, Python documentation</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/resource.html">resource, Python documentation</a>, Python Software Foundation</li>
+<li><a href="https://docs.kernel.org/mm/">Memory management, Linux kernel documentation</a>, The kernel development community</li>
+</ul>

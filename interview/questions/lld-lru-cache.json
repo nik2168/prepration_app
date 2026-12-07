@@ -1,0 +1,306 @@
+[
+ {
+  "id": "lld-lru-cache-01",
+  "q": "Implement an LRU cache.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Use a hash map from key to node and a doubly linked list ordered by recency, with sentinel head and tail nodes. get moves the node to the front; put updates or inserts at the front and evicts the node before the tail when full. Both run in O(1). Write the list helpers first, then get and put.",
+  "long": "<p>Write it in this order, saying each step aloud.</p>\n<ol>\n<li><b>Node.</b> key, value, prev, next. The key is needed so eviction can delete the map entry.</li>\n<li><b>Helpers.</b> unlink(node) and push_front(node). Every other method is a combination of these two.</li>\n<li><b>get.</b> Miss returns the default. Hit: unlink, push front, return the value.</li>\n<li><b>put.</b> Existing key: update, move to front, return. New key and full: remove the node before the tail from the list and the map. Then insert the new node at the front and add it to the map.</li>\n</ol>\n<p>Test the edge cases in the interview: capacity 1, updating a key that is already full, getting a missing key, and a get that changes which key is evicted next. A complete version is in the Code section of this page.</p>",
+  "followups": [
+   "Why sentinel nodes?",
+   "Can you do it with OrderedDict?",
+   "What is the complexity of each operation?"
+  ],
+  "mistakes": [
+   "Forgetting to delete the evicted key from the map",
+   "Evicting when the key already exists"
+  ],
+  "sources": [
+   {
+    "label": "GUVI: top 5 CRED interview questions for SDE",
+    "url": "https://www.guvi.in/blog/top-5-cred-interview-questions-for-sde-role/",
+    "company": "CRED",
+    "year": null,
+    "reported": true
+   },
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "awesome-low-level-design (GitHub)",
+    "url": "https://github.com/ashishps1/awesome-low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 3
+ },
+ {
+  "id": "lld-lru-cache-02",
+  "q": "How would you design an in-memory LRU cache?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 3,
+  "short": "Describe the two structures, the interface, and the invariants. The map gives O(1) lookup, the list gives O(1) reorder and eviction, and a single lock makes each operation atomic. Show the class diagram with the Cache interface so LFU or TTL can be added later.",
+  "long": "<p>Start with requirements: capacity, get and put semantics, whether a get counts as use, and whether the cache is shared between threads.</p>\n<ul>\n<li><b>Interface:</b> get(key, default) and put(key, value). Constructor takes a positive capacity.</li>\n<li><b>Structures:</b> a dict from key to node for lookup, and a doubly linked list for the usage order.</li>\n<li><b>Invariants:</b> the map and the list hold the same keys; the size never exceeds the capacity; the most recent node is next to the head.</li>\n<li><b>Thread safety:</b> one lock around both structures, because get changes the list.</li>\n<li><b>Extension point:</b> put the eviction rule behind the Cache interface.</li>\n</ul>",
+  "followups": [
+   "Which operations must be O(1)?",
+   "What invariant would you test first?"
+  ],
+  "mistakes": [
+   "Describing the cache without saying how eviction finds the oldest key"
+  ],
+  "sources": [
+   {
+    "label": "Hyring: low-level design interview questions",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "vamsilabs: LLD interview questions",
+    "url": "https://vamsilabs.netlify.app/interview/lld-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "DesignGurus: low-level design interview",
+    "url": "https://www.designgurus.io/blog/low-level-design-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 4
+ },
+ {
+  "id": "lld-lru-cache-03",
+  "q": "Design a key-value caching system.",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 1,
+  "short": "Start with the API: get, put, delete, with an optional TTL per key. Requirements decide the rest: capacity, eviction policy, thread safety. Use an LRU map for eviction, a lock for correctness, and lazy expiry for TTL. Say what you leave out (persistence, distribution) and why.",
+  "long": "<p>A good answer runs in this order.</p>\n<ol>\n<li><b>Requirements.</b> Read and write rate, key and value sizes, whether values expire, whether a miss loads from a database.</li>\n<li><b>API.</b> get(key), put(key, value, ttl), delete(key). Decide whether get on a missing key returns None or raises.</li>\n<li><b>Core.</b> The LRU structure from this page, behind the Cache interface.</li>\n<li><b>TTL.</b> Store an expiry timestamp. get checks it and deletes an expired entry.</li>\n<li><b>Concurrency.</b> One lock per shard, or one lock for a small cache.</li>\n<li><b>Out of scope.</b> Persistence, replication and cluster sharding: say they belong to a distributed design.</li>\n</ol>",
+  "followups": [
+   "How is TTL checked on get?",
+   "What if the cache must load missing keys?"
+  ],
+  "mistakes": [
+   "Mixing the storage rules with the eviction rule in one class"
+  ],
+  "sources": [
+   {
+    "label": "KodeKloud notes: caching interview questions",
+    "url": "https://notes.kodekloud.com/docs/System-Design-For-Beginners/Data-Reads-and-Writes/Interview-ByteTwo-Caching-Questions/page",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "lld-lru-cache-04",
+  "q": "Make the LRU cache thread-safe. What is the cost?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 5,
+  "short": "Protect both the map and the list with one lock, because get changes the list and so is a write. The cost is that all requests queue at the lock. Shard the cache into independent LRU caches with their own locks when that becomes the bottleneck, and accept that eviction becomes per shard.",
+  "long": "<p>Explain the reasoning in steps.</p>\n<ol>\n<li><b>Name the shared state:</b> the map and the list, together.</li>\n<li><b>Name the operations:</b> get and put both write the list, so both need the exclusive lock.</li>\n<li><b>Warn against a read-write lock:</b> two readers would move nodes at the same time.</li>\n<li><b>Keep the lock short:</b> no loader, no I/O inside it.</li>\n<li><b>Scale with sharding:</b> hash the key to one of N caches. The global LRU order becomes approximate, which you should say aloud.</li>\n</ol>",
+  "followups": [
+   "What is the cost of a loader that runs under the lock?",
+   "Would a lock-free LRU be worth it?"
+  ],
+  "mistakes": [
+   "Using a read-write lock for get",
+   "Holding the lock while loading a missing value"
+  ],
+  "sources": [
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-lru-cache-05",
+  "q": "Design a computer system with multiple levels of cache.",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Model each level as a cache with the same interface, and let a get walk the levels in order: check L1, then L2, then the source. On a hit in a lower level, copy the value up to the faster level. Each level keeps its own eviction policy, and a write has to say whether it goes to all levels or just the top.",
+  "long": "<p>The point of the question is the composition, not the cache itself.</p>\n<ul>\n<li><b>Same interface:</b> every level implements get and put, so a chain of levels is also a cache.</li>\n<li><b>Read path:</b> try L1; on a miss try L2; on a hit in L2, promote the value into L1; on a miss everywhere, load from the source and fill the levels.</li>\n<li><b>Write path:</b> write-through (update every level and the source) or write-back (update the top, flush later). Name the risk of each: write-back can lose data if the top fails.</li>\n<li><b>Eviction per level:</b> the fast level is small, so its LRU policy matters most.</li>\n</ul>",
+  "followups": [
+   "Write-through or write-back?",
+   "How do you keep levels consistent after an update?"
+  ],
+  "mistakes": [
+   "Making L2 hold the same data as L1 by copying every write without a rule"
+  ],
+  "sources": [
+   {
+    "label": "GeeksforGeeks: Flipkart interview question (cache levels)",
+    "url": "https://www.geeksforgeeks.org/?p=448672",
+    "company": "Flipkart",
+    "year": null,
+    "reported": true
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-lru-cache-06",
+  "q": "When the cache is full, what do you evict?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Choose the policy from the access pattern. LRU evicts the entry used least recently and suits data with recent locality. LFU suits data where some keys are always popular. FIFO is simplest but ignores use. Name LRU as the default and say why.",
+  "long": "<p>Name the policies and the case for each.</p>\n<ul>\n<li><b>LRU:</b> the least recently used entry. Works well when recent use predicts future use, which is common for web pages and sessions.</li>\n<li><b>LFU:</b> the least frequently used entry. Better when a few keys are always hot, but a key that was popular long ago can stay in the cache too long unless counts decay.</li>\n<li><b>FIFO:</b> the oldest insert. Cheap, but it can evict a hot key just because it was inserted first.</li>\n<li><b>Random:</b> surprisingly good when the cost of bookkeeping matters more than the last few percent of hit ratio.</li>\n</ul>\n<p>Close with the test that decides it: measure the hit ratio on a trace of real requests, not on a guess.</p>",
+  "followups": [
+   "What is cache stampede?",
+   "When would you choose LFU over LRU?"
+  ],
+  "mistakes": [
+   "Saying LRU is always best"
+  ],
+  "sources": [
+   {
+    "label": "KodeKloud notes: caching interview questions",
+    "url": "https://notes.kodekloud.com/docs/System-Design-For-Beginners/Data-Reads-and-Writes/Interview-ByteTwo-Caching-Questions/page",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "GeeksforGeeks: HLD interview questions",
+    "url": "https://www.geeksforgeeks.org/system-design/high-level-design-hld-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "lld-lru-cache-07",
+  "q": "LRU or LFU: which would you use for a product catalogue cache, and why?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "For a catalogue, LRU is the default: a product viewed recently is likely to be viewed again, and the bookkeeping is cheap. Use LFU if a small set of best sellers is always hot and cold items should not push them out. Check the choice with the hit ratio on real traffic.",
+  "long": "<p>Answer with the access pattern first.</p>\n<ol>\n<li><b>Recency:</b> a shopper who opens a product often opens it again within minutes, which favours LRU.</li>\n<li><b>Frequency:</b> a few best-selling items get most of the traffic all day, which favours LFU.</li>\n<li><b>Scan pollution:</b> a crawler that reads every product once pushes out hot items in LRU. LFU, or a segmented LRU, resists this.</li>\n<li><b>Decision:</b> start with LRU because it is simpler, then add a rule that protects the best sellers if the hit ratio shows scans are hurting.</li>\n</ol>",
+  "followups": [
+   "How would you protect against a crawler scan?",
+   "How would you measure the hit ratio?"
+  ],
+  "mistakes": [
+   "Choosing LFU without measuring"
+  ],
+  "sources": [
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-lru-cache-08",
+  "q": "Why does an LRU cache need both a hash map and a doubly linked list?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "The map finds the entry for a key in O(1). The list keeps the usage order, and its tail is the eviction candidate. Each structure alone fails: a map has no order, and a list has no fast lookup. The doubly linked part lets you unlink a node in O(1).",
+  "long": "<p>Show each structure's job, then what breaks without it.</p>\n<ul>\n<li><b>Map only:</b> lookup is O(1), but finding the least recent entry needs a scan.</li>\n<li><b>List only:</b> you can keep the order, but finding a key means walking the list.</li>\n<li><b>Singly linked list:</b> you cannot remove a node from the middle without its predecessor, so a move costs a scan.</li>\n<li><b>Both together:</b> the map returns the node, and the list gives it prev and next, so a move is a few pointer changes.</li>\n</ul>",
+  "followups": [
+   "Could you store the position in an array instead?"
+  ],
+  "mistakes": [
+   "Thinking the map alone is enough"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-lru-cache-09",
+  "q": "How would you add a TTL (time to live) to the cache?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Store an expiry time with each value. On get, if the entry has expired, delete it and return the default. Run a background sweep to remove entries nobody reads. Lazy checks give correctness; the sweep only frees memory.",
+  "long": "<p>Make the rules explicit.</p>\n<ul>\n<li><b>Store the time:</b> expires_at = now plus the TTL, using a monotonic clock, not the wall clock.</li>\n<li><b>Check on read:</b> an expired entry is a miss; delete it and return the default.</li>\n<li><b>Sweep:</b> a timer or a periodic job removes expired entries that are never read, so memory does not fill with dead keys.</li>\n<li><b>Interaction with LRU:</b> an expired entry still occupies a slot until removed, so a sweep helps the capacity too.</li>\n</ul>",
+  "followups": [
+   "What clock would you use for expiry?",
+   "What happens to a key that expires while being read by another thread?"
+  ],
+  "mistakes": [
+   "Using wall-clock time, which can jump"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-lru-cache-10",
+  "q": "Why not just use functools.lru_cache for this?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "lru_cache memoises the results of one function, keyed by its arguments. A cache object needs explicit get and put, control of eviction, and inspection of its contents. The decorator cannot do those, so build a class for a general cache and use lru_cache for memoising a pure function.",
+  "long": "<p>Name the fit, not the rule.</p>\n<ul>\n<li><b>Good use:</b> memoising a pure function such as a parsing or price calculation.</li>\n<li><b>Not a fit:</b> you cannot put a value for a key from outside, read a key without calling the function, or remove one key by hand.</li>\n<li><b>Behaviour:</b> it calls the function on a miss; a general cache must let the caller decide what to load.</li>\n<li><b>Thread safety:</b> it is safe for its own bookkeeping, but two threads can both miss and call the function twice.</li>\n</ul>",
+  "followups": [
+   "How would you clear one key from lru_cache?",
+   "What does maxsize=None mean?"
+  ],
+  "mistakes": [
+   "Using lru_cache on a method that changes state"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-lru-cache-11",
+  "q": "Why take a lock in get, if get only reads?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 5,
+  "short": "Because get is not a pure read: it moves the node to the front of the list. Two gets at once would rewire the same pointers and corrupt the list. So get takes the same exclusive lock as put.",
+  "long": "<p>This question tests whether you see the hidden write.</p>\n<ul>\n<li><b>What get changes:</b> the usage order, through unlink and push front.</li>\n<li><b>Failure without the lock:</b> two threads update the pointers of neighbouring nodes at the same moment, and the list can end up with a node linked from one side only.</li>\n<li><b>Fix:</b> one exclusive lock for all operations. The critical section is short, so the cost is usually acceptable.</li>\n<li><b>Escalation:</b> shard the cache if the lock becomes the bottleneck.</li>\n</ul>",
+  "followups": [
+   "Would a read-write lock help?"
+  ],
+  "mistakes": [
+   "Assuming a get is safe without a lock"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

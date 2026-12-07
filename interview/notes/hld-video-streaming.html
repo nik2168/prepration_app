@@ -1,0 +1,232 @@
+<p class="key">Interviewers check that you separate the upload and transcoding path from the delivery path, that you can explain adaptive bitrate streaming and why it exists, and that you know where the CDN sits. They also expect a bandwidth estimate, because egress (data sent out to viewers) is the largest cost, and it decides the architecture.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of one novel printed in several editions: a large-print one, a pocket one, and a full one. The publisher prints each edition once, and each reader picks the edition that suits their eyes and bag. Video works the same way. The service makes each video in several quality levels once, cuts each level into short segments, and the player picks the level that fits the viewer's network, switching as the network changes. Copies of popular segments sit close to viewers in CDN caches.</div>
+<div class="def"><b>Definition</b> Video streaming serves a video as short segments at several bitrates (adaptive bitrate streaming). A player fetches a playlist, then the segments, and switches between bitrates based on measured throughput and its buffer. Segments are cached at edge servers near viewers.</div>
+<ul>
+<li><b>Two paths.</b> Ingest (upload, transcode, package) is slow and batch-like. Delivery (play, seek, switch quality) is latency-sensitive and runs at huge volume.</li>
+<li><b>Renditions.</b> Each video becomes several versions (for example 240p to 1080p, sometimes 4K), each at a set bitrate.</li>
+<li><b>Segments.</b> Each rendition is cut into segments of a few seconds. HLS (HTTP Live Streaming) and MPEG-DASH are the two common formats; both use plain HTTP files.</li>
+<li><b>Adaptive bitrate (ABR).</b> The player, not the server, chooses the rendition for each segment.</li>
+<li><b>Bandwidth is the cost.</b> Most of the money goes to delivering bytes, so the CDN design is the main design.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional</b></p>
+<ul>
+<li>A creator uploads a video (large file, resumable; see the file storage design).</li>
+<li>The service transcodes it into several renditions and packages segments and playlists.</li>
+<li>A viewer plays a video, can seek, and the quality adapts to the network.</li>
+<li>A video shows a status (processing, ready, failed) to the creator.</li>
+</ul>
+<p><b>Non-functional</b></p>
+<ul>
+<li>Fast start: first frame in about 2 seconds at the 95th percentile (p95). An assumption to state.</li>
+<li>Smooth play: rebuffering (the player stalls to wait for data) under about 1% of watch time. An assumption to state.</li>
+<li>Scale: millions of viewers at once for popular videos; availability of 99.9% or better for playback.</li>
+<li>Durability for uploaded originals; cost control for delivered bytes.</li>
+</ul>
+<p><b>Out of scope (say it):</b> recommendations, comments, search, and live streaming (a follow-up). Name DRM (digital rights management) as a follow-up too.</p>
+
+<h2>Estimates</h2>
+<p>All figures are assumptions. Round them and say so.</p>
+<ul>
+<li>500,000 uploads a day, each averaging 500 MB of raw video.</li>
+<li>10 million daily viewers, each watching 30 minutes a day.</li>
+<li>Average delivered bitrate of 3 Mbps across the adaptive ladder.</li>
+</ul>
+<p><b>Ingest</b></p>
+<p class="eq"><span>500,000 × 500 MB</span> = <b>250 TB of raw uploads a day</b>, about <b>2.9 GB/s</b> on average.</p>
+<p class="eq"><span>Outputs ≈ 1.5 × raw</span> (several renditions and segments) = <b>about 375 TB a day stored</b>. Originals can move to cheap archive storage after a while.</p>
+<p><b>Delivery</b></p>
+<p class="eq"><span>3 Mbps</span> × <span>1,800 s</span> = <span>5.4 Gb</span> = <b>0.675 GB per viewer</b> per 30 minutes</p>
+<p class="eq"><span>10 M viewers</span> × <span>0.675 GB</span> = <b>6.75 PB a day</b></p>
+<p class="eq"><span>6.75 × 10¹⁵ bytes</span> ÷ <span>86,400 s</span> = <b>about 78 GB/s average</b>, or about 625 Gbit/s, and about <b>1.5 to 2 Tbit/s at peak</b>.</p>
+<div class="ex"><b>Example</b> Say: "Delivery is about 27 times the raw ingest in bytes (6.75 PB against 250 TB). That tells me the CDN and the cache hit rate decide the cost, and origin storage only needs to absorb cache misses."</div>
+<p>This is why the CDN is the centre of the design. If 95% of segment requests hit edge caches, the origin sees about 5% of 78 GB/s, which is about 4 GB/s, still large but manageable across regions.</p>
+
+<h2>API</h2>
+<pre><code class="json">POST /v1/videos
+  body:  {"title": "Diwali recipe", "size": 524288000}
+  201:   {"video_id": "v_41", "upload": {"type": "multipart", "part_urls": "..."}}
+
+POST /v1/videos/v_41/complete-upload
+  200:   {"video_id": "v_41", "status": "processing"}
+
+GET  /v1/videos/v_41
+  200:   {"status": "ready", "duration_s": 612,
+          "renditions": ["240p", "480p", "720p", "1080p"],
+          "playlist_url": "https://cdn.example/v_41/master.m3u8"}
+
+GET  /v1/videos/v_41/playback
+  200:   {"master_playlist": "https://cdn.example/v_41/master.m3u8",
+          "expires_at": "2026-12-07T10:15:00Z"}
+</code></pre>
+<p>Playback returns a URL on the CDN, not the video bytes. Signed or tokenised URLs with an expiry protect private content, and the playback call is the place to enforce access.</p>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Store</th><th>Key and main fields</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>videos</td><td>video_id, owner_id, title, status, duration_s, created_at</td><td>Metadata; sharded by video_id</td></tr>
+<tr><td>renditions</td><td>(video_id, rendition), codec, width, height, bitrate, playlist_key</td><td>One row per output level</td></tr>
+<tr><td>jobs</td><td>job_id, video_id, task, state, attempts</td><td>Each transcode task; retried on its own</td></tr>
+<tr><td>Segment objects</td><td>video_id/rendition/seq.m4s</td><td>Immutable once written; cacheable forever</td></tr>
+<tr><td>Watch events</td><td>viewer_id, video_id, position, rendition, ts</td><td>Append-only stream for analytics and resume</td></tr>
+</tbody>
+</table>
+<p><b>Immutability is the key.</b> A segment never changes after it is written, so the CDN can cache it for a long time and never invalidate it. Only the playlist for a live stream changes.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web player, TV app, Mobile app
+tier Edge: CDN edge caches, API gateway
+tier Services: Upload API, Video catalogue, Playback service
+tier Async: Job queue, Transcode workers, Packager
+tier Data: Original store, Segment store, Metadata DB
+Web player -> CDN edge caches: segments, playlists
+TV app -> CDN edge caches: segments, playlists
+Mobile app -> API gateway: metadata, playback URL
+API gateway -> Upload API
+API gateway -> Video catalogue
+API gateway -> Playback service
+Upload API -> Original store: multipart upload
+Upload API -> Job queue: video uploaded
+Job queue -> Transcode workers
+Transcode workers -> Original store: read source
+Transcode workers -> Packager: encoded chunks
+Packager -> Segment store: segments + playlists
+CDN edge caches -> Segment store: cache miss
+Video catalogue -> Metadata DB
+@hi CDN edge caches
+</pre><figcaption>Figure. Upload and transcoding write to the segment store once; viewers read from edge caches, and only misses reach storage.</figcaption></figure>
+<p>The ingest side runs as a batch-like pipeline. The delivery side is almost entirely static files served by the CDN, plus a small API for metadata and playback URLs. Keeping the two apart means a transcoding backlog never slows playback.</p>
+
+<h2>Deep dives</h2>
+
+<h3>1. The transcoding pipeline</h3>
+<p>Transcoding one 2-hour video at several resolutions is too slow to do in one worker. The pipeline splits the work.</p>
+<figure class="dg" data-type="flow"><pre>
+Original uploaded -> Split into chunks at keyframes
+Split into chunks at keyframes -> Encode chunk at 240p
+Split into chunks at keyframes -> Encode chunk at 480p
+Split into chunks at keyframes -> Encode chunk at 720p
+Split into chunks at keyframes -> Encode chunk at 1080p
+Encode chunk at 240p -> Stitch and package
+Encode chunk at 480p -> Stitch and package
+Encode chunk at 720p -> Stitch and package
+Encode chunk at 1080p -> Stitch and package
+Stitch and package -> Publish playlists and mark ready
+@hi Split into chunks at keyframes
+</pre><figcaption>Figure. Each chunk and rendition is an independent job, so one video fans out to many workers and a failure retries one small piece.</figcaption></figure>
+<p><b>Why split at keyframes.</b> A video compresses by predicting frames from earlier ones. A chunk must start at a keyframe (an IDR frame, one that needs no earlier frame), so each encoded piece decodes on its own.</p>
+<p><b>Why idempotent jobs.</b> Each job key is (video_id, rendition, chunk index). A retried job overwrites the same output, so a duplicate does no harm. A failure at 90% retries one chunk, not the video.</p>
+<p><b>Priority.</b> Put new uploads from popular creators and short videos on a faster queue, so creators see a result quickly.</p>
+<div class="trap"><b>Pitfall: letting ingest share capacity with playback.</b> A big batch of transcodes can starve the origin of network and CPU, and viewers see stalls on videos that had nothing to do with the batch. Separate the worker pools and the network paths.</div>
+
+<h3>2. Adaptive bitrate: how the player chooses</h3>
+<p>The server does not decide the quality of each segment. The player does, using its own measurements. It downloads the master playlist (the list of renditions), picks a starting level, then re-evaluates after every segment.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Player, CDN edge, Origin
+Player -> CDN edge: master.m3u8 (list of renditions)
+CDN edge --> Player: renditions with bitrates
+Player -> CDN edge: 720p playlist
+CDN edge --> Player: segment list
+Player -> CDN edge: segment 1 (720p)
+CDN edge --> Player: bytes (cache hit)
+Player -> CDN edge: segment 2 (720p)
+CDN edge -> Origin: cache miss
+Origin --> CDN edge: bytes
+CDN edge --> Player: bytes
+== throughput drops ==
+Player -> CDN edge: segment 3 (240p)
+CDN edge --> Player: bytes
+</pre><figcaption>Figure. The player measures how fast each segment arrives and how full its buffer is, then asks for a lower rendition when it falls behind.</figcaption></figure>
+<p><b>The rule of thumb.</b> Switch down quickly when the buffer drains, and switch up slowly when it is full, so the picture does not flicker. Real players use a throughput estimate plus buffer level. Say that the exact algorithm varies by player.</p>
+<div class="easy"><b>In simple words</b> The player is a driver checking the fuel gauge and the road. It shifts down before the engine stalls, and shifts up only when the road has been clear for a while.</div>
+
+<h3>3. The CDN and the cache hierarchy</h3>
+<p>Edge caches near viewers hold popular segments. A regional cache (sometimes called an origin shield) sits between the edges and storage, so many edges missing the same segment send one request to origin, not hundreds.</p>
+<figure class="dg" data-type="layers"><pre>
+Viewer = player on phone or TV
+Edge PoP = cache near the viewer; serves most requests
+Regional shield = one cache per region; collapses misses
+Origin = segment store in object storage
+Transcoder = writes segments once; never serves viewers
+@arrows
+@hi Regional shield
+</pre><figcaption>Figure. Each layer absorbs most of the requests the layer below would otherwise see, so origin load stays small even at peak.</figcaption></figure>
+<p><b>Cache keys and TTL.</b> Segments are immutable, so use a long time to live. Playlists for on-demand video can also cache for a long time. Live playlists change every few seconds and need short TTLs (see the live follow-up).</p>
+<p><b>Thundering herd.</b> When a new video goes viral, thousands of edges miss the first segment at once. Request coalescing at each cache layer makes one request wait for the others to share its answer.</p>
+
+<h3>Going deeper: segment length</h3>
+<p>Segment length is a dial with three effects. Longer segments mean fewer requests and better cache efficiency per byte, but a slower first frame (the player must download a whole segment before it starts) and slower quality switches (the player can only change at a segment boundary). Shorter segments react faster and start sooner, but cost more requests, more playlist size and more CDN overhead. Many services use segments of a few seconds for on-demand video, and longer ones where start time matters less. State the trade-off, then pick a value and say why.</p>
+<p>Startup time has several parts: the playlist request, the first segment, and the decoder warming up. The player can start on a lower rendition to show a picture quickly, then step up. That is why the first few seconds of a video are often lower quality.</p>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Scale delivery with the CDN, not your servers.</b> Use more than one CDN for large platforms, and route by region and by health.</li>
+<li><b>Protect origin.</b> The regional shield, request coalescing and a rate limit on origin reads keep a viral video from taking storage down.</li>
+<li><b>Autoscale transcode workers on queue age.</b> The number to watch is how long the oldest job has waited, not CPU alone.</li>
+<li><b>Player resilience.</b> On a failed segment, retry with backoff, then drop to a lower rendition. A short stall is better than a failed playback.</li>
+<li><b>Failover.</b> If one CDN or region fails, the playback service returns URLs on another. Segments are immutable, so a copy in another region is always valid.</li>
+<li><b>Bad output.</b> A corrupted rendition should fail its job and be re-run. Gate the video's status on all renditions passing a check, so viewers never see a half-published ladder.</li>
+<li><b>Monitor:</b> time to first frame (p95), rebuffering ratio, the share of playback at each rendition, edge cache hit rate, origin egress, transcode queue age, and cost per GB delivered.</li>
+</ul>
+<p>Failure in one line: losing a transcode worker delays a video; losing an edge cache adds latency for some viewers; losing playback for everyone is the failure to design out.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Gain</th><th>Cost</th><th>Pick when</th></tr></thead>
+<tbody>
+<tr><td>H.264 (AVC)</td><td>Plays on almost every device</td><td>Larger files at the same quality</td><td>Default for compatibility</td></tr>
+<tr><td>H.265 (HEVC)</td><td>Smaller files than H.264</td><td>Licensing and device support vary</td><td>Premium catalogue on known devices</td></tr>
+<tr><td>AV1</td><td>Royalty-free; strong compression</td><td>Expensive to encode; newer decoders</td><td>High-volume delivery where bandwidth is the main cost</td></tr>
+<tr><td>HLS</td><td>Universal on Apple; plain HTTP</td><td>Segment-based latency</td><td>Default delivery format</td></tr>
+<tr><td>MPEG-DASH</td><td>Open standard; codec-flexible</td><td>Two formats if you also serve HLS</td><td>Android and web-first platforms</td></tr>
+<tr><td>Progressive MP4</td><td>Simplest</td><td>No adaptation; stalls on weak networks</td><td>Short clips on a fixed network</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with H.264 and HLS plus DASH for compatibility, add AV1 or HEVC for the most-watched titles where encode cost pays back, and use per-title encoding to choose the ladder for each video. Explain each choice by its effect on bandwidth, which is the cost.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>Live streaming?</b> Segments are produced as the stream arrives. Latency is set by segment length and by how often the playlist updates. Low-latency HLS and DASH use partial segments to cut the delay to a few seconds, at the cost of a more complex CDN setup.</li>
+<li><b>DRM (digital rights management)?</b> Encrypt segments, and issue a license only to an authorised player. The playback service checks the entitlement before returning URLs.</li>
+<li><b>Resume where you stopped?</b> Store the watch position as a small record keyed by user and video, written every few seconds and on pause.</li>
+<li><b>Seeking?</b> Segments make seeking cheap: the player requests the segment at the new time. Thumbnails for the scrub bar are a separate, small set of images.</li>
+<li><b>Cost of old videos?</b> Move originals to archive storage after a while. Keep the popular renditions on the CDN and drop rarely watched ones, rebuilding them on demand.</li>
+<li><b>Copyright matching?</b> Fingerprint the audio and video at ingest and compare against a reference set, as a separate step before publishing.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Split ingest (upload, transcode, package) from delivery (CDN, playback). Ingest must never slow playback.</li>
+<li>Each video becomes renditions; each rendition becomes segments of a few seconds.</li>
+<li>Adaptive bitrate: the player picks the rendition, using throughput and buffer.</li>
+<li>Segments are immutable, so they cache forever at the edge.</li>
+<li>Bandwidth is the cost: about 6.75 PB a day at the stated numbers, so the CDN is the design.</li>
+<li>Transcode per chunk and per rendition, at keyframe boundaries, with idempotent jobs.</li>
+<li>Regional shield and request coalescing keep origin safe during a viral spike.</li>
+<li>Choose codecs and formats by bandwidth saved against encode cost and device support.</li>
+</ul></div>
+<details class="quiz"><summary>What is adaptive bitrate streaming?</summary><p>The video is stored as several renditions cut into segments. The player chooses the rendition for each segment based on its measured throughput and buffer level, and switches as the network changes.</p></details>
+<details class="quiz"><summary>Why is the player, not the server, in charge of quality?</summary><p>Only the player knows its own network and buffer in real time. The server just offers the renditions, so it stays simple and stateless.</p></details>
+<details class="quiz"><summary>Why do segments start at keyframes?</summary><p>A keyframe needs no earlier frame to decode. A segment that starts at one can be decoded alone, which is needed for splitting, seeking and switching renditions.</p></details>
+<details class="quiz"><summary>Why are video segments easy to cache?</summary><p>Once written, a segment never changes, so the CDN can keep it for a long time with no invalidation. Only live playlists change.</p></details>
+<details class="quiz"><summary>What does a regional shield do?</summary><p>It is a cache between the edge caches and origin storage. Many edges missing the same segment send one request to the shield, which protects origin during spikes.</p></details>
+<details class="quiz"><summary>Why is bandwidth the main cost in video streaming?</summary><p>Each viewer downloads gigabytes per hour, and that delivery volume is far larger than the storage or the transcoding cost. So the CDN cache hit rate and codec efficiency decide the bill.</p></details>
+<details class="quiz"><summary>Why split a transcode job into chunks and renditions?</summary><p>One long video is too slow for a single worker. Independent chunk and rendition jobs run in parallel, and a failure retries only the small piece.</p></details>
+<details class="quiz"><summary>What makes a transcode job safe to retry?</summary><p>Its key (video, rendition, chunk index) is fixed, so a retry overwrites the same output. A duplicate run changes nothing.</p></details>
+<details class="quiz"><summary>HLS or MPEG-DASH: which would you choose?</summary><p>HLS is required for Apple devices and is plain HTTP; DASH is an open standard. Many platforms serve both from the same segments, or choose by their device mix.</p></details>
+<details class="quiz"><summary>How would you make live streaming work?</summary><p>Produce segments as the stream arrives, update the playlist often, and use short TTLs for it. Low-latency HLS or DASH uses partial segments to cut delay to a few seconds.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc8216">RFC 8216: HTTP Live Streaming</a>, IETF</li>
+<li><a href="https://developer.apple.com/documentation/http-live-streaming">HTTP Live Streaming</a>, Apple Developer documentation</li>
+<li><a href="https://dashif.org/">DASH Industry Forum: MPEG-DASH guidelines and resources</a>, DASH-IF</li>
+<li><a href="https://netflixtechblog.com/per-title-encode-optimization-7e99442b62a2">Per-Title Encode Optimization</a>, Netflix TechBlog</li>
+<li><a href="https://openconnect.netflix.com/en/">Netflix Open Connect</a>, Netflix (how a CDN is placed close to ISPs)</li>
+<li><a href="https://aomediacodec.github.io/av1-spec/">AV1 Bitstream and Decoding Process Specification</a>, Alliance for Open Media</li>
+</ul>

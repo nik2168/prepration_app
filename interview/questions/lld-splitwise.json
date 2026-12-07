@@ -1,0 +1,229 @@
+[
+ {
+  "id": "lld-splitwise-01",
+  "q": "Design Splitwise. How do you store balances and split an expense?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Model users, groups and expenses. Each expense has a payer, a total and a split strategy (equal, exact or percent) that returns each person's share. Balances are one signed net number per pair. Keep money in paise.",
+  "long": "<p>Start with the nouns: user, group, expense, and the balance. An expense has a payer, a total in paise, the participants and a split type. The split type is a strategy, so equal, exact and percent are three small classes, each validating its own input and returning a share per person.</p><p>The balance sheet is a map from a pair of users to a signed number. Recording an expense adds each non-payer's share as a debt to the payer. Asking what A owes B is one lookup. The expense history is kept as well, so the balances can be rebuilt.</p><p>Finish with the rules: integers for money, the remainder given to specific people, and simplification as a separate step.</p>",
+  "followups": [
+   "How do you simplify the debts of a group?",
+   "What happens when two people add expenses at once?"
+  ],
+  "mistakes": [
+   "Storing money as floats",
+   "Putting the split rule inside the expense class with an if-else chain"
+  ],
+  "sources": [
+   {
+    "label": "awesome-low-level-design",
+    "url": "https://github.com/ashishps1/awesome-low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Design a Splitwise / Expense Sharing app (vamsilabs)",
+    "url": "https://vamsilabs.netlify.app/interview/lld-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Most frequently asked LLD questions (dev.to)",
+    "url": "https://dev.to/the_lazy_coder/most-frequently-asked-low-level-design-interview-questions-for-software-engineers-3p40",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 4
+ },
+ {
+  "id": "lld-splitwise-02",
+  "q": "How would you split 100 paise equally among three people without losing a paisa?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Use divmod: 100 divided by 3 is 33 remainder 1. Everyone pays 33, and the first person pays one paisa more, so the shares are 34, 33, 33 and add up to 100.",
+  "long": "<p>Integer division loses the remainder, so compute both parts. <code>base, extra = divmod(total, n)</code> gives the whole part and the remainder. Each person pays <code>base</code>, and the first <code>extra</code> people pay one more.</p><p>The rule matters more than the arithmetic. Say which people get the extra paisa, and say it is a fixed rule (the first in the list), so the same expense always gives the same result. A test with an amount that does not divide evenly catches the bug.</p>",
+  "followups": [
+   "How would you split by percentages with the same rule?"
+  ],
+  "mistakes": [
+   "Using float division and rounding each share, which can miss the total"
+  ],
+  "sources": [
+   {
+    "label": "dataclasses",
+    "url": "https://docs.python.org/3/library/dataclasses.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-splitwise-03",
+  "q": "How do you simplify group debts into the fewest payments?",
+  "kind": "coding",
+  "level": "senior",
+  "sec": 4,
+  "short": "Compute each person's net position from the pair balances. Then repeatedly match the biggest debtor with the biggest creditor, pay the smaller of the two amounts, and keep the remainder. Heaps make each step cheap.",
+  "long": "<p>First, the net: for each person, add what is owed to them and subtract what they owe. Those nets sum to zero. Then two heaps: one of creditors (positive nets) and one of debtors (negative nets), each with the largest amount on top.</p><p>In each step, pop the largest creditor and the largest debtor. Pay the smaller of their amounts from the debtor to the creditor. Whoever still has a remainder goes back on the heap. Each step settles at least one person, so there are at most n − 1 payments.</p><p>The greedy choice is not always the minimum number of payments in every case (finding the true minimum is a hard problem), but it is close, simple and fast. Say that in the interview.</p>",
+  "followups": [
+   "Why is the greedy answer not always the minimum?",
+   "What is the complexity?"
+  ],
+  "mistakes": [
+   "Simplifying the pair balances instead of the net per person"
+  ],
+  "sources": [
+   {
+    "label": "heapq",
+    "url": "https://docs.python.org/3/library/heapq.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-splitwise-04",
+  "q": "Which design patterns fit Splitwise, and where?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Strategy for the split types, because each has its own rule and validation. A ledger of net balances for storage. Simplify is a plain algorithm, not a pattern.",
+  "long": "<p>The clearest pattern is Strategy: equal, exact and percent differ in their inputs and rules, and they share one method that returns shares. A new split type is a new class.</p><p>The balance storage is a ledger: one net number per pair, updated by every expense and payment. It is a double-entry idea in small form, and it keeps reads cheap.</p><p>Simplification is an algorithm (greedy matching with heaps). Calling it a pattern would be a stretch, and interviewers notice. Say which parts are patterns and which are algorithms.</p>",
+  "followups": [
+   "Would you use Observer for notifications?"
+  ],
+  "mistakes": [
+   "Naming a pattern for every class"
+  ],
+  "sources": [
+   {
+    "label": "Strategy",
+    "url": "https://refactoring.guru/design-patterns/strategy",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-splitwise-05",
+  "q": "Two group members add expenses at the same moment. What could go wrong?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 5,
+  "short": "A lost update: both read the same pair balance and write back, so one addition disappears. Fix it with a lock on the balance update, or in a database with one atomic UPDATE that adds to the stored value.",
+  "long": "<p>An update to a balance is a read followed by a write. Two requests read 30000, each add its own amount, and each writes back its own result. One addition is lost, and the balance is wrong for good, with no error.</p><p>The fix depends on where the data lives. In one process, a lock around the update. In a database, a single statement that adds to the stored value, so the database does the read and write as one step. Either way, the expense record and the balance change should be in one transaction.</p>",
+  "followups": [
+   "How would you detect a lost update after the fact?"
+  ],
+  "mistakes": [
+   "Assuming Python's GIL makes += safe"
+  ],
+  "sources": [
+   {
+    "label": "threading",
+    "url": "https://docs.python.org/3/library/threading.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-splitwise-06",
+  "q": "How would you let someone edit or delete an expense?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Do not change history. Add a reversal entry that cancels the old expense, and then add the corrected one, in one transaction. Keep an audit log of who did it.",
+  "long": "<p>Editing in place breaks the link between the balances and the history: the balances would need a recalculation, and any report built on the old amounts would change silently. A reversal keeps every step visible.</p><p>The reversal is the same expense with its amounts negated. The new expense is recorded with its own id, and the audit log says who changed it and why. Both writes happen together, so nobody sees the reversal without the replacement.</p>",
+  "followups": [
+   "How would you show an edit history to users?"
+  ],
+  "mistakes": [
+   "Updating the old expense row and recalculating balances from scratch"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-splitwise-07",
+  "q": "How would you support several currencies?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Store the currency with each expense, keep the original amount, and convert to the group currency with a rate recorded on the expense date. Never convert silently.",
+  "long": "<p>Each expense has an amount and a currency code. The balance sheet works in one group currency, so each expense also stores its converted amount and the rate used, with the date. Balances are then in one unit, and each conversion can be checked.</p><p>Use the rate on the expense date, not today's rate, so an old bill does not change when the market moves. Show users both the original and converted amounts. Currency rounding follows the currency's minor unit, so the shares are computed in that unit.</p>",
+  "followups": [
+   "Who provides the rate, and what if it is missing?"
+  ],
+  "mistakes": [
+   "Converting every expense at today's rate"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-splitwise-08",
+  "q": "How would you test the split and simplify logic?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Test each split with a table of inputs, including amounts that do not divide evenly, and assert that the shares add up to the total. Test the simplifier with known balances and check that the payments settle everyone to zero.",
+  "long": "<p>The invariants are the test. For every split, the shares must sum to the total exactly. For the simplifier, after applying the payments, every person's net must be zero. Write those two checks as helpers and run them over many random inputs.</p><p>Add the edge cases: one participant, a payer who is also a participant, percentages that do not add to 100, exact amounts that are off by one paisa, and a group where everyone is already settled.</p>",
+  "followups": [
+   "How would you test concurrent updates?"
+  ],
+  "mistakes": [
+   "Testing only the example from the slides"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-splitwise-09",
+  "q": "How would you handle a very large group with thousands of members?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Pairwise balances grow with the square of the members, so keep one net number per user instead. Simplify from those nets, which is linear, and only show pairwise details on request.",
+  "long": "<p>For a group of n people, pairwise balances number n times n minus one over two. That is fine for a trip with eight people and slow for thousands. If you only need the simplified payments, the net per user is enough: one number each, updated by each expense.</p><p>Keep the pair view as a lazy query, computed when someone asks what they owe one person. Say that the simplified result is a suggestion for settling, so it is recalculated, not stored as the truth.</p>",
+  "followups": [
+   "Where would the net per user be stored?"
+  ],
+  "mistakes": [
+   "Building the full pairwise matrix on every request"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-splitwise-10",
+  "q": "How do you record a settle-up payment?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "A settlement is a recorded transfer from one person to another, which reduces their net. Record it as its own entry, with the amount, the payer and the payee, so it appears in the history like any other.",
+  "long": "<p>When Bala pays Asha, the balance between them moves toward zero by that amount. Do not delete the debt: record a settlement entry with the amount and the two users, and apply it to the pair's net. The history then shows the debt and its payment.</p><p>A payment link, such as a UPI request, can be generated from the amount. The ledger should record the payment only when it is confirmed, so an abandoned payment does not change balances.</p>",
+  "followups": [
+   "What if a settlement is entered by mistake?"
+  ],
+  "mistakes": [
+   "Deleting the old debt when someone pays"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

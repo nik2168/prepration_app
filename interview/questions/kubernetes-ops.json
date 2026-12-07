@@ -1,0 +1,250 @@
+[
+ {
+  "id": "kubernetes-ops-01",
+  "q": "What is the difference between liveness, readiness and startup probes?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Liveness failing restarts the container. Readiness failing removes the pod from Service endpoints without a restart. Startup holds the other two off until the app has started.",
+  "long": "<ul><li><b>Liveness:</b> is the process stuck? Failure restarts the container. Keep it simple: no dependency checks.</li><li><b>Readiness:</b> can it take traffic now? Failure stops traffic but does not restart. It can check dependencies, and it gates rolling updates.</li><li><b>Startup:</b> for slow boots. Liveness and readiness do not run until it succeeds, so a slow start is not killed.</li></ul><p>The common mistake is a liveness probe that calls the database. When the database is slow, every pod restarts together.</p>",
+  "followups": [
+   "Why should liveness not depend on the database?"
+  ],
+  "mistakes": [
+   "Using the same endpoint for liveness and readiness"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "akhileshmishra.substack.com",
+    "url": "https://akhileshmishra.substack.com/p/these-advanced-kubernetes-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "kubernetes-ops-02",
+  "q": "How would you do a rolling update without downtime?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Use a RollingUpdate with a surge and zero unavailable, readiness probes that really check the app, and a PodDisruptionBudget. New pods must be ready before old ones are removed.",
+  "long": "<ol><li>Set <code>maxSurge: 1</code> and <code>maxUnavailable: 0</code> so capacity never drops.</li><li>Add a readiness probe that checks the app can serve requests, and <code>minReadySeconds</code> to avoid counting a pod that crashes straight after it starts.</li><li>Set a termination grace period and handle SIGTERM, so old pods finish in-flight requests.</li><li>Add a PodDisruptionBudget so drains during the rollout cannot take too many pods.</li><li>Watch <code>kubectl rollout status</code> and the error rate of the new version, and roll back if it rises.</li></ol>",
+  "followups": [
+   "What if the new version passes readiness but fails under load?"
+  ],
+  "mistakes": [
+   "Relying on the default probe, which only checks the container started"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-ops-03",
+  "q": "How would you roll back a bad release?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "kubectl rollout undo returns the Deployment to the previous ReplicaSet, and --to-revision picks an older one. For Helm, helm rollback returns to an earlier release. Diagnose after you restore service.",
+  "long": "<p>First stop the damage: roll back. Then find the cause.</p><ol><li><code>kubectl rollout history deployment/orders</code> to see revisions.</li><li><code>kubectl rollout undo deployment/orders</code>, or <code>--to-revision=3</code>.</li><li>Watch <code>rollout status</code> and the error rate return to normal.</li><li>With Helm: <code>helm history orders</code> then <code>helm rollback orders 3</code>.</li></ol><p>A rollback only reverts the Deployment. Schema changes or data written by the new version are not undone, so make migrations backwards compatible.</p>",
+  "followups": [
+   "Why are backwards-compatible migrations needed for rollbacks?"
+  ],
+  "mistakes": [
+   "Assuming a rollback reverts the database too"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "kubernetes-ops-04",
+  "q": "How does the HPA work, and why might CPU alone be the wrong signal?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "The HPA adjusts replicas so a metric stays near a target, using desired = ceil(current x metric / target). CPU is easy but may not reflect a queue backlog or slow I/O, where a custom metric fits better.",
+  "long": "<p>The HPA reads a metric (CPU utilisation against requests, memory, or a custom or external metric) and computes the replica count that would bring it to the target. It checks about every 15 seconds and scales down only after a 300-second stabilisation window by default.</p><p>CPU is simple, but a worker waiting on I/O or a queue can have a growing backlog with low CPU, so the HPA never scales. Scaling on queue length or request rate fixes that. Also set min and max replicas, and requests on every container, or CPU utilisation is undefined.</p>",
+  "followups": [
+   "What metrics pipeline does a custom metric need?"
+  ],
+  "mistakes": [
+   "Setting CPU targets without any CPU requests"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "kubernetes-ops-05",
+  "q": "What is a PodDisruptionBudget, and when does ignoring it cause an outage?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A PDB limits how many pods may be down during voluntary disruption such as drains and upgrades. It does not protect against node crashes. Ignoring it means a drain can take out every replica at once.",
+  "long": "<p>A PDB sets <code>minAvailable</code> or <code>maxUnavailable</code> for a set of pods. The eviction API checks it, so <code>kubectl drain</code> and cluster upgrades wait instead of removing too many pods.</p><p>Without one, a drain of the node that holds all three replicas removes the whole service. The PDB does not help when a node dies, because that disruption is involuntary. Set it to leave headroom: <code>minAvailable: 3</code> with 4 replicas is fine, while equal to the replica count blocks every drain.</p>",
+  "followups": [
+   "Why can a PDB block a cluster upgrade?"
+  ],
+  "mistakes": [
+   "Expecting a PDB to protect against a node crash"
+  ],
+  "sources": [
+   {
+    "label": "akhileshmishra.substack.com",
+    "url": "https://akhileshmishra.substack.com/p/these-advanced-kubernetes-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "kubernetes-ops-06",
+  "q": "What is the difference between resource requests and limits?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Requests are what the scheduler reserves on a node and what the HPA uses for utilisation. Limits are the ceiling: CPU is throttled above it, and memory above it causes an OOM kill.",
+  "long": "<ul><li><b>Request:</b> the guaranteed amount used for scheduling. A pod is placed only where its requests fit.</li><li><b>CPU limit:</b> the container is throttled, not killed.</li><li><b>Memory limit:</b> going over gets the container OOMKilled with exit code 137.</li></ul><p>QoS class follows from these: Guaranteed (requests equal limits), Burstable (some set), BestEffort (none). Under node pressure, BestEffort pods are evicted first.</p>",
+  "followups": [
+   "What QoS class does a pod with no requests get?"
+  ],
+  "mistakes": [
+   "Setting a CPU limit far below need and blaming the app"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-ops-07",
+  "q": "A pod keeps getting OOMKilled. How do you diagnose and fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Confirm the OOM kill from the exit code and Last State, read the memory trend from metrics, then fix the leak or set a limit based on real working set. Do not just let it restart in a loop.",
+  "long": "<ol><li><code>kubectl describe pod</code>: Last State shows Reason OOMKilled and exit code 137, and the restart count grows.</li><li>Look at memory over time in the metrics. A steady climb suggests a leak; a spike at a certain request suggests a large payload or an unbounded cache.</li><li>Reproduce under load in a test environment, with a heap profile or a memory profiler for the language.</li><li>Fix the cause: bound the cache, stream large inputs, close resources.</li><li>Meanwhile, set a limit with headroom above the real working set so the pod runs, and roll out the fix without downtime.</li></ol><p>Mention that each restart drops in-flight requests, so an OOM loop is also an availability problem.</p>",
+  "followups": [
+   "How would you find which request causes the spike?"
+  ],
+  "mistakes": [
+   "Raising the limit forever without finding the leak"
+  ],
+  "sources": [
+   {
+    "label": "akhileshmishra.substack.com",
+    "url": "https://akhileshmishra.substack.com/p/these-advanced-kubernetes-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-ops-08",
+  "q": "What is Helm, and why would you use it?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 6,
+  "short": "Helm packages Kubernetes manifests as charts: templates filled from values files, versioned as releases, with history and rollback. It lets one chart deploy to dev, staging and production.",
+  "long": "<p>A chart holds templates for Deployments, Services and so on, and a values file supplies the environment-specific parts (image tag, replicas, hostnames). <code>helm upgrade --install</code> applies it as a named release, and <code>helm history</code> and <code>helm rollback</code> give you a release record.</p><p>Costs: templates are harder to read than plain YAML, and a generic chart can hide what is deployed. Kustomize is the other common option, which patches plain YAML instead of templating it.</p>",
+  "followups": [
+   "How does Helm differ from Kustomize?"
+  ],
+  "mistakes": [
+   "Using Helm without rendering and reviewing the output first"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-ops-09",
+  "q": "How is Karpenter different from the Cluster Autoscaler?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 4,
+  "short": "The Cluster Autoscaler scales existing node groups up and down. Karpenter provisions nodes directly, choosing a suitable instance type for pending pods and consolidating underused nodes.",
+  "long": "<ul><li><b>Cluster Autoscaler:</b> works through node groups with fixed instance types. It adds a node to a group that fits the pending pods.</li><li><b>Karpenter:</b> reads the pending pods' requirements and launches a right-sized node from a wider set of instance types, then consolidates nodes when they are underused.</li></ul><p>Karpenter tends to be faster and more flexible, and it fits cloud setups with many instance types. The Cluster Autoscaler is simpler and works across more platforms. Name the cloud and the constraints when you compare them.</p>",
+  "followups": [
+   "What is consolidation in Karpenter?"
+  ],
+  "mistakes": [
+   "Saying both scale pods; they scale nodes"
+  ],
+  "sources": [
+   {
+    "label": "akhileshmishra.substack.com",
+    "url": "https://akhileshmishra.substack.com/p/these-advanced-kubernetes-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-ops-10",
+  "q": "How do you manage cluster upgrades?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Upgrade one minor version at a time, control plane first, then nodes. Test in staging, respect PodDisruptionBudgets during node drains, and keep a rollback plan for the node pool.",
+  "long": "<ol><li>Read the release notes and deprecated APIs. Check manifests for removed API versions.</li><li>Upgrade staging first with the same add-ons and CNI.</li><li>Upgrade the control plane, which supports nodes a few versions behind under the version skew policy.</li><li>Upgrade node pools one at a time: cordon, drain with PDBs, replace or upgrade the node, uncordon.</li><li>Verify with smoke tests and the error rate, and keep the old node pool until the new one is proven.</li></ol><p>Kubernetes supports one minor version step at a time, so skipping versions is not an option.</p>",
+  "followups": [
+   "What is the version skew policy?"
+  ],
+  "mistakes": [
+   "Upgrading nodes before the control plane"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

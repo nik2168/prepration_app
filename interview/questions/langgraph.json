@@ -1,0 +1,278 @@
+[
+ {
+  "id": "langgraph-01",
+  "q": "How would you build a multi-step workflow with human approval in LangGraph?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "Model each step as a node over a typed state, route with a conditional edge, and call interrupt() before the step that needs a person. Compile with a Postgres checkpointer and a thread_id per case, then resume with Command(resume=decision) from the approval screen.",
+  "long": "<p><b>Shape.</b> Start with the state: the case id, the input, the draft result, the decision and a log with reducers. Each step is a node that returns only its changes.</p><p><b>Approval.</b> The node before the decision calls <code>interrupt(payload)</code> with what the approver needs to see. The run stops and saves state. The approver's UI reads the payload and sends a decision back. The API calls <code>graph.invoke(Command(resume=decision), config)</code> with the same thread_id.</p><p><b>Safety.</b> The node restarts from its first line on resume, so put side effects after the interrupt or guard them with an idempotency key. Store the thread_id with the case, so any API worker can resume it.</p><p><b>Testing.</b> Run the graph with a fake model and an in-memory saver, approve and reject paths, and a restart between the pause and the resume.</p>",
+  "followups": [
+   "What if the approver never replies?",
+   "How do you show the approver the draft and the reason?"
+  ],
+  "mistakes": [
+   "Calling the side effect before interrupt() and sending it twice",
+   "Using the in-memory saver in production"
+  ],
+  "sources": [
+   {
+    "label": "LangChain interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/langchain-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-02",
+  "q": "How would you design a multi-agent system?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 5,
+  "short": "Use one graph with a supervisor node that routes to specialist agent nodes or subgraphs, all sharing a typed state. Give each agent a narrow tool set, cap the steps, and put retries and fallbacks on the edges, not inside prompts.",
+  "long": "<p><b>Two shapes.</b> A <b>supervisor</b> graph has one router that reads the task and sends it to a researcher, a coder or a reviewer. A <b>pipeline</b> graph has fixed stages (plan, act, check). Use the supervisor when the order of work is not known in advance, and the pipeline when it is.</p><p><b>State.</b> Keep one shared state with the task, the messages, the results per agent and a step counter. Each agent writes to its own key, so two agents never overwrite each other.</p><p><b>Control.</b> Put a maximum number of steps in state and route to a stop node when it is reached. Give each agent only the tools it needs. Add a retry edge with a counter for tool errors, and a fallback model node for provider outages.</p><p><b>Observability.</b> Trace each node and agent with the run id, and record cost per run.</p>",
+  "followups": [
+   "How do agents share memory?",
+   "How do you stop two agents from looping on each other?"
+  ],
+  "mistakes": [
+   "Letting every agent see every tool",
+   "No step cap, so a loop burns tokens until the recursion limit"
+  ],
+  "sources": [
+   {
+    "label": "LangChain interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/langchain-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-03",
+  "q": "What is the difference between a checkpointer and a store in LangGraph? When do you use each?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "A checkpointer saves the working state of one thread after every step, so a run can resume and pause. A store holds long-term memory across threads, such as a user's preferences. Use the checkpointer for the current case and the store for facts that outlive it.",
+  "long": "<p><b>Checkpointer.</b> Saves a snapshot of the graph state after each super-step, keyed by thread_id and checkpoint id. It enables resume after a crash, interrupts, and time travel. Its scope is one thread.</p><p><b>Store.</b> A key-value memory with namespaces, usually one namespace per user id. It is shared across threads, so a new conversation can read facts saved in an old one. You read and write it inside nodes with the store object passed to the graph.</p><p><b>Rule of thumb.</b> If losing the data means a run cannot continue, it belongs in the checkpointer. If losing it means the assistant forgets a preference, it belongs in the store. Do not use the store as a substitute for the state of a run.</p>",
+  "followups": [
+   "Which backend would you use for each in production?",
+   "How do you expire old store entries?"
+  ],
+  "mistakes": [
+   "Using the checkpointer as long-term user memory",
+   "Forgetting that a store is not scoped to a thread"
+  ],
+  "sources": [
+   {
+    "label": "LangGraph interview questions (atypicalesper dev-atlas)",
+    "url": "https://atypicalesper.github.io/dev-atlas/ai/04-langchain-and-langgraph/08-advanced-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-04",
+  "q": "Your LangGraph agent works in development but loses state between requests in production. What is likely wrong?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Most likely the graph is compiled with the in-memory saver, so each worker has its own memory. Or each request sends a new thread_id. Fix it with a database checkpointer and one thread_id stored with the conversation.",
+  "long": "<p><b>Check in this order.</b></p><ul><li><b>Saver:</b> the in-memory saver lives in one process. A second worker, or a restart, starts with nothing.</li><li><b>Thread id:</b> print the config on each request. A random or missing thread_id means a new thread every time.</li><li><b>Load path:</b> does the API call pass the same config when it resumes?</li><li><b>Load balancer:</b> sticky sessions hide the first bug in dev, where there is one process.</li></ul><p><b>Fix.</b> Use a Postgres checkpointer, store the thread_id with the user or case, and add a test that runs one turn, restarts the process, and continues the thread.</p>",
+  "followups": [
+   "How would you test this before release?",
+   "How do you migrate old threads when the state schema changes?"
+  ],
+  "mistakes": [
+   "Testing only with a single process in dev",
+   "Generating a new thread_id per request"
+  ],
+  "sources": [
+   {
+    "label": "LangGraph interview questions (atypicalesper dev-atlas)",
+    "url": "https://atypicalesper.github.io/dev-atlas/ai/04-langchain-and-langgraph/08-advanced-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-05",
+  "q": "What is the difference between interrupt_before and the interrupt() function? When do you use each?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "interrupt_before is a compile-time breakpoint: the graph always pauses before a named node. interrupt() is called inside a node, with a payload, and pauses only when the code reaches it, so it can depend on the state. Use the function for conditional approval.",
+  "long": "<p><b>interrupt_before (and interrupt_after).</b> Set when you compile. Every run stops before the named node, which suits debugging or a fixed review step.</p><p><b>interrupt().</b> Called in code, so you can decide at runtime: pause only when the amount is over a limit, and return the payload that the reviewer should see. The value you pass to <code>Command(resume=...)</code> is returned from the call.</p><p><b>Both need a checkpointer</b> to save the pause. Remember that the node restarts on resume, which matters for interrupt().</p>",
+  "followups": [
+   "Can a node pause twice?",
+   "What happens if you resume with the wrong thread_id?"
+  ],
+  "mistakes": [
+   "Using interrupt_before for a rule that depends on the data"
+  ],
+  "sources": [
+   {
+    "label": "LangGraph interview questions (atypicalesper dev-atlas)",
+    "url": "https://atypicalesper.github.io/dev-atlas/ai/04-langchain-and-langgraph/08-advanced-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-06",
+  "q": "How does the operator.add reducer work, and what happens when two parallel branches write the same field?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 4,
+  "short": "A reducer is a function that merges the old value and the update. operator.add concatenates lists. If two branches in the same step write a key with no reducer, LangGraph raises an error, because it cannot pick one value.",
+  "long": "<p><b>Mechanics.</b> <code>Annotated[list[str], operator.add]</code> tells LangGraph to call <code>old + update</code> for that key. Without the annotation, the key uses the default behaviour: the last write wins.</p><p><b>Parallel branches.</b> In one super-step, the updates from all ready nodes are gathered, then applied with the reducers. Two writes to a key with no reducer in the same step is an error. Two writes with a reducer are both kept, in an order you should not depend on.</p><p><b>Fix.</b> Give the key a reducer, or give each branch its own key and merge them in a join node.</p>",
+  "followups": [
+   "Write a reducer that keeps the highest score.",
+   "What is the order of two appended results from parallel nodes?"
+  ],
+  "mistakes": [
+   "Assuming the parallel results arrive in a fixed order",
+   "Adding the same key from two nodes without a reducer"
+  ],
+  "sources": [
+   {
+    "label": "LangGraph interview questions (atypicalesper dev-atlas)",
+    "url": "https://atypicalesper.github.io/dev-atlas/ai/04-langchain-and-langgraph/08-advanced-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-07",
+  "q": "How would you implement a reflection pattern in LangGraph, where an agent reviews its own output and improves it?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Add a generate node and a critique node, joined by a conditional edge. The critique returns pass or fail with feedback. On fail, route back to generate with the feedback in state, and stop after a fixed number of rounds.",
+  "long": "<p><b>Graph.</b> <code>generate -> critique</code>, then a router: if the critique passes, go to END; if not and the round count is below the limit, go back to <code>generate</code>; otherwise go to a fallback node that returns the best draft with a warning.</p><p><b>State.</b> The draft, the critique, the round counter and the best draft so far.</p><p><b>Why bound it.</b> Each round costs model calls and time. Keep the loop short (two or three rounds), and check the critique with a rule or a test where you can.</p>",
+  "followups": [
+   "How do you judge the critic is right?",
+   "How do you keep the best draft, not the last one?"
+  ],
+  "mistakes": [
+   "Letting the loop run until the recursion limit",
+   "Using the same model with no different instructions for the critic"
+  ],
+  "sources": [
+   {
+    "label": "LangGraph interview questions (atypicalesper dev-atlas)",
+    "url": "https://atypicalesper.github.io/dev-atlas/ai/04-langchain-and-langgraph/08-advanced-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-08",
+  "q": "How do you share state between a parent graph and a subgraph in LangGraph?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 4,
+  "short": "If the subgraph's state keys match the parent's, the subgraph can share them. If not, wrap the subgraph call in a node that maps the parent state into the subgraph input and maps the output back to parent keys.",
+  "long": "<p><b>Same schema.</b> Add the compiled subgraph as a node. Keys with the same names are read and written as one state.</p><p><b>Different schema.</b> Write a wrapper node: read the parent keys, call <code>subgraph.invoke(...)</code> with the subgraph's input, then return only the parent keys you want back. This keeps the subgraph reusable and its private keys hidden.</p><p><b>Trade-off.</b> A shared schema is simpler; a wrapper keeps modules independent and easier to test.</p>",
+  "followups": [
+   "How do interrupts work inside a subgraph?",
+   "How would you test a subgraph alone?"
+  ],
+  "mistakes": [
+   "Letting subgraph internal keys leak into the parent state"
+  ],
+  "sources": [
+   {
+    "label": "LangGraph interview questions (atypicalesper dev-atlas)",
+    "url": "https://atypicalesper.github.io/dev-atlas/ai/04-langchain-and-langgraph/08-advanced-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-09",
+  "q": "How would you test a LangGraph agent without calling real LLMs?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Test each node as a plain function with a fake state, use a fake chat model that returns scripted replies for the graph-level test, and use an in-memory saver. Assert on the state after each step, not on the exact wording.",
+  "long": "<p><b>Unit.</b> A node takes a state dict and returns a dict. Call it directly with a small state and check the keys.</p><p><b>Routing.</b> Test the router function with states for each branch.</p><p><b>Graph.</b> Use a fake model that returns scripted responses, run the compiled graph with a thread_id, and check the path taken (the log key is useful for this).</p><p><b>Interrupts.</b> Test the pause, then resume with <code>Command(resume=...)</code> and check the final state.</p>",
+  "followups": [
+   "How do you test the prompt itself?",
+   "How do you catch a regression when the model changes?"
+  ],
+  "mistakes": [
+   "Asserting on the full text of a model reply",
+   "Calling the real model in unit tests"
+  ],
+  "sources": [
+   {
+    "label": "LangChain interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/langchain-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "langgraph-10",
+  "q": "How would you test or debug a loop that never ends?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Look at the recursion limit error and the logged node names. Add a round counter to state, route to a stop node at a limit, and make each retry reason explicit so the loop has an exit.",
+  "long": "<p><b>Diagnose.</b> Stream the run with <code>stream_mode=\"updates\"</code> and read which nodes repeat. The repeat shows the cycle.</p><p><b>Fix.</b> Keep a counter in state. The router checks it first and sends the run to a failure or human node when the limit is reached. Make sure every retry changes something: new input, new tool, or new instructions.</p><p><b>Guard.</b> Keep the default recursion limit unless you have a reason to raise it.</p>",
+  "followups": [
+   "Why not just raise the recursion limit?",
+   "How do you alert on runs that hit the limit?"
+  ],
+  "mistakes": [
+   "Raising the recursion limit instead of fixing the cycle"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "langgraph-11",
+  "q": "What is the recursion limit, and why does it exist?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "It is the most super-steps one run may take, 25 by default. It stops a graph with a cycle from running forever and costing money.",
+  "long": "<p>Each super-step is one round of node execution. A simple graph takes a few steps. A loop with a retry takes one more step per turn. When the count reaches the limit, LangGraph raises an error. The limit protects you from a bad edge, so raise it only when you can explain the number of steps a correct run needs.</p>",
+  "followups": [
+   "What counts as one step?"
+  ],
+  "mistakes": [
+   "Treating the error as a model failure"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

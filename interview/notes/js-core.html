@@ -1,0 +1,292 @@
+<p class="key">Interviewers check that you can predict what a variable or <code>this</code> refers to without running the code, and that you know the three rules behind most JavaScript puzzles: <code>var</code> is function-scoped and hoisted, <code>let</code> and <code>const</code> are block-scoped, and <code>this</code> is decided by how a function is called. Expect a question on closures, a loop-with-timers puzzle, and "how does a prototype chain lookup work" as a follow-up.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a function as a sealed letter. When you write the letter, it photographs the notes on the desk around it, and it keeps those notes even after you leave the room. That photo is a closure. <code>this</code> is different: it is a name badge that the caller pins on at the moment of the call, so the same function can wear a different badge each time it is called.</div>
+<div class="def"><b>Definition</b> A closure is a function together with the variables of the scope where it was created; those variables stay alive for as long as the function can still be called. <code>this</code> is the object a non-arrow function receives from its call site: the object before the dot, the object given to <code>call</code>, <code>apply</code> or <code>bind</code>, or the new object in a constructor call.</div>
+<ul>
+<li><b>Scope:</b> <code>var</code> belongs to the nearest function, <code>let</code> and <code>const</code> to the nearest <code>{ }</code> block.</li>
+<li><b>Hoisting:</b> declarations move to the top of their scope. <code>var</code> starts as <code>undefined</code>; <code>let</code> and <code>const</code> throw until their line runs (the temporal dead zone).</li>
+<li><b>this:</b> set by the call, not by where the function was written. Arrow functions have no <code>this</code> of their own and use the one around them.</li>
+<li><b>Prototypes:</b> an object looks up a missing property on its prototype, then on that prototype's prototype, up to <code>null</code>. <code>class</code> is syntax over this mechanism.</li>
+<li><b>Equality:</b> <code>===</code> compares without converting types; <code>==</code> converts first, which causes surprises.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Scope and the scope chain</h3><p>Each block or function creates a scope. A name is looked up in the current scope, then the outer one, then the next, until the global scope. Inner names hide outer names with the same name.</p></div>
+<div><h3>Hoisting and the TDZ</h3><p>Before any code runs, the engine records every <code>var</code>, <b>let</b>, <b>const</b> and function declaration. A function declaration is fully usable from the top of its scope. A <b>let</b> or <b>const</b> name exists but cannot be read until its line runs: that gap is the <b>temporal dead zone</b>.</p></div>
+<div><h3>The four rules for this</h3><p>In order: <b>new</b> (a fresh object), an explicit <b>call, apply or bind</b> (the object you pass), a <b>method call</b> (the object before the dot), and otherwise the default (<code>undefined</code> in strict mode, the global object in sloppy mode). Arrow functions skip all of this and keep the outer <code>this</code>.</p></div>
+<div><h3>Prototype chain</h3><p>Every object has a hidden link to a prototype. Reading a property checks the object itself, then the chain. Methods are usually stored once on the prototype, so a million instances do not each hold a copy of <code>speak</code>.</p></div>
+<div><h3>Closures for private state</h3><p>A function returned from another function keeps the variables it used. That gives you private data with no class: a counter, a cache, a debounce timer. The cost is that everything the closure references stays in memory.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+Block scope = let and const inside { }
+Function scope = var and parameters
+Module scope = top-level declarations
+Global scope = built-ins such as console
+@arrows
+@hi Function scope
+</pre><figcaption>Figure. A name is looked up from the innermost scope outwards; the first match wins.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>Closures are not copies. The inner function holds a reference to the scope object, so two closures made in the same call share the same variable, and a later change is seen by both. That is why a counter made by <code>makeCounter</code> can be read through a getter after the outer function has returned. Engines can release a variable only when no live function refers to its scope, so a long-lived listener can keep a large object alive without any visible reference to it.</p>
+
+<h2>How it works</h2>
+<p>Two things happen when you read a name or a property. First the engine finds the binding, then, for a property, it walks the prototype chain. The flow below shows the property case for <code>dog.speak()</code>.</p>
+<ol class="steps">
+<li><b>Find the object.</b> <code>dog</code> is looked up through the scope chain. It is the object before the dot.</li>
+<li><b>Check own properties.</b> If <code>speak</code> is stored on <code>dog</code> itself, use it and stop.</li>
+<li><b>Walk the prototype.</b> Otherwise look at <code>Object.getPrototypeOf(dog)</code>, which is <code>Dog.prototype</code>. Check it, then its prototype, and so on.</li>
+<li><b>Stop at null.</b> If the chain ends without a match, the result is <code>undefined</code>, not an error. Calling it then throws a TypeError.</li>
+<li><b>Choose this.</b> Once a function is found and called, <code>this</code> is set to the object before the dot (<code>dog</code>), following the four rules above.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Own property = dog has speak?
+Prototype = Dog.prototype
+Next prototype = Animal.prototype
+Result = function, or undefined
+Own property -> Result: found
+Own property --> Prototype: not found
+Prototype -> Result: found
+Prototype --> Next prototype: not found
+Next prototype -> Result: found or undefined
+@hi Own property
+</pre><figcaption>Figure. A missing property moves one step up the chain each time. Object.prototype sits at the top and is the last check.</figcaption></figure>
+<figure class="dg" data-type="tree"><pre>
+dog (own: name)
+  Dog.prototype (speak, constructor)
+    Animal.prototype (speak)
+      Object.prototype (toString)
+@hi Dog.prototype
+</pre><figcaption>Figure. The chain for an instance of Dog, with the method found on the first prototype that has it.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>First, the <code>this</code> rules. The same method gives three different answers depending on the call.</p>
+<pre><code class="js">const cart = {
+  owner: 'Asha',
+  items: 2,
+  show() {
+    return `${this.owner} has ${this.items} items`;
+  },
+  showLater() {
+    return [1].map(() =&gt; this.owner); // arrow keeps outer this
+  },
+};
+console.log(cart.show());
+const detached = cart.show;
+try {
+  console.log(detached());
+} catch (e) {
+  console.log('detached:', e.constructor.name);
+}
+console.log(cart.showLater());
+const bound = cart.show.bind({ owner: 'Ravi', items: 9 });
+console.log(bound());
+console.log(cart.show.call({ owner: 'Meera', items: 1 }));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">Asha has 2 items
+undefined has undefined items
+[ 'Asha' ]
+Ravi has 9 items
+Meera has 1 items</code></pre>
+<p>Second, closures. Each call to <code>makeCounter</code> makes a new private variable, and <code>memo</code> keeps its cache alive inside the returned function.</p>
+<pre><code class="js">function makeCounter(start = 0) {
+  let count = start; // private: only the returned functions see it
+  return {
+    inc() { return ++count; },
+    get value() { return count; },
+  };
+}
+const c1 = makeCounter();
+const c2 = makeCounter(10);
+c1.inc(); c1.inc();
+c2.inc();
+console.log(c1.value, c2.value);
+
+function memo(fn) {
+  const cache = new Map();
+  return (n) =&gt; {
+    if (!cache.has(n)) cache.set(n, fn(n));
+    return cache.get(n);
+  };
+}
+const slowSquare = (n) =&gt; {
+  console.log('computing', n);
+  return n * n;
+};
+const fast = memo(slowSquare);
+console.log(fast(4), fast(4));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">2 11
+computing 4
+16 16</code></pre>
+<p>Third, the loop puzzle. A <code>var</code> loop shares one binding; a <code>let</code> loop makes one per iteration.</p>
+<pre><code class="js">// Closure puzzle: var shares one binding; let makes one per loop.
+var fns1 = [];
+for (var i = 0; i &lt; 3; i++) fns1.push(() =&gt; i);
+console.log('var :', fns1.map((f) =&gt; f()));
+
+const fns2 = [];
+for (let j = 0; j &lt; 3; j++) fns2.push(() =&gt; j);
+console.log('let :', fns2.map((f) =&gt; f()));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">var : [ 3, 3, 3 ]
+let : [ 0, 1, 2 ]</code></pre>
+<p>Fourth, prototypes. Constructor functions and <code>class</code> build the same chain.</p>
+<pre><code class="js">function Animal(name) {
+  this.name = name;
+}
+Animal.prototype.speak = function () {
+  return this.name + ' makes a sound';
+};
+function Dog(name) {
+  Animal.call(this, name);
+}
+Dog.prototype = Object.create(Animal.prototype);
+Dog.prototype.constructor = Dog;
+Dog.prototype.speak = function () {
+  return this.name + ' barks';
+};
+const d = new Dog('Tommy');
+console.log(d.speak());
+console.log(Object.getPrototypeOf(d) === Dog.prototype);
+console.log(d.hasOwnProperty('speak'), 'speak' in d);
+class Cat extends Animal {
+  #lives = 9;
+  get lives() { return this.#lives; }
+}
+console.log(new Cat('Tom').speak(), new Cat('Tom').lives);</code></pre>
+<p>Output:</p>
+<pre><code class="txt">Tommy barks
+true
+false true
+Tom makes a sound 9</code></pre>
+<p>Fifth, hoisting. A <code>var</code> read before its line is <code>undefined</code>; a <code>let</code> read before its line throws.</p>
+<pre><code class="js">// var is hoisted and starts as undefined
+console.log('a is', a);
+var a = 5;
+try {
+  console.log(b);            // ReferenceError: let is in the TDZ
+} catch (e) {
+  console.log(e.name, '-', e.message);
+}
+let b = 10;
+console.log('b is', b);</code></pre>
+<p>Output:</p>
+<pre><code class="txt">a is undefined
+ReferenceError - Cannot access 'b' before initialization
+b is 10</code></pre>
+<p>Equality and coercion, the cases interviewers quote:</p>
+<pre><code class="js">console.log('[] == false :', [] == false);
+console.log('null == 0 :', null == 0, '| null &gt;= 0 :', null &gt;= 0);
+console.log('NaN === NaN :', NaN === NaN);
+console.log('Object.is(NaN, NaN) :', Object.is(NaN, NaN));
+console.log('0.1 + 0.2 :', 0.1 + 0.2);
+console.log('typeof null :', typeof null, '| typeof [] :', typeof []);</code></pre>
+<p>Output:</p>
+<pre><code class="txt">[] == false : true
+null == 0 : false | null &gt;= 0 : true
+NaN === NaN : false
+Object.is(NaN, NaN) : true
+0.1 + 0.2 : 0.30000000000000004
+typeof null : object | typeof [] : object</code></pre>
+<p>Run any of these with <code>node file.js</code>. In a browser, paste them into the DevTools console. Add <code>'use strict';</code> at the top of a file to see the strict-mode default for <code>this</code> change: a detached method then throws instead of reading the global object.</p>
+
+<h2>In a real system</h2>
+<p>Closures and module-level variables are how a Node or browser app keeps state. The module cache means that a module's top-level variables exist once per process, so every request that imports the module shares them. That is useful for a config object and dangerous for anything per user.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Runtime: Node process, Module cache
+tier Handlers: Request A, Request B
+tier Shared: Redis
+Node process -> Module cache: load once
+Module cache --> Request A: shared config
+Module cache --> Request B: same object
+Request A -> Redis: session read
+</pre><figcaption>Simplified. Both requests see one module-level object, so storing a user's data in a module variable leaks it between users.</figcaption></figure>
+<p><b>Scaling.</b> Each process has its own module cache and its own closures. Two replicas do not share a counter kept in a closure. Put shared counts in Redis or the database.</p>
+<p><b>Failing.</b> A closure that holds a large array keeps it in memory after you stop using it, if the closure itself is still referenced, for example by an event listener that was never removed. Heap snapshots in Chrome DevTools show these as retained size.</p>
+<p><b>Monitoring.</b> Watch heap size over time after a deploy and compare it with the number of open listeners and cache entries. A cache with no size limit is a closure that only grows.</p>
+<table>
+<thead><tr><th>Fact</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Largest safe integer</td><td>2<sup>53</sup> − 1 = 9007199254740991</td></tr>
+<tr><td><code>0.1 + 0.2</code></td><td>0.30000000000000004, not 0.3</td></tr>
+<tr><td><code>typeof null</code></td><td><code>"object"</code>, a historic bug kept for compatibility</td></tr>
+<tr><td>Reading a property of <code>undefined</code></td><td>Throws a TypeError, it does not return undefined</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The design choice is how to hold state and behaviour together: a class, a factory of closures, or a plain object. The class below shows the inheritance that the prototype example built by hand.</p>
+<figure class="dg" data-type="class"><pre>
+class Animal
+  + speak(): string
+  - name: string
+class Dog
+  + speak(): string
+  + fetch(item): void
+Animal &lt;|-- Dog
+</pre><figcaption>Simplified. Dog extends Animal and overrides speak; the chain of prototypes is what connects them at runtime.</figcaption></figure>
+<p>A factory of closures gives you privacy without <code>this</code> problems, at the cost of one function object per method per instance:</p>
+<pre><code class="js">function makeAccount(balance) {
+  return {
+    deposit(n) { balance += n; return balance; },
+    get balance() { return balance; },
+  };
+}
+const acct = makeAccount(100);
+acct.deposit(50); // 150; nothing else can touch balance
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Class with methods</td><td>Many instances, shared behaviour</td><td>Passing a method loses its <code>this</code> unless bound</td></tr>
+<tr><td>Factory with closures</td><td>Small private state, no inheritance</td><td>Methods are created per instance</td></tr>
+<tr><td>Plain object</td><td>Data, config, JSON-shaped records</td><td>No private state, no guarantees</td></tr>
+</tbody>
+</table>
+<p>Pick a class when you have many instances that share behaviour and you want the familiar shape. Pick a closure when you need a few private values and no inheritance. Use a plain object for data, and use <code>Map</code> rather than an object when keys come from users.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a callback loses this.</b> <code>setTimeout(obj.save, 100)</code> calls <code>save</code> with no receiver. Why it bites: <code>this.items</code> is undefined or the global object. Fix: pass an arrow function, <code>() =&gt; obj.save()</code>, or bind once in the constructor.</div>
+<div class="trap"><b>Pitfall: var in a loop with a timer.</b> Each timer callback reads the same shared <code>var</code>. Why it bites: all callbacks print the final value. Fix: use <code>let</code> in the loop header, which makes one binding per iteration.</div>
+<div class="trap"><b>Pitfall: == surprises.</b> <code>[] == false</code> is true because both sides convert to 0. Why it bites: a check like <code>if (value == 0)</code> treats an empty string and null as zero. Fix: use <code>===</code> everywhere, and compare explicitly against <code>null</code> when you mean it.</div>
+<div class="trap"><b>Pitfall: plain objects as maps.</b> <code>counts['toString']</code> finds an inherited function, not a count. Why it bites: user-supplied keys such as <code>constructor</code> or <code>__proto__</code> collide with built-ins. Fix: use a <code>Map</code>, or <code>Object.create(null)</code> for a prototype-free dictionary.</div>
+<div class="trap"><b>Pitfall: closures that hold large data.</b> A listener that refers to a big response body keeps it alive until the listener is removed. Why it bites: memory grows with each request and never falls. Fix: remove listeners, keep only the fields you need, and cap caches.</div>
+<div class="mine"><b>From my projects: Codespark Labs</b> On a React front end I cut page load times by 60 percent through memoisation, lazy loading and asset optimisation. Memoisation is a closure at heart: a cached function keeps its results in its scope. Be ready to say what was memoised and why, as the sources do not give more detail. <a data-proj="codespark">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li><code>var</code> is function-scoped and starts as undefined; <code>let</code> and <code>const</code> are block-scoped and throw before their line.</li>
+<li><code>const</code> stops rebinding, not mutation of the object it points to.</li>
+<li><code>this</code> is set by the call: new, call/apply/bind, method call, then the default.</li>
+<li>Arrow functions use the <code>this</code> of the scope where they are written.</li>
+<li>Property lookup walks the prototype chain until it finds a match or reaches null.</li>
+<li>A closure keeps the variables of its creating scope alive while it is reachable.</li>
+<li>Use <code>===</code>; <code>==</code> converts types and gives surprising results.</li>
+<li>Use a <code>Map</code> for dictionaries with user-supplied keys.</li>
+</ul></div>
+<details class="quiz"><summary>What does hoisting mean?</summary><p>Declarations are recorded before the code in their scope runs. var names start as undefined; function declarations are usable at once; let and const names exist but throw until their line runs.</p></details>
+<details class="quiz"><summary>What is the temporal dead zone?</summary><p>The time between entering a block and reaching the let or const declaration. Reading the name in that window throws a ReferenceError.</p></details>
+<details class="quiz"><summary>What is a closure?</summary><p>A function plus the variables of the scope where it was created. Those variables stay alive while the function can still be called.</p></details>
+<details class="quiz"><summary>How is this decided for a plain function call?</summary><p>By the call site. In strict mode this is undefined; in sloppy mode it is the global object. Method calls set it to the object before the dot.</p></details>
+<details class="quiz"><summary>Why do arrow functions not get their own this?</summary><p>They do not bind this. They use the this of the surrounding scope at the point where they are written.</p></details>
+<details class="quiz"><summary>What is the prototype chain?</summary><p>The link from each object to its prototype. A missing property is looked up on each prototype in turn, ending at Object.prototype and then null.</p></details>
+<details class="quiz"><summary>How is class related to prototypes?</summary><p>class is syntax over prototypes. Methods are stored on the prototype object, and extends sets up the prototype chain between parent and child.</p></details>
+<details class="quiz"><summary>Why does var inside a loop behave differently from let with a timer?</summary><p>var creates one binding for the whole function, so all callbacks see the final value. let creates a fresh binding for each iteration.</p></details>
+<details class="quiz"><summary>What is the difference between == and ===?</summary><p>== converts operands to a common type before comparing; === does not convert and needs the same type and value.</p></details>
+<details class="quiz"><summary>When would you use a Map instead of an object?</summary><p>When keys come from users or are not known in advance, because a Map has no inherited keys such as toString and keeps insertion order.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures">Closures, MDN</a>, Mozilla Developer Network</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Glossary/Hoisting">Hoisting, MDN glossary</a>, Mozilla Developer Network</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this">this, MDN reference</a>, Mozilla Developer Network</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Inheritance_and_the_prototype_chain">Inheritance and the prototype chain, MDN</a>, Mozilla Developer Network</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let">let, MDN reference</a>, Mozilla Developer Network</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes">Classes, MDN reference</a>, Mozilla Developer Network</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Equality">Equality comparisons and sameness, MDN</a>, Mozilla Developer Network</li>
+<li><a href="https://tc39.es/ecma262/">ECMAScript language specification</a>, TC39</li>
+</ul>

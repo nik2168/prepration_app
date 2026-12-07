@@ -1,0 +1,174 @@
+<p class="key">At MindCres I built the video analytics for Vision Intelligence (CCTV 360 Plus), part of the Andhra Pradesh government's CCTV retrofit: 10+ detection use cases with YOLOv8 and ONNX Runtime, a FastAPI backend, and a Next.js console with response priority levels and WhatsApp alerts.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>Say it in 60 seconds</b> "Vision Intelligence, also called CCTV 360 Plus, adds video analytics to the Andhra Pradesh government's CCTV retrofit. I built more than ten detection use cases with YOLOv8 models running on ONNX Runtime: face recognition, fire and smoke, violence, weapons, crashes, helmet and vehicle safety, floods, falls, wrong-way driving and crowd density. I also built the FastAPI backend and the Next.js console, where each detection has a response priority level, alerts go out on WhatsApp, and an operator can choose to run all models at once."</div>
+<ul>
+<li><b>Problem:</b> CCTV cameras record far more than people can watch. Events such as a fire, a crash or a fall should be spotted automatically and reach someone quickly.</li>
+<li><b>Users:</b> operators of the government CCTV project, through the console, and the people who receive the WhatsApp alerts.</li>
+<li><b>What I built:</b> 10+ detection use cases, the FastAPI backend and the Next.js console with priority levels, WhatsApp alerts and a run-all-models option.</li>
+<li><b>Stack:</b> Python, FastAPI, Next.js, YOLOv8, ONNX Runtime, OpenCV. Timeline: June to July 2026.</li>
+</ul>
+<div class="ex"><b>Prepare</b> Your role and team: were you the only engineer on the models, or did others train some of them? Which use cases used pretrained models and which you fine-tuned, on what data? My notes hold no accuracy, camera-count or speed numbers, so only quote ones you measured.</div>
+
+<h2>Architecture</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Input: CCTV video
+tier Processing: Frame reader, Detectors
+tier Backend: FastAPI backend
+tier Outputs: Next.js console, WhatsApp alert
+CCTV video -> Frame reader
+Frame reader -> Detectors
+Detectors -> FastAPI backend: detections
+FastAPI backend -> Next.js console
+FastAPI backend -> WhatsApp alert
+Frame reader = OpenCV
+Detectors = YOLOv8 on ONNX Runtime
+FastAPI backend = priority levels
+Next.js console = run all models
+@hi Detectors
+</pre><figcaption>Simplified: the parts my notes name. Whether inference ran inside the API process or as separate workers, and on what hardware, are yours to fill in.</figcaption></figure>
+<table>
+<thead><tr><th>Part</th><th>Tool</th><th>Job</th></tr></thead>
+<tbody>
+<tr><td>Video and frames</td><td>OpenCV</td><td>Read video, decode frames, resize</td></tr>
+<tr><td>Detection</td><td>YOLOv8</td><td>Find objects or events in a frame</td></tr>
+<tr><td>Inference runtime</td><td>ONNX Runtime</td><td>Run the exported models fast</td></tr>
+<tr><td>Backend</td><td>FastAPI</td><td>Events, priorities, alerts, settings</td></tr>
+<tr><td>Console</td><td>Next.js</td><td>Operators watch, review and configure</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> How video arrived (live camera streams or recorded clips), how many cameras one machine handled, whether you used a GPU, and how detections were stored for the console.</div>
+
+<h2>What I built</h2>
+<h3>10+ detection use cases</h3>
+<p>Face recognition, fire and smoke, violence, weapons, crashes, helmet and vehicle safety, floods, falls, wrong-way driving and crowd density. Topics: <a data-topic="vision">computer vision: YOLO and ONNX</a>, <a data-topic="ml-metrics">metrics</a>.</p>
+<p>These are not all the same kind of problem. The table shows how such use cases are <b>usually</b> approached; use it to explain your own choices, not as a description of them.</p>
+<table>
+<thead><tr><th>Use case</th><th>One frame enough?</th><th>Typical approach</th></tr></thead>
+<tbody>
+<tr><td>Fire and smoke, weapons, helmets</td><td>Yes</td><td>Object detection with a confidence threshold</td></tr>
+<tr><td>Crowd density</td><td>Mostly</td><td>Count people in a zone, compare with a limit</td></tr>
+<tr><td>Face recognition</td><td>Yes</td><td>Detect the face, then match an embedding against known faces</td></tr>
+<tr><td>Wrong-way driving</td><td>No</td><td>Track vehicles across frames, compare direction with the lane</td></tr>
+<tr><td>Falls, violence, crashes</td><td>Often not</td><td>Change over several frames, or a model trained on clips</td></tr>
+<tr><td>Floods</td><td>Yes</td><td>Detect or segment water in the scene</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> For each use case: the model (pretrained, fine-tuned or trained by you), the dataset, the threshold, and whether it looked at one frame or several. Have two you can explain in depth, one simple (fire and smoke) and one temporal (wrong-way driving or falls).</div>
+
+<h3>FastAPI backend and Next.js console</h3>
+<p>Response priority levels for detections, WhatsApp alerts, and an option to run all models at once. Topics: <a data-topic="fastapi">FastAPI</a>, <a data-topic="nextjs">Next.js</a>, <a data-topic="queues">queues and workers</a>.</p>
+<p><b>Why priority levels:</b> a weapon or a fire needs attention now; a missing helmet can wait for review. Levels let the console sort events and decide which ones trigger a WhatsApp alert.</p>
+<div class="ex"><b>Prepare</b> The priority levels and which use case got which, who received WhatsApp alerts, and how you stopped one long event (a fire burning for ten minutes) from sending hundreds of messages.</div>
+
+<h2>Deep dive</h2>
+<h3>From a video frame to an alert</h3>
+<p>An interviewer will ask how a detection actually happens. The steps below are the general YOLOv8 on ONNX Runtime path; fill in the specifics of your pipeline.</p>
+<ol class="steps">
+<li><b>Read a frame.</b> OpenCV decodes the video and gives a frame as an array of pixels (in BGR colour order).</li>
+<li><b>Pre-process.</b> Resize to the model's input size (640 × 640 by default for YOLOv8), convert to RGB, scale pixels to 0–1 and reorder to channels-first.</li>
+<li><b>Run the model.</b> ONNX Runtime runs the exported network. For the default 80-class YOLOv8 detector at 640, the output is 8,400 candidate boxes, each with 4 box numbers and 80 class scores.</li>
+<li><b>Post-process.</b> Drop boxes below a confidence threshold, then apply <b>non-maximum suppression</b> (NMS) so overlapping boxes for one object become one.</li>
+<li><b>Apply rules.</b> Turn detections into events: which use case, which camera, which priority. Temporal use cases also look at earlier frames.</li>
+<li><b>Alert.</b> Store the event for the console and, for high-priority events, send a WhatsApp alert.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Frame -> Pre-process -> ONNX Runtime -> Post-process -> Rules -> Alert
+Pre-process = resize, normalise
+ONNX Runtime = YOLOv8 model
+Post-process = threshold, NMS
+Rules = use case, priority
+Alert = console, WhatsApp
+@hi ONNX Runtime
+</pre><figcaption>Simplified: one frame through one model. Running all models at once repeats the middle steps for each model on the same decoded frame.</figcaption></figure>
+<h3>A minimal sketch of the general technique</h3>
+<p>This is not the project's code. It shows what "YOLOv8 on ONNX Runtime" means in about 20 lines, so you can explain it at a whiteboard. The model is first exported with <code>yolo export model=yolov8n.pt format=onnx</code>.</p>
+<pre><code class="py">import cv2
+import numpy as np
+import onnxruntime as ort
+
+sess = ort.InferenceSession("yolov8n.onnx",
+                            providers=["CPUExecutionProvider"])
+name = sess.get_inputs()[0].name
+
+def detect(frame, conf=0.4, iou=0.5):
+    h, w = frame.shape[:2]
+    img = cv2.resize(frame, (640, 640))[:, :, ::-1]  # to RGB
+    x = np.ascontiguousarray(img.transpose(2, 0, 1)[None],
+                             dtype=np.float32) / 255
+    out = sess.run(None, {name: x})[0][0].T  # (8400, 84)
+    scores = out[:, 4:].max(axis=1)
+    keep = scores &gt; conf
+    box, scores = out[keep, :4], scores[keep]
+    cls = out[keep, 4:].argmax(axis=1)
+    sx, sy = w / 640, h / 640  # back to frame pixels
+    xywh = np.c_[(box[:, 0] - box[:, 2] / 2) * sx,
+                 (box[:, 1] - box[:, 3] / 2) * sy,
+                 box[:, 2] * sx, box[:, 3] * sy]
+    idx = cv2.dnn.NMSBoxes(xywh.tolist(), scores.tolist(),
+                           conf, iou)
+    return [(int(cls[i]), float(scores[i]))
+            for i in np.array(idx).flatten()]</code></pre>
+<p>Two things interviewers like here: the exported YOLOv8 model does not include NMS by default, so you do it yourself; and a plain resize stretches the image, while YOLOv8's own pre-processing pads it (letterboxing) to keep the shape.</p>
+<h3>Going deeper</h3>
+<ul>
+<li><b>Running all models at once</b> multiplies the work per frame by the number of models. The usual levers: decode each frame once and share it, sample a few frames a second instead of every frame, batch frames from several cameras into one model call, and use a GPU provider when available.</li>
+<li><b>Thresholds are a trade-off.</b> A lower threshold catches more real events but sends more false alarms. Set it per use case: a missed fire costs more than a false helmet alert. See <a data-topic="ml-metrics">precision and recall</a>.</li>
+<li><b>Alert fatigue.</b> Require an event to persist for a few frames before alerting, and add a cooldown per camera and use case, so one incident is one alert.</li>
+</ul>
+<div class="ex"><b>Prepare</b> Frames per second per camera, the hardware, how "run all models" was implemented, your thresholds per use case and any precision or recall you measured.</div>
+
+<h2>Results</h2>
+<p class="eq"><span>Detection use cases</span> = <b>10+</b></p>
+<table>
+<thead><tr><th>What</th><th>Delivered</th></tr></thead>
+<tbody>
+<tr><td>Safety and crime</td><td>Face recognition, violence, weapons</td></tr>
+<tr><td>Hazards</td><td>Fire and smoke, floods</td></tr>
+<tr><td>Roads</td><td>Crashes, helmet and vehicle safety, wrong-way driving</td></tr>
+<tr><td>People</td><td>Falls, crowd density</td></tr>
+<tr><td>Product</td><td>FastAPI backend, Next.js console, priorities, WhatsApp alerts, run-all option</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions and trade-offs</h2>
+<p>The "why" column gives the usual reasoning. Check it against what your team decided.</p>
+<table>
+<thead><tr><th>Decision</th><th>Why</th><th>The cost</th></tr></thead>
+<tbody>
+<tr><td>YOLOv8 detectors</td><td>Fast one-stage detector, easy to fine-tune</td><td>Ultralytics code is AGPL-3.0: check the licence for government use</td></tr>
+<tr><td>ONNX Runtime, not PyTorch, at inference</td><td>Lighter, portable, fast on CPU and GPU</td><td>An export step; you write pre- and post-processing</td></tr>
+<tr><td>Priority levels</td><td>Urgent events first</td><td>Levels must be agreed with the people who respond</td></tr>
+<tr><td>WhatsApp alerts</td><td>Reaches phones people already watch</td><td>Alert fatigue; messaging limits and templates</td></tr>
+<tr><td>Run-all-models option</td><td>Full coverage with one switch</td><td>Compute grows with every model</td></tr>
+</tbody>
+</table>
+
+<h2>What I would change</h2>
+<ul>
+<li><b>A test set per use case</b>, with clips from the real cameras (day, night, rain), and precision and recall tracked for every model change.</li>
+<li><b>A "false alarm" button</b> in the console, so operators' feedback tunes thresholds and gives new training data.</li>
+<li><b>Object tracking as a shared step</b> for the temporal use cases, so wrong-way driving, falls and crowd counts reuse one tracker.</li>
+<li><b>Capacity planning per camera</b>: frames per second, models per frame and hardware cost, measured before rolling out to more cameras.</li>
+</ul>
+
+<h2>Questions interviewers ask</h2>
+<details class="quiz"><summary>Walk me through how a frame becomes an alert.</summary><p>Read and decode the frame with OpenCV, pre-process it, run the YOLOv8 model on ONNX Runtime, filter by confidence and apply NMS, turn detections into an event with a priority, then show it in the console and send a WhatsApp alert for urgent ones.</p><p>Prepare: the frame rate you processed and where each step ran.</p></details>
+<details class="quiz"><summary>Why ONNX Runtime instead of running the PyTorch model?</summary><p>ONNX Runtime is a lean inference engine: no training framework to ship, the same model file runs on CPU or GPU through execution providers, and it is usually faster for inference. The cost is an export step and doing pre- and post-processing (including NMS) yourself.</p></details>
+<details class="quiz"><summary>How did you choose thresholds, and how good were the models?</summary><p>Explain the precision and recall trade-off and that thresholds differ by use case, because a missed fire is worse than a false helmet alert. Then give only numbers you really measured, on what data.</p><p>Prepare: the thresholds and any evaluation results.</p></details>
+<details class="quiz"><summary>Which use cases need more than one frame, and how do you handle them?</summary><p>Wrong-way driving needs the direction of movement, so you track a vehicle across frames and compare it with the lane's direction. Falls and violence are about change over time. Explain how your system handled these.</p><p>Prepare: the tracking method, if any.</p></details>
+<details class="quiz"><summary>How is face recognition different from face detection?</summary><p>Detection finds where faces are; recognition decides who it is, usually by turning each face into an embedding and comparing it with stored embeddings of known people under a similarity threshold.</p><p>Prepare: the model you used for recognition and where the known faces came from.</p></details>
+<details class="quiz"><summary>What happens to compute when you run all models at once?</summary><p>Work per frame grows with the number of models. Decode once and share the frame, sample frames, batch across cameras and use a GPU where possible.</p><p>Prepare: what you saw when all models ran together.</p></details>
+<details class="quiz"><summary>How do you stop alert spam?</summary><p>Require the event to persist for a few frames, add a cooldown per camera and use case, group repeats into one incident, and send WhatsApp messages only for high-priority levels.</p><p>Prepare: what your system did.</p></details>
+<details class="quiz"><summary>How do the models cope with night, rain or poor cameras?</summary><p>Be honest: accuracy drops on footage unlike the training data. Testing on real camera clips in those conditions, and adding them to training, is the fix.</p><p>Prepare: any condition where you saw it struggle.</p></details>
+<details class="quiz"><summary>Face recognition on government CCTV raises privacy questions. How would you handle them?</summary><p>Limit it to a stated purpose, restrict who can search and see matches, log access, keep data only as long as needed, and keep a person in the loop before acting on a match. In India, the Digital Personal Data Protection Act, 2023 is the law to mention.</p><p>Prepare: what controls the project actually had.</p></details>
+
+<h2>Related topics</h2>
+<ul>
+<li><a data-topic="vision">Computer vision: YOLO and ONNX</a> and <a data-topic="ml-metrics">ML metrics</a>: the models and how to judge them.</li>
+<li><a data-topic="mlops">Serving and MLOps</a>: running models in production.</li>
+<li><a data-topic="fastapi">FastAPI essentials</a> and <a data-topic="python-concurrency">GIL, threads and processes</a>: serving CPU-heavy work from Python.</li>
+<li><a data-topic="queues">Queues and workers</a>: moving frames and events between steps.</li>
+<li><a data-topic="nextjs">Next.js</a>: the console.</li>
+<li>Related project: <a data-proj="pgrs">PGRS</a>, the same state government's grievance platform.</li>
+</ul>

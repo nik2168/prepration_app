@@ -1,0 +1,195 @@
+[
+ {
+  "id": "lld-vending-machine-01",
+  "q": "Design a vending machine. Which pattern fits, and why?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 3,
+  "short": "It is a state machine. Use the State pattern: idle and has-money are classes that allow different actions. The machine holds the balance and the inventory and delegates each action to its current state. Store money in paise.",
+  "long": "<p>Start with the actions the user can do: insert a coin, select a slot, cancel. Then ask which of them are allowed in each situation. Without money, select is wrong. With money, select and cancel are allowed, and insert keeps the balance growing. That pattern of allowed actions is a state machine.</p><p>The State pattern puts each state's rules in its own class. <code>IdleState.insert()</code> moves the machine to has-money. <code>HasMoneyState.select()</code> checks stock and balance, dispenses, computes change and returns to idle. The base class raises for any action the state does not allow.</p><p>The machine itself holds the balance, the inventory and the current state. The inventory is separate so the stock logic is not mixed with the money logic. Money is in paise, as integers.</p>",
+  "followups": [
+   "How would you add a maintenance mode?",
+   "Where does a card payment fit?"
+  ],
+  "mistakes": [
+   "Using an if-else on a flag in every method",
+   "Storing rupees as floats"
+  ],
+  "sources": [
+   {
+    "label": "Design a vending machine (DesignGurus)",
+    "url": "https://www.designgurus.io/blog/low-level-design-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "How would you design a vending machine, and which pattern fits? (Hyring)",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Low level design interview questions 2026",
+    "url": "https://papersadda.com/article/low-level-design-interview-questions-2026/",
+    "company": "Amazon, Walmart, PhonePe",
+    "year": 2026,
+    "reported": true
+   }
+  ],
+  "freq": 4
+ },
+ {
+  "id": "lld-vending-machine-02",
+  "q": "What are the states of a basic vending machine, and what can happen in each?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "Two states in the basic design: idle (balance zero, only insert is allowed) and has-money (balance above zero, insert, select and cancel are allowed). Select leaves has-money for idle after dispensing.",
+  "long": "<p>In idle, the balance is zero. The only useful action is insert, which adds the coin and moves to has-money. Select and cancel have nothing to act on, so they raise an error.</p><p>In has-money, the balance is above zero. Insert adds more money and stays here. Select checks the slot: if empty, error and nothing changes; if the price is more than the balance, error and nothing changes; otherwise it dispenses, gives change and returns to idle. Cancel refunds the whole balance and returns to idle.</p><p>Many candidates forget the error cases. Name them: sold out, short balance, invalid code.</p>",
+  "followups": [
+   "What would you add for out-of-service?"
+  ],
+  "mistakes": [
+   "Forgetting to return to idle after a refund"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-vending-machine-03",
+  "q": "How do you make change for a purchase?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Greedy: repeatedly take the largest coin that fits. For rupee coins 1, 2, 5 and 10 this gives the fewest coins. Store amounts in paise so the arithmetic is exact.",
+  "long": "<p>Sort the coin values from largest to smallest. For each coin, take as many as fit while the amount is at least the coin value, subtract, and move on. The function <code>make_change()</code> in the Code section does exactly this.</p><p>Greedy is optimal for the usual rupee denominations, and for most coin systems used in practice. It is not optimal for every set of coins: with 1, 3 and 4 for an amount of 6, greedy gives 4 + 1 + 1 (three coins), but 3 + 3 (two coins) is better. Say that, and say that the rupee set does not have the problem.</p><p>If the machine has limited coins, greedy can fail even when a solution exists. That is an extension, and the answer is to track coin stock and refuse the sale.</p>",
+  "followups": [
+   "What if the machine has only two 5-rupee coins left?"
+  ],
+  "mistakes": [
+   "Using floats for the amounts"
+  ],
+  "sources": [
+   {
+    "label": "Floating point arithmetic: issues and limitations",
+    "url": "https://docs.python.org/3/tutorial/floatingpoint.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-vending-machine-04",
+  "q": "How do you prevent a double dispense when a user taps select twice?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 5,
+  "short": "Put the check and the state change under one lock, so the second select sees the machine already idle or the stock already reduced. The stock decrement happens inside the same locked step.",
+  "long": "<p>The race is a check followed by a write. Two selects both see stock 1 and both dispense. The fix is to make the check, the take and the state change one atomic step. In Python, a <code>threading.Lock</code> around each public action does that.</p><p>The second select then sees the machine in idle with a zero balance, and raises. Stock is reduced once. Say that the lock is needed even on a single-user machine, because the payment callback and the touch screen can both trigger an action.</p>",
+  "followups": [
+   "How would you make this work on several servers?"
+  ],
+  "mistakes": [
+   "Checking the state and then acting on it in a separate call"
+  ],
+  "sources": [
+   {
+    "label": "threading",
+    "url": "https://docs.python.org/3/library/threading.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-vending-machine-05",
+  "q": "The user selects an item after paying exactly its price. What does the machine return?",
+  "kind": "scenario",
+  "level": "junior",
+  "sec": 2,
+  "short": "The item and no change. The change is the balance minus the price, which is zero, so make_change returns an empty list and the machine goes back to idle.",
+  "long": "<p>Check the balance against the price with greater-or-equal. Equal is enough. The change is zero, and the greedy loop adds no coins, so the result is an empty list. The state moves to idle and the balance is zero.</p><p>This case is a good test: exact payment, no change. Use it to show that the boundary is right and that the loop does not run forever when the amount is zero.</p>",
+  "followups": [
+   "Write a test for the boundary case."
+  ],
+  "mistakes": [
+   "Using greater-than, which rejects an exact payment"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-vending-machine-06",
+  "q": "What happens if the user inserts money and then walks away?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "After a timeout (for example 60 seconds with no action), the machine refunds the balance and returns to idle. A timer calls cancel, so the user never loses money silently.",
+  "long": "<p>A machine that keeps money forever is a complaint waiting to happen. Start a timer on the first coin, reset it on each action, and call <code>cancel()</code> when it expires. The refund uses the same code path as a user cancel, so there is one place to test.</p><p>Say that the timer must also be cancelled when the user selects, to avoid refunding a completed sale. A short lock around the timer state solves that.</p>",
+  "followups": [
+   "What if the refund coins are not available?"
+  ],
+  "mistakes": [
+   "Writing a second refund path for the timeout"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-vending-machine-07",
+  "q": "How would you add card and UPI payments?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Make payment a strategy with charge and refund methods. The cash path and the card path implement it. The states ask the strategy to charge when the user selects, so the states do not change.",
+  "long": "<p>Cash is a special case of a payment: the balance is built up coin by coin. A card payment is one charge of the price. A UPI payment is a QR code and a callback. Hide all three behind one interface.</p><p>The hard part is timing: a card charge takes seconds and can fail after the item is due. Charge first, then dispense on success; refund on a failed dispense. Use an idempotency key so a retried request does not charge twice.</p>",
+  "followups": [
+   "What if the item fails to drop after the charge succeeds?"
+  ],
+  "mistakes": [
+   "Dispensing before the charge is confirmed"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-vending-machine-08",
+  "q": "How would you test this design?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Test each state's allowed actions and each error. Test the change function with a table of amounts, including zero. Test concurrency by running many selects at once and checking that stock never goes negative.",
+  "long": "<p>The states are the natural test unit. For each state, call every action and check the expected result: the allowed ones change state as designed, the others raise. This covers the whole state table in a few dozen lines.</p><p>Test <code>make_change</code> with a table: 0, 5, 30, 99 and an amount that needs the largest coin. Check the total of the coins equals the input.</p><p>For concurrency, start twenty threads that select the last item, then assert that exactly one succeeded and the stock is zero.</p>",
+  "followups": [
+   "How would you test the state table automatically?"
+  ],
+  "mistakes": [
+   "Testing only the happy path"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-vending-machine-09",
+  "q": "How would you add a maintenance mode, for example for restocking?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Add an out-of-service state that refuses every customer action and allows only restock and collect-cash. The machine switches to it from a command, and the other states do not change.",
+  "long": "<p>This is the State pattern doing its job. Write <code>OutOfServiceState</code> as a subclass of the base state. Its customer actions use the base behaviour, which raises a clear message. Its operator actions are the only ones that work.</p><p>If a customer has money in when the operator switches the mode, refund the balance first, then change the state. The order matters: switching first would strand the money.</p>",
+  "followups": [
+   "Who is allowed to switch the mode?"
+  ],
+  "mistakes": [
+   "Adding a flag that every method checks"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

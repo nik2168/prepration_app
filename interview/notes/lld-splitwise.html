@@ -1,0 +1,243 @@
+<p class="key">Interviewers check that you treat money as integers, that you support equal, exact and percentage splits with validation, and that you can explain how a balance is stored and how a group's debts are simplified. A strong answer also says which operations must be atomic when two group members add expenses at the same time.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Four friends share a ₹900 dinner, and one of them pays. Someone else pays for the taxi, and another pays for the hotel. Splitwise keeps track of who owes whom after each bill. At the end, it can say "Bala pays Chen ₹200" as a few payments, instead of a long list of small debts.</div>
+<div class="def"><b>Definition</b> An expense sharing system records who paid an expense and how its cost is split among participants. It keeps a <b>balance sheet</b> of what each pair of people owes, and can <b>simplify</b> the debts of a group into the fewest payments.</div>
+<ul>
+<li><b>Integers for money.</b> Store paise. Split the remainder so the shares add up to the total exactly.</li>
+<li><b>Three split types.</b> Equal, exact amounts and percentages. Each is a strategy that checks its own input.</li>
+<li><b>Net balances per pair.</b> Store one number per pair, not a list of every expense, so a balance is one lookup.</li>
+<li><b>Simplify with a greedy match.</b> Pair the biggest debtor with the biggest creditor. A group of n people needs at most n − 1 payments.</li>
+<li><b>Expenses are records, not edits.</b> To change one, add a reversal and a new expense, so history stays correct.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional.</b></p>
+<ul>
+<li>Users belong to groups. An expense belongs to one group, has a payer, an amount, a set of participants and a split type.</li>
+<li>Split types: <b>equal</b> (everyone pays the same), <b>exact</b> (each amount is given), and <b>percent</b> (each share is a percentage).</li>
+<li>Show what one person owes another, and the full balance of a user across the group.</li>
+<li>Settle up: record a payment from one person to another, which reduces the debt.</li>
+<li>Simplify the group's debts into the fewest payments.</li>
+</ul>
+<p><b>Non-functional.</b> Balances are exact (no rounding drift). Two people adding expenses at the same moment must not lose an update. A group of a few dozen people must be fast to simplify.</p>
+<p><b>Out of scope.</b> Multiple currencies (see Extensions), notifications, payment apps, and the user interface.</p>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+interface SplitStrategy
+  + shares(total, users, values): dict
+class EqualSplit
+class ExactSplit
+class PercentSplit
+class Expense
+  - description: str
+  - total: int
+  - values: dict
+class User
+  - user_id: str
+  - name: str
+class BalanceSheet
+  - net: dict
+  + record(expense): dict
+  + owed(a, b): int
+class DebtSimplifier
+  + simplify(sheet, users): list
+SplitStrategy &lt;|.. EqualSplit
+SplitStrategy &lt;|.. ExactSplit
+SplitStrategy &lt;|.. PercentSplit
+Expense --&gt; SplitStrategy : uses
+Expense --&gt; User : paid by
+BalanceSheet ..&gt; Expense : records
+DebtSimplifier ..&gt; BalanceSheet : reads
+</pre><figcaption>Figure. Split rules are interchangeable strategies; the balance sheet only sees the shares they return.</figcaption></figure>
+<p>The key boundary: the split strategy works out <i>shares</i> (who owes what), and the balance sheet only <i>adds debts</i>. Neither knows about the other's details, so a new split type changes one class.</p>
+
+<h2>Patterns used and why</h2>
+<div class="cards">
+<div><h3>Strategy</h3><p><b>Split types.</b> Each rule takes the total and the inputs and returns a share per user. The validation sits inside the rule, so "percentages must add to 100" is checked where it belongs.</p></div>
+<div><h3>Ledger of net balances</h3><p><b>Storage.</b> Each pair of people has one signed number. A payment, an expense or a reversal just adds to it. This is the same idea as a double-entry ledger, kept small.</p></div>
+</div>
+<h3>Going deeper</h3>
+<p>Why net per pair and not a list of expenses? Balance queries become a lookup, and the expense list is kept separately as the history. Storing both means the balance can be rebuilt from the history if it is ever wrong. That is the design to say out loud.</p>
+<div class="ex"><b>Example</b> Asha pays a ₹900 dinner for three people. Each owes ₹300 (30000 paise), so Bala and Chen each owe Asha 30000. The net for the pair (Asha, Bala) is 30000 in Bala's favour. Then Bala pays Asha ₹100 for a taxi. The pair's net becomes ₹200, and nothing else changes.</div>
+
+<h2>Code</h2>
+<p>The full program is about 125 lines and runs on Python 3.9 or later. It is split into three parts: the split rules, the expense and balance sheet, and the simplifier with a demo.</p>
+<h3>Part 1: split strategies</h3>
+<pre><code class="py">from __future__ import annotations
+
+import heapq
+from abc import ABC, abstractmethod
+from collections import defaultdict
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class User:
+    user_id: str
+    name: str
+
+
+class SplitStrategy(ABC):
+    """Turns one expense into what each person owes, in paise."""
+
+    @abstractmethod
+    def shares(self, total: int, users: list[User],
+               values: dict[str, int]) -&gt; dict[str, int]:
+        ...
+
+
+class EqualSplit(SplitStrategy):
+    def shares(self, total, users, values):
+        base, extra = divmod(total, len(users))
+        # The first `extra` people pay one paise more, so no paisa is lost.
+        return {u.user_id: base + (1 if i &lt; extra else 0)
+                for i, u in enumerate(users)}
+
+
+class ExactSplit(SplitStrategy):
+    def shares(self, total, users, values):
+        out = {u.user_id: values[u.user_id] for u in users}
+        if sum(out.values()) != total:
+            raise ValueError("exact amounts must add up to the total")
+        return out
+
+
+class PercentSplit(SplitStrategy):
+    def shares(self, total, users, values):
+        if sum(values[u.user_id] for u in users) != 100:
+            raise ValueError("percentages must add up to 100")
+        out = {u.user_id: total * values[u.user_id] // 100 for u in users}
+        leftover = total - sum(out.values())   # less than one paisa each
+        for u in users[:leftover]:
+            out[u.user_id] += 1
+        return out</code></pre>
+<h3>Part 2: expenses and the balance sheet</h3>
+<pre><code class="py">@dataclass
+class Expense:
+    description: str
+    payer: User
+    total: int                       # paise
+    participants: list[User]
+    split: SplitStrategy
+    values: dict[str, int]           # exact amounts or percentages, if used
+
+
+class BalanceSheet:
+    """net[(a, b)] is what a owes b, stored once with a &lt; b."""
+
+    def __init__(self) -&gt; None:
+        self._net: dict[tuple[str, str], int] = defaultdict(int)
+
+    def _add_debt(self, debtor: str, creditor: str, amount: int) -&gt; None:
+        if debtor == creditor or amount == 0:
+            return
+        if debtor &lt; creditor:
+            self._net[(debtor, creditor)] += amount
+        else:
+            self._net[(creditor, debtor)] -= amount
+
+    def record(self, e: Expense) -&gt; dict[str, int]:
+        shares = e.split.shares(e.total, e.participants, e.values)
+        for uid, owed in shares.items():
+            self._add_debt(uid, e.payer.user_id, owed)
+        return shares
+
+    def owed(self, a: str, b: str) -&gt; int:
+        """Positive: a owes b. Negative: b owes a."""
+        if a &lt; b:
+            return self._net.get((a, b), 0)
+        return -self._net.get((b, a), 0)</code></pre>
+<h3>Part 3: simplify and a demo</h3>
+<pre><code class="py">def simplify(sheet: BalanceSheet, user_ids: list[str]) -&gt; list[tuple[str, str, int]]:
+    """Greedy: the biggest debtor pays the biggest creditor. At most n-1 payments."""
+    net = {u: 0 for u in user_ids}          # &gt; 0 is owed to them, &lt; 0 they owe
+    for i, a in enumerate(user_ids):
+        for b in user_ids[i + 1:]:
+            x = sheet.owed(a, b)
+            net[a] -= x
+            net[b] += x
+    creditors = [(-v, u) for u, v in net.items() if v &gt; 0]   # min-heap on -amount
+    debtors = [(v, u) for u, v in net.items() if v &lt; 0]      # most negative first
+    heapq.heapify(creditors)
+    heapq.heapify(debtors)
+    payments = []
+    while creditors and debtors:
+        c_neg, creditor = heapq.heappop(creditors)
+        d_neg, debtor = heapq.heappop(debtors)
+        amount = min(-c_neg, -d_neg)
+        payments.append((debtor, creditor, amount))
+        if -c_neg &gt; amount:
+            heapq.heappush(creditors, (c_neg + amount, creditor))
+        if -d_neg &gt; amount:
+            heapq.heappush(debtors, (d_neg + amount, debtor))
+    return payments
+
+
+if __name__ == "__main__":
+    a, b, c = User("a", "Asha"), User("b", "Bala"), User("c", "Chen")
+    sheet = BalanceSheet()
+    sheet.record(Expense("dinner", a, 90000, [a, b, c], EqualSplit(), {}))
+    sheet.record(Expense("taxi", b, 30000, [a, b],
+                         ExactSplit(), {"a": 10000, "b": 20000}))
+    sheet.record(Expense("hotel", c, 100000, [a, c],
+                         PercentSplit(), {"a": 70, "c": 30}))
+    print("Bala owes Asha", sheet.owed("b", "a"), "paise")
+    for debtor, creditor, amount in simplify(sheet, ["a", "b", "c"]):
+        print(debtor, "pays", creditor, amount)</code></pre>
+<p>Output of the demo:</p>
+<pre><code>Bala owes Asha 20000 paise
+a pays c 20000
+b pays c 20000</code></pre>
+<p>The output shows the simplification at work. Asha owes Chen ₹400 (₹700 for the hotel, less the ₹300 Chen owes her for the dinner), and Bala owes Asha ₹200 from the dinner and the taxi. Across the group, Asha owes ₹200 net and Bala owes ₹200 net, so two payments of ₹200 to Chen settle everything.</p>
+
+<h2>Concurrency</h2>
+<ol class="steps">
+<li><b>Two expenses at once.</b> Each one adds to the same pair's net. In Python, <code>d[k] += x</code> is a read, an add and a write, and two threads can interleave to lose one update. Put a lock around the balance update, or do it in the database as a single <code>UPDATE ... SET net = net + ?</code>.</li>
+<li><b>A retried request.</b> A phone that times out and sends the expense again creates it twice. Send an idempotency key with each new expense and store it, so a repeat is a no-op.</li>
+<li><b>Simplify while adding.</b> Simplify reads a snapshot of the balances. Take the snapshot under the same lock as the updates, so it sees a consistent state; then compute outside the lock.</li>
+<li><b>Edits.</b> Editing an expense is two writes: a reversal and a new expense. Do both in one transaction, so no one sees the reversal without the new expense.</li>
+</ol>
+<div class="trap"><b>Pitfall: float money</b> Using <code>0.1 + 0.2</code> style float arithmetic for shares gives values such as 33.333 that do not add up to the total. Use integers in paise, and give the remainder to the first people, as the equal split does.</div>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Currencies.</b> Store the currency with each expense. Never convert silently: convert with a recorded rate on the expense date, and show the original amount too.</li>
+<li><b>Rounding policy.</b> The remainder rule is a choice. Give it to the payer, to the first people in the list, or to the largest share. State which one and be consistent.</li>
+<li><b>Deleting or editing.</b> Keep the reversal approach above. An audit log shows who changed what and when.</li>
+<li><b>Settle up with a payment link.</b> A settlement is an expense of a special kind with one payer and one payee. A UPI or bank link can be generated from the amount, but the ledger only records what happened.</li>
+<li><b>Simplified versus pairwise.</b> Simplifying across groups can surprise people, because it moves debts between groups. Simplify within one group by default, and let users switch it off.</li>
+<li><b>Large groups.</b> The pairwise loop is n squared. For very large groups, keep a single net per user and simplify from that, which is linear in the number of users.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Store money in paise. Give the rounding remainder to specific people so shares add up.</li>
+<li>Three split strategies: equal, exact and percent. Each validates its own input.</li>
+<li>The balance sheet keeps one signed net number per pair of users.</li>
+<li>Simplify with a greedy match of the biggest debtor and creditor, using heaps.</li>
+<li>A group of n people needs at most n − 1 payments to settle.</li>
+<li>Lock balance updates; in a database, use an atomic add and an idempotency key.</li>
+<li>Never edit history: reverse an expense and add a new one.</li>
+<li>Keep currency with each expense, and convert only with a recorded rate.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between exact and percent splits?</summary><p>An exact split gives each person an amount in paise, and the amounts must add to the total. A percent split gives each person a share out of 100, and the shares are turned into amounts, with any remainder given to the first people.</p></details>
+<details class="quiz"><summary>How does the equal split avoid losing a paisa?</summary><p>It divides the total by the number of people, takes the whole part for each, and gives one extra paisa to the first remainder people. For 100 paise among three people that is 34, 33 and 33.</p></details>
+<details class="quiz"><summary>Why store net balances per pair instead of every expense?</summary><p>A balance becomes one lookup, not a sum over all expenses. The expense history is kept as well, so the balances can be rebuilt if needed.</p></details>
+<details class="quiz"><summary>What does the simplifier do?</summary><p>It computes each person's net position across the group, then repeatedly pays off the biggest debtor with the biggest creditor, using heaps. It returns a short list of payments.</p></details>
+<details class="quiz"><summary>Why are at most n − 1 payments needed?</summary><p>Each payment fully settles at least one person, either the debtor or the creditor. The last payment settles two people at once, so with n people there are at most n − 1 payments.</p></details>
+<details class="quiz"><summary>Why is d[k] += x not safe with threads?</summary><p>It reads the value, adds, and writes back, in several bytecode steps. Two threads can read the same old value and one update is lost. A lock or an atomic database update prevents it.</p></details>
+<details class="quiz"><summary>How do you edit an expense without losing history?</summary><p>Add a reversal entry that cancels the old one, then add the corrected expense, both in one transaction. The history shows both steps.</p></details>
+<details class="quiz"><summary>Why use integers for money?</summary><p>Binary floats cannot represent most decimal amounts exactly, so shares can fail to add up to the total. Integers in paise are exact.</p></details>
+<details class="quiz"><summary>How do you handle a client that retries an expense request?</summary><p>Give each new expense an idempotency key and store it. A repeated request with the same key returns the first result instead of creating a second expense.</p></details>
+<details class="quiz"><summary>How would you support several currencies?</summary><p>Store the currency with each expense, and convert to the group currency using a rate recorded on the expense date. Keep the original amount so the record can be checked later.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/heapq.html">heapq: heap queue algorithm</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/abc.html">abc: abstract base classes</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/tutorial/floatingpoint.html">Floating point arithmetic: issues and limitations</a>, Python tutorial</li>
+<li><a href="https://refactoring.guru/design-patterns/strategy">Strategy</a>, Refactoring.Guru</li>
+</ul>

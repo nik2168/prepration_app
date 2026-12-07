@@ -1,0 +1,202 @@
+[
+ {
+  "id": "hld-file-storage-01",
+  "q": "Design a file sharing service like Google Drive.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Separate metadata from bytes. Metadata (folder tree, versions, sharing) lives in a sharded database; file bytes go as content-hashed chunks to object storage through signed URLs. Downloads go through a CDN. Keep sync as a change log with cursors, and state how you handle conflicts and deletes.",
+  "long": "<p><b>Requirements.</b> Upload and download large files, folders, versions, sharing with view or edit rights, desktop sync, resumable uploads. Out of scope: real-time co-editing, search inside files.</p>\n<p><b>Estimates.</b> Name the users, uploads per user and average size. 10 M daily users at 2 files of 2 MB is about 40 TB of new bytes a day, around 460 MB/s average and 1.4 GB/s at peak. Metadata is small by comparison.</p>\n<p><b>Architecture.</b> Clients call a metadata API for small requests and receive signed URLs for chunk PUTs. Chunks are stored under their SHA-256. A version is an ordered list of chunk hashes. A change log with sequence numbers drives sync.</p>\n<p><b>Commit order.</b> Bytes first, metadata second, so no version points at missing data.</p>",
+  "followups": [
+   "How do you make uploads resumable?",
+   "How does sync avoid re-downloading everything?"
+  ],
+  "mistakes": [
+   "Routing every byte through the API servers",
+   "Storing whole files on every version"
+  ],
+  "sources": [
+   {
+    "label": "Top 30 system design interview questions 2026",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-file-storage-02",
+  "q": "How would you design a collaborative document editing system like Google Docs or Dropbox Paper?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 9,
+  "short": "Be clear that this is a different problem from file sync. Concurrent edits to the same text need a merge algorithm: operational transformation or a CRDT, sent over a persistent connection with a server that orders and stores operations. File-level sync cannot merge two people typing in the same paragraph.",
+  "long": "<p><b>Scope.</b> Real-time editing by several people, with presence and history. Most file sync designs do not solve this, and the interviewer wants to see you notice.</p>\n<p><b>Core idea.</b> Each edit is an operation, not a new file. Operational transformation (OT) rewrites an incoming operation against concurrent ones so all clients converge. A CRDT (conflict-free replicated data type) gives each character a stable ID so merges commute without a central rewriter.</p>\n<p><b>Transport.</b> A WebSocket per editing session carries operations both ways. A session server orders operations for one document, persists them in a log, and broadcasts them.</p>\n<p><b>Storage.</b> Store the operation log and periodic snapshots. A new joiner loads a snapshot and replays the log after it.</p>\n<p><b>Where file storage fits.</b> Images and attachments stay in the chunk store described in the file sync design.</p>",
+  "followups": [
+   "OT or CRDT: which would you pick?",
+   "How do you keep history for undo?"
+  ],
+  "mistakes": [
+   "Proposing last-writer-wins on the whole document",
+   "Treating it as a file-sync problem"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh system design questions",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-file-storage-03",
+  "q": "How do you make a 5 GB upload resumable over an unreliable mobile network?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Upload in chunks, each its own request. Create an upload resource on the server, ask which parts it has, and resend only missing parts with signed URLs. Make the final complete call idempotent by upload ID. Use native multipart upload on object storage, and clean up incomplete uploads with a lifecycle rule.",
+  "long": "<p><b>Why chunks.</b> A single 5 GB request fails near the end and restarts from zero. Chunks of a few MB fail cheaply.</p>\n<p><b>Server state.</b> Create an upload with its size and chunk size. The server knows which chunks arrived; the client asks for the list after any drop.</p>\n<p><b>Direct upload.</b> The client gets a signed URL per chunk and PUTs bytes to object storage, so the API never handles the body.</p>\n<p><b>Object storage limits.</b> On S3, multipart parts are at least 5 MiB except the last, there are at most 10,000 parts, and the object can reach 5 TiB. Pick a chunk size that stays inside those limits for your max file size.</p>\n<p><b>Finish.</b> The complete call takes the list of chunk hashes or ETags, verifies them, and creates the version. Retrying complete with the same upload ID returns the same result.</p>\n<p><b>Clean up.</b> A lifecycle rule removes incomplete uploads after a few days.</p>",
+  "followups": [
+   "What chunk size would you choose?",
+   "What if the phone changes networks mid-upload?"
+  ],
+  "mistakes": [
+   "Restarting the whole file after any error",
+   "Forgetting incomplete uploads cost storage"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-file-storage-04",
+  "q": "Why split files into chunks, and what chunk size would you choose?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Chunks let a failed upload resend only the missing part, let a download run in parallel, and let identical pieces be stored once. Around 4 MB is a reasonable starting point: big enough that request overhead is small, small enough that a retry is cheap. Make it configurable, and keep the number of parts under the storage provider's limit.",
+  "long": "<p><b>Three reasons.</b> Resume: a failed chunk is retried, not the file. Parallelism: several chunks upload or download at once to fill the pipe. Dedupe: identical chunks hash to the same name and are stored once.</p>\n<p><b>Choosing the size.</b> Smaller chunks mean more requests and more metadata, and more hashes to check. Larger chunks waste more on a retry and dedupe less well after an edit. Around 4 MB is a common starting value; say it is a tunable.</p>\n<p><b>Limits.</b> Check the parts limit of your storage. With a 10,000-part limit and 4 MB chunks, the largest file is about 40 GB, so a bigger maximum needs bigger chunks.</p>\n<p><b>Fixed or content-defined.</b> Fixed size is simpler; content-defined boundaries survive edits. Say which you chose and why.</p>",
+  "followups": [
+   "What happens to dedupe if you insert one byte?",
+   "Why not one chunk per file?"
+  ],
+  "mistakes": [
+   "Choosing a chunk size without checking the parts limit"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-file-storage-05",
+  "q": "How does deduplication work in a file storage service, and what is the risk?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 6,
+  "short": "Name each chunk by the SHA-256 of its bytes. The client hashes first and asks whether the hash exists; if so, it skips the upload and the file version just references the existing chunk. The risk is that a skipped upload reveals to the uploader that someone else holds that exact file. Mitigate with per-user dedupe or per-user keys.",
+  "long": "<p><b>Mechanism.</b> Chunks are content-addressed. A reference count tracks how many versions point at each chunk. Uploading an existing chunk just increments the count.</p>\n<p><b>Savings.</b> Shared content (the same PDF sent to a group, the same app installer in many folders) is stored once. The saving depends on the data; say so rather than promising a number.</p>\n<p><b>Risk one: existence leak.</b> If uploads with a known hash are skipped, a user who guesses a file's hash can test whether anyone holds it. Mitigations: dedupe only within one account, or encrypt with per-user keys so identical plaintext produces different ciphertext.</p>\n<p><b>Risk two: deletes.</b> Decrement the count on delete; remove the object only at zero, after a grace period, to avoid a race with an upload that is just referencing it.</p>",
+  "followups": [
+   "How does dedupe interact with end-to-end encryption?",
+   "Dedupe across users or within one?"
+  ],
+  "mistakes": [
+   "Deleting a chunk without checking its reference count"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-file-storage-06",
+  "q": "Should file uploads and downloads go through your application servers?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "No. Give the client a short-lived signed URL and let it send or fetch bytes directly from object storage, with a CDN for downloads. The API stays small and fast, and your bandwidth bill and connection count stay low. Keep the API as the authority that issues and checks the URLs.",
+  "long": "<p><b>Cost of proxying.</b> Every byte through an app server uses its network and holds a connection open for the whole transfer. A 1 GB/s peak through a web tier needs many servers that do nothing useful.</p>\n<p><b>Signed URLs.</b> The API checks the user's permission, then returns a URL that allows one operation on one object for a few minutes. Object storage enforces it.</p>\n<p><b>Downloads.</b> Put a CDN in front of the storage for shared and popular files, with signed URLs for private ones.</p>\n<p><b>What you keep.</b> Permission checks, quota checks at create and at commit, and the metadata commit.</p>\n<p><b>When proxying is fine.</b> Very small files, or when you must scan the bytes before they are stored. Even then, scan on a worker, not in the request path.</p>",
+  "followups": [
+   "How do you stop a signed URL being shared?",
+   "How do you enforce quotas if the client uploads directly?"
+  ],
+  "mistakes": [
+   "Long-lived signed URLs with no expiry"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-file-storage-07",
+  "q": "How does a second device learn about a change without re-downloading everything?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use a change log with sequence numbers. Each device stores its last cursor. When a change is committed, the server appends it and notifies online devices, which then ask for changes after their cursor. They download only the chunks they do not already hold. The notification makes it fast; the cursor makes it correct.",
+  "long": "<p><b>Change log.</b> Every commit appends an event with an increasing sequence number per user: file ID, operation, version ID. It is append-only.</p>\n<p><b>Device cursor.</b> The device stores the last sequence it applied. Sync asks for everything after that cursor, paged.</p>\n<p><b>Notify.</b> A push or long-poll tells the device there is something to fetch. A notification can be lost; the next poll still returns the right changes.</p>\n<p><b>Download delta.</b> For each changed file, the device compares the version's chunk hashes with its local copy and downloads only the missing ones.</p>\n<p><b>Why not compare trees.</b> Comparing full trees costs time proportional to the whole folder, and sync is needed on every change.</p>",
+  "followups": [
+   "What if a device is offline for a month?",
+   "How do you order changes from many devices?"
+  ],
+  "mistakes": [
+   "Polling the full folder listing every few seconds"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-file-storage-08",
+  "q": "Two users edit the same file offline on two devices. What happens when both sync?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "The first commit wins the main version. The second is not allowed to overwrite it silently. The server keeps it as a conflicted copy next to the file and tells the user. Silent overwrite of user data is never acceptable, even if it is simpler.",
+  "long": "<p><b>Detect.</b> Each version records its parent version. A commit whose parent is not the current head is a conflict.</p>\n<p><b>Resolve.</b> Keep the head as the main file. Store the other version as a conflicted copy with a clear name. Both are kept; nothing is lost.</p>\n<p><b>Tell the user.</b> The client shows a notice and lets the user compare and merge by hand.</p>\n<p><b>Why not last writer wins.</b> It is simple and common, but it silently drops one person's work. For documents people write by hand, that is the wrong default.</p>\n<p><b>Where it does not help.</b> Two people typing in the same paragraph need real-time merging (OT or a CRDT), which is a different system.</p>",
+  "followups": [
+   "Can you merge the two files automatically?",
+   "How does this differ for real-time co-editing?"
+  ],
+  "mistakes": [
+   "Last writer wins with no record of the lost version"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-file-storage-09",
+  "q": "A user deletes a file whose chunks are shared with other files. What happens?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 6,
+  "short": "Deleting the file removes its references, not its bytes. Each chunk has a reference count, decremented on delete. The object is removed only when the count is zero, after a grace period, so no version is left pointing at a missing chunk.",
+  "long": "<p><b>Logical delete first.</b> Mark the file deleted and keep the record for the retention period. The user can restore it.</p>\n<p><b>Chunk references.</b> Versions point at chunks. Dropping a version decrements each chunk's count.</p>\n<p><b>Physical delete.</b> A background job removes objects whose count is zero and whose grace period has passed. The grace period covers a race: an upload that just found the chunk by hash and is about to reference it.</p>\n<p><b>What goes wrong without it.</b> Deleting bytes on delete breaks every other file that shares them, which is data loss for people who did nothing.</p>",
+  "followups": [
+   "How do you make the count correct after a crash?",
+   "How do you handle a legal hold?"
+  ],
+  "mistakes": [
+   "Deleting objects synchronously on delete",
+   "Forgetting the race with a concurrent upload"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-file-storage-10",
+  "q": "How do you keep version history without multiplying storage?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 9,
+  "short": "A version is a list of chunk hashes, not a copy of the file. A new version that changes one chunk stores one new chunk and reuses the rest. Keep the last N versions or versions newer than a retention period, and expire older ones by dropping their references.",
+  "long": "<p><b>Versions are lists.</b> Version 2 of a 1 GB file that changed one 4 MB chunk stores that chunk once and points at 255 existing ones.</p>\n<p><b>Retention policy.</b> Keep the last N versions, or versions younger than a number of days, or both. Make it a plan limit that the product can explain.</p>\n<p><b>Expiry.</b> Dropping a version decrements its chunks. Physical delete follows the reference-count rule.</p>\n<p><b>Cost to state.</b> With content-defined chunks, edits in the middle of a file still reuse most chunks. With fixed chunks, an insert near the start makes every later chunk new.</p>",
+  "followups": [
+   "What if a user edits a file every minute?",
+   "How do you show a diff between versions?"
+  ],
+  "mistakes": [
+   "Copying the whole file on every version"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

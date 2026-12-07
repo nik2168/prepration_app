@@ -1,6 +1,280 @@
+<p class="key">Interviewers check that you can sort state by where it belongs: local UI state stays in the component, shared client state gets a store, and data that comes from a server is cached and refetched by a query library rather than copied into a global store. They also check that you can explain why context is not a state manager, and what problem each tool solves. Expect a "where would you put this state?" question and a follow-up on prop drilling or stale server data.</p>
+
 <h2>In one minute</h2>
-<p>Render derives UI from props and state. Effects synchronize with systems outside React. State belongs near the components that need it.</p>
-<div class="ex"><b>Example</b> For a search form, derive filtered items from saved state. Use an effect with cleanup only when synchronizing remote requests.</div>
-<figure class="dg" data-type="flow"><pre>Event -&gt; State update -&gt; React render -&gt; Commit -&gt; External synchronization</pre><figcaption>How react state, effects, and performance works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Mirroring data in effects when it can be derived during render.</div>
+<div class="easy"><b>In simple words</b> Think of a household. Your own plate of food is yours (local state). The family's shared grocery list sits on the kitchen table where everyone can edit it (shared state). The electricity bill comes from outside and is refreshed every month (server state). Keeping all three in one cupboard makes life harder. React state management is about putting each piece where the people who need it can reach it, and no further.</div>
+<div class="def"><b>Definition</b> State management is the choice of where each piece of data lives in a React app and how changes reach the components that show it. The main kinds are <b>local state</b> (one component), <b>shared client state</b> (several distant components), and <b>server state</b> (data owned by an API, cached in the browser).</div>
+<ul>
+<li><b>Start local.</b> Put state in the nearest component that needs it, with <code>useState</code> or <code>useReducer</code>.</li>
+<li><b>Lift state only as far as needed.</b> Move it to the closest common parent when two siblings need it.</li>
+<li><b>Context passes values, it does not manage them.</b> It avoids prop drilling, but every consumer re-renders when the value changes.</li>
+<li><b>Use a store for shared client state</b> that many screens change, such as a cart, a theme or a wizard. Redux Toolkit and Zustand are the common picks.</li>
+<li><b>Use a query library for server data.</b> TanStack Query caches, refetches, retries and tracks loading and errors, so you stop writing that code by hand.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Local state</h3><p>A value only one component reads or writes: a dropdown open flag, an input's text, a tab index. Keep it in <code>useState</code>. Moving it up or into a global store for no reason adds renders and coupling.</p></div>
+<div><h3>Lifting state</h3><p>When two siblings need the same value, move the state to their parent and pass it down as props and callbacks. This is the core React pattern, and it is often the right answer before you reach for a library.</p></div>
+<div><h3>Context</h3><p>A way to pass a value down a tree without passing props at each level. Good for rarely changing values such as the current user, theme or locale. Bad as a fast-changing store: every component that reads it re-renders on each change.</p></div>
+<div><h3>Client store</h3><p>A single place for shared state, with rules for how it changes (reducers or actions), and selectors so components subscribe only to the slice they use. Redux Toolkit and Zustand both do this.</p></div>
+<div><h3>Server state</h3><p>Data that lives on the server and is only copied into the browser. It needs caching, background refetch, retries and invalidation. TanStack Query owns this; a client store is the wrong place for it.</p></div>
+<div><h3>URL state</h3><p>Filters, page number, selected tab and search text belong in the URL, so a refresh or a shared link restores them. The router is the store.</p></div>
+</div>
+
+<figure class="dg" data-type="layers"><pre>
+URL state = filters, page, tab (router)
+Local state = one component (useState)
+Shared client state = cart, wizard (Redux, Zustand)
+Server state = API data (TanStack Query cache)
+Context = passes values down, no logic
+@hi Server state
+</pre><figcaption>Figure. Four kinds of state, four homes. Context sits beside them as a way to pass values, not a home for state.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Walk through a decision the way an interviewer expects you to: start small, then escalate only when the pain is real.</p>
+<ol class="steps">
+<li><b>Ask who reads the value.</b> If only one component uses it, keep it local with <code>useState</code>. If the state changes in complex ways with several fields, use <code>useReducer</code> in the same component.</li>
+<li><b>Lift the state.</b> If two siblings need it, move it to their nearest common parent and pass props down. Stop here if the tree is shallow and the data changes rarely.</li>
+<li><b>Pass through context if the drilling is long.</b> When props pass through five layers that do not use them, wrap the subtree in a context provider. Split the context into a value that rarely changes (the current user) and one that changes often (a cart), so readers of the first are not re-rendered by the second.</li>
+<li><b>Add a store for shared client state.</b> When many screens change the same data and the rules matter (for example, the cart must be one object), create a store. Components select the slice they need, so a cart badge does not re-render on a price change.</li>
+<li><b>Move server data to a query cache.</b> Each request becomes a query with a key. The cache answers repeated reads, deduplicates parallel calls and refetches stale data. Mutations invalidate the keys that changed.</li>
+</ol>
+
+<figure class="dg" data-type="seq"><pre>
+participants: Screen, TanStack Query, Cache, API
+@num
+Screen -> TanStack Query: useQuery(["orders", id])
+TanStack Query -> Cache: key exists and fresh?
+Cache --> TanStack Query: yes, return data
+TanStack Query --> Screen: data (no network call)
+== stale or after a mutation ==
+Screen -> TanStack Query: useMutation, then invalidate ["orders"]
+TanStack Query -> API: GET /orders
+API --> TanStack Query: 200 new data
+TanStack Query --> Screen: re-render with new data
+</pre><figcaption>Figure. The query cache decides whether the network is needed. A mutation marks related queries stale, so screens refresh without manual wiring.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Local state with a reducer (no library)</h3>
+<p>A cart as a pure reducer is the same logic a store would hold. Keeping it pure makes it easy to test. Run in Node, the output is:</p>
+<pre><code class="js">function cartReducer(state, action) {
+  switch (action.type) {
+    case "add": {
+      const hit = state.items.find(i =&gt; i.id === action.item.id);
+      const items = hit
+        ? state.items.map(i =&gt; i.id === hit.id
+            ? { ...i, qty: i.qty + 1 } : i)
+        : [...state.items, { ...action.item, qty: 1 }];
+      return { ...state, items };
+    }
+    case "remove":
+      return { ...state,
+        items: state.items.filter(i =&gt; i.id !== action.id) };
+    case "clear":
+      return { items: [] };
+    default:
+      throw new Error(`Unknown action: ${action.type}`);
+  }
+}
+
+let s = { items: [] };
+s = cartReducer(s, { type: "add", item: { id: "dosa", price: 80 } });
+s = cartReducer(s, { type: "add", item: { id: "dosa", price: 80 } });
+s = cartReducer(s, { type: "add", item: { id: "chai", price: 20 } });
+console.log(JSON.stringify(s.items));
+const total = s.items.reduce((sum, i) =&gt; sum + i.price * i.qty, 0);
+console.log("total:", total);</code></pre>
+<pre><code class="txt">[{"id":"dosa","price":80,"qty":2},{"id":"chai","price":20,"qty":1}]
+total: 180</code></pre>
+<p>The reducer never mutates <code>state</code>. It builds new arrays and objects with spread and <code>map</code>, which is what lets React see that something changed.</p>
+
+<h3>Passing a value with context, split for speed</h3>
+<pre><code class="js">import { createContext, useContext, useState } from "react";
+
+const ThemeContext = createContext("light");   // rarely changes
+const CartContext = createContext(null);       // changes often
+
+export function AppProviders({ children }) {
+  const [theme, setTheme] = useState("light");
+  const [cart, setCart] = useState([]);
+  return (
+    &lt;ThemeContext.Provider value={{ theme, setTheme }}&gt;
+      &lt;CartContext.Provider value={{ cart, setCart }}&gt;
+        {children}
+      &lt;/CartContext.Provider&gt;
+    &lt;/ThemeContext.Provider&gt;
+  );
+}
+
+export const useTheme = () =&gt; useContext(ThemeContext);
+export const useCart = () =&gt; useContext(CartContext);</code></pre>
+<p>A header that only reads the theme still re-renders when the cart changes, because a provider's value change re-renders every consumer of that context. Splitting the contexts limits that. For a value that changes often and is read in many places, a store with selectors is the better tool.</p>
+
+<h3>Shared client state with Redux Toolkit</h3>
+<pre><code class="ts">import { createSlice, configureStore } from "@reduxjs/toolkit";
+import { useSelector, useDispatch } from "react-redux";
+
+const cartSlice = createSlice({
+  name: "cart",
+  initialState: { items: [] as { id: string; qty: number }[] },
+  reducers: {
+    addItem(state, action: { payload: string }) {
+      const hit = state.items.find(i =&gt; i.id === action.payload);
+      if (hit) hit.qty += 1;           // safe: Immer makes a new copy
+      else state.items.push({ id: action.payload, qty: 1 });
+    },
+  },
+});
+
+export const store = configureStore({
+  reducer: { cart: cartSlice.reducer },
+});
+export const { addItem } = cartSlice.actions;
+
+// in a component: subscribe to one value only
+// const count = useSelector(s =&gt; s.cart.items.length);
+// const dispatch = useDispatch();  dispatch(addItem("dosa"));</code></pre>
+<p>Redux Toolkit wraps the reducer pattern with Immer, so you write what looks like mutation and get immutable updates. The selector is what keeps a component from re-rendering on unrelated changes.</p>
+
+<h3>Server state with TanStack Query</h3>
+<pre><code class="ts">import { useQuery, useMutation, useQueryClient }
+  from "@tanstack/react-query";
+
+export function useOrders(customerId: string) {
+  return useQuery({
+    queryKey: ["orders", customerId],
+    queryFn: async () =&gt; {
+      const r = await fetch(`/api/customers/${customerId}/orders`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    },
+    staleTime: 30_000,   // fresh for 30 s: no refetch on mount
+  });
+}
+
+export function useCancelOrder(customerId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) =&gt;
+      fetch(`/api/orders/${orderId}/cancel`, { method: "POST" }),
+    onSuccess: () =&gt;
+      qc.invalidateQueries({ queryKey: ["orders", customerId] }),
+  });
+}</code></pre>
+<p>The query key is the cache address. Two components that call <code>useOrders</code> with the same id share one request. Cancelling an order invalidates the key, so the list refetches without you touching state by hand.</p>
+
+<h3>Commands you will type</h3>
+<pre><code class="sh">npm install @reduxjs/toolkit react-redux
+npm install @tanstack/react-query
+npm install zustand                 # a smaller store, same idea</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Screen, Cart badge
+tier State: Redux store, Query cache, URL
+tier Services: Orders API, Auth API
+tier Data: Postgres
+Screen -> Query cache: useQuery
+Screen -> Redux store: useSelector
+Screen -> URL: filters, tab
+Query cache -> Orders API: GET /orders
+Orders API -> Postgres: rows
+@hi Query cache
+</pre><figcaption>Simplified. The server is the source of truth for orders; the client keeps a cache of it and a small store for what only the browser knows.</figcaption></figure>
+<p><b>How it scales.</b> Store size matters less than update frequency and how many components subscribe. A store with 10,000 items and a selector that reads only the count is cheap. A context holding a list that updates on every keystroke re-renders the whole subtree. For many users on slow networks, the query cache reduces repeat calls, and <code>staleTime</code> decides how often a screen goes back to the server.</p>
+<p><b>How it fails.</b> A stale cache shows an old price after a change made on another device, until the query refetches. Optimistic updates that fail must roll back. A query that errors should show a message and let the user retry, not blank the screen. Logging out must clear the query cache and the store, or the next user sees the previous user's data.</p>
+<p><b>How you monitor it.</b> React Query Devtools shows each query's key, status and staleness. Redux DevTools shows each action and the state diff. Track failed mutations and 401 responses in the error tracker.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Setting</th><th>Default and meaning</th></tr></thead>
+<tbody>
+<tr><td>staleTime</td><td>0 by default: data is stale at once and refetches on mount</td></tr>
+<tr><td>gcTime</td><td>About 5 minutes of keeping unused cache (called cacheTime before v5)</td></tr>
+<tr><td>Redux Toolkit</td><td>Recommended way to write Redux; includes Immer and configureStore</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Design the state of a food-delivery order screen. Some values come from the server, one value is shared with the cart, and the filter lives in the URL.</p>
+<figure class="dg" data-type="class"><pre>
+interface Order = id, status, total, items
+class OrderScreen
+  + reads: Order list (server state)
+  + reads: selected filter (URL)
+abstract Store CartSlice
+  + items: CartItem[]
+  + addItem(id)
+  + clear()
+interface CartItem = id, qty
+OrderScreen ..> Order : shows
+OrderScreen ..> CartSlice : reads
+CartSlice *-- CartItem
+</pre><figcaption>Simplified. Each kind of state has one owner; the screen reads from each owner and never copies one into another.</figcaption></figure>
+<pre><code class="ts">// Data model: the server type, the client type, the URL params
+type Order = { id: string; status: "placed" | "delivered"; total: number };
+type CartItem = { id: string; qty: number };
+type Filters = { status?: "placed" | "delivered"; page: number };
+
+// API: GET /orders?status=&amp;page=  returns { items: Order[], next: number | null }
+// URL state: ?status=placed&amp;page=2 read with the router's search params
+function parseFilters(params: URLSearchParams): Filters {
+  const status = params.get("status") as Filters["status"];
+  return { status: status ?? undefined, page: Number(params.get("page") ?? 1) };
+}</code></pre>
+<p>The rule the design follows: the server owns orders, the query cache holds them, the URL holds the filter, and the store holds only the cart. A reviewer can check each value and ask "who owns this?"</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Tool</th><th>Use when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td><code>useState</code> and lifting</td><td>Small app, few shared values</td><td>Long prop chains get noisy</td></tr>
+<tr><td>Context</td><td>Rare changes: theme, user, locale</td><td>Every consumer re-renders on change</td></tr>
+<tr><td>Redux Toolkit</td><td>Large app, many writers, need for logs and rules</td><td>More setup; more code to learn</td></tr>
+<tr><td>Zustand</td><td>Shared state with selectors and little ceremony</td><td>Fewer conventions enforced by default</td></tr>
+<tr><td>TanStack Query</td><td>Any data from an API</td><td>Not a place for pure UI state</td></tr>
+</tbody>
+</table>
+<p>Pick by the kind of data first, then by team size. Server data almost always goes to a query library. For client-only shared state, start with lifting and context, then move to a store when updates are frequent or the rules need one place. Avoid putting server data in Redux by hand unless you have a reason; you rebuild caching badly.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: copying server data into client state</b> Fetching once and storing the result in <code>useState</code> or a store means it never refreshes. Use a query with a key, and let it own freshness.</div>
+<div class="trap"><b>Pitfall: a giant context for everything</b> One provider holding user, theme, cart and filters re-renders the whole app on every change. Split by how often values change, or use a store with selectors.</div>
+<div class="trap"><b>Pitfall: selecting too much from a store</b> <code>useSelector(s =&gt; s.cart)</code> re-renders on any cart change. Select the field you show, such as <code>s =&gt; s.cart.items.length</code>.</div>
+<div class="trap"><b>Pitfall: stale data after logout</b> The next user briefly sees the old orders because the cache and store survived. Clear the query cache and reset the store on logout.</div>
+<div class="trap"><b>Pitfall: mutating state outside the reducer</b> Changing a store object directly skips the update rules and makes DevTools history wrong. Dispatch an action instead.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Start with the smallest owner: local state first, then lifting, then context or a store.</li>
+<li>Context passes values; it does not manage high-frequency state well.</li>
+<li>Use a store (Redux Toolkit or Zustand) for shared client state with clear update rules.</li>
+<li>Server data belongs in a query cache keyed by what it depends on.</li>
+<li>Filters and tabs belong in the URL so refresh and sharing work.</li>
+<li>Subscribe to the smallest slice you need with selectors to limit re-renders.</li>
+<li>Clear caches and stores when the user changes.</li>
+</ul></div>
+<details class="quiz"><summary>What is prop drilling, and how can you avoid it?</summary><p>Passing a prop through layers that do not use it. Avoid it with context for rarely changing values, a store for shared state, or by moving the components so the data is closer to where it is used.</p></details>
+<details class="quiz"><summary>Is Context a replacement for Redux?</summary><p>Not for frequently changing state. Context re-renders every consumer when its value changes; a store with selectors lets each component subscribe to a slice.</p></details>
+<details class="quiz"><summary>Where should data fetched from an API live?</summary><p>In a query cache such as TanStack Query, keyed by the request inputs. It handles caching, deduplication, refetching and error state.</p></details>
+<details class="quiz"><summary>What is a query key?</summary><p>An array that identifies cached data, such as ["orders", customerId]. Queries with the same key share one cache entry, and invalidating a key refetches it.</p></details>
+<details class="quiz"><summary>What does staleTime control in TanStack Query?</summary><p>How long fetched data counts as fresh. Fresh data is served from the cache without a network call; stale data is shown and refetched in the background.</p></details>
+<details class="quiz"><summary>Why does Redux Toolkit let you write mutating code in reducers?</summary><p>createSlice uses Immer, which records the changes to a draft and produces a new immutable state object.</p></details>
+<details class="quiz"><summary>What is the purpose of a selector?</summary><p>It reads a part of the store. Components that select only what they display re-render only when that part changes.</p></details>
+<details class="quiz"><summary>Why keep filters and the current tab in the URL?</summary><p>A refresh, a back button or a shared link restores the same view. The router becomes the source of truth for those values.</p></details>
+<details class="quiz"><summary>What must you do on logout in an app with a client store and a query cache?</summary><p>Clear or reset both, so the next user does not see the previous user's data.</p></details>
+<details class="quiz"><summary>When is useReducer better than several useState calls?</summary><p>When the next state depends on several fields or on rules, and you want the update logic in one pure function that is easy to test.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://react.dev/learn/managing-state">Managing State</a>, react.dev</li>
+<li><a href="https://react.dev/learn/sharing-state-between-components">Sharing State Between Components</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/useContext">useContext</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/useReducer">useReducer</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/useSyncExternalStore">useSyncExternalStore</a>, react.dev</li>
+<li><a href="https://redux.js.org/tutorials/essentials/part-1-overview-concepts">Redux Essentials, part 1: overview and concepts</a>, redux.js.org</li>
+<li><a href="https://redux-toolkit.js.org/">Redux Toolkit documentation</a>, redux-toolkit.js.org</li>
+<li><a href="https://tanstack.com/query/latest/docs/framework/react/overview">TanStack Query: React overview</a>, TanStack</li>
+<li><a href="https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults">TanStack Query: important defaults</a>, TanStack</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams">URLSearchParams</a>, MDN</li>
+</ul>

@@ -1,0 +1,247 @@
+<p class="key">Interviewers check that you can choose between fine-tuning and RAG for a stated reason, that you know what LoRA changes and why it is cheap, and that you treat the data as the hard part. Expect a concept question ("when would you fine-tune instead of using RAG?") or a scenario where the candidate has to say what data, evaluation and rollout they would need before any training starts.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A new hire already knows English and how to work with customers. Training them on your company's reply style and forms takes a few weeks of examples. If the same hire needs this week's price list, you do not train them on it; you hand them the price list to read when a customer asks. Fine-tuning teaches the model how to behave. RAG gives it facts to read at the moment of the question.</div>
+<div class="def"><b>Definition</b> Fine-tuning continues training a pretrained model on your own examples so that its weights change and it answers in your style, format or domain without a long prompt. <b>LoRA</b> (low-rank adaptation) is the common cheap way to do it: the original weights stay frozen and only small added matrices are trained.</div>
+<ul>
+<li><b>Fine-tune for behaviour:</b> tone, output format, a fixed label set, a narrow task, or a shorter prompt at high volume.</li>
+<li><b>Use RAG for knowledge:</b> facts that change, private documents, and answers that must cite their source.</li>
+<li><b>Often both:</b> a fine-tuned model that knows the format, with retrieved facts in the prompt.</li>
+<li><b>The data is the hard part.</b> A few hundred clean, diverse examples often beat thousands of noisy ones.</li>
+<li><b>Always evaluate against the base model</b> on examples the training never saw, before and after you ship.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>What changes</h3><p>Fine-tuning updates the model's weights, so the change is part of the model. RAG changes only what goes into the prompt, so the model's knowledge stays the same and can be updated by editing documents.</p></div>
+<div><h3>Full fine-tuning vs PEFT</h3><p><b>Full fine-tuning</b> trains every weight: accurate but needs large memory and storage for a new full copy of the model. <b>Parameter-efficient fine-tuning (PEFT)</b> trains a small number of added weights, so one base model can serve many adapters.</p></div>
+<div><h3>LoRA</h3><p>For a weight matrix W, LoRA freezes W and learns a change W + B times A, where B and A are thin matrices with a small rank r (often 8 to 64). Trained weights are a few percent of the original layer, and the adapter file is small.</p></div>
+<div><h3>QLoRA</h3><p>Stores the frozen base model in 4-bit precision and trains LoRA adapters on top, so a large model can be tuned on one GPU with a lot of memory rather than a cluster. The adapters are still kept in higher precision.</p></div>
+<div><h3>Preference tuning</h3><p>After supervised tuning, methods such as RLHF and DPO (direct preference optimisation) train on pairs of a better and a worse answer, to shape which answers the model prefers. Mention them, but most product teams start with supervised tuning.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Base model = frozen weights W
+Your examples -> Training: train B and A
+Training -> Adapter: B and A only, a few MB
+Base model --> Serving: adds B A
+Adapter --> Serving
+Eval set -> Gate: compare with base
+Gate -> Serving: ship only if better
+@hi Adapter
+</pre><figcaption>Figure. The base weights never change. Only the small adapter is trained, and it is shipped only after it beats the base model on held-out examples.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Define the task in one sentence, and the metric.</b> For example: "Map a citizen's complaint to one of 12 department codes, with at least 90% accuracy on the held-out set." If you cannot write the metric, you are not ready to train.</li>
+<li><b>Check that a prompt cannot do it.</b> Try a strong base model with a good prompt and a few examples first. Fine-tune only when that fails on format, consistency or cost.</li>
+<li><b>Build the dataset.</b> Each example is an input and a correct output, in the provider's chat format. Clean it, remove duplicates and personal data, and split it into training and validation sets, with the split made before any tuning.</li>
+<li><b>Train a LoRA adapter.</b> Choose the rank, a learning rate and a small number of epochs. Watch the training and validation loss: if training loss falls while validation loss rises, the model is memorising.</li>
+<li><b>Evaluate against the base model.</b> Use the metric from step 1 on examples the model never saw, plus a check that general skills did not collapse (catastrophic forgetting).</li>
+<li><b>Roll out gradually.</b> Serve the adapter to a small share of traffic, compare live results, keep the base model as the fallback, and version every adapter.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Engineer, Data pipeline, Trainer, Eval, Serving
+@num
+Engineer -> Data pipeline: examples + labels
+Data pipeline -> Data pipeline: clean, dedupe, split
+Data pipeline -> Trainer: train split
+Trainer -> Trainer: learn LoRA adapter
+Trainer --> Eval: adapter v3
+Eval -> Eval: score vs base on held-out set
+Eval --> Engineer: report
+== report passes ==
+Engineer -> Serving: roll out 10% of traffic
+</pre><figcaption>Figure. Nothing reaches users until the held-out evaluation beats the base model. Every adapter is versioned, so a rollback is a config change.</figcaption></figure>
+
+<h3>Going deeper: the settings that matter</h3>
+<p>Most of the tuning is four settings. Know what each one trades.</p>
+<ul>
+<li><b>Rank (r).</b> The width of the update. A higher rank can learn more, but it uses more memory and can overfit a small dataset. Start at 8 or 16 and raise it only if validation results plateau.</li>
+<li><b>Target modules.</b> Which layers get adapters. Attention projections are the usual start. Adding more layers gives more capacity at more cost.</li>
+<li><b>Learning rate.</b> How far each step moves the weights. LoRA is often trained with a higher rate than full fine-tuning, but the right value depends on the library and the model, so use the defaults from a reference run and tune from there.</li>
+<li><b>Epochs.</b> How many times the model sees the data. With a few hundred examples, one to three epochs is common. More than that usually memorises the examples.</li>
+</ul>
+<p>Change one setting at a time and keep the validation set fixed. Otherwise you cannot tell which change helped.</p>
+<p>A good interview answer also covers the data mix. If every training example has the same length, the model may behave badly on longer inputs. Include short and long cases, easy and hard cases, and the awkward inputs that real users send, such as mixed-language messages.</p>
+
+<h2>Hands-on</h2>
+<h3>Why LoRA is cheap: a runnable check</h3>
+<p>This needs no GPU and no libraries. It builds one layer, adds a rank-8 update, and shows that the update starts at zero, so training begins from the base model's behaviour. Run it with <code>python3 -I</code>.</p>
+<pre><code class="py">import random
+
+random.seed(0)
+d, k, r, alpha = 512, 512, 8, 16
+
+W0 = [[random.gauss(0, 1) for _ in range(k)] for _ in range(d)]  # frozen
+A = [[random.gauss(0, 0.01) for _ in range(k)] for _ in range(r)]
+B = [[0.0] * r for _ in range(d)]     # zero start: no change at first
+
+def matvec(M, v):
+    return [sum(m * x for m, x in zip(row, v)) for row in M]
+
+def forward(x, use_lora=True):
+    y = matvec(W0, x)                          # the original layer
+    if use_lora:                               # low-rank update
+        z = matvec(A, x)                       # r numbers
+        y = [a + b * (alpha / r) for a, b in zip(y, matvec(B, z))]
+    return y
+
+x = [random.gauss(0, 1) for _ in range(k)]
+print("same output before training:", forward(x) == forward(x, False))
+full = d * k
+lora = r * k + d * r
+print("full params:", full)
+print("lora params:", lora)
+print("share trained: %.1f%%" % (100 * lora / full))</code></pre>
+<pre><code class="txt">same output before training: True
+full params: 262144
+lora params: 8192
+share trained: 3.1%</code></pre>
+<p>The update is B times A, scaled by alpha divided by r. Only A and B are trained, so the optimizer state and the saved adapter are a few percent of the full layer.</p>
+
+<h3>Cleaning a training set before training</h3>
+<p>Most fine-tuning failures start in the data. This check removes duplicates and examples that do not end with the assistant's answer, then splits what is left.</p>
+<pre><code class="py">import json, random
+
+def clean(rows):
+    seen, keep, dropped = set(), [], []
+    for r in rows:
+        msgs = r.get("messages", [])
+        key = json.dumps(msgs, sort_keys=True)
+        ok = msgs and msgs[-1]["role"] == "assistant"
+        if not ok or key in seen:
+            dropped.append(msgs[0]["content"] if msgs else "?")
+            continue
+        seen.add(key)
+        keep.append(r)
+    return keep, dropped
+
+random.seed(1)
+keep, dropped = clean(rows)      # rows: list of chat examples
+random.shuffle(keep)
+cut = max(1, int(len(keep) * 0.8))
+train, valid = keep[:cut], keep[cut:]
+print("kept:", len(keep), "dropped:", len(dropped))
+print("train:", len(train), "valid:", len(valid))</code></pre>
+<pre><code class="txt">kept: 2 dropped: 2
+train: 1 valid: 1</code></pre>
+<p>The small sample above is only to show the output. A real set has hundreds of examples, and the split is made once and never changed, so the validation score stays honest.</p>
+
+<h3>The training run in the library you would use</h3>
+<pre><code class="py"># pip install transformers peft datasets  (needs a GPU for a real model)
+from peft import LoraConfig, get_peft_model
+
+config = LoraConfig(
+    r=8,                         # rank of the update
+    lora_alpha=16,               # scale: alpha / r
+    target_modules=["q_proj", "v_proj"],  # attention layers to adapt
+    lora_dropout=0.05,
+    task_type="CAUSAL_LM",
+)
+model = get_peft_model(base_model, config)  # base_model loaded earlier
+model.print_trainable_parameters()          # a small share of the total</code></pre>
+<p>The commands people run afterwards are provider-specific. For a hosted provider you upload the JSONL file, start a tuning job, and then call the returned model name. Check the provider's current model list, because which base models can be tuned changes over time.</p>
+
+<h2>In a real system</h2>
+<p>A tuned model is one more model in your gateway. It has its own version, its own evaluation results, and a route in the router, next to the base model.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Data: Feedback store = labelled outputs, Eval set = held-out examples
+tier Training: Data pipeline = clean and split, Trainer = LoRA job
+tier Serving: Model registry = versions, Gateway = route and fallback
+tier Clients: Product API
+Feedback store -> Data pipeline: export
+Eval set -> Trainer: frozen split
+Data pipeline -> Trainer: train split
+Trainer -> Model registry: adapter v3
+Product API -> Gateway: request
+Gateway -> Model registry: load adapter
+@hi Model registry
+</pre><figcaption>Simplified. The eval set is frozen and kept apart from training, so every release is judged on the same examples.</figcaption></figure>
+<p><b>How it scales.</b> Adapters are small, so one base model can host many, one per customer or task, loaded on demand. Serving a tuned model can cost more per token than the base model on some hosted services, so measure that too.</p>
+<p><b>How it fails.</b> Training on bad or leaked data (the model repeats private information), silent drift when the base model is upgraded by the provider, and a model that is good on the test set but worse on real traffic. Keep the base model as the fallback and keep the evaluation running on live samples.</p>
+<p><b>How you monitor it.</b> The task metric on live samples, the rate of format errors (for example invalid JSON), the fallback rate, and user corrections. A drop in any of these is the trigger to retrain.</p>
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Rough value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>LoRA trained share</td><td>Often well under 1% to a few percent</td><td>Cheap to train and store</td></tr>
+<tr><td>Examples for a format or style</td><td>Hundreds, often a few thousand</td><td>Quality beats volume</td></tr>
+<tr><td>LoRA rank</td><td>Commonly 8 to 64</td><td>Higher rank means more capacity and more memory</td></tr>
+<tr><td>Epochs</td><td>Usually 1 to 3</td><td>More epochs risk memorising</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The design is mostly a pipeline with a gate in the middle. The training code is the smallest part.</p>
+<figure class="dg" data-type="class"><pre>
+class DatasetBuilder
+  + build(source): Dataset
+class TrainingJob
+  - base_model: str
+  - config: LoraConfig
+  + run(train: Dataset): Adapter
+class EvalGate
+  + compare(adapter, base, eval_set): Report
+class ModelRegistry
+  + publish(adapter, report): Version
+  + rollback(to: Version)
+TrainingJob ..> DatasetBuilder : reads
+EvalGate ..> TrainingJob : checks
+EvalGate ..> ModelRegistry : gates
+</pre><figcaption>Simplified. The gate sits between training and the registry, so no adapter is published without a report.</figcaption></figure>
+<p>An interview answer should also cover the data contract. Each example stores the input, the expected output, its source, the labeller and the date. Personal data is removed or pseudonymised before it reaches the training set, and the retention rule is written down.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Costs and limits</th></tr></thead>
+<tbody>
+<tr><td>Prompting</td><td>The task is new, or examples are few</td><td>Long prompts cost more on every call</td></tr>
+<tr><td>RAG</td><td>Facts change, or you must cite sources</td><td>Retrieval quality limits answers; extra latency</td></tr>
+<tr><td>LoRA fine-tuning</td><td>Stable format or style, high volume, short prompts wanted</td><td>Needs labelled data, retraining and evaluation</td></tr>
+<tr><td>Full fine-tuning</td><td>You own the model and need the largest change</td><td>Heavy compute and storage; risk of forgetting</td></tr>
+</tbody>
+</table>
+<p>Pick by what you need to change: the model's knowledge (RAG), its behaviour (fine-tune), or the cost of a long prompt (distil into a tuned model). Start with prompting and a good evaluation set. Add RAG when facts are the problem. Fine-tune when behaviour is still inconsistent after prompting, and you have enough clean examples to show it.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: fine-tuning to add knowledge.</b> The model learns the style of the examples and misses many facts, and it confidently invents the rest. Use RAG for facts.</div>
+<div class="trap"><b>Pitfall: testing on training data.</b> A high score on examples the model has seen says nothing. Freeze the validation set before training and never tune on it.</div>
+<div class="trap"><b>Pitfall: duplicates and leakage.</b> The same example in train and test inflates the score. Deduplicate across the whole set, not only within each file.</div>
+<div class="trap"><b>Pitfall: catastrophic forgetting.</b> A narrow adapter can make the model worse at general tasks. Keep a small general test set and check it after every run.</div>
+<div class="trap"><b>Pitfall: no base-model baseline.</b> A tuned model that scores 85% sounds good until the base model scores 88% with a better prompt. Always report the comparison.</div>
+<div class="mine"><b>From my projects: PGRS</b> On the state grievance platform I fine-tuned an intent classifier model with the team. The same platform's WhatsApp intake routes 40,000+ grievances a month, which is the scale the classifier had to serve. In an interview, describe the labels, the data source, the metric and the comparison with the previous approach, and say which part was yours. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How many labelled examples did the classifier train on, how many intents were there, what accuracy did it reach on the held-out set, and what did the team compare it with? Have the numbers ready, and if you do not remember one, say so.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Fine-tuning changes behaviour: style, format and narrow tasks. RAG supplies facts at query time.</li>
+<li>Try prompting and a good evaluation set first; fine-tune when behaviour is still inconsistent.</li>
+<li>LoRA freezes the base weights and trains a small low-rank update, typically a few percent of each layer.</li>
+<li>QLoRA keeps the base model in 4-bit precision, so larger models can be tuned on one GPU.</li>
+<li>The data decides the result: clean, diverse, deduplicated, with a split made before training.</li>
+<li>Always compare the tuned model with the base model on examples it never trained on.</li>
+<li>Watch for memorisation (validation loss rising) and catastrophic forgetting.</li>
+<li>Version every adapter, roll out gradually, and keep the base model as the fallback.</li>
+<li>Fine-tuning does not add reliable facts; use RAG for knowledge that changes.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between fine-tuning and RAG?</summary><p>Fine-tuning changes the model's weights, so it changes behaviour such as style and format. RAG leaves the weights alone and adds retrieved text to the prompt, so it supplies current facts and sources.</p></details>
+<details class="quiz"><summary>What does LoRA train?</summary><p>It freezes the original weight matrix W and trains two small matrices, B and A, whose product is a low-rank update added to W.</p></details>
+<details class="quiz"><summary>Why is LoRA's zero start useful?</summary><p>If B starts at zero, the update is zero at the start, so the tuned model begins exactly where the base model is.</p></details>
+<details class="quiz"><summary>What does QLoRA add to LoRA?</summary><p>The frozen base model is stored in 4-bit precision, which cuts memory, while the LoRA adapters are trained on top. It lets a large model be tuned on one GPU.</p></details>
+<details class="quiz"><summary>What is catastrophic forgetting?</summary><p>When training on a narrow task makes the model lose skills it had before, such as general reasoning or answers outside the new domain.</p></details>
+<details class="quiz"><summary>Why keep a validation set that is never trained on?</summary><p>It is the only honest estimate of how the model will do on new inputs. A score on training data only shows memorisation.</p></details>
+<details class="quiz"><summary>What signal suggests the model is memorising?</summary><p>Training loss keeps falling while validation loss starts rising. Stop earlier, use fewer epochs, or add more diverse data.</p></details>
+<details class="quiz"><summary>How many examples do you need for a format or style change?</summary><p>Often a few hundred clean, varied examples are enough for a format or style. The exact number depends on the task, so measure with a validation set rather than guessing.</p></details>
+<details class="quiz"><summary>Why should a tuned model be compared with the base model?</summary><p>A better prompt on the base model may match or beat the tuned model at lower cost. The comparison shows whether fine-tuning was worth doing.</p></details>
+<details class="quiz"><summary>When would you choose DPO over supervised fine-tuning?</summary><p>When you have pairs of a preferred and a rejected answer and want the model to prefer one style of answer, such as more cautious or more concise replies. DPO learns from those preferences without a separate reward model.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/2106.09685">LoRA: Low-Rank Adaptation of Large Language Models</a>, Hu et al.</li>
+<li><a href="https://arxiv.org/abs/2305.14314">QLoRA: Efficient Finetuning of Quantized LLMs</a>, Dettmers et al.</li>
+<li><a href="https://arxiv.org/abs/2305.18290">Direct Preference Optimization</a>, Rafailov et al.</li>
+<li><a href="https://arxiv.org/abs/1612.00796">Overcoming catastrophic forgetting in neural networks</a>, Kirkpatrick et al.</li>
+<li><a href="https://arxiv.org/abs/2005.11401">Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a>, Lewis et al.</li>
+<li><a href="https://huggingface.co/docs/peft">PEFT documentation</a>, Hugging Face</li>
+<li><a href="https://platform.openai.com/docs/guides/fine-tuning">Fine-tuning guide</a>, OpenAI API documentation</li>
+</ul>

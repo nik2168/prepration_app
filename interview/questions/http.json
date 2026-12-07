@@ -1,0 +1,170 @@
+[
+ {
+  "id": "http-01",
+  "q": "What changed from HTTP/1.1 to HTTP/2 to HTTP/3?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "HTTP/1.1 sends one request at a time per connection, so browsers open several. HTTP/2 multiplexes many streams on one TCP connection and compresses headers. HTTP/3 runs the same semantics over QUIC on UDP, so a lost packet only stalls its own stream. The methods and status codes are unchanged.",
+  "long": "<p>The meaning of the request stays the same: methods, status codes and headers. What changes is how messages are carried.</p><ul><li><b>HTTP/1.1</b>: text messages, one request in flight per connection (pipelining is rarely used). Browsers open about six connections per host.</li><li><b>HTTP/2</b>: binary frames, many streams on one TCP connection, HPACK header compression. One lost TCP packet stalls every stream.</li><li><b>HTTP/3</b>: same semantics over QUIC (RFC 9000) on UDP. Loss recovery is per stream, and the handshake combines transport and TLS, so a new connection costs one round trip.</li></ul><p>Good answer: name the problem each version fixes, then say what it does not fix.</p>",
+  "followups": [
+   "Why does HTTP/2 need TLS in browsers?",
+   "What is head-of-line blocking?"
+  ],
+  "mistakes": [
+   "Saying HTTP/2 removed head-of-line blocking completely",
+   "Treating the version as a change in methods or status codes"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-02",
+  "q": "What is head-of-line blocking, and which versions suffer from it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "It is when one slow or lost item holds up everything behind it. HTTP/1.1 suffers at the request level, HTTP/2 at the TCP level (one lost packet stalls all streams), and HTTP/3 only per stream.",
+  "long": "<p>Head-of-line (HOL) blocking happens when the first item in a queue blocks the items after it.</p><ul><li><b>HTTP/1.1</b>: a slow response blocks the next request on the same connection, so browsers open parallel connections as a workaround.</li><li><b>HTTP/2</b>: streams are independent at the HTTP layer, but TCP delivers bytes in order. A lost packet holds back all later bytes on that connection, even for other streams.</li><li><b>HTTP/3</b>: QUIC keeps a separate ordering for each stream, so only the stream with the missing packet waits.</li></ul>",
+  "followups": [
+   "Why can't TCP be changed to fix this?",
+   "How do browsers work around HTTP/1.1 HOL?"
+  ],
+  "mistakes": [
+   "Confusing HOL blocking with server slowness"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-03",
+  "q": "Walk me through the TLS 1.3 handshake and its round trips.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "The client sends ClientHello with a key share, the server replies with its own key share, its certificate and a signature proving it holds the key. Both sides derive session keys. That is one round trip after TCP. The client verifies the certificate chain and host name before sending data.",
+  "long": "<p>TLS 1.3 is designed for one round trip.</p><ol><li>ClientHello: supported cipher suites, a key share (an ephemeral Diffie-Hellman public value), SNI, ALPN.</li><li>ServerHello: the chosen cipher and the server's key share. The rest is already encrypted: certificate, a signature over the handshake using the certificate's private key, and Finished.</li><li>Client: checks the certificate chain up to a trusted root, the host name and the expiry date, then sends Finished. Application data can follow.</li></ol><p>Because the key exchange is ephemeral, a later leak of the server's private key does not reveal past sessions (forward secrecy). TLS 1.2 needs two round trips for the same job.</p>",
+  "followups": [
+   "What is forward secrecy?",
+   "What is 0-RTT and what is its risk?"
+  ],
+  "mistakes": [
+   "Forgetting certificate validation",
+   "Saying TLS encrypts the host name (SNI is sent in clear unless ECH is used)"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-04",
+  "q": "What is the difference between symmetric and asymmetric encryption in TLS?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "Asymmetric (public key) crypto is used only during the handshake to agree on a secret or prove identity. Symmetric crypto (such as AES-GCM or ChaCha20-Poly1305) encrypts the actual traffic, because it is much faster.",
+  "long": "<p>Public-key cryptography solves two problems: agreeing a secret over an open network, and proving identity with a certificate. It is slow, so TLS uses it only briefly.</p><p>Once the handshake derives a shared key, both sides switch to a symmetric AEAD cipher. AEAD means encryption plus an integrity tag, so tampering is detected. This split is why HTTPS is fast enough for every request.</p><p>Indian example: like a bank giving you a one-time key over a secure call, then both of you using that key for the rest of the conversation.</p>",
+  "followups": [
+   "What is an AEAD cipher?"
+  ],
+  "mistakes": [
+   "Saying the certificate itself encrypts the traffic"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-05",
+  "q": "What is keep-alive, and why does connection reuse matter?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Keep-alive reuses one TCP (and TLS) connection for many requests. Each new connection costs round trips for TCP and TLS, so reusing it cuts latency for every request after the first.",
+  "long": "<p>Without keep-alive, every request pays for a TCP handshake and a TLS handshake, which is one or two extra round trips plus CPU for the key exchange.</p><p>HTTP/1.1 keeps connections open by default. The server signals when it closes one with <code>Connection: close</code> or an idle timeout. HTTP/2 and HTTP/3 reuse one connection for all requests to an origin by design.</p><p>In code, use one shared HTTP client with a connection pool. Creating a client per request throws the pool away.</p>",
+  "followups": [
+   "What is connection pooling?",
+   "What happens when an idle connection is closed by the server?"
+  ],
+  "mistakes": [
+   "Creating a new client for every call"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-06",
+  "q": "Why does HTTP/3 run on UDP?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "TCP's reliability and ordering are built into operating system kernels, so changing them is slow and middleboxes often interfere. QUIC implements reliability, encryption and streams in user space on top of UDP, so it can evolve, avoid cross-stream stalls and migrate between networks.",
+  "long": "<p>UDP is only a thin wrapper: it sends datagrams with no reliability. QUIC (RFC 9000) adds the missing pieces itself:</p><ul><li><b>Streams</b> with separate ordering and loss recovery, which removes TCP-level HOL blocking.</li><li><b>Encryption</b> built in, with TLS 1.3 inside the QUIC handshake.</li><li><b>Connection IDs</b> rather than the IP and port pair, so a phone switching from Wi-Fi to mobile data keeps its connection.</li></ul><p>The trade-off: some networks block or throttle UDP, so clients must fall back to HTTP/2 over TCP, and QUIC uses more CPU.</p>",
+  "followups": [
+   "What happens if UDP 443 is blocked?",
+   "What is connection migration?"
+  ],
+  "mistakes": [
+   "Saying UDP is more reliable than TCP"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-07",
+  "q": "What are ALPN and SNI, and why are they in the handshake?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "SNI tells the server which host name the client wants, so one IP can serve many certificates. ALPN lets the client and server agree on the application protocol (h2 or http/1.1) during the handshake, so no extra round trip is needed.",
+  "long": "<p>Both are TLS extensions sent in ClientHello.</p><ul><li><b>SNI</b> (Server Name Indication) carries the host name. Without it, a load balancer serving many sites on one IP could not pick the right certificate before the handshake ends.</li><li><b>ALPN</b> (RFC 7301) lists the protocols the client speaks, such as <code>h2</code> and <code>http/1.1</code>. The server picks one and the connection starts with that protocol. Without ALPN, the client would need an upgrade round trip.</li></ul><p>SNI is visible to network observers today; Encrypted Client Hello is the standard fix.</p>",
+  "followups": [
+   "What is Encrypted Client Hello?"
+  ],
+  "mistakes": [
+   "Thinking SNI is an HTTP header"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-08",
+  "q": "A client fails with a TLS error, but the site works in Chrome. How do you debug it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 3,
+  "short": "Reproduce with openssl s_client or curl -v to see the exact error. Check the certificate's expiry, its chain (missing intermediate certificate is common), the host name in SNI, and the TLS versions and ciphers the server accepts. Compare with what the client supports, and check the system clock.",
+  "long": "<p>Work from the outside in:</p><ol><li>Reproduce: <code>curl -v https://host</code> or <code>openssl s_client -connect host:443 -servername host</code>. Read the error text: expired, unknown CA, host mismatch, protocol version.</li><li>Check the chain: the server must send its intermediate certificates. Chrome can fetch missing intermediates on its own, many clients cannot, which is why it works in Chrome and fails elsewhere.</li><li>Check the host name: the certificate must cover the name you connect to, and SNI must be sent.</li><li>Check versions and ciphers: an old client may lack TLS 1.2 or 1.3 support, or a server may have dropped it.</li><li>Check the clock: a wrong system time makes valid certificates look expired.</li></ol>",
+  "followups": [
+   "What is a certificate chain?"
+  ],
+  "mistakes": [
+   "Disabling certificate verification to make it work"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-09",
+  "q": "Where should TLS terminate in a production system, and is it safe to decrypt at the load balancer?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Usually at the edge (CDN or load balancer), which handles certificates and many connections. Inside a private network, either keep plain HTTP on trusted links or re-encrypt to the service (mTLS if needed), depending on your threat model.",
+  "long": "<p>TLS termination at the edge offloads certificate handling and the CPU cost of handshakes, and lets the edge reuse connections. It is safe when the link from the edge to the service is private and controlled, such as a VPC subnet with security groups.</p><p>For stricter needs (regulated data, zero-trust networks), re-encrypt from the load balancer to the service, and use mutual TLS so each side proves its identity. The cost is more CPU and certificate management.</p><p>State your threat model: who could read the internal network, and what a leak would cost.</p>",
+  "followups": [
+   "What is mutual TLS?",
+   "How do you rotate certificates without downtime?"
+  ],
+  "mistakes": [
+   "Saying TLS is unnecessary inside a network without naming the threat model"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "http-10",
+  "q": "What happens to a request that is sent over an idle connection the server has already closed?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 3,
+  "short": "The client gets a connection reset or an empty reply on the first write or read. Good clients detect this and retry once on a new connection, but only for idempotent requests. Set the client's idle timeout below the server's.",
+  "long": "<p>Servers close idle keep-alive connections after a timeout (nginx and many load balancers default to a minute or so). A client that does not know can send a request on a dead socket.</p><ul><li>Symptom: sporadic errors such as connection reset, broken pipe or 502 from a proxy, usually right after a quiet period.</li><li>Fix: set the client's idle timeout lower than the server's, so it discards the connection first.</li><li>Retry only safe or idempotent requests (GET, or a POST that carries an idempotency key), since the server may have processed the request already.</li></ul>",
+  "followups": [
+   "Which methods are idempotent?"
+  ],
+  "mistakes": [
+   "Retrying a POST without an idempotency key"
+  ],
+  "freq": 0
+ }
+]

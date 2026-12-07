@@ -1,0 +1,256 @@
+<p class="key">Interviewers check that you can name the state (what one cell or call means), write the recurrence and the base case, and then choose between top-down memoisation and bottom-up tabulation with a reason. They also watch for the greedy shortcut that looks right and is wrong. Expect a warm-up such as climbing stairs, then one of coin change, word break or the longest common subsequence, and a question on the cost in time and memory.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Imagine planning a train journey with many changes. You work out the cheapest way to reach each station once, write the answer down, and reuse it whenever another route needs that station again. You never re-plan the same station twice. Dynamic programming is that habit applied to problems that break into smaller problems that overlap.</div>
+<div class="def"><b>Definition</b> <b>Dynamic programming</b> (DP) solves a problem by combining the answers to smaller subproblems, storing each answer so it is computed once. It needs <b>overlapping subproblems</b> (the same subproblem is reached many ways) and <b>optimal substructure</b> (the best answer is built from the best answers to the parts).</div>
+<ul>
+<li><b>Recipe:</b> define the state (what dp[i] means), write the recurrence (how dp[i] comes from earlier values), set the base cases, pick an order that fills the table, read the answer.</li>
+<li><b>Two styles:</b> top-down memoisation (recursion plus a cache) and bottom-up tabulation (a loop that fills a table). They give the same answer.</li>
+<li><b>Cost:</b> time is roughly the number of states times the work per state. Fibonacci goes from exponential to O(n) once each value is computed once.</li>
+<li><b>Greedy is not DP:</b> a locally best choice is right only when a proof says so. Coin change with coins 1, 3, 4 is a standard counter-example.</li>
+<li><b>Memory:</b> many tables need only the previous row or the last two values, so space can drop from O(n squared) to O(n).</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The state</h3><p>The state is the smallest description of a subproblem that still gives the right answer. For climbing stairs it is "the step number". For coin change it is "the amount so far". Wrong state is the most common reason a DP solution fails in an interview, so say it out loud before you write code.</p></div>
+<div><h3>The recurrence</h3><p>A formula that says how a state's answer is built from smaller states. For coin change: <b>dp[a] = min over each coin c of dp[a - c] + 1</b>. Write it in words first, then in code.</p></div>
+<div><h3>Base cases</h3><p>The answers you know without any recursion: an empty string, amount 0, a single step. Most off-by-one bugs live here. Check them before the loop.</p></div>
+<div><h3>Overlapping subproblems</h3><p>Plain recursion recomputes the same call many times. The tree of calls for fib(4) below shows fib(2) computed twice. A cache turns that tree into a line of unique calls.</p></div>
+<div><h3>Memo versus table</h3><p><b>Memo</b> (top-down) only computes states that the answer really needs, and reads like the recurrence. It can hit the recursion limit on long chains. <b>Table</b> (bottom-up) has no recursion and is usually faster in Python, but it needs the right order of filling.</p></div>
+<div><h3>Reconstructing the answer</h3><p>Sometimes the interviewer wants the actual path or the chosen words, not just the count. Walk back through the table after filling it, or store the choice in a second table. Both cost extra memory but not extra time.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+fib(4)
+  fib(3)
+    fib(2)
+      fib(1)
+      fib(0)
+    fib(1)
+  fib(2)
+    fib(1)
+    fib(0)
+@hi fib(2)
+</pre><figcaption>Figure. Plain recursion for fib(4). The highlighted fib(2) is computed twice, and the whole tree has the same few values repeated. A cache computes each once.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Every DP problem in an interview follows the same five steps. Say them in order, out loud, before you write the loop.</p>
+<ol class="steps">
+<li><b>Define the state.</b> Write one sentence: "dp[i] is the best answer for the first i items" (or for amount i, or for the substring ending at i).</li>
+<li><b>Write the recurrence.</b> Ask: how does the last decision change the answer? Each option gives one term, and dp[i] takes the best of them.</li>
+<li><b>Set the base cases.</b> The state with no items, amount 0, or an empty prefix.</li>
+<li><b>Choose the order.</b> Fill the table so every value a state needs is already known. For a 2D table, go row by row.</li>
+<li><b>Read the answer and check a small case by hand.</b> Trace two or three values before you trust the loop.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+State: dp[a] = fewest coins for amount a
+Base: dp[0] = 0
+dp[a] = min over coins c of dp[a - c] + 1
+Order: a goes from 1 up to the target
+Answer: dp[target], or -1 if unreachable
+@hi dp[a] = min over coins c
+</pre><figcaption>Figure. The same recipe for coin change. Each state looks back only at smaller amounts, so the order of filling is fixed.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>Python first. Each program below was run with <code>python3 -I</code>, and its output follows the code. Four worked problems, with the statement, the idea, the code, the output and the cost. The first one, climbing stairs, shows naive recursion, memoisation and a table side by side.</p>
+<pre><code class="sh">python3 -I dpx.py    # naive, memo and table, then the four problems</code></pre>
+
+<h3>Problem 1: Climbing stairs (LeetCode 70)</h3>
+<p><b>Statement.</b> You can climb one or two steps at a time. How many distinct ways are there to reach step n? Here <code>naive(n)</code> returns 1 for n of 0 or 1, so the count is the usual Fibonacci sequence shifted by one.</p>
+<p><b>Idea.</b> The last move is either a one-step or a two-step, so ways(n) = ways(n - 1) + ways(n - 2). Naive recursion repeats the same calls. The memoised version caches each n. The table version keeps only the last two values, which is O(1) extra memory.</p>
+<pre><code class="py">def naive(n):
+    global calls
+    calls += 1
+    if n &lt;= 1:
+        return 1
+    return naive(n - 1) + naive(n - 2)</code></pre>
+<pre><code class="py">@cache
+def memo(n):
+    if n &lt;= 1:
+        return 1
+    return memo(n - 1) + memo(n - 2)</code></pre>
+<pre><code class="py">def table(n):
+    a, b = 1, 1
+    for _ in range(n - 1):
+        a, b = b, a + b
+    return b</code></pre>
+<pre><code class="txt">naive fib(25): 121393 calls: 242785
+memo fib(25): 121393 cache misses: 26
+table fib(25): 121393</code></pre>
+<p><b>Complexity.</b> Naive: exponential, growing about 1.6 times per step (the golden ratio), so n = 40 is already slow. The run above made 242,785 calls for n = 25 and the memo made 26 cache misses. Memo: O(n) time and space. Table: O(n) time, O(1) space.</p>
+
+<h3>Problem 2: Coin change, fewest coins (LeetCode 322)</h3>
+<p><b>Statement.</b> Given coin values and an amount, return the fewest coins that add up to it, or -1 if it cannot be made. Coins are unlimited.</p>
+<p><b>Idea.</b> State: dp[a] is the fewest coins for amount a. Base: dp[0] = 0. For each amount, try every coin c that fits: dp[a] = min(dp[a - c] + 1). Fill a from 1 up to the target. Do not use greedy here: the run below shows that taking the biggest coin first gives 3 coins for amount 6 with coins 1, 3 and 4, when 2 coins (3 + 3) are possible.</p>
+<pre><code class="py">def min_coins(coins, amount):
+    INF = float("inf")
+    best = [0] + [INF] * amount
+    for a in range(1, amount + 1):
+        for c in coins:
+            if c &lt;= a and best[a - c] + 1 &lt; best[a]:
+                best[a] = best[a - c] + 1
+    return -1 if best[amount] == INF else best[amount]</code></pre>
+<pre><code class="py">def greedy_coins(coins, amount):
+    count = 0
+    for c in sorted(coins, reverse=True):
+        count += amount // c
+        amount %= c
+    return count</code></pre>
+<pre><code class="txt">coins [1,2,5] amt 11: 3
+coins [1,3,4] amt 6: 2
+greedy [1,3,4] amt 6: 3
+coins [2] amt 3: -1</code></pre>
+<p><b>Complexity.</b> O(amount x number of coins) time, O(amount) space.</p>
+
+<h3>Problem 3: Word break (LeetCode 139)</h3>
+<p><b>Statement.</b> Given a string and a dictionary of words, can the string be split into dictionary words, with each word used as many times as needed?</p>
+<p><b>Idea.</b> State: ok[i] is True if the first i characters can be split into words. Base: ok[0] is True (empty prefix). For each end position, check each word: if the word ends there and the prefix before it is splittable, set ok[end] to True. Words are tried in order; the first match is enough, so the inner loop breaks early. This is an <b>ending-index</b> DP: the state is a position in the string, and each transition is a word.</p>
+<pre><code class="py">def word_break(s, words):
+    ok = [True] + [False] * len(s)
+    for end in range(1, len(s) + 1):
+        for w in words:
+            start = end - len(w)
+            if start &gt;= 0 and ok[start] and s[start:end] == w:
+                ok[end] = True
+                break
+    return ok[len(s)]</code></pre>
+<pre><code class="txt">word break 1: True
+word break 2: False</code></pre>
+<p><b>Complexity.</b> About O(n x W x L) time for a string of length n, W words, and average word length L, because each slice comparison costs up to L. O(n) space. A trie of the dictionary can cut the W term.</p>
+
+<h3>Problem 4: Longest common subsequence (LeetCode 1143)</h3>
+<p><b>Statement.</b> Return the length of the longest sequence of characters that appears in both strings in the same order, not necessarily next to each other. Then return one such sequence.</p>
+<p><b>Idea.</b> State: dp[i][j] is the LCS length of the first i characters of a and the first j characters of b. If the characters at i and j match, the answer is dp[i-1][j-1] + 1; otherwise it is the better of dropping one character from either string. Fill a 2D table, then walk back from (m, n): on a match take the character and move diagonally; otherwise move toward the larger neighbour. The walk-back gives the actual string.</p>
+<pre><code class="py">def lcs(a, b):
+    m, n = len(a), len(b)
+    dp = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            if a[i - 1] == b[j - 1]:
+                dp[i][j] = dp[i - 1][j - 1] + 1
+            else:
+                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+    out, i, j = [], m, n
+    while i and j:
+        if a[i - 1] == b[j - 1]:
+            out.append(a[i - 1])
+            i -= 1
+            j -= 1
+        elif dp[i - 1][j] &gt;= dp[i][j - 1]:
+            i -= 1
+        else:
+            j -= 1
+    return dp[m][n], "".join(reversed(out))</code></pre>
+<pre><code class="txt">lcs: (4, 'BCBA')</code></pre>
+<p><b>Complexity.</b> O(m x n) time and space. Only the previous row is needed for the length, which cuts space to O(min(m, n)), but the walk-back needs the full table.</p>
+
+<h3>Going deeper</h3>
+<p>Some DP problems need a 2D state over intervals (matrix chain order, burst balloons). Others use a bitmask over a small set (travelling salesman with up to about 20 cities, which is 2 to the 20 states times 20). Recognise the state size first: if the state count runs into the tens of millions, memory in Python becomes the limit, and the interviewer will expect a smaller state or a different idea. The Memo class in the Design section is a generic top-down cache, which is what functools.cache does for you in one line.</p>
+
+<h2>In a real system</h2>
+<p>DP is hidden in many systems. Diff tools, including the diff behind version control, are built on longest-common-subsequence ideas (git uses the Myers algorithm, a relative of the LCS table). Spell check and fuzzy search use edit distance (Levenshtein), which is the minimum number of insertions, deletions and substitutions. Query planners in databases pick a join order by a DP over subsets of tables, a method from the System R work in 1979. Speech recognition and sequence tagging use the Viterbi algorithm, a DP over time and hidden states. Budget allocation and ad or product bundling are knapsack problems.</p>
+<p><b>Scaling.</b> A table of a million cells is fine for one request in Python. Ten thousand requests a second over long strings is not. Cache the results for repeated inputs, cut the input length (edit distance over the first 100 characters), or move the hot loop to a compiled library. Knapsack-style tables with a large capacity can be too big for memory; then approximate or use a greedy bound with a proof.</p>
+<p><b>Failure modes.</b> A DP answer can be wrong for a quiet reason: the state misses a dimension (coin change without the order, a word break without the position), or the base case is off by one. Floating-point scores in a DP can drift. A memo that is shared between tenants can leak answers.</p>
+<p><b>Monitoring.</b> For a production DP, log the input size, the number of states computed, and the time taken. A time that grows much faster than the input size usually means the state space is larger than the design assumed.</p>
+<table>
+<thead><tr><th>Problem</th><th>States</th><th>Time</th></tr></thead>
+<tbody>
+<tr><td>Climbing stairs</td><td>n</td><td>O(n)</td></tr>
+<tr><td>Coin change</td><td>amount</td><td>O(amount x coins)</td></tr>
+<tr><td>LCS / edit distance</td><td>m x n</td><td>O(m x n)</td></tr>
+<tr><td>0/1 knapsack</td><td>items x capacity</td><td>O(items x capacity)</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>For a reusable DP helper, the design is small: a cache that wraps a function, and one class per problem that holds the inputs and the table. The cache needs to key on the arguments, which is why the class below stores a tuple of them.</p>
+<figure class="dg" data-type="class"><pre>
+class Memo
+  - fn: function
+  - cache: dict
+  + call(args): value
+abstract DPProblem
+  + solve(): int
+class CoinChange
+  - coins: list
+  - amount: int
+class LCS
+  - a: str
+  - b: str
+DPProblem <|-- CoinChange
+DPProblem <|-- LCS
+</pre><figcaption>Figure. A shared base class for DP problems. The cache is separate, so one memo can serve many problems.</figcaption></figure>
+<pre><code class="py">class Memo:
+    def __init__(self, fn):
+        self.fn = fn
+        self.cache = {}
+
+    def __call__(self, *args):
+        if args not in self.cache:
+            self.cache[args] = self.fn(*args)
+        return self.cache[args]
+</code></pre>
+<pre><code class="txt">memo class fib(40): 102334155</code></pre>
+<p>The sample uses the class to memoise a recursive lambda. Two more small DP problems, run with the same care, were longest common substring (answer 4 for "ABABC" and "BABCA"), house robber (12 for [2, 7, 9, 3, 1]) and edit distance (3 for kitten to sitting).</p>
+<pre><code class="txt">longest common substring: 4
+house robber [2,7,9,3,1]: 12
+edit distance kitten/sitting: 3
+edit distance '' / 'abc': 3</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Choose it when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Brute force recursion</td><td>Tiny input, to check the idea</td><td>Exponential time</td></tr>
+<tr><td>Memoisation (top-down)</td><td>The recursion is clear; not all states are needed</td><td>Recursion depth; dict overhead</td></tr>
+<tr><td>Tabulation (bottom-up)</td><td>All states are needed; speed and memory matter</td><td>Must get the fill order right</td></tr>
+<tr><td>Greedy</td><td>A proof says the local choice is safe</td><td>Wrong when no proof exists</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with recursion, because it is the easiest to get right and it shows the recurrence. Add a cache when you see the same call twice. Switch to a table when recursion depth or speed becomes a problem. Before you use greedy, try a small counter-example: if you can find one, the greedy idea is wrong, and the DP is the answer. Say the state count and the cost per state; that is the answer interviewers want most.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: the wrong state</b> Coin change that loops over amounts with coins in the outer loop counts orderings, not combinations. Fix: write the state sentence first, and check it with a small example by hand.</div>
+<div class="trap"><b>Pitfall: greedy for coin change</b> With coins 1, 3 and 4, amount 6, greedy gives 3 coins (4 + 1 + 1), but 3 + 3 uses 2. The run above printed <code>greedy [1,3,4] amt 6: 3</code> and <code>coins [1,3,4] amt 6: 2</code>. Fix: DP, unless you can prove greedy works for the coin set.</div>
+<div class="trap"><b>Pitfall: a shared default cache</b> <code>def f(n, memo={})</code> keeps the dict across calls, so one test can read another test's answers. Fix: create the cache inside a closure or pass it in.</div>
+<div class="trap"><b>Pitfall: functools.cache on a method</b> The cache key includes self, so the cache holds every instance alive. Fix: cache a module-level function, or keep the cache on the instance.</div>
+<div class="trap"><b>Pitfall: off-by-one in the table</b> A matrix of size (m + 1) x (n + 1) is indexed with i - 1 and j - 1 for the characters. Forgetting the shift reads the wrong character or the last one. Fix: index the characters with i - 1 and keep the base row and column at 0.</div>
+<div class="trap"><b>Pitfall: recursion depth on long chains</b> A memo on n = 100,000 steps can hit the Python recursion limit (1000 by default). Fix: switch to a table, which has no recursion.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>DP needs overlapping subproblems and optimal substructure.</li>
+<li>Write the state as one sentence, then the recurrence, the base cases and the fill order.</li>
+<li>Memoisation is top-down and only computes what is needed; tabulation is bottom-up and has no recursion.</li>
+<li>Greedy is a different method; it is right only with a proof, and coin change with coins 1, 3, 4 shows the failure.</li>
+<li>Many tables reduce to the previous row or the last two values, which saves memory.</li>
+<li>To reconstruct the answer, walk back through the table or store the choices.</li>
+<li>Cost is about the number of states times the work per state.</li>
+<li>Real uses: diff, spell check (edit distance), query planning, Viterbi decoding, knapsack budgets.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between overlapping subproblems and optimal substructure?</summary><p>Overlapping subproblems means the same subproblem is reached many times, so caching helps. Optimal substructure means the best answer to the whole problem is built from best answers to its parts.</p></details>
+<details class="quiz"><summary>What is the state in climbing stairs?</summary><p>The step number reached so far. ways(n) is the count of ways to reach step n, and it depends only on ways(n - 1) and ways(n - 2).</p></details>
+<details class="quiz"><summary>What is the time complexity of naive recursive Fibonacci, and why?</summary><p>Exponential, roughly 1.6 to the power n, because each call makes two more calls and the same values are recomputed many times. Memoisation makes it O(n).</p></details>
+<details class="quiz"><summary>Why is greedy wrong for coin change with coins 1, 3 and 4 and amount 6?</summary><p>Greedy takes 4 first, then needs 1 and 1, for 3 coins in total. The optimal answer is 3 + 3, which is 2 coins. The local best choice was not the global best.</p></details>
+<details class="quiz"><summary>What is the recurrence for the longest common subsequence?</summary><p>If a[i-1] equals b[j-1], dp[i][j] = dp[i-1][j-1] + 1. Otherwise dp[i][j] = max(dp[i-1][j], dp[i][j-1]).</p></details>
+<details class="quiz"><summary>How do you reconstruct the actual LCS string?</summary><p>Start at (m, n). On a matching character, add it and move diagonally up-left. Otherwise move to whichever neighbour has the larger value. Reverse the collected characters at the end.</p></details>
+<details class="quiz"><summary>When would you choose memoisation over tabulation?</summary><p>When the recursion is the clearest way to write the recurrence and only some states are needed. Tabulation is better when every state is needed and you want speed and no recursion limit.</p></details>
+<details class="quiz"><summary>How can you reduce the memory of a 2D DP table?</summary><p>Keep only the previous row if each row depends only on the row above, as in LCS length or edit distance. For house robber, two variables are enough.</p></details>
+<details class="quiz"><summary>Why does a mutable default argument break a memo?</summary><p>The default dict is created once and shared across all calls and tests, so stale answers from earlier calls are returned. Create a new cache per problem instead.</p></details>
+<details class="quiz"><summary>What does the word break DP use as its state?</summary><p>A position in the string: ok[i] is True if the first i characters can be split into dictionary words. A word that ends at i is a transition from the position i minus its length.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/functools.html#functools.cache">functools.cache</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/sys.html#sys.getrecursionlimit">sys.getrecursionlimit</a>, Python documentation</li>
+<li><a href="https://en.wikipedia.org/wiki/Dynamic_programming">Dynamic programming</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Longest_common_subsequence">Longest common subsequence</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Levenshtein_distance">Levenshtein distance</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Change-making_problem">Change-making problem</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Knapsack_problem">Knapsack problem</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Viterbi_algorithm">Viterbi algorithm</a>, Wikipedia</li>
+<li><a href="https://dl.acm.org/doi/10.1145/582095.582099">Access path selection in a relational database management system (Selinger et al., 1979)</a>, ACM SIGMOD</li>
+<li><a href="https://leetcode.com/problems/coin-change/">Coin Change (LeetCode 322)</a>, LeetCode</li>
+<li><a href="https://leetcode.com/problems/climbing-stairs/">Climbing Stairs (LeetCode 70)</a>, LeetCode</li>
+<li><a href="https://leetcode.com/problems/longest-common-subsequence/">Longest Common Subsequence (LeetCode 1143)</a>, LeetCode</li>
+</ul>

@@ -1,0 +1,206 @@
+<p class="key">Interviewers check that you can explain what LangChain adds (a shared interface for prompts, models, parsers and retrievers, plus agents) and what it costs (abstraction, versions, harder debugging). They check that you know the current pieces: LangChain 1.0 with <code>create_agent</code>, the Runnable interface, and LangGraph for stateful flows. Expect "why use LangChain instead of calling the API directly?" as a concept question.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of standard plugs on a power board. Each part (a prompt, a model, a parser, a search step) has the same plug shape, so you can chain them with one connector and swap a part without rewiring the rest. LangChain provides those plugs for language model apps, so you do not write the glue code for every new provider or chain.</div>
+<div class="def"><b>Definition</b> LangChain is an open-source framework for building LLM applications from composable components: prompts, chat models, output parsers, retrievers and tools, joined by the Runnable interface and the pipe operator. In version 1.0 (released in October 2025) its agent entry point is <code>create_agent</code>, which runs on LangGraph.</div>
+<ul>
+<li><b>Two layers:</b> <code>langchain-core</code> holds the interfaces; provider packages (for example <code>langchain-openai</code> and <code>langchain-anthropic</code>) hold the model classes. Your app imports both.</li>
+<li><b>Runnable interface:</b> every component has <code>invoke</code>, <code>batch</code>, <code>stream</code> and async versions, so chains behave the same way.</li>
+<li><b>LCEL:</b> the pipe operator joins components into a chain; the output of one is the input of the next.</li>
+<li><b>Agents:</b> <code>create_agent</code> builds a tool-calling loop. The older <code>create_react_agent</code> in LangGraph is deprecated in favour of it.</li>
+<li><b>When to skip it:</b> a single API call, or a team that wants full control of every request. The abstraction costs something.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The Runnable</h3><p>A common shape: <code>invoke</code> for one input, <code>batch</code> for many, <code>stream</code> for tokens as they arrive. Anything that follows it can be composed, including your own functions.</p></div>
+<div><h3>Composition with pipes</h3><p><code>prompt | model | parser</code> is a chain. The result is also a Runnable, so a whole chain can sit inside a bigger one.</p></div>
+<div><h3>Components</h3><p>Prompt templates fill variables; chat models wrap a provider API; output parsers turn messages into strings or objects; retrievers fetch documents for RAG.</p></div>
+<div><h3>Tools and agents</h3><p>A Python function with a docstring and typed arguments becomes a tool. An agent calls the model, runs the tools it asks for, and loops until it answers.</p></div>
+<div><h3>LangGraph underneath</h3><p>For flows that need state, branches, loops, checkpoints or human approval, LangGraph is the lower-level graph library. <code>create_agent</code> is built on it.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Input dict -> Prompt template: fill variables
+Prompt template -> Chat model: messages
+Chat model -> Output parser: message
+Output parser -> Result: string or object
+Retriever --> Prompt template: context, for RAG
+Each box = a Runnable
+@hi Chat model
+</pre><figcaption>Figure. A chain is a set of Runnables joined by pipes; the dashed arrow is the optional retrieval step for RAG.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Pick the packages.</b> <code>langchain-core</code> for the interfaces, a provider package for the model, and <code>langchain</code> if you want <code>create_agent</code>. Pin versions; the API has changed between releases.</li>
+<li><b>Write the prompt as a template.</b> <code>ChatPromptTemplate.from_messages</code> with placeholders such as <code>{question}</code>.</li>
+<li><b>Choose a chat model.</b> A provider class, such as one from <code>langchain-openai</code> or <code>langchain-anthropic</code>. The same call works across providers, so switching is a config change.</li>
+<li><b>Join with the pipe.</b> <code>chain = prompt | model | parser</code>.</li>
+<li><b>Call it.</b> <code>invoke</code> for one input, <code>batch</code> for many, <code>stream</code> for live output. Async versions exist for servers.</li>
+<li><b>For tool use or a loop,</b> pass tools to an agent. The runtime handles the loop, and you set limits on the steps.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>This chain runs with <code>langchain-core</code> alone and no API key. A fake function stands in for the chat model, so you can see how the pipe passes the prompt through.</p>
+<pre><code class="py">from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableLambda
+
+prompt = ChatPromptTemplate.from_messages([
+    ("system", "Answer in one short sentence."),
+    ("human", "Question: {question}\nContext: {context}"),
+])
+
+def fake_model(prompt_value):
+    # Stand-in for a chat model such as ChatOpenAI or ChatAnthropic.
+    messages = prompt_value.to_messages()
+    return f"Got {len(messages)} messages, last one is from the user."
+
+chain = prompt | RunnableLambda(fake_model)
+
+print(chain.invoke({"question": "What is RAG?",
+                    "context": "RAG adds documents."}))</code></pre>
+<pre><code class="sh">Got 2 messages, last one is from the user.</code></pre>
+<p>Swapping in a real model means replacing <code>fake_model</code> with a provider class and keeping the rest. The prompt and the pipe do not change.</p>
+
+<h3>A real model and a structured result</h3>
+<p>The same chain with a provider model, and a typed result. This needs the provider package and an API key, so it is shown as a pattern, not run here:</p>
+<pre><code class="py">from pydantic import BaseModel
+from langchain_openai import ChatOpenAI  # needs an API key
+
+class Ticket(BaseModel):
+    category: str
+    urgent: bool
+
+model = ChatOpenAI(model="gpt-4o-mini")  # use the model you have access to
+structured = model.with_structured_output(Ticket)
+chain = prompt | structured
+ticket = chain.invoke({"question": "Refund not received",
+                       "context": "Order SW1042, paid twice"})</code></pre>
+<p><code>with_structured_output</code> asks the provider for a schema-shaped result, so the chain returns a <code>Ticket</code> rather than text. The same validation ideas from the structured output topic still apply.</p>
+
+<h3>An agent with <code>create_agent</code></h3>
+<p>A tool is a typed function; its docstring becomes the description the model reads. The agent runs the loop. This also needs a provider key and the <code>langchain</code> package, so it is shown as a pattern:</p>
+<pre><code class="py">from langchain.agents import create_agent
+
+def get_order_status(order_id: str) -&gt; str:
+    """Return the delivery status of one order."""
+    return "out for delivery"  # a real lookup goes here
+
+agent = create_agent(
+    model=model,  # a chat model object, as above
+    tools=[get_order_status],
+    system_prompt="You help customers check their orders.",
+)
+result = agent.invoke(
+    {"messages": [{"role": "user", "content": "Where is SW1042?"}]}
+)</code></pre>
+<p>The v1 migration guide renames the old <code>prompt</code> argument to <code>system_prompt</code>. Check the migration guide before copying older examples.</p>
+
+<h3>Going deeper</h3>
+<p>Every Runnable exposes the same methods, so a chain can be streamed, batched and traced without changes to its code. Middleware in v1 lets you add hooks around the agent loop, for example to trim messages or to check a tool call before it runs. Tracing and evaluation tools (LangSmith is LangChain's hosted product for them) show each step's inputs, outputs and timing, which matters most once a chain is complex.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Voice agent
+tier Services: API service, LangChain chains
+tier Models: Chat model provider, Embedding model
+tier Data: Vector store, Trace store
+Web app -> API service: request
+Voice agent -> API service: turn
+API service -> LangChain chains: invoke
+LangChain chains -> Chat model provider: call
+LangChain chains -> Vector store: retrieve
+LangChain chains --> Trace store: step traces
+@hi LangChain chains
+</pre><figcaption>Figure. LangChain sits inside the service; the model and the vector store are still separate systems you operate.</figcaption></figure>
+<table>
+<thead><tr><th>Package</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>langchain-core</code></td><td>Runnable interface, prompts, messages, parsers</td></tr>
+<tr><td><code>langchain</code></td><td>Agents such as <code>create_agent</code>, chains, middleware</td></tr>
+<tr><td>Provider packages</td><td>Model classes for each vendor</td></tr>
+<tr><td><code>langgraph</code></td><td>Stateful graphs, checkpoints, human approval</td></tr>
+</tbody>
+</table>
+<ul>
+<li><b>Scaling:</b> the framework adds little per request, but each step is still a network call. Batch where you can, and use async in web servers.</li>
+<li><b>Failure modes:</b> version drift between packages, a deprecated import that breaks on upgrade, retries hidden in the framework that multiply cost, and a chain whose errors are hard to read without tracing.</li>
+<li><b>Monitoring:</b> trace each chain run with inputs, outputs, latency and token use, and alert on errors per step.</li>
+</ul>
+
+<h2>Design it</h2>
+<p>The LLD view: your app depends on the Runnable interface, and each component is a class you can replace.</p>
+<figure class="dg" data-type="class"><pre>
+interface Runnable
+  + invoke(input: dict): Output
+  + batch(inputs: list): list
+  + stream(input: dict): Iterator
+class PromptTemplate
+  + from_messages(pairs: list)
+class ChatModel
+  + invoke(messages: list): Message
+class OutputParser
+  + parse(message: Message): Output
+class RetrieverStep
+  + invoke(query: str): list
+Runnable &lt;|.. PromptTemplate : implements
+Runnable &lt;|.. ChatModel : implements
+Runnable &lt;|.. OutputParser : implements
+Runnable &lt;|.. RetrieverStep : implements
+</pre><figcaption>Figure. Every component implements the same Runnable interface, which is why they chain.</figcaption></figure>
+<ul>
+<li><b>Data model:</b> inputs and outputs are dictionaries and message lists; keep your own typed models at the edge of the app.</li>
+<li><b>API:</b> your service exposes its own endpoints; LangChain stays behind them, so you can change it without changing clients.</li>
+<li><b>Skeleton:</b> a function that builds the chain once at start-up, then calls <code>invoke</code> per request.</li>
+</ul>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Provider SDK directly</td><td>One model, simple calls, full control</td><td>You write the glue and the retries</td></tr>
+<tr><td>LangChain chains</td><td>Several components to swap; RAG pipelines</td><td>Abstraction; version churn</td></tr>
+<tr><td>LangGraph</td><td>State, loops, branches, approvals</td><td>More design work up front</td></tr>
+<tr><td>LlamaIndex</td><td>Document-heavy retrieval as the main job</td><td>A second framework to learn</td></tr>
+</tbody>
+</table>
+<p>Start with the provider SDK if the app is one call. Use LangChain when you need its integrations and a shared interface across components. Move to LangGraph when the flow has state or needs a person to approve a step. Whatever you choose, pin versions and read the migration notes before an upgrade.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: copying old tutorials.</b> Import paths and argument names changed in v1 (for example <code>prompt</code> became <code>system_prompt</code>). Why it bites: the code fails at start-up or, worse, silently ignores the setting. Fix: follow the current docs and the migration guide.</div>
+<div class="trap"><b>Pitfall: retries hidden in the framework.</b> A provider call that retries inside the framework and again in your code multiplies cost and latency. Fix: find the retry settings in each layer and keep one.</div>
+<div class="trap"><b>Pitfall: a chain you cannot see.</b> A failure deep in the chain shows a generic error. Fix: turn on tracing so each step's input and output is recorded.</div>
+<div class="trap"><b>Pitfall: framework lock-in in the core logic.</b> Business rules written inside chain callbacks are hard to test. Fix: keep rules in plain functions and call them from the chain.</div>
+<div class="mine"><b>From my projects: PGRS</b> The grievance pipeline in PGRS was built with LangGraph, covering speech, image and document inputs, intent classification, translation and image verification. Interview line: "I used LangGraph because the flow had state and branches; for a single prompt, I would not add a framework." <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which step in the PGRS graph was the hardest to test, and how did you test it without calling the model? Have the answer in two sentences.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>LangChain is a framework of composable components for LLM apps.</li>
+<li>The Runnable interface gives every part invoke, batch, stream and async.</li>
+<li>LCEL uses the pipe operator to join components into chains.</li>
+<li>LangChain 1.0 (October 2025) made <code>create_agent</code> the agent entry point, built on LangGraph.</li>
+<li><code>create_react_agent</code> in LangGraph is deprecated; the migration renames <code>prompt</code> to <code>system_prompt</code>.</li>
+<li>Provider packages hold the model classes; <code>langchain-core</code> holds the interfaces.</li>
+<li><code>with_structured_output</code> returns a typed result from a chain.</li>
+<li>Skip the framework for a single API call or when you need full control.</li>
+<li>Pin versions, and trace chains to see each step.</li>
+<li>Keep business rules in plain functions, outside the framework.</li>
+</ul></div>
+<details class="quiz"><summary>What is the Runnable interface?</summary><p>A shared set of methods (invoke, batch, stream and async versions) that every LangChain component implements, so they can be chained.</p></details>
+<details class="quiz"><summary>What does the pipe operator do in LCEL?</summary><p>It joins Runnables into a chain, passing the output of each as the input of the next.</p></details>
+<details class="quiz"><summary>What is the difference between langchain-core and a provider package?</summary><p>langchain-core holds the interfaces and base classes; a provider package holds the classes for one vendor's models.</p></details>
+<details class="quiz"><summary>What does create_agent build?</summary><p>An agent: a model running a tool-calling loop until it answers. It is built on LangGraph in LangChain 1.0.</p></details>
+<details class="quiz"><summary>What changed for create_react_agent in v1?</summary><p>It is deprecated in LangGraph in favour of LangChain's create_agent, and the prompt argument is renamed system_prompt.</p></details>
+<details class="quiz"><summary>What does with_structured_output do?</summary><p>It asks the model for a result matching a schema, so the chain returns a typed object instead of text.</p></details>
+<details class="quiz"><summary>When would you skip LangChain?</summary><p>For a single model call or a team that wants full control of each request and its retries.</p></details>
+<details class="quiz"><summary>When would you move from LangChain chains to LangGraph?</summary><p>When the flow needs state, branches, loops, checkpoints or a human approval step.</p></details>
+<details class="quiz"><summary>Why is tracing important with chains?</summary><p>It shows each step's inputs, outputs and timing, so you can find which component failed or cost too much.</p></details>
+<details class="quiz"><summary>What is the risk of copying old LangChain examples?</summary><p>Import paths and argument names have changed; old code may fail or silently ignore a setting.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.langchain.com/oss/python/releases/langchain-v1">LangChain v1 release notes</a>, LangChain documentation</li>
+<li><a href="https://docs.langchain.com/oss/python/migrate/langchain-v1">Migrating to LangChain v1</a>, LangChain documentation</li>
+<li><a href="https://docs.langchain.com/oss/python/releases/langgraph-v1">LangGraph v1 release notes</a>, LangChain documentation</li>
+<li><a href="https://www.langchain.com/blog/langchain-langgraph-1dot0">LangChain and LangGraph 1.0</a>, LangChain blog</li>
+</ul>

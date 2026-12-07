@@ -1,0 +1,268 @@
+<p class="key">Interviewers check three things: that you know what each operation costs on the containers you use (a list membership test is a scan, a dict or set lookup is a hash step), that you pick the container that matches the job (queue, priority, counts, lookup), and that you can state the Big-O of your own code, including nested loops and hidden copies. Expect it as a 10-minute warm-up before a coding round, or inside one, when you say "I'll use a set here, because…".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of two ways to find a book in a library. On an open shelf you walk along and check each spine: that is a list. In a card catalogue you go straight to the drawer marked with the title: that is a dict or a set. Both work, but the walk gets slower as the shelf grows, while the catalogue stays about as fast whether the library holds 100 books or 100,000.</div>
+<div class="def"><b>Definition</b> <b>Big-O notation</b> describes how the time or memory an operation needs grows as the input size <b>n</b> grows, ignoring constant factors. <b>O(1)</b> is constant, <b>O(log n)</b> grows by one step each time n doubles, <b>O(n)</b> grows in step with n, and <b>O(n²)</b> grows with the square of n.</div>
+<ul>
+<li><b>Lists are arrays.</b> Reading or writing by index is O(1). Searching with <code>x in lst</code> is O(n). Adding or removing at the end is O(1) on average; at the front it is O(n).</li>
+<li><b>Dicts and sets are hash tables.</b> Lookup, insert and delete are O(1) <i>on average</i>. The worst case is O(n), which almost never happens with Python's built-in hashing.</li>
+<li><b>deque</b> is a double-ended queue: O(1) at both ends, which makes it the right queue for BFS and sliding windows.</li>
+<li><b>heapq</b> keeps the smallest item at the front: push and pop are O(log n), and reading the smallest is O(1).</li>
+<li><b>The habit:</b> before you write a loop, say the cost of every operation inside it. A list lookup inside a loop over n items is O(n²) in total.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Growth, not seconds</h3><p>Big-O answers "what happens when the input doubles?", not "how many milliseconds". A O(n²) loop that takes 1 ms at n = 100 takes about 100 ms at n = 1,000 and about 10 s at n = 10,000. Interviewers want the shape of the curve.</p></div>
+<div><h3>Hashing turns search into a jump</h3><p>A dict or set computes a hash of the key and goes straight to a slot. That is why <b>membership in a set</b> is O(1) on average while membership in a list is a walk. The trade: the table uses more memory than a list.</p></div>
+<div><h3>Amortised cost</h3><p>Appending to a Python list is O(1) <i>amortised</i>: most appends are cheap, and the occasional resize copies everything but happens rarely enough that the average stays constant. Say "amortised" when an interviewer asks about a single expensive call.</p></div>
+<div><h3>Right container, right end</h3><p>Queues need two ends: use <code>deque</code>. Priorities need the smallest or largest first: use <code>heapq</code>. Counts need <code>Counter</code> or a dict. Using the wrong one is the most common source of accidental O(n²).</p></div>
+<div><h3>Hidden copies</h3><p>Slicing (<code>a[1:]</code>), <code>sorted()</code> and <code>list(...)</code> all build new lists, costing O(n) each. A recursive function that slices the list on every call is O(n²) in total even though it looks clean.</p></div>
+</div>
+<figure class="ch" data-type="line" data-x="Items in the container (n)" data-y="Steps per lookup"><pre>
+x: 10, 100, 1000, 10000
+List scan (x in lst): 10, 100, 1000, 10000
+Binary search on sorted list: 4, 7, 10, 14
+Set or dict lookup: 1, 1, 1, 1
+</pre><figcaption>Figure. Illustrative numbers: steps needed to find one item. The list scan grows in step with n, binary search grows by about one step per doubling, and the hash lookup stays flat.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>CPython's list keeps spare room at the end, and it grows that spare room by a fixed fraction each time it runs out. That is why the copying cost is spread over many appends. A <code>list.insert(0, x)</code> never gets that help: every existing item must move one slot to the right, every time.</p>
+<p>Dict and set use open addressing. Collisions are resolved by probing other slots, and the table is resized when it gets too full. Python also randomises the hash of strings for each process (hash seeding), so an attacker cannot easily build keys that all collide.</p>
+
+<h2>How it works</h2>
+<p>Here is how to count the cost of a function you write in an interview, step by step.</p>
+<ol class="steps">
+<li><b>Name the input size.</b> Write "n = len(items)". If there are two inputs, name both (n and m); a graph uses vertices and edges.</li>
+<li><b>List every operation inside the loop.</b> Note the cost of each call: <code>in</code> on a list, <code>insert(0)</code>, slicing, <code>sorted</code>, dict get and set.</li>
+<li><b>Multiply nested loops.</b> A loop of n inside a loop of n is n × n steps. A loop of n that calls an O(log n) heap operation is n × log n.</li>
+<li><b>Drop constants and smaller terms.</b> 3n + 5 is O(n). n² + n is O(n²).</li>
+<li><b>Check memory too.</b> A dict of n keys uses O(n) extra space. A two-pointer scan uses O(1) extra space.</li>
+<li><b>Say best, average or worst.</b> For hash tables say "O(1) on average". For a sort say "O(n log n)".</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Outer loop = n items, each visited once
+Inner check = list scan, up to n items
+Outer loop -> Inner check: for each item
+Inner check -> Cost
+Cost = n x n steps, so O(n^2)
+Set lookup = one hash step, O(1) average
+Outer loop --> Set lookup: use a set
+@hi Cost
+</pre><figcaption>Figure. The same loop with a list inside costs n × n steps; swapping the inner list for a set brings the total back to about n.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Fix a quadratic loop with a set</h3>
+<p>This duplicate check looks the same in both versions. Only the container changes. The timing check prints <code>True</code> only when the set version is at least ten times faster on 5,000 distinct numbers (the worst case, where no duplicate is found).</p>
+<pre><code class="py">import time
+
+def has_dup_list(items):
+    seen = []
+    for x in items:
+        if x in seen:              # scans the list: O(len(seen))
+            return True
+        seen.append(x)
+    return False
+
+def has_dup_set(items):
+    seen = set()
+    for x in items:
+        if x in seen:              # hash lookup: O(1) on average
+            return True
+        seen.add(x)
+    return False
+
+data = list(range(5000))           # no duplicates: the slow case
+t0 = time.perf_counter()
+r1 = has_dup_list(data)
+t1 = time.perf_counter()
+r2 = has_dup_set(data)
+t2 = time.perf_counter()
+print("same answer:", r1 == r2)
+print("set at least 10x faster:", (t1 - t0) &gt; 10 * (t2 - t1))</code></pre>
+<pre><code class="txt">same answer: True
+set at least 10x faster: True</code></pre>
+
+<h3>Pick the container: queue, counts and priority</h3>
+<p>Each container is used for the job it is good at. The comments show the cost of the call that matters.</p>
+<pre><code class="py">from collections import deque
+import heapq
+
+q = deque([1, 2, 3])
+q.append(4)                 # O(1) at the right end
+q.popleft()                 # O(1) at the left end
+print("deque:", list(q))
+
+lst = list(range(5))
+lst.insert(0, 99)           # O(n): every item shifts right
+print("list after insert(0):", lst)
+
+h = []
+for v in [7, 2, 9, 4]:
+    heapq.heappush(h, v)    # O(log n)
+print("heap root (min):", h[0])
+print("pops:", [heapq.heappop(h) for _ in range(len(h))])
+
+counts = {}
+for w in "to be or not to be".split():
+    counts[w] = counts.get(w, 0) + 1   # O(1) average
+print("dict:", counts)</code></pre>
+<pre><code class="txt">deque: [2, 3, 4]
+list after insert(0): [99, 0, 1, 2, 3, 4]
+heap root (min): 2
+pops: [2, 4, 7, 9]
+dict: {'to': 2, 'be': 2, 'or': 1, 'not': 1}</code></pre>
+<p>Note the <code>insert(0, 99)</code> line: it works, but every item moves. In a BFS on a big graph, the same mistake with <code>pop(0)</code> turns a fast traversal into a slow one. Use <code>deque</code>.</p>
+
+<h3>Top-k and frequency with the standard library</h3>
+<p><code>Counter.most_common(k)</code> and <code>heapq.nlargest(k, ...)</code> avoid sorting the whole input when you only need a few items. The cost is O(n log k), which beats O(n log n) when k is small.</p>
+<pre><code class="py">import heapq
+from collections import Counter
+
+words = "a b a c b a d e e e e".split()
+print("Counter top 2:", Counter(words).most_common(2))
+nums = [5, 1, 9, 3, 7, 2]
+print("3 largest:", heapq.nlargest(3, nums))   # O(n log k)
+print("3 smallest:", heapq.nsmallest(3, nums))</code></pre>
+<pre><code class="txt">Counter top 2: [('e', 4), ('a', 3)]
+3 largest: [9, 7, 5]
+3 smallest: [1, 2, 3]</code></pre>
+
+<h3>Design-ready skeleton: a leaderboard</h3>
+<p>A leaderboard needs fast point updates (dict) and a fast top-k read (heap). This version keeps it simple: updates are O(1), and <code>top(k)</code> does one pass with a heap of size k.</p>
+<pre><code class="py">import heapq
+
+
+class Leaderboard:
+    def __init__(self):
+        self.points = {}        # user -&gt; total points, O(1) update
+
+    def add(self, user, pts):
+        self.points[user] = self.points.get(user, 0) + pts
+
+    def top(self, k):
+        # O(n log k): a heap of size k, not a full sort
+        best = heapq.nlargest(k, self.points.items(),
+                              key=lambda kv: kv[1])
+        return best
+
+
+board = Leaderboard()
+scores = [("asha", 40), ("ravi", 75), ("meera", 60), ("asha", 50)]
+for user, pts in scores:
+    board.add(user, pts)
+print(board.top(2))</code></pre>
+<pre><code class="txt">[('asha', 90), ('ravi', 75)]</code></pre>
+
+<h3>Measure it yourself</h3>
+<p>The standard <code>timeit</code> module runs a snippet many times and reports the best time. Use it to check a claim before you make it in an interview.</p>
+<pre><code class="sh">python3 -m timeit -s "a = list(range(10000))" "9999 in a"
+python3 -m timeit -s "s = set(range(10000))" "9999 in s"</code></pre>
+<p>The first line scans up to 10,000 items; the second does one hash lookup. Expect the second to be far faster, though the exact numbers depend on your machine.</p>
+
+<h2>In a real system</h2>
+<p>Data structure choice is mostly invisible in a web service, but it decides the latency of the hot path inside one process: a request handler, a ranking step or a batch job. The figure shows where a membership set and a top-k heap sit in a typical service.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Requests: Client app, API server
+tier Compute: Dedupe filter, Top-k ranker
+tier Data: Redis set, Postgres
+Client app -> API server: request
+API server -> Dedupe filter: check id
+Dedupe filter -> Redis set: SISMEMBER
+Top-k ranker -> Postgres: rows
+@hi Dedupe filter
+</pre><figcaption>Figure. A simplified request path: an O(1) membership check protects the handler, and a heap-based top-k keeps the ranking step cheap.</figcaption></figure>
+<p><b>How it scales.</b> One process is limited by its own CPU. An O(n²) step that is fine for 500 items becomes the bottleneck at 50,000, and the fix is almost always the data structure, not more servers. Once the data is too big for one machine, the same ideas move into the store: a Redis set, a sorted set, or an index in Postgres.</p>
+<p><b>How it fails.</b> A hidden O(n) call on the hot path shows up as latency that rises with data size, not as errors. Memory is the other failure: a set of every request id kept forever grows without limit, so use a time-bounded structure or a store with expiry.</p>
+<p><b>How you monitor it.</b> Track p95 and p99 latency per endpoint, and profile with <code>cProfile</code> or <code>py-spy</code> when latency rises with input size. A flat profile with growing time usually means a hidden quadratic step.</p>
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Thing</th><th>Rough figure</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Simple Python steps per second</td><td>about 10<sup>7</sup> to 10<sup>8</sup></td><td>Sets the budget for a 1-second limit</td></tr>
+<tr><td>Set or dict lookup</td><td>O(1) on average</td><td>The reason to convert a list to a set</td></tr>
+<tr><td>Sorting 10<sup>6</sup> ints in Python</td><td>well under a second</td><td>Sorting is rarely the bottleneck</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>10<sup>5</sup></span> × <span>10<sup>5</sup></span> = <b>10<sup>10</sup> steps</b>, far beyond a 1–2 second budget</p>
+<p class="eq"><span>10<sup>5</sup></span> × <span>log<sub>2</sub> 10<sup>5</sup> (about 17)</span> = <b>about 1.7 × 10<sup>6</sup> steps</b>, fine</p>
+<p class="fx">Set membership is O(1) on average; list membership is O(n).</p>
+
+<h2>Design it</h2>
+<p>A leaderboard is the simplest real design that uses both a dict and a heap. The class diagram shows the state and the two operations; the skeleton above is the working version.</p>
+<figure class="dg" data-type="class"><pre>
+class Leaderboard
+  - points: dict~str, int~
+  + add(user, pts): None
+  + top(k): list
+</pre><figcaption>Figure. One dict holds each user's total; top(k) reads the best k without sorting the whole table.</figcaption></figure>
+<p><b>Data model.</b> One dict from user id to total points. Each <code>add</code> is O(1). If the leaderboard must answer top(k) many times per second, keep a heap of size k alongside the dict and push on each update: that makes reads O(1) and writes O(log k).</p>
+<p><b>API.</b> <code>add(user, pts)</code> and <code>top(k)</code>. In a service these become <code>POST /scores</code> and <code>GET /leaderboard?k=10</code>.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Need</th><th>Use</th><th>Cost</th><th>Watch out</th></tr></thead>
+<tbody>
+<tr><td>Lookup by key</td><td>dict, set</td><td>O(1) average</td><td>Keys must be hashable; memory is higher</td></tr>
+<tr><td>Ordered items, index</td><td>list</td><td>index O(1); append O(1) amortised</td><td>search and insert at front are O(n)</td></tr>
+<tr><td>Queue, both ends</td><td>deque</td><td>append and pop at ends O(1)</td><td>middle index is O(n)</td></tr>
+<tr><td>Smallest or largest first</td><td>heapq</td><td>push and pop O(log n); peek O(1)</td><td>min-heap only; the list is not sorted</td></tr>
+<tr><td>Sorted order, binary search</td><td>list + bisect</td><td>search O(log n); insert O(n)</td><td>insertion shifts items</td></tr>
+</tbody>
+</table>
+<figure class="dg" data-type="tree"><pre>
+What do you do most?
+  Look up by key
+    dict or set
+  Push and pop at both ends
+    deque
+  Get the smallest or largest again and again
+    heapq
+  Keep items sorted and search them
+    list with bisect
+  Index by position, add at the end
+    list
+</pre><figcaption>Figure. Start from the operation you run most often, not from the data's shape.</figcaption></figure>
+<p><b>How to pick.</b> Name the operation that runs inside the loop, then pick the container whose cost for that operation is O(1) or O(log n). Keep the list when you need order and positions. Reach for a set or dict the moment you check membership more than once. Use a deque for any queue, and a heap when the answer needs "the smallest so far".</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: "x in list" inside a loop.</b> Each check scans the list, so n checks cost n × n steps. A 50,000-item input turns into billions of steps. <i>Fix:</i> build a set once before the loop and test against it.</div>
+<div class="trap"><b>Pitfall: pop(0) or insert(0) for a queue.</b> Removing the first item of a list shifts every other item, so each dequeue is O(n). A BFS then becomes O(n²) on a big graph. <i>Fix:</i> use <code>collections.deque</code> and <code>popleft()</code>.</div>
+<div class="trap"><b>Pitfall: "dict lookup is always O(1)".</b> It is O(1) on average. Keys must also be hashable and must not change after insertion, so a list cannot be a dict key (it raises TypeError), while a tuple of numbers can. <i>Fix:</i> convert to a tuple, or use a frozen key.</div>
+<div class="trap"><b>Pitfall: heapq as a max-heap or a sorted list.</b> heapq is a min-heap, and its list is only partly ordered. Iterating over it does not give sorted output. <i>Fix:</i> push negated values for a max-heap, and call <code>sorted()</code> or <code>heappop</code> repeatedly when you need order.</div>
+<div class="trap"><b>Pitfall: slicing inside recursion or a loop.</b> <code>nums[1:]</code> copies the list. A recursive sum that slices on every call is O(n²). <i>Fix:</i> pass an index, <code>(nums, i)</code>, instead of a new list.</div>
+<div class="trap"><b>Pitfall: building strings with += in a loop.</b> CPython sometimes makes this in-place, but the rule is not guaranteed and other implementations may copy every time. <i>Fix:</i> collect pieces in a list and call <code>"".join(parts)</code> once.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Big-O describes growth with input size n, not seconds.</li>
+<li>List <code>in</code> and <code>insert(0)</code> are O(n); index access and append are O(1).</li>
+<li>Dict and set lookups are O(1) on average, which makes them the default for membership and counting.</li>
+<li>Use <code>deque</code> for queues: O(1) at both ends.</li>
+<li>Use <code>heapq</code> for smallest-first work: push and pop O(log n); it is a min-heap only.</li>
+<li>Nested loops multiply costs; hidden copies (slicing, sorted, list()) cost O(n) each.</li>
+<li>Name the operation inside the loop, then choose the container whose cost fits.</li>
+</ul></div>
+
+<details class="quiz"><summary>What is the cost of "x in some_list" and why?</summary><p>O(n) on average and in the worst case, because Python compares x with the items one by one until it finds a match or reaches the end.</p></details>
+<details class="quiz"><summary>Why is a set membership test O(1) on average?</summary><p>A set uses a hash table: it computes the hash of x and jumps to the slot where x would be. Collisions are rare, so the work does not grow with the size of the set.</p></details>
+<details class="quiz"><summary>What is the worst case for a dict lookup?</summary><p>O(n), when many keys collide into the same slots. With Python's hashing this is very rare, but "O(1) on average" is the correct claim.</p></details>
+<details class="quiz"><summary>Why use deque instead of list for a BFS queue?</summary><p>list.pop(0) shifts every item and costs O(n). deque.popleft() removes from the front in O(1).</p></details>
+<details class="quiz"><summary>What does heapq give you, and what does it not?</summary><p>It gives push and pop of the smallest item in O(log n) and peeking at the smallest in O(1). It is a min-heap, and the underlying list is not fully sorted.</p></details>
+<details class="quiz"><summary>How do you get the 3 largest items fast?</summary><p>heapq.nlargest(3, items). It is O(n log k) with k = 3, so close to one pass over the data. Sorting the whole list would be O(n log n).</p></details>
+<details class="quiz"><summary>What is the cost of list.append, and what is amortised?</summary><p>O(1) amortised. Occasionally the list resizes and copies everything, but the spare capacity grows by a fixed fraction, so the average cost per append stays constant.</p></details>
+<details class="quiz"><summary>Why is slicing a list in a recursive function a problem?</summary><p>Each slice copies the rest of the list, costing O(n) per call. Over n calls that is O(n²). Pass an index instead.</p></details>
+<details class="quiz"><summary>What happens if you try to use a list as a dict key?</summary><p>Python raises TypeError, because a list is mutable and unhashable. A tuple of the same items works if they are hashable.</p></details>
+<details class="quiz"><summary>How does Counter.most_common(k) work for a small k?</summary><p>Internally it uses heapq.nlargest when k is given, so the cost is O(n log k) rather than sorting all the counts.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://wiki.python.org/moin/TimeComplexity">TimeComplexity</a>, Python wiki (CPython operation costs)</li>
+<li><a href="https://docs.python.org/3/library/stdtypes.html">Built-in types: list, dict, set</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/collections.html">collections: deque and Counter</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/heapq.html">heapq: heap queue algorithm</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/howto/sorting.html">Sorting HOW TO (Timsort)</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/timeit.html">timeit: measure execution time</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/reference/datamodel.html#object.__hash__">Data model: __hash__ and hashable objects</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/using/cmdline.html#envvar-PYTHONHASHSEED">PYTHONHASHSEED</a>, Python docs (hash randomisation)</li>
+</ul>

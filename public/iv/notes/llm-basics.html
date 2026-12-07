@@ -1,6 +1,248 @@
+<p class="key">Interviewers check that you know what the model really receives and returns: text is cut into tokens, the model predicts one token at a time inside a fixed context window, and sampling settings such as temperature and top-p control how random the answer is. They also check that you know the model has no memory of its own and that its knowledge stops at training. Expect it as a 5-minute warm-up ("what happens when I send a prompt?") and then follow-ups on cost, length and hallucinations.</p>
+
 <h2>In one minute</h2>
-<p>A model predicts tokens from its context. Prompts specify work and boundaries. Sampling affects variation. Structured output still requires validation for business constraints.</p>
-<div class="ex"><b>Example</b> For receipt extraction, ask for structured merchant, date, and amount fields. Validate types and send uncertain or inconsistent results to review.</div>
-<figure class="dg" data-type="flow"><pre>Task and context -&gt; Model generation -&gt; Schema validation -&gt; Accept or review</pre><figcaption>How lLM prompting, decoding, and structured output works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Assuming valid JSON means the extracted claims are correct.</div>
+<div class="easy"><b>In simple words</b> A phone keyboard suggests the next word from what you have typed so far. A large language model (LLM) does the same thing at a much bigger scale. It reads all the text you send, guesses the most likely next small piece of text (a <b>token</b>), adds that piece to the end, and repeats until it decides to stop. The whole answer is built one guess at a time.</div>
+<div class="def"><b>Definition</b> A large language model is a neural network trained to predict the next token given the tokens before it. Generating text means repeating that prediction, appending each chosen token, until a stop condition is met (an end token, a stop sequence, or the output limit).</div>
+<ul>
+<li><b>Tokens, not words:</b> the model works on tokens, which are pieces of words. Cost, speed and limits are all counted in tokens.</li>
+<li><b>Context window:</b> the most tokens the model can handle in one call, input and output together.</li>
+<li><b>Sampling:</b> temperature and top-p decide how the next token is picked from the model's probabilities. The same prompt can give different answers.</li>
+<li><b>No memory between calls:</b> the API is stateless. Your application must resend the conversation (or a summary of it) each time.</li>
+<li><b>Frozen knowledge:</b> the model knows what it saw in training, up to its cutoff date. Recent or private facts must come in through the prompt, a search, or a tool.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Tokens</h3><p>A <b>tokenizer</b> splits text into pieces from a fixed vocabulary, usually with byte-pair encoding (BPE). Common words are one token; rare words, numbers and many non-English scripts take several. As a rough rule for English, one token is about four characters, or about three-quarters of a word.</p></div>
+<div><h3>Context window</h3><p>Everything the model can look at in one call: system prompt, earlier turns, retrieved documents, the user's question and the answer being written. If the input is longer than the window, the request fails or the oldest text is cut, depending on the API. Work out the room left for output before you send.</p></div>
+<div><h3>Next-token prediction</h3><p>For each step the network produces a score (a <b>logit</b>) for every token in the vocabulary. A <b>softmax</b> turns the scores into probabilities that add up to 1. The model does not look up facts in a table; the answer comes out of the weights it learned.</p></div>
+<div><h3>Temperature and top-p</h3><p><b>Temperature</b> divides the scores before the softmax: low values make the top choice dominate, high values flatten the spread. <b>Top-p</b> (nucleus sampling) keeps the smallest set of tokens whose probabilities add up to p, and samples only from that set. Temperature 0 is close to "always pick the top token", but providers do not promise bit-identical output.</p></div>
+<div><h3>Stateless calls</h3><p>Each request stands alone. A chatbot "remembers" because the application sends the earlier messages again. That makes every extra turn cost more input tokens and more time before the first word appears.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Prompt -> Tokenizer: text to token IDs
+Tokenizer -> Model: one forward pass
+Model -> Sampler: score for every token
+Sampler -> Output: pick one token
+Output --> Model: append and repeat
+Sampler = temperature, top-p, stop rules
+@hi Sampler
+</pre><figcaption>Figure. Generation is a loop. The model scores every possible next token, the sampler picks one, and the choice becomes part of the input for the next step.</figcaption></figure>
+
+<p>The sampler changes the answer without changing the model. The chart uses illustrative logits for the start of "The sky is ...", which after the softmax give these probabilities.</p>
+<figure class="ch" data-type="bar" data-x="Next token" data-y="Probability"><pre>
+x: blue, clear, grey, falling
+T=0.2: 0.99, 0.01, 0.00, 0.00
+T=1.0: 0.64, 0.24, 0.09, 0.03
+T=2.0: 0.46, 0.28, 0.17, 0.10
+</pre><figcaption>Figure. Low temperature piles the probability on "blue"; high temperature spreads it out (illustrative logits 3, 2, 1, 0).</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens to one request, step by step.</p>
+<ol class="steps">
+<li><b>Tokenize the input.</b> The system prompt, history, retrieved text and question are turned into a list of token IDs. The provider reports the count back as <code>input_tokens</code> (or a similar field).</li>
+<li><b>Check the budget.</b> Input tokens plus the requested <code>max_tokens</code> must fit in the context window. Good applications check this before sending, not after a failed call.</li>
+<li><b>Run the network.</b> The model turns the token IDs into vectors, runs them through its layers and produces a score for every token in the vocabulary (see the transformers page for how the layers work).</li>
+<li><b>Turn scores into probabilities.</b> The softmax converts the scores into probabilities. Temperature is applied here.</li>
+<li><b>Apply the filters and pick.</b> Top-k or top-p limits the candidates, then one token is sampled.</li>
+<li><b>Append and repeat.</b> The new token joins the input and the loop runs again, until an end token, a stop sequence or <code>max_tokens</code> ends it. The response reports why it stopped, for example <code>end_turn</code> or <code>max_tokens</code>.</li>
+</ol>
+
+<h3>Going deeper</h3>
+<p>Generating token by token would repeat a lot of work, because each step re-reads the whole input. Inference servers avoid this with a <b>KV cache</b>: the keys and values computed for earlier tokens are kept in GPU memory and reused. The first pass over the prompt is the <b>prefill</b>; the token-by-token phase is the <b>decode</b>. Prefill cost grows with the prompt, so long prompts raise <i>time to first token</i>. Decode speed is limited by memory reads, so it shows up as tokens per second.</p>
+<p class="eq"><span>KV cache bytes</span> ≈ <b>2</b> × <span>layers</span> × <span>KV heads</span> × <span>head size</span> × <span>tokens</span> × <span>bytes per value</span></p>
+<p>For an illustrative 32-layer model with 8 KV heads, head size 128, 4,096 tokens and 2-byte values: 2 × 32 × 8 × 128 × 4,096 × 2 = 536,870,912 bytes, which is 512 MiB for one conversation.</p>
+
+<h2>Hands-on</h2>
+<p>This script is standard-library Python. It shows what temperature does to the probabilities and how top-p filters the choices. Run it with <code>python3 sampling.py</code>.</p>
+<pre><code class="py">import math, random
+
+def softmax(logits, temperature=1.0):
+    scaled = [z / temperature for z in logits]
+    m = max(scaled)                      # subtract the max for stability
+    exps = [math.exp(z - m) for z in scaled]
+    total = sum(exps)
+    return [e / total for e in exps]
+
+vocab = ["blue", "clear", "grey", "falling"]
+logits = [3.0, 2.0, 1.0, 0.0]            # model scores after "The sky is"
+
+for t in (0.2, 1.0, 2.0):
+    probs = softmax(logits, t)
+    print(f"T={t}:", {w: round(p, 3) for w, p in zip(vocab, probs)})
+
+def sample_top_p(probs, p=0.9, rng=random.Random(42)):
+    ranked = sorted(range(len(probs)), key=lambda i: -probs[i])
+    kept, total = [], 0.0
+    for i in ranked:
+        kept.append(i)
+        total += probs[i]
+        if total &gt;= p:
+            break
+    r = rng.random() * total
+    for i in kept:
+        r -= probs[i]
+        if r &lt;= 0:
+            return vocab[i]
+    return vocab[kept[-1]]
+
+probs = softmax(logits, 1.0)
+print("top-p 0.9 picks:", [sample_top_p(probs) for _ in range(5)])</code></pre>
+<pre><code class="py"># Output (the seed is fixed, so the run is repeatable)
+T=0.2: {'blue': 0.993, 'clear': 0.007, 'grey': 0.0, 'falling': 0.0}
+T=1.0: {'blue': 0.644, 'clear': 0.237, 'grey': 0.087, 'falling': 0.032}
+T=2.0: {'blue': 0.455, 'clear': 0.276, 'grey': 0.167, 'falling': 0.102}
+top-p 0.9 picks: ['blue', 'blue', 'blue', 'blue', 'clear']</code></pre>
+
+<p>A real call sets the same knobs in the request body. This is the shape of an Anthropic Messages API request; check the current model name and parameter ranges in the provider's docs before you use them.</p>
+<pre><code class="json">{
+  "model": "your-model-id",
+  "max_tokens": 300,
+  "temperature": 0.2,
+  "system": "You answer grievance questions in two sentences.",
+  "messages": [
+    {"role": "user", "content": "How do I check the status of my complaint?"}
+  ]
+}</code></pre>
+
+<p>Count tokens from the response, not from the text. The response carries the usage numbers you need for cost and limits:</p>
+<pre><code class="sh"># Print input and output token counts and the stop reason from a saved response
+jq '{input: .usage.input_tokens, output: .usage.output_tokens, stop: .stop_reason}' response.json</code></pre>
+
+<h2>In a real system</h2>
+<p>An LLM call is a remote, metered, slow dependency. It sits behind your API, and the cost of each request is set by its token counts.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app
+tier Edge: API gateway
+tier Services: Prompt builder, LLM client, Output checker
+tier Provider: LLM API
+tier Data: Usage log, Response cache
+Web app -> API gateway: question
+Mobile app -> API gateway: question
+API gateway -> Prompt builder: history + question
+Prompt builder -> LLM client: messages, max_tokens
+LLM client -> LLM API: request
+LLM API --> LLM client: text + usage
+LLM client -> Output checker: validate
+LLM client -> Usage log: tokens, latency
+Response cache = repeated questions
+@hi LLM client
+</pre><figcaption>Figure. The model call is one hop in a larger request. Token counts and stop reasons come back with the answer, and they are what you log, bill and alert on.</figcaption></figure>
+
+<p>How it scales, fails and is watched:</p>
+<ul>
+<li><b>Scale:</b> cost and latency grow with input and output tokens. Trim history, summarise old turns, and keep the system prompt short and stable. Stable prefixes can be cached by providers that offer prompt caching.</li>
+<li><b>Failure:</b> rate limits, timeouts, overloaded errors and over-long inputs. Retry with backoff for transient errors, and stop retrying when the input is simply too long.</li>
+<li><b>Truncation:</b> an answer that stops at <code>max_tokens</code> is a silent bug. Check the stop reason and treat it as a failure for structured output.</li>
+<li><b>Monitor:</b> input and output tokens per feature, cost per request, time to first token, p95 latency, stop-reason counts and the error rate by provider.</li>
+</ul>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Rough value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>English text</td><td>About 4 characters or 0.75 words per token</td><td>Quick budget estimate; always confirm with usage data</td></tr>
+<tr><td>Temperature range</td><td>Anthropic 0 to 1; OpenAI 0 to 2</td><td>The same number means different things by provider</td></tr>
+<tr><td>Context window</td><td>From about 128k tokens to over 1M on current large models</td><td>Check the model card; limits change with each release</td></tr>
+<tr><td>Output vs input price</td><td>Output tokens usually cost more</td><td>Long answers dominate the bill</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Put every model call behind one client. Then the token logging, the retries and the stop-reason check live in one place, and the feature code never touches the SDK directly.</p>
+<figure class="dg" data-type="class"><pre>
+interface LLMClient
+  + complete(messages, max_tokens, temperature): Result
+class AnthropicClient
+class Result
+  + text: str
+  + input_tokens: int
+  + output_tokens: int
+  + stop_reason: str
+class ChatService
+  + answer(question, history): Result
+LLMClient <|.. AnthropicClient
+ChatService --> LLMClient : uses
+AnthropicClient ..> Result : returns
+</pre><figcaption>Figure. One interface for the model call. Swapping providers or adding logging changes one class, not every feature.</figcaption></figure>
+
+<pre><code class="py">class ChatService:
+    def __init__(self, llm: LLMClient, log):
+        self.llm = llm
+        self.log = log
+
+    def answer(self, question: str, history: list[dict]) -> str:
+        messages = history[-6:] + [{"role": "user", "content": question}]
+        res = self.llm.complete(messages, max_tokens=300, temperature=0.2)
+        self.log.record(tokens_in=res.input_tokens,
+                        tokens_out=res.output_tokens,
+                        stop=res.stop_reason)
+        if res.stop_reason == "max_tokens":
+            raise RuntimeError("answer was cut off")
+        return res.text</code></pre>
+
+<p>The usage log is a table you will want for cost reports and for debugging:</p>
+<pre><code class="sql">CREATE TABLE llm_calls (
+  id          BIGSERIAL PRIMARY KEY,
+  feature     TEXT NOT NULL,          -- which product feature made the call
+  model       TEXT NOT NULL,
+  input_tokens  INT NOT NULL,
+  output_tokens INT NOT NULL,
+  stop_reason TEXT,
+  latency_ms  INT,
+  created_at  TIMESTAMPTZ DEFAULT now()
+);</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Setting</th><th>Lower value</th><th>Higher value</th></tr></thead>
+<tbody>
+<tr><td>Temperature</td><td>Repeatable answers for extraction, classification, code</td><td>More varied wording for drafts and brainstorming, more risk of drift</td></tr>
+<tr><td><code>max_tokens</code></td><td>Cheap and fast, but risks cut-off answers</td><td>Room for long answers, more cost when the model runs long</td></tr>
+<tr><td>History kept</td><td>Cheap, but the model forgets earlier turns</td><td>Better continuity, higher token cost on every call</td></tr>
+<tr><td>Model size</td><td>Faster and cheaper for simple tasks</td><td>Better reasoning and instruction following, higher cost</td></tr>
+</tbody>
+</table>
+<p>To pick, start from the task. For a fixed-format job such as tagging a complaint, use low temperature, a small output limit and a smaller model, then test it. For open-ended writing, allow more output and a higher temperature. Whatever you choose, measure it on a test set, because intuition about temperature is often wrong.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Counting words instead of tokens.</b> A budget built on word counts underestimates cost, especially for Indian-language text and code. <i>Fix:</i> log the usage numbers from every response and set your budget alerts on them.</div>
+<div class="trap"><b>Pitfall: Expecting the model to remember last week.</b> Nothing persists between calls unless you send it. <i>Fix:</i> store the conversation, summarise old turns, and fetch what is needed for each request.</div>
+<div class="trap"><b>Pitfall: Silent truncation.</b> The answer stops mid-sentence or mid-JSON because <code>max_tokens</code> was too small. <i>Fix:</i> check the stop reason on every call and fail loudly for structured output.</div>
+<div class="trap"><b>Pitfall: Temperature 0 means "always the same".</b> Provider output can still vary a little. <i>Fix:</i> design for variation, validate outputs in code, and do not depend on exact wording.</div>
+<div class="trap"><b>Pitfall: Trusting the model for recent facts.</b> The model answers from training data, which stops at its cutoff, and it can state wrong facts fluently. <i>Fix:</i> pass current facts in the prompt or use retrieval and tools, and ask the model to say when the source does not contain the answer.</div>
+
+<div class="mine"><b>From my projects: PGRS</b> The grievance portal's dashboard API went from 90 seconds to 4 seconds on a 14M+ record dataset. The work combined database indexing with API, LLM-response and frontend caching. The LLM-response cache is the part that touches this page: a cached answer skips the model call, its tokens and its latency. <i>How to say it:</i> "Indexes fixed the slow queries; caching kept the expensive calls off the hot path, and I measured each layer." <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which layer gave the biggest share of the 90 s to 4 s gain, and what was the cache key for the LLM responses? Have the before-and-after timings for each layer ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>An LLM predicts the next token from the tokens before it and repeats that until it stops.</li>
+<li>Tokens, not words, set cost, speed and limits. About four characters per token in English.</li>
+<li>The context window holds the input and the output together.</li>
+<li>The softmax turns scores into probabilities; temperature sharpens or flattens them, top-p cuts the tail.</li>
+<li>Calls are stateless: resend history, or summarise it, every time.</li>
+<li>Knowledge stops at the training cutoff; pass current facts in or retrieve them.</li>
+<li>Check the stop reason and the usage numbers on every response.</li>
+</ul></div>
+<details class="quiz"><summary>What is a token?</summary><p>A piece of text from the model's fixed vocabulary, made by the tokenizer. Common words are one token; rare words and many non-English scripts take several. Cost and limits are counted in tokens.</p></details>
+<details class="quiz"><summary>What is the context window?</summary><p>The maximum number of tokens the model can handle in one call, counting input and output together. Anything beyond it must be cut or never sent.</p></details>
+<details class="quiz"><summary>What does temperature do?</summary><p>It divides the model's scores before the softmax. Low values make the most likely token dominate, so output is more repeatable; high values spread probability, so output is more varied.</p></details>
+<details class="quiz"><summary>What does top-p (nucleus) sampling do?</summary><p>It keeps the smallest set of most likely tokens whose probabilities add up to p, and samples only from that set. It cuts off the unlikely tail without a fixed count.</p></details>
+<details class="quiz"><summary>Why does a chatbot seem to remember earlier turns?</summary><p>The application resends the earlier messages with each request. The model itself keeps nothing between calls, so each extra turn adds input tokens.</p></details>
+<details class="quiz"><summary>Why can an LLM state a wrong fact with confidence?</summary><p>It generates the most probable continuation, not a checked answer. Its knowledge comes from training, may be out of date, and has gaps. Retrieval or tools supply checkable facts.</p></details>
+<details class="quiz"><summary>What is a KV cache and why does it matter?</summary><p>The stored keys and values of earlier tokens, kept in GPU memory so each new token does not recompute them. It speeds up generation but grows with the context length and the number of conversations in memory.</p></details>
+<details class="quiz"><summary>What is the difference between time to first token and tokens per second?</summary><p>Time to first token is the delay before the answer starts, driven mainly by reading the prompt (prefill). Tokens per second is the speed of generation (decode). Long prompts hurt the first; long answers hurt the total time.</p></details>
+<details class="quiz"><summary>How do you detect a cut-off answer?</summary><p>Check the stop reason in the response. A value such as <code>max_tokens</code> means the model ran out of output room before finishing, so the text is incomplete.</p></details>
+<details class="quiz"><summary>Why do output tokens often cost more than input tokens?</summary><p>Output is generated one token at a time, each step needing a full pass through the model, while input is processed in one pass. Providers therefore usually price output higher.</p></details>
+<details class="quiz"><summary>Why should you log token usage for every call?</summary><p>It gives real cost per feature, shows which prompts grew, catches truncation and lets you set budgets and alerts. Estimates from characters are often wrong.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/1508.07909">Sennrich, Haddow and Birch, Neural Machine Translation of Rare Words with Subword Units (byte-pair encoding)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/1904.09751">Holtzman et al., The Curious Case of Neural Text Degeneration (nucleus sampling)</a>, arXiv</li>
+<li><a href="https://huggingface.co/docs/transformers/generation_strategies">Generation strategies: temperature, top-k, top-p</a>, Hugging Face documentation</li>
+<li><a href="https://platform.openai.com/tokenizer">Tokenizer tool and guidance on tokens</a>, OpenAI</li>
+<li><a href="https://docs.anthropic.com/en/api/messages">Messages API reference (usage, stop reasons, temperature range)</a>, Anthropic</li>
+<li><a href="https://arxiv.org/abs/2307.03172">Liu et al., Lost in the Middle: How Language Models Use Long Contexts</a>, arXiv</li>
+</ul>

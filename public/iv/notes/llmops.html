@@ -1,0 +1,235 @@
+<p class="key">Interviewers check three things: that you can say where the time and the money go in one LLM call, that you know streaming makes a reply feel faster without making it finish sooner, and that you have a plan for caching, routing and provider outages. Expect it as a concept question ("how do you cut LLM latency?") or as one part of a design round for a chat or voice product.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a busy wedding kitchen. You pay for every ingredient you use, so you avoid waste. You serve each dish as soon as it is ready instead of waiting for the whole menu. You keep a pre-cooked base that many dishes share. Simple orders go to a junior cook and only hard ones to the head chef. If one supplier runs out, you call the second one. LLMOps for latency and cost is the same set of habits, applied to model calls.</div>
+<div class="def"><b>Definition</b> Latency and cost control for LLM systems means measuring how long each model call takes and what it costs, then shaping those numbers with streaming, caching, batching, routing between models and fallbacks across providers, without quietly lowering answer quality.</div>
+<ul>
+<li><b>Cost</b> is roughly input tokens times the input price, plus output tokens times the output price. Output tokens cost more and are produced one at a time, so they usually drive both the bill and the wait.</li>
+<li><b>Time to first token (TTFT)</b> is what the user feels. <b>Total time</b> is what you pay for. Streaming improves TTFT and leaves total time about the same.</li>
+<li><b>Prompt caching</b> reuses the work already done on a prompt prefix. Cached input tokens cost far less than fresh ones, so put the static parts of the prompt first.</li>
+<li><b>Routing and fallbacks:</b> send easy requests to a small, cheap model, hard ones to a large model, and try a second provider when the first one fails.</li>
+<li><b>Guard rails on every call:</b> a timeout, retries with exponential backoff and jitter, and a cap on output tokens.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Where the time goes</h3><p>A call waits in the provider's queue, then the model reads your whole prompt (the <b>prefill</b> step), then it writes the answer one token at a time (the <b>decode</b> step). Long prompts make the first wait longer. Long answers make the total time longer.</p></div>
+<div><h3>Streaming</h3><p>The provider sends tokens as they are produced, usually over server-sent events. The user sees text within a second instead of waiting for the full answer. A voice agent can start speaking from the first sentence.</p></div>
+<div><h3>Prompt caching</h3><p>The provider stores the processed prefix of your prompt for a short time. A later call with the <b>same prefix</b> reads it from the cache at a much lower price. One changed character early in the prompt breaks the match from that point on.</p></div>
+<div><h3>Semantic cache</h3><p>Your own cache: embed the user question, look for a past question that is very close, and return its stored answer with no model call. Faster and cheaper, but a near-match can give a wrong answer, so use a strict threshold and scope the cache by tenant and prompt version.</p></div>
+<div><h3>Routing and fallback</h3><p>A router picks a model by task type or by a small classifier. When a provider returns 429 (rate limited), 5xx (server error) or times out, the same request goes to a backup model or provider.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+User request -> Cache check: exact or semantic
+Cache check -> Answer: hit, no model call
+Cache check -> Router: miss
+Router -> Small model: easy task
+Router -> Large model: hard task
+Large model --> Fallback provider: on 429 or 5xx
+Small model -> Answer
+Large model -> Answer
+@hi Router
+</pre><figcaption>Figure. The cheapest path comes first: a cache hit skips the model, an easy task goes to the small model, and only failures reach the fallback.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens to one user message in a production chat service with caching, streaming and a fallback.</p>
+<ol class="steps">
+<li><b>Check the cache.</b> Look up an exact match on a hash of the normalised prompt, then optionally a semantic match. A hit returns at once and the model is never called.</li>
+<li><b>Build the prompt in a cache-friendly order.</b> Static parts first (system prompt, tool definitions, few-shot examples), then the conversation history, then the new user message.</li>
+<li><b>Call the primary model with streaming on and a timeout.</b> Forward each token to the client as it arrives, and record the time to first token.</li>
+<li><b>On a retryable error, back off and retry.</b> Retry only 429, 5xx and timeouts. Wait a random amount up to an exponentially growing cap, so many clients do not retry at the same moment.</li>
+<li><b>Fall back when retries run out.</b> Send the same request to the backup provider. Log which model answered, so cost and quality can be compared later.</li>
+<li><b>Record the numbers.</b> Input and output tokens, cache hits, TTFT, total time and cost per request, tagged by route and tenant.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: App, Cache, Primary, Backup
+@num
+App -> Cache: lookup prompt
+Cache --> App: miss
+App -> Primary: stream request, timeout 10 s
+Primary --> App: first token (TTFT)
+Primary --> App: more tokens
+== provider returns 429 ==
+App -> Primary: retry after jittered wait
+Primary --> App: 429 again
+App -> Backup: fallback request
+Backup --> App: streamed answer
+</pre><figcaption>Figure. The user sees the first token from whichever model answers first. Retries and the fallback are invisible apart from a slower first token.</figcaption></figure>
+
+<h3>Going deeper: why the prefix matters inside the model</h3>
+<p>During prefill, the model computes a key and a value vector for every input token at every layer. These are the KV cache. A cache hit at the provider means those vectors for the shared prefix are reused, so the model does not compute them again. Only the new suffix needs fresh work. That is why the cache depends on an exact prefix: the vectors for token 50 depend on tokens 1 to 49, so one changed token early in the prompt makes everything after it invalid.</p>
+<p>Two consequences to say in an interview. First, long, stable system prompts are cheap to reuse, but they only help if many requests share them. Second, the cache lives on the provider's side for a short period, so a low-traffic feature may see few hits even with a perfect prompt layout.</p>
+
+<h2>Hands-on</h2>
+<h3>Retries with jitter, then a fallback</h3>
+<p>This runs without an API key: the providers are simulated, and the primary fails about 70% of the time. Run it with <code>python3 -I</code>.</p>
+<pre><code class="py">import asyncio, random
+
+async def call_provider(name, prompt):
+    await asyncio.sleep(0.05)            # simulated network and queue
+    if name == "primary" and random.random() &lt; 0.7:
+        raise RuntimeError("429 rate limited")
+    return f"[{name}] answer to: {prompt}"
+
+async def with_fallback(prompt, providers, attempts=2, timeout=2.0):
+    for name in providers:               # providers in priority order
+        for n in range(attempts):
+            try:
+                return await asyncio.wait_for(
+                    call_provider(name, prompt), timeout)
+            except (RuntimeError, asyncio.TimeoutError) as err:
+                wait = min(8, 0.2 * 2 ** n) * random.random()  # full jitter
+                print(f"{name} failed ({err}), retry in {wait:.2f}s")
+                await asyncio.sleep(wait)
+    raise RuntimeError("all providers failed")
+
+random.seed(7)
+print(asyncio.run(with_fallback("Summarise this complaint", ["primary", "backup"])))</code></pre>
+<pre><code class="txt">primary failed (429 rate limited), retry in 0.03s
+primary failed (429 rate limited), retry in 0.03s
+[backup] answer to: Summarise this complaint</code></pre>
+<p>The cap doubles each time (0.2 s, 0.4 s, 0.8 s and so on, up to 8 s), and the random factor spreads clients out. Real SDKs have their own retry settings, but you should still set a total time budget so a slow provider cannot hold a user for a minute.</p>
+
+<h3>A cache-friendly prompt</h3>
+<p>Prompt caching matches the start of the prompt byte for byte. Keep everything that never changes at the front.</p>
+<pre><code class="py">SYSTEM = "You are a grievance assistant for a state portal."  # static
+
+def build_messages(history, user_text):
+    return [
+        {"role": "system", "content": SYSTEM},   # same bytes every call
+        *history,                                # grows slowly
+        {"role": "user", "content": user_text},  # changes, so put it last
+    ]
+
+msgs = build_messages([], "My ration card has not been updated.")
+for m in msgs:
+    print(m["role"], "-&gt;", m["content"][:40])</code></pre>
+<pre><code class="txt">system -&gt; You are a grievance assistant for a stat
+user -&gt; My ration card has not been updated.</code></pre>
+<p>The common mistake is putting a timestamp or the user's name in the system prompt. That makes the prefix different on every call, so the cache never hits.</p>
+
+<h3>The commands and settings people actually use</h3>
+<pre><code class="sh"># Measure time to first token and total time for one streamed call
+curl -N https://api.example.com/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"stream": true, "max_tokens": 300, "messages": [...]}'
+
+# Watch 429 and 5xx rates per route, from your gateway logs
+grep -E " (429|50[0-9]) " gateway.log | awk '{print $7}' | sort | uniq -c</code></pre>
+<p>Always set <code>max_tokens</code>. It caps the output cost and stops a runaway answer from holding a connection for minutes.</p>
+
+<h2>In a real system</h2>
+<p>An LLM gateway usually sits between your services and the providers. It is the one place that handles caching, routing, retries, budgets and logs, so each product team does not rebuild them.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Voice agent
+tier Gateway: LLM gateway = routing, retries, budgets
+tier Providers: Primary model, Backup model
+tier Data: Cache = Redis or vector store, Logs = tokens, cost, TTFT
+Web app -> LLM gateway: prompt
+Voice agent -> LLM gateway: prompt
+LLM gateway <-> Cache: lookup
+LLM gateway -> Primary model: stream
+LLM gateway --> Backup model: fallback
+LLM gateway --> Logs: per request
+@hi LLM gateway
+</pre><figcaption>Simplified. The gateway is the single place where caching, routing and fallbacks live, so every product gets them.</figcaption></figure>
+<p><b>How it scales.</b> The gateway is stateless, so you add instances behind a load balancer. The cache is shared. Provider rate limits are per account, so the gateway needs a token budget per tenant as well as per provider.</p>
+<p><b>How it fails.</b> A provider outage, a slow provider, a full cache, or a bad routing rule. The gateway handles the first two with timeouts and fallbacks. If the cache is down, skip it and go straight to the model: a slower, more expensive answer is better than no answer.</p>
+<p><b>How you monitor it.</b> TTFT and total time at p50 and p95, error rate by provider, cache hit rate, tokens and cost per tenant, and fallback rate. A sudden rise in fallback rate is the first sign of a provider problem.</p>
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Rough value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Chat TTFT target</td><td>Under about 1 s</td><td>Users notice a longer blank wait (rule of thumb)</td></tr>
+<tr><td>Cached input price</td><td>About a tenth of normal input (Anthropic); about half (OpenAI, many models)</td><td>Changes by provider, so check the pricing page</td></tr>
+<tr><td>Batch API price</td><td>About half, results within about a day</td><td>Good for offline jobs, not for chat</td></tr>
+<tr><td>Output speed</td><td>Often tens of tokens per second</td><td>Long answers dominate total time</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The interface your product code sees is small. Everything else lives behind it.</p>
+<figure class="dg" data-type="class"><pre>
+interface LLMClient
+  + complete(req: Request): Response
+  + stream(req: Request): Iterator
+class GatewayClient
+  - cache: Cache
+  - router: Router
+  - providers: list
+  + complete(req: Request): Response
+class Router
+  + pick(req: Request): ModelRoute
+class Cache
+  + get(key): Response
+  + put(key, value, ttl)
+LLMClient <|.. GatewayClient
+GatewayClient *-- Router
+GatewayClient o-- Cache
+</pre><figcaption>Simplified. Product code depends on one interface, so switching providers or routing rules needs no change in the product.</figcaption></figure>
+<h3>Going deeper: circuit breakers</h3>
+<p>Retries help with a brief blip. When a provider is down for minutes, retries only add load and make every user wait. A <b>circuit breaker</b> counts recent failures per provider. When the count passes a threshold, the breaker <b>opens</b>: calls skip that provider at once and go to the fallback. After a cool-down, it lets a few trial calls through (the <b>half-open</b> state). If they succeed, it closes again.</p>
+<ul>
+<li><b>Per provider and per model,</b> not one breaker for the whole gateway.</li>
+<li><b>Failure counts</b> over a sliding window, so one old error does not trip it.</li>
+<li><b>Visible state.</b> Show open breakers on the dashboard, because a fallback that runs silently for hours is a cost and quality issue.</li>
+</ul>
+
+<p>The data model is small: a request log row with <code>request_id</code>, <code>tenant_id</code>, <code>route</code>, <code>model</code>, <code>input_tokens</code>, <code>output_tokens</code>, <code>cache_hit</code>, <code>ttft_ms</code>, <code>total_ms</code> and <code>cost</code>. The API is one endpoint, <code>POST /v1/complete</code>, with a <code>stream</code> flag, and the response carries the model and cache status in headers so clients can log them.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Helps with</th><th>Costs and limits</th></tr></thead>
+<tbody>
+<tr><td>Streaming</td><td>Perceived speed, voice</td><td>Harder to validate output before showing it</td></tr>
+<tr><td>Prompt caching</td><td>Cost and prefill time on long prompts</td><td>Exact prefix match; short-lived</td></tr>
+<tr><td>Semantic cache</td><td>Repeated questions, FAQ traffic</td><td>Wrong answers on near-matches; needs an embedding call</td></tr>
+<tr><td>Small-model routing</td><td>Cost and speed on easy tasks</td><td>Quality drops if the router is wrong</td></tr>
+<tr><td>Batch API</td><td>Half price for offline work</td><td>Hours of delay; no interactive use</td></tr>
+</tbody>
+</table>
+<p>Pick by the user's wait and the cost of a wrong answer. For a chat or voice product, stream first, then cache the static prompt prefix, then route. Add a semantic cache only when you have seen real repeated questions and can test the threshold. Use the batch API for nightly jobs. Every routing change needs an evaluation set first, so you can see whether the cheaper model is quietly worse.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a changing value at the top of the prompt.</b> A timestamp, request ID or user name in the system prompt breaks the cached prefix on every call. The fix is to move variable values to the end of the prompt.</div>
+<div class="trap"><b>Pitfall: retrying everything.</b> A 400 (bad request) will fail again, and retries on a busy provider add load. Retry only 429, 5xx and timeouts, with jitter and a total time budget.</div>
+<div class="trap"><b>Pitfall: a semantic cache that returns the wrong answer.</b> "Is the refund allowed?" and "Is the refund not allowed?" look alike to an embedding. Use a strict threshold, scope by tenant and prompt version, and never cache answers that depend on user data.</div>
+<div class="trap"><b>Pitfall: judging latency by the average.</b> A 1 s average can hide a 15 s p95. Report p50 and p95 TTFT per route.</div>
+<div class="trap"><b>Pitfall: switching to a cheaper model without evaluation.</b> The bill drops and quality falls without any alert. Run your evaluation set on the new route before sending real traffic to it.</div>
+<div class="mine"><b>From my projects: PGRS</b> The state grievance portal had a dashboard that took 90 seconds to load on a 14M+ record dataset. Database indexing, caching of API responses, caching of LLM responses and frontend caching brought it to about 4 seconds, for 100k+ monthly users. In an interview, say which layer gave the biggest gain only if you measured it, and say that caching LLM output was one layer among several. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which LLM responses were cached in PGRS, how long they were kept, and what the hit rate was? Have the before and after timings for each layer ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Cost is input tokens times input price, plus output tokens times output price. Output usually drives both cost and wait.</li>
+<li>Time to first token is what the user feels. Streaming cuts it; total time stays about the same.</li>
+<li>Prompt caching matches the start of the prompt exactly, so put static content first and variable content last.</li>
+<li>A semantic cache can be wrong on near-matches. Use a strict threshold and scope it by tenant and prompt version.</li>
+<li>Retry only 429, 5xx and timeouts, with exponential backoff and jitter, and always inside a time budget.</li>
+<li>Fallbacks to a second provider handle outages; log which model answered.</li>
+<li>Route easy tasks to small models only after an evaluation set shows no quality loss.</li>
+<li>Set max output tokens on every call. Use the batch API for offline work, not for chat.</li>
+<li>An LLM gateway keeps caching, routing, retries and logs in one place.</li>
+<li>Monitor p50 and p95 TTFT, fallback rate, cache hit rate and cost per tenant.</li>
+</ul></div>
+<details class="quiz"><summary>Why is output usually more expensive than input?</summary><p>Output tokens are generated one at a time, each needing a full pass through the model, and providers price them higher than input tokens, which are read in one pass.</p></details>
+<details class="quiz"><summary>What does streaming improve, and what does it leave unchanged?</summary><p>It improves time to first token, so the user sees text early. Total time for the full answer is about the same.</p></details>
+<details class="quiz"><summary>Why does a timestamp in the system prompt hurt caching?</summary><p>Prompt caching matches the prefix exactly. A value that changes every call makes the prefix different each time, so the cache never hits.</p></details>
+<details class="quiz"><summary>What is the difference between prompt caching and a semantic cache?</summary><p>Prompt caching is done by the provider and reuses processed prefix tokens while the model still runs. A semantic cache is your own store of answers, and it skips the model call entirely for a similar question.</p></details>
+<details class="quiz"><summary>Which errors should you retry?</summary><p>Rate limits (429), server errors (5xx) and timeouts. Do not retry a 400, because the same bad request will fail again.</p></details>
+<details class="quiz"><summary>Why add jitter to exponential backoff?</summary><p>Without jitter, many clients that failed together retry together and overload the provider again. A random wait spreads the retries out.</p></details>
+<details class="quiz"><summary>What is a fallback provider, and what must you log?</summary><p>A second model or provider that takes the request when the primary fails after retries. Log which model answered, so cost and quality can be compared.</p></details>
+<details class="quiz"><summary>What is the risk of routing easy questions to a small model?</summary><p>The router may send a hard question to the small model, and quality drops without any error. Test the route on an evaluation set before using it.</p></details>
+<details class="quiz"><summary>Why should every call set max_tokens?</summary><p>It caps output cost and stops a runaway answer from holding a connection and a budget for a long time.</p></details>
+<details class="quiz"><summary>Which metrics would you put on an LLM latency dashboard?</summary><p>TTFT and total time at p50 and p95 per route, error rate and fallback rate by provider, cache hit rate, and tokens and cost per tenant.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching">Prompt caching</a>, Anthropic documentation</li>
+<li><a href="https://platform.openai.com/docs/guides/prompt-caching">Prompt caching</a>, OpenAI API guide</li>
+<li><a href="https://platform.openai.com/docs/guides/streaming-responses">Streaming responses</a>, OpenAI API guide</li>
+<li><a href="https://docs.anthropic.com/en/docs/build-with-claude/message-batches">Message Batches</a>, Anthropic documentation</li>
+<li><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries and backoff with jitter</a>, AWS Builders' Library</li>
+<li><a href="https://docs.litellm.ai/docs/routing">Routing and fallbacks</a>, LiteLLM documentation</li>
+<li><a href="https://arxiv.org/abs/2309.06180">Efficient Memory Management for Large Language Model Serving with PagedAttention</a>, Kwon et al. (vLLM paper)</li>
+</ul>

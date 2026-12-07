@@ -1,0 +1,344 @@
+[
+ {
+  "id": "js-core-01",
+  "q": "What is a closure in JavaScript, and why would you use one?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A closure is a function that keeps access to the variables of the scope where it was created, even after that outer function has returned. I use closures for private state, such as a counter or a cache, and for factories that return configured functions.",
+  "long": "<p>A function is created inside another function. The inner function refers to a variable of the outer one. When the outer function returns, the variable is not destroyed, because the inner function still refers to it. That pair of the function and its surrounding variables is a closure.</p>\n<p>Two uses matter in practice. First, private state: <code>makeCounter()</code> returns <code>inc</code> and <code>value</code>, and nothing outside can change <code>count</code> except through them. Second, memoisation: a function that keeps a <code>Map</code> in its scope and checks it before doing work.</p>\n<p>Two costs to mention. Every variable the closure refers to stays in memory while the closure is reachable, so a listener can keep a large object alive. And closures created in a loop with <code>var</code> all share one variable, which is the classic bug; <code>let</code> fixes it.</p>",
+  "followups": [
+   "Show a loop with setTimeout that prints the wrong value, and fix it",
+   "How does memoisation use a closure?"
+  ],
+  "mistakes": [
+   "Saying the closure copies the value instead of keeping the variable",
+   "Forgetting memory cost"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-02",
+  "q": "Explain how this works in JavaScript.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "this is set by how a function is called, not where it is written. A method call uses the object before the dot; call, apply or bind use the object you pass; new uses the new object; a plain call gets undefined in strict mode. Arrow functions take this from the scope around them.",
+  "long": "<p>The most useful answer is the order of the rules. First, <code>new</code> creates a new object and binds <code>this</code> to it. Second, an explicit binding with <code>call</code>, <code>apply</code> or a bound function sets <code>this</code> to the object you give. Third, a method call such as <code>obj.run()</code> sets <code>this</code> to <code>obj</code>. Otherwise the default applies: <code>undefined</code> in strict mode and the global object in sloppy mode.</p>\n<p>The trap is passing a method as a callback. <code>const f = obj.run; f()</code> is a plain call, so <code>this</code> is not <code>obj</code>. Fix it with <code>bind</code>, an arrow wrapper, or a class field arrow function.</p>\n<p>Arrow functions do not have their own <code>this</code>. They use the <code>this</code> of the scope where they are written, which is why they are good for callbacks inside methods and bad as object methods.</p>",
+  "followups": [
+   "What does an arrow function do with this inside an object literal?",
+   "What is the difference between call and apply?"
+  ],
+  "mistakes": [
+   "Saying this refers to the function itself",
+   "Using an arrow function as an object method and expecting this to be the object"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-03",
+  "q": "Explain hoisting in JavaScript.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Hoisting means the engine records declarations before it runs the code of their scope. var names exist from the start and hold undefined until their line. Function declarations are usable from the top. let and const names exist but throw a ReferenceError until their line runs.",
+  "long": "<p>Before a scope runs, the engine scans it for declarations. That is why you can call a function declared further down the file. It is also why <code>var</code> names read as <code>undefined</code> before their assignment, instead of throwing.</p>\n<p><code>let</code> and <code>const</code> are hoisted too, but the engine does not give them a value until the line runs. The time before that line is the temporal dead zone, and reading the name in that window throws. That makes bugs obvious rather than silent.</p>\n<p>Function expressions and arrow functions are not hoisted in the same way: only the variable holding them is, so calling one early fails.</p>",
+  "followups": [
+   "What is the temporal dead zone?",
+   "What are the potential issues caused by hoisting?"
+  ],
+  "mistakes": [
+   "Saying let is not hoisted at all",
+   "Assuming a function expression can be called before its line"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-04",
+  "q": "What are the differences between var, let and const?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 3,
+  "short": "var is function-scoped, can be redeclared and starts as undefined. let is block-scoped and can be reassigned but not redeclared in the same scope. const is block-scoped and cannot be reassigned, though an object it holds can still change. I use const by default, then let, and avoid var.",
+  "long": "<p>Scope is the main difference. A <code>var</code> inside an <code>if</code> block is visible to the whole function. A <code>let</code> or <code>const</code> inside a block stays in that block, which is what you usually want.</p>\n<p>Hoisting differs too: <code>var</code> is initialised to <code>undefined</code>, and <code>let</code> or <code>const</code> throw before their line runs.</p>\n<p><code>const</code> prevents rebinding, not mutation. <code>const list = []; list.push(1)</code> is valid. If you need an immutable value, use <code>Object.freeze</code>, which is shallow: nested objects can still change.</p>",
+  "followups": [
+   "Why does const not make an object immutable?",
+   "What happens with var in a for loop with timers?"
+  ],
+  "mistakes": [
+   "Saying const values cannot change at all",
+   "Using var in new code"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-05",
+  "q": "What is the difference between == and ===?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 3,
+  "short": "=== compares values and types without converting anything. == converts both sides to a common type first, so [] == false is true and null == 0 is false. I use === everywhere except a deliberate null check.",
+  "long": "<p>The comparison rules for <code>==</code> are long, but the practical result is that you cannot predict the outcome without thinking about types. Examples: <code>'1' == 1</code> is true; <code>[] == false</code> is true, because both sides become 0; <code>null == undefined</code> is true, but <code>null == 0</code> is false.</p>\n<p><code>NaN</code> is not equal to anything, including itself, so use <code>Number.isNaN</code> or <code>Object.is</code> to check it.</p>\n<p>The one case I allow is <code>value == null</code>, which matches both null and undefined in one check. Everywhere else, <code>===</code> makes the code say exactly what it means.</p>",
+  "followups": [
+   "Why is NaN not equal to NaN?",
+   "What is the difference between Object.is and ===?"
+  ],
+  "mistakes": [
+   "Using == in a condition that treats 0 and empty string as equal",
+   "Checking NaN with ==="
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-06",
+  "q": "Explain Function.prototype.bind, call and apply.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "All three set this for a function call. call takes the arguments one by one, apply takes an array, and bind returns a new function with this fixed for every later call. bind is the one you use for callbacks that must keep their object.",
+  "long": "<p><code>fn.call(obj, a, b)</code> runs <code>fn</code> now with <code>this</code> set to <code>obj</code>. <code>fn.apply(obj, [a, b])</code> does the same with an array, which was useful before the spread syntax. <code>fn.bind(obj, a)</code> does not run anything; it returns a new function that always uses <code>obj</code> and the first argument <code>a</code>.</p>\n<p>A bound function can be bound only once: calling <code>bind</code> again does not change its <code>this</code>. And <code>new</code> on a bound function ignores the bound <code>this</code>.</p>\n<p>Example use: <code>button.addEventListener('click', this.onClick.bind(this))</code> keeps <code>this</code> as the component in the handler.</p>",
+  "followups": [
+   "Write a simple bind polyfill",
+   "Why does an arrow function ignore bind?"
+  ],
+  "mistakes": [
+   "Thinking bind calls the function",
+   "Mixing up the array form of apply"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-07",
+  "q": "Explain prototypal inheritance in JavaScript.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Objects inherit from other objects. Each object has a hidden prototype link. A missing property is looked up along the chain of prototypes. A class with extends is syntax for setting up that chain, so methods are shared on the parent's prototype rather than copied to each instance.",
+  "long": "<p>Every function that can be called with <code>new</code> has a <code>prototype</code> object. An instance created with <code>new Dog()</code> has its prototype link set to <code>Dog.prototype</code>. Methods stored on that object are shared by all instances.</p>\n<p>To make <code>Dog</code> extend <code>Animal</code>, the prototype of <code>Dog.prototype</code> is set to <code>Animal.prototype</code>, usually with <code>Object.create</code>. Then <code>dog.speak()</code> walks two steps up if <code>Dog</code> does not define <code>speak</code>.</p>\n<p>The <code>class</code> keyword does exactly this under the hood, with <code>super</code> calling the parent constructor. Mention that inheritance here is delegation to an object, not copying, so changing a prototype changes every object that inherits from it.</p>",
+  "followups": [
+   "What does Object.create(proto) do?",
+   "How is a class different from a constructor function?"
+  ],
+  "mistakes": [
+   "Saying JavaScript copies methods into each object",
+   "Forgetting to reset constructor after Object.create"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-08",
+  "q": "What are the differences between ES2015 classes and ES5 constructor functions?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "They build the same prototype chain. class adds clearer syntax, a strict-mode body, a required new, super calls, and private fields with #. A constructor function is a plain function plus prototype assignments, and it can be called without new by mistake.",
+  "long": "<p>The main gain is clarity. <code>class</code> puts the constructor and the methods in one block, and methods are not enumerable, so <code>for...in</code> skips them.</p>\n<p>Behaviour differences matter in interviews. Calling a class without <code>new</code> throws. The body of a class is always strict. Class declarations are not hoisted the way function declarations are: they sit in the temporal dead zone until their line runs.</p>\n<p><code>class</code> also gives private fields (<code>#count</code>) and static blocks, which a constructor function cannot express with the same guarantees.</p>",
+  "followups": [
+   "What is a private field in a class?",
+   "Can you extend an ES5 constructor with class?"
+  ],
+  "mistakes": [
+   "Saying classes are a new object model",
+   "Calling a class without new"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-09",
+  "q": "What are the differences between Map and a plain object, and when would you use a WeakMap?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "A Map accepts any value as a key, keeps insertion order, has a size property and no inherited keys. A plain object only takes strings and symbols as keys and inherits from Object.prototype. A WeakMap holds its keys weakly, so an entry disappears when the key object is no longer used, and it cannot be iterated.",
+  "long": "<p>Use a <code>Map</code> for dictionaries, especially with user-supplied or non-string keys. It avoids collisions with built-in names such as <code>constructor</code>, and <code>map.size</code> is O(1).</p>\n<p>A <code>WeakMap</code> is for attaching data to objects you do not own: DOM nodes or request objects. Because the key is held weakly, the entry does not keep the object alive. The price is that you cannot list the entries or count them. The same idea applies to <code>WeakSet</code> for membership checks.</p>\n<p>Give an example: cache parsed data per request object in a <code>WeakMap</code>, so the cache empties itself when the request is garbage-collected.</p>",
+  "followups": [
+   "Why can you not iterate a WeakMap?",
+   "When would a Map leak memory?"
+  ],
+  "mistakes": [
+   "Saying WeakMap keys can be strings",
+   "Using a plain object as a cache keyed by user input"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-10",
+  "q": "Explain the differences between CommonJS modules and ES modules.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "CommonJS uses require and module.exports, loads synchronously at runtime, and is the default in older Node code. ES modules use import and export, are parsed statically, load asynchronously and are the standard in browsers. Node runs both: a file is ES when package.json has type module or the file ends in .mjs.",
+  "long": "<p>The loading model is the big difference. <code>require</code> is a function call that runs when the line is reached, and it returns a snapshot of <code>module.exports</code>. <code>import</code> is static: the graph of imports is known before any code runs, so tools can tree-shake unused exports and the bundler can resolve names early.</p>\n<p><code>import</code> bindings are live: an importer sees updates to an exported <code>let</code>. <code>require</code> gives a copy of the exported value at the time of the call.</p>\n<p>In Node, <code>require()</code> of an ES module became possible in recent versions, but check the version you target. Top-level <code>await</code> works only in ES modules.</p>",
+  "followups": [
+   "Can you use top-level await in CommonJS?",
+   "How does a bundler use static imports?"
+  ],
+  "mistakes": [
+   "Mixing import and require in one file without thinking",
+   "Assuming require returns live bindings"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-11",
+  "q": "Explain the potential issues caused by hoisting.",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 0,
+  "short": "Hoisting lets code read a var before its assignment and get undefined silently, and lets a function name be used before the code that defines it. The usual issues are a variable shadowed by a later var, a function that is replaced by another function with the same name, and confusing reads before assignment.",
+  "long": "<p>The problem is silence. With <code>var</code>, reading a name too early gives <code>undefined</code> instead of an error, so a bug can travel far before anyone sees it. A second <code>var</code> with the same name in the same function overwrites the first without a warning.</p>\n<p>Function declarations can collide too: two declarations with the same name in one scope, the later one wins, and code that relied on the first is broken.</p>\n<p>The fix is modern style: use <code>let</code> and <code>const</code> so an early read throws, declare each name once, and put declarations near their use. A linter rule such as no-use-before-define catches the rest.</p>",
+  "followups": [
+   "Why does let make early reads throw?",
+   "What linter rule catches use before define?"
+  ],
+  "mistakes": [
+   "Assuming hoisting only applies to functions",
+   "Declaring the same name twice in one scope"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-12",
+  "q": "What are iterators and generators, and what are they used for?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "An iterator is an object with a next() method that returns { value, done }. Any object with a Symbol.iterator method can be used in for...of and spread. A generator function written with function* returns an iterator that pauses at each yield, so it produces values lazily.",
+  "long": "<p>Iteration protocol: <code>next()</code> returns <code>{ value, done }</code>. Built-in types such as arrays, strings, Maps and Sets provide iterators, which is why <code>for...of</code> and destructuring work on them.</p>\n<p>A generator is a function that can pause. Each <code>yield</code> hands a value to the caller and suspends until the next <code>next()</code> call. That is useful for lazy sequences (paging through a large result), streams of work, and infinite ranges that should not be built in memory.</p>\n<p>Async generators (<code>async function*</code>) combine this with <code>for await...of</code>, which is how many streaming APIs expose chunks.</p>",
+  "followups": [
+   "Write a generator that yields the first n Fibonacci numbers",
+   "What is the difference between an iterator and an iterable?"
+  ],
+  "mistakes": [
+   "Calling a generator and expecting it to run to the end",
+   "Building a large array when a generator would do"
+  ],
+  "sources": [
+   {
+    "label": "GreatFrontEnd: top JavaScript interview questions",
+    "url": "https://cdn.jsdelivr.net/gh/greatfrontend/top-javascript-interview-questions@main/README.md",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-core-13",
+  "q": "Predict the output of this code and explain why.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 1,
+  "short": "It prints undefined for the plain call and the object's name for the method call. The plain call copies the function out of the object, so this is not the object. Use bind or an arrow wrapper to keep it.",
+  "long": "<pre><code class=\"js\">const user = {\n  name: 'Asha',\n  greet() { return 'hi ' + this.name; },\n};\nconst greet = user.greet;\nconsole.log(user.greet());  // hi Asha\nconsole.log(greet());       // hi undefined in sloppy mode</code></pre>\n<p>The method call sets <code>this</code> to <code>user</code>. The second call has no object before the dot, so <code>this</code> falls back to the default. In a sloppy-mode script that is the global object, which has no <code>name</code> property, so the result is <code>hi undefined</code>. In strict mode it would throw a TypeError instead.</p>",
+  "followups": [
+   "How would you fix it so greet() works?",
+   "What changes if greet is an arrow function?"
+  ],
+  "mistakes": [
+   "Expecting the copied function to keep its object"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

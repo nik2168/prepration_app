@@ -1,0 +1,235 @@
+<p class="key">Interviewers check that you know chunking decides what retrieval can find: a fact cut in half or stripped of its heading is lost before the model is even called. They expect you to name the main strategies and their trade-offs, to choose a chunk size from evidence rather than habit, and to say what metadata and index choices make a chunk findable and safe. Expect it as "how would you chunk these documents?" or "why did the answer miss a fact that is in the PDF?"</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A long manual is like a book with pages torn out. A search engine can only hand back pages, so you cut the book into pieces that are small enough to read and big enough to make sense. A piece that says "the fee is 2 percent" is useless if you cannot tell which product it belongs to. Chunking is the cutting; indexing is labelling each piece so you can find it later.</div>
+<div class="def"><b>Definition</b> Chunking splits a document into passages (chunks) that are embedded and indexed separately. Indexing stores each chunk with its vector, its text and metadata (source, section, version, access) in a searchable structure.</div>
+<ul>
+<li><b>Why it matters:</b> retrieval returns chunks, not documents. A chunk that is too big dilutes the match; one that is too small loses its context.</li>
+<li><b>Main strategies:</b> fixed size, recursive or separator-based, sentence or paragraph aware, structure aware (headings, tables, code), semantic, and parent-child.</li>
+<li><b>Key knobs:</b> size in tokens, overlap, and the separators used to split.</li>
+<li><b>Context:</b> prepend the heading or a short document summary to each chunk, so the chunk says what it is about.</li>
+<li><b>Labels:</b> source, page, section, version, date and access list. Filters and citations depend on them.</li>
+<li><b>Where it breaks:</b> tables split across chunks, scanned PDFs with broken text, and a chunk size picked once and never tested.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Fixed size</h3><p>Cut every N tokens, with an overlap of a few tokens so a sentence on the border appears in both chunks. Simple and predictable, but it cuts through sentences, lists and tables.</p></div>
+<div><h3>Recursive and sentence aware</h3><p>Try to split on the largest natural boundary first (headings, then paragraphs, then sentences), and only cut inside a sentence if the piece is still too big. Most teams start here.</p></div>
+<div><h3>Structure aware</h3><p>Use the document's own structure: Markdown or HTML headings, PDF sections, table rows, function boundaries in code. Each chunk keeps its heading path, for example "Leave policy &gt; Casual leave".</p></div>
+<div><h3>Semantic and parent-child</h3><p><b>Semantic</b> chunking starts a new chunk where the topic changes, judged by embedding distance. <b>Parent-child</b> indexes small child chunks for precise matching, and returns the larger parent section to the model for context.</p></div>
+<div><h3>Late chunking</h3><p>Embed the whole document first with a long-context model, then pool token vectors for each chunk. Each chunk vector carries context from the rest of the document. It needs an embedding model that accepts long input.</p></div>
+<div><h3>Indexing and metadata</h3><p>Each chunk row holds an id, the text, the vector, the source and page, the section path, the document version and date, and the access list. Filters on these run inside the index query, and the citation uses the same fields.</p></div>
+</div>
+
+<figure class="dg" data-type="flow"><pre>
+Raw file: PDF, HTML, DOCX
+Parse: extract text, tables, headings -> Clean text
+Clean text -> Split: structure, then size limit
+Split -> Add context: heading path, doc title
+Add context -> Embed: one vector per chunk
+Embed -> Index: vector + text + metadata
+Re-index: changed file -> delete old chunks
+@hi Split
+</pre><figcaption>Figure. Each step can lose information. Parsing and splitting cause most of the losses in real corpora.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Parse.</b> Convert the file to text while keeping structure: headings as headings, tables as rows, page numbers as metadata. Check the output by eye on three real files, because a bad parse is the most common hidden fault.</li>
+<li><b>Choose a split rule.</b> Prefer the document's own boundaries. Split by heading first, then by paragraph, then by sentence, and only then by a token limit.</li>
+<li><b>Set the size.</b> Pick a target in tokens (a few hundred is common) and an overlap (about one sentence, or 10 to 20 percent). Keep each chunk under the embedding model's input limit.</li>
+<li><b>Keep the context.</b> Prefix each chunk with its heading path and document title, so the chunk makes sense alone. Store the same path as metadata.</li>
+<li><b>Attach metadata.</b> Source id, page, section, version, date, tenant and access list. Decide now which fields you will filter on.</li>
+<li><b>Embed and index.</b> Embed in batches, store the embedding model name with the index, and build the approximate index.</li>
+<li><b>Test the split.</b> Look at chunks for ten real questions: does the right fact sit in one chunk, with its label? If not, change the split before you change anything else.</li>
+<li><b>Maintain.</b> When a file changes, delete its old chunks and insert the new ones in one step, so a query never sees both.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>Two splitters in pure Python: fixed size with overlap, and sentence aware. The same policy text shows where each one cuts a fact in half.</p>
+<pre><code class="py">import re
+
+def chunk_by_words(text: str, size: int = 12, overlap: int = 3) -> list[str]:
+    words = text.split()
+    step = size - overlap
+    return [" ".join(words[i:i + size]) for i in range(0, len(words), step)]
+
+def chunk_by_sentences(text: str, max_words: int = 12) -> list[str]:
+    chunks, current = [], []
+    for sentence in re.split(r"(?&lt;=[.!?])\s+", text.strip()):
+        if current and len((" ".join(current + [sentence])).split()) &gt; max_words:
+            chunks.append(" ".join(current))
+            current = []
+        current.append(sentence)
+    if current:
+        chunks.append(" ".join(current))
+    return chunks
+
+doc = ("Leave policy. Employees get 12 casual leaves each calendar year. "
+       "Unused casual leaves do not carry over to the next year. "
+       "Sick leave is separate and needs a doctor note after 3 days.")
+
+print("fixed-size words:")
+for c in chunk_by_words(doc):
+    print(" -", c)
+print("sentence-aware:")
+for c in chunk_by_sentences(doc):
+    print(" -", c)</code></pre>
+<p>Output:</p>
+<pre><code class="txt">fixed-size words:
+ - Leave policy. Employees get 12 casual leaves each calendar year. Unused casual
+ - year. Unused casual leaves do not carry over to the next year.
+ - the next year. Sick leave is separate and needs a doctor note
+ - a doctor note after 3 days.
+sentence-aware:
+ - Leave policy. Employees get 12 casual leaves each calendar year.
+ - Unused casual leaves do not carry over to the next year.
+ - Sick leave is separate and needs a doctor note after 3 days.</code></pre>
+<p>The fixed-size splitter cuts "Unused casual" from "leaves", so a query about carry-over may match a chunk that has only half the rule. The sentence splitter keeps each rule whole. Both are toy versions: real splitters also count tokens, not words.</p>
+<p>A metadata table for chunks in Postgres:</p>
+<pre><code class="sql">CREATE TABLE chunk (
+  id         bigserial PRIMARY KEY,
+  doc_id     text NOT NULL,
+  doc_version int NOT NULL,
+  tenant_id  text NOT NULL,
+  section    text,            -- e.g. 'Leave policy &gt; Casual leave'
+  page       int,
+  body       text NOT NULL,
+  embedding  vector(1536)
+);
+CREATE INDEX chunk_tenant_idx ON chunk (tenant_id);
+DELETE FROM chunk WHERE doc_id = 'leave-policy' AND doc_version &lt; 7;</code></pre>
+<p>Commands that help you inspect a split: <code>wc -w</code> for a rough word count per chunk, and a script that prints each chunk with its length, so you can see outliers before you embed.</p>
+
+<h2>In a real system</h2>
+<p>Chunking runs in the ingest worker, away from the user. Its output is the index that every answer depends on, so it needs its own tests and its own version number.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Sources: Uploaded PDFs, Web pages, Database rows
+tier Ingest: Parser, Chunker, Embedder
+tier Data: Chunk table with vectors, Object store
+Uploaded PDFs -> Parser: read
+Web pages -> Parser: fetch and read
+Database rows -> Chunker: export rows
+Parser -> Chunker: clean text with headings
+Chunker -> Embedder: chunks with context
+Embedder -> Chunk table with vectors: upsert
+Parser -> Object store: keep original
+@hi Chunker
+</pre><figcaption>Figure. Simplified. Keep the original file, so you can re-chunk when the strategy changes.</figcaption></figure>
+<ul>
+<li><b>Re-chunking is a migration.</b> A new strategy means a new index version. Build it beside the old one, run the test set on both, then switch. Do not change chunks in place.</li>
+<li><b>Failures:</b> a parser that drops a table row is silent. Count pages and characters per file, and alert when a file's text is far shorter than its page count suggests.</li>
+<li><b>Scale:</b> embedding is the slow and costly step, so batch requests, skip unchanged files by hash, and keep the chunk text with the vector so you never re-parse to get it back.</li>
+<li><b>Limits:</b> each embedding model has an input limit (the OpenAI text-embedding-3 models accept up to 8,191 tokens per input). A chunk must stay well under it.</li>
+<li><b>Monitoring:</b> chunk count per document, length distribution, and the share of answers whose top chunk came from a document with a parse warning.</li>
+</ul>
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Item</th><th>Typical value or rule</th></tr></thead>
+<tbody>
+<tr><td>Chunk size</td><td>a few hundred tokens; test 2 or 3 sizes</td></tr>
+<tr><td>Overlap</td><td>about one sentence, or 10 to 20 percent</td></tr>
+<tr><td>Embedding input limit</td><td>8,191 tokens for OpenAI text-embedding-3 models</td></tr>
+<tr><td>Vector size</td><td>1536 for text-embedding-3-small by default</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> Which document types did you index, what chunk size and overlap did you use, and how did you find the chunk size that worked? If you tested two sizes, have both recall numbers ready.</div>
+<div class="mine"><b>From my projects: PGRS</b> The WhatsApp intake pipeline on the grievance platform used RAG to route 40,000+ grievances a month to the right departments, and generated PDF complaints. Grievance messages are short and complaint documents are long, so the split and the metadata matter as much as the model. Say which fields you filtered on and how you checked that routing used the right passage. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Design it</h2>
+<p>The LLD view of ingest. The splitter is a strategy, so you can swap the rule per document type without changing the indexer.</p>
+<figure class="dg" data-type="class"><pre>
+interface Splitter
+  + split(doc: Document): list
+class HeadingSplitter
+  - max_tokens: int
+  + split(doc: Document): list
+class FixedSplitter
+  - size: int
+  - overlap: int
+  + split(doc: Document): list
+class Document
+  + doc_id: str
+  + version: int
+  + text: str
+  + sections: list
+class Chunk
+  + body: str
+  + section: str
+  + page: int
+Splitter <|.. HeadingSplitter
+Splitter <|.. FixedSplitter
+HeadingSplitter ..> Chunk : makes
+Document --> Splitter : split by
+</pre><figcaption>Figure. A splitter per document type; the indexer sees only Chunk objects.</figcaption></figure>
+<pre><code class="py">class Indexer:
+    def __init__(self, splitters: dict, embedder, store):
+        self.splitters, self.embedder, self.store = splitters, embedder, store
+
+    def ingest(self, doc, kind: str) -> int:
+        chunks = self.splitters[kind].split(doc)
+        vectors = self.embedder.embed([c.body for c in chunks])
+        self.store.replace(doc.doc_id, doc.version, chunks, vectors)
+        return len(chunks)</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Strategy</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Fixed size with overlap</td><td>plain text, a quick baseline</td><td>cuts through facts and lists</td></tr>
+<tr><td>Recursive, sentence aware</td><td>most prose documents</td><td>tuning the separators</td></tr>
+<tr><td>Structure aware</td><td>manuals, policies, Markdown, code</td><td>needs a good parser for each format</td></tr>
+<tr><td>Parent-child</td><td>precise match, full section for the answer</td><td>two stores or two levels of ids</td></tr>
+<tr><td>Semantic</td><td>long narratives with topic shifts</td><td>extra embedding calls and tuning</td></tr>
+</tbody>
+</table>
+<p>Pick by document shape. Start with structure-aware splitting plus a size limit, because it respects the author's boundaries and costs little. Add parent-child when small chunks match well but answers need more text. Use semantic chunking only when a test shows that size-based cuts miss topic changes. Whatever you choose, measure recall on a labelled test set before and after.</p>
+
+<h3>Going deeper</h3>
+<p><b>Overlap and duplicates.</b> Overlap helps a fact on a border appear whole in one chunk, but it also repeats text. Duplicate chunks take space in the index and can fill the top results with one passage. Deduplicate near-identical chunks at ingest or at retrieval.</p>
+<p><b>Context prefix.</b> Anthropic's contextual retrieval adds a short sentence to each chunk that places it in the document (for example, the company, the policy and the year). The prefix is used for embedding and for keyword search. Anthropic reported large drops in retrieval failures on its test sets, so run the same test on your data before adopting it.</p>
+<p><b>Late chunking.</b> The chunk embedding is computed after the whole document has been read, so pronouns and references ("it", "this plan") carry the right meaning. Use it when your model accepts long inputs and documents rely on earlier sections.</p>
+<p><b>Tables and scanned pages.</b> A table split by rows loses its header, so repeat the header in each chunk. For scanned PDFs, run OCR first and check the text quality; a chunk of noise will be retrieved for many questions.</p>
+
+<p><b>Count tokens, not words.</b> Words are a rough guide. A model's tokenizer splits rare words, numbers and code into several tokens, so a chunk of 300 words can be well over the target. Count with the same tokenizer as the embedding model, and keep a margin under the input limit.</p>
+<p><b>Size by question type.</b> A question about one number needs a small chunk so the number is not diluted. A question about a process ("how do I apply for a refund?") needs a whole section. One index can hold both if each chunk stores its level (chunk, section) and the retriever can return the parent when the match is a small child.</p>
+<p><b>Index choice.</b> The chunk table above is a plain relational table with a vector column. Keep the text, the labels and the vector in one place, so a filter, a delete and a re-embed each run in one transaction. Split into a separate search service only when the query load forces it.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: chunks split a fact.</b> The rule is in one chunk and its exception in the next, so the answer is wrong. Fix: split on sentence or heading boundaries and check ten real questions by hand.</div>
+<div class="trap"><b>Pitfall: chunks lose their context.</b> "It must be renewed yearly" does not say what "it" is. Fix: prefix the heading path and document title to each chunk before embedding.</div>
+<div class="trap"><b>Pitfall: tables become noise.</b> Cells are flattened into a line of numbers, and the embedding has no idea what they mean. Fix: keep rows with their header, or convert the table to a short sentence per row.</div>
+<div class="trap"><b>Pitfall: the index has both old and new versions.</b> Old chunks are not deleted on re-ingest, so answers quote a rule that was withdrawn. Fix: delete by document and version in the same transaction, and filter on the current version.</div>
+<div class="trap"><b>Pitfall: chunk size chosen once.</b> A size that suits policies can be too big for FAQs. Fix: test two or three sizes per document type, and record recall for each.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Retrieval returns chunks, so chunk boundaries decide what can be found.</li>
+<li>Fixed-size splitting is simple but cuts facts; sentence and structure-aware splitting keep them whole.</li>
+<li>Choose a size in tokens with a small overlap, and test two or three sizes on real questions.</li>
+<li>Prefix each chunk with its heading path so it makes sense on its own.</li>
+<li>Store metadata for filters and citations: source, page, section, version, date and access list.</li>
+<li>Parent-child and late chunking give more context; semantic chunking needs proof that it helps.</li>
+<li>Re-chunking is a migration: build a new index version, compare, and switch.</li>
+<li>Check the parser output first; a silent parse failure is the most common hidden fault.</li>
+</ul></div>
+
+<details class="quiz"><summary>What is chunking, and why do we chunk documents?</summary><p>Chunking splits a document into passages that can be embedded and retrieved separately. Models have input limits, and a search returns passages, so a small chunk gives a precise match that fits in the prompt.</p></details>
+<details class="quiz"><summary>What factors influence the right chunk size?</summary><p>The document type (policies, FAQs and code differ), the kind of question (a single fact or a whole section), the embedding model's input limit, and how many chunks fit in the prompt. Test rather than guess.</p></details>
+<details class="quiz"><summary>How do you find an ideal chunk size?</summary><p>Build a labelled set of real questions, index two or three sizes, and compare recall at k and answer quality. Pick the size that retrieves the right chunk most often without flooding the prompt.</p></details>
+<details class="quiz"><summary>What is the trade-off between large and small chunks?</summary><p>Large chunks keep context but dilute the embedding, so matches are fuzzy and more text is sent to the model. Small chunks match precisely but may lose the context needed to answer.</p></details>
+<details class="quiz"><summary>What is overlap, and why use it?</summary><p>Overlap repeats a few tokens or a sentence between neighbouring chunks, so a fact on a border appears whole in at least one of them. It costs extra storage and can produce duplicate results.</p></details>
+<details class="quiz"><summary>What is parent-child chunking?</summary><p>You index small child chunks for matching and return the larger parent section to the model. Matching is precise, and the answer has enough surrounding text.</p></details>
+<details class="quiz"><summary>What is late chunking?</summary><p>Embed the whole document with a long-context model first, then pool the token vectors for each chunk. Each chunk vector then reflects the surrounding document, unlike chunks embedded alone.</p></details>
+<details class="quiz"><summary>What metadata should each chunk store?</summary><p>Document id, version and date, source and page, section path, tenant or access list, and the embedding model name for the index. These drive filters, citations and safe re-indexing.</p></details>
+<details class="quiz"><summary>Why prefix a chunk with its heading?</summary><p>So the chunk makes sense alone. "It must be renewed yearly" is meaningless without the policy name, and the prefix gives the embedding and keyword search that context.</p></details>
+<details class="quiz"><summary>How do you change the chunking strategy safely?</summary><p>Build the new index beside the old one, run the same test set on both, and switch when recall improves. Keep the original files so you can re-chunk, and delete the old version after the switch.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.anthropic.com/news/contextual-retrieval">Introducing Contextual Retrieval</a>, Anthropic, 2024</li>
+<li><a href="https://arxiv.org/abs/2409.04701">Late Chunking: Contextual Chunk Embeddings Using Long-Context Embedding Models</a>, Günther et al., arXiv 2024</li>
+<li><a href="https://platform.openai.com/docs/guides/embeddings">Embeddings guide</a>, OpenAI docs (input limits and model dimensions)</li>
+<li><a href="https://github.com/pgvector/pgvector">pgvector: vector similarity search for Postgres</a>, pgvector project</li>
+<li><a href="https://github.com/docling-project/docling">Docling: document parsing for PDFs and office files</a>, Docling project</li>
+</ul>

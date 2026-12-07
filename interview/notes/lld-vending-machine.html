@@ -1,0 +1,290 @@
+<p class="key">Interviewers check that you see the machine as a state machine: the same button does different things in different states. They look for the State pattern in place of an if-else chain, for money kept in integers, and for a clear answer to "what happens if the user cancels, the item is sold out, or the change cannot be given?" This is a short, complete design, and a good first LLD round.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A snack machine has a few rules. Put in money, and it remembers the amount. Press a code, and if you have paid enough and the slot has stock, it drops the item and gives change. Press cancel, and you get your money back. The same button, "select", is wrong when no money is in, and the machine must say so. Each mode of the machine is a <b>state</b>, and each state knows which actions it allows.</div>
+<div class="def"><b>Definition</b> A vending machine is a <b>finite state machine</b> with a balance and an inventory. Its states (idle, has money) decide which actions (insert, select, cancel) are allowed, and each allowed action moves the machine to the next state.</div>
+<ul>
+<li><b>Money in integers.</b> Store paise (1 rupee = 100 paise), not rupees as floats. Floats cannot store 0.1 exactly, so sums drift.</li>
+<li><b>States, not flags.</b> One class per state, so each action is written once per state, and a wrong action raises an error.</li>
+<li><b>Change is computed, not stored.</b> Greedy change, largest coin first, is exact for the usual rupee coins.</li>
+<li><b>Inventory is separate.</b> A slot holds an item, a price and a quantity. The machine asks it to take one item.</li>
+<li><b>One action at a time.</b> A lock around each action stops a double press from dispensing twice.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional.</b></p>
+<ul>
+<li>Items sit in slots with codes such as A1 and B2. Each slot has a price and a quantity.</li>
+<li>The user inserts coins (in this design, ₹1, ₹2, ₹5 and ₹10). The machine shows the running balance.</li>
+<li>The user selects a slot. If the slot has stock and the balance covers the price, the item drops and the extra is returned as change.</li>
+<li>The user can cancel at any time before selecting. Cancel returns the balance in coins.</li>
+<li>An empty slot, a short balance and an invalid code each give a clear error, and nothing is lost.</li>
+<li>An operator can restock a slot and collect the cash. (The restock path is left out of the code to keep it short.)</li>
+</ul>
+<p><b>Non-functional.</b> Each action is atomic. A double tap never dispenses twice. The machine never gives out more change than the money it took.</p>
+<p><b>Out of scope.</b> Card and UPI payments (a payment method would be a strategy), coin stock for making change, networking, and the motor that drops the item.</p>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+class Machine
+  - balance: int
+  - state: VendingState
+  + insert(coin)
+  + select(code): tuple
+  + cancel(): list
+interface VendingState
+  + insert(m, coin)
+  + select(m, code)
+  + cancel(m)
+class IdleState
+class HasMoneyState
+class Inventory
+  + add(code, item, qty)
+  + take_one(code): Item
+class Slot
+  - qty: int
+class Item
+  - name: str
+  - price: int
+enum Coin
+  ONE
+  TWO
+  FIVE
+  TEN
+Machine *-- Inventory : owns
+Machine o-- VendingState : current
+VendingState &lt;|.. IdleState
+VendingState &lt;|.. HasMoneyState
+Inventory *-- Slot : holds
+Slot --&gt; Item : stocks
+Machine ..&gt; Coin : accepts
+</pre><figcaption>Figure. The machine delegates each action to its current state; the states change the balance and the state itself.</figcaption></figure>
+<p>There are two kinds of object. <b>Behaviour</b> lives in the states (<code>VendingState</code> and its two subclasses). <b>Data</b> lives in the machine, the inventory and the slots. Keeping them apart means a new state (such as "out of service") adds one class, and no data class changes.</p>
+
+<h2>Patterns used and why</h2>
+<div class="cards">
+<div><h3>State</h3><p><b>The main pattern.</b> The machine's behaviour depends on whether money is in. Without the pattern you write <code>if self.balance &gt; 0</code> in every method. With it, <code>HasMoneyState.select()</code> is the only code that runs when money is in, and <code>IdleState</code> refuses it.</p></div>
+<div><h3>Coin as an enum</h3><p><b>Closed set of values.</b> The machine accepts only the coins listed. An enum gives names, and <code>Coin.TEN.value</code> gives the paise value. A new coin is one line.</p></div>
+</div>
+<p>The transitions are small enough to draw:</p>
+<figure class="dg" data-type="flow"><pre>
+Idle = no money in
+Has money = balance above zero
+Idle -> Has money: first coin
+Has money -> Has money: more coins
+Has money -> Idle: select, dispense
+Has money -> Idle: cancel, refund
+</pre><figcaption>Figure. Only two states. Inserting more coins keeps the machine in Has money.</figcaption></figure>
+<h3>Going deeper</h3>
+<p>Each state class handles only the actions it allows, and the rest fall back to the base class, which raises. No state needs to check "am I allowed?" in every method. The base raises a clear message, so a bug in the caller shows up at once instead of silently doing nothing.</p>
+<p>Write the state table before the code. It is the best check that nothing is missing:</p>
+<table><thead><tr><th>State</th><th>Insert</th><th>Select</th><th>Cancel</th></tr></thead><tbody>
+<tr><td>Idle (balance 0)</td><td>Add coin, go to has-money</td><td>Error</td><td>Error</td></tr>
+<tr><td>Has money (balance above 0)</td><td>Add coin, stay</td><td>Dispense or error (sold out, short)</td><td>Refund, go to idle</td></tr>
+</tbody></table>
+<p><a href="https://refactoring.guru/design-patterns/state">The State pattern</a> describes the same idea with the context class holding a reference to the current state. The state changes itself, as <code>HasMoneyState.select()</code> does here, or the context changes it. Both are accepted; say which one you chose and why.</p>
+
+<h2>Code</h2>
+<p>The full program is about 150 lines and runs on Python 3.9 or later. It is split into three parts: the data, the states and change-making, and the machine with a demo.</p>
+<h3>Part 1: coins, items and inventory</h3>
+<pre><code class="py">from __future__ import annotations
+
+import threading
+from dataclasses import dataclass
+from enum import Enum
+
+
+class Coin(Enum):
+    """Values in paise (1 rupee = 100 paise), so there are no float errors."""
+    ONE = 100
+    TWO = 200
+    FIVE = 500
+    TEN = 1000
+
+
+@dataclass(frozen=True)
+class Item:
+    name: str
+    price: int          # paise
+
+
+@dataclass
+class Slot:
+    item: Item
+    qty: int
+
+
+class Inventory:
+    def __init__(self) -&gt; None:
+        self._slots: dict[str, Slot] = {}
+
+    def add(self, code: str, item: Item, qty: int) -&gt; None:
+        self._slots[code] = Slot(item, qty)
+
+    def get(self, code: str) -&gt; Slot:
+        if code not in self._slots:
+            raise KeyError(f"no slot called {code}")
+        return self._slots[code]
+
+    def take_one(self, code: str) -&gt; Item:
+        slot = self.get(code)
+        if slot.qty == 0:
+            raise RuntimeError(f"slot {code} is empty")
+        slot.qty -= 1
+        return slot.item</code></pre>
+<h3>Part 2: change and the states</h3>
+<pre><code class="py">def make_change(amount: int) -&gt; list[Coin]:
+    """Greedy change, largest coin first. Correct for these denominations."""
+    coins: list[Coin] = []
+    for coin in sorted(Coin, key=lambda c: c.value, reverse=True):
+        while amount &gt;= coin.value:
+            coins.append(coin)
+            amount -= coin.value
+    return coins
+
+
+class VendingState:
+    """Each state says which actions are allowed. Anything else raises."""
+    name = "base"
+
+    def insert(self, m: "Machine", coin: Coin) -&gt; None:
+        raise RuntimeError(f"cannot insert a coin while {self.name}")
+
+    def select(self, m: "Machine", code: str) -&gt; tuple[Item, list[Coin]]:
+        raise RuntimeError(f"cannot select while {self.name}")
+
+    def cancel(self, m: "Machine") -&gt; list[Coin]:
+        raise RuntimeError(f"nothing to cancel while {self.name}")
+
+
+class IdleState(VendingState):
+    name = "idle"
+
+    def insert(self, m: "Machine", coin: Coin) -&gt; None:
+        m.balance += coin.value
+        m.state = HasMoneyState()
+
+
+class HasMoneyState(VendingState):
+    name = "has-money"
+
+    def insert(self, m: "Machine", coin: Coin) -&gt; None:
+        m.balance += coin.value
+
+    def select(self, m: "Machine", code: str) -&gt; tuple[Item, list[Coin]]:
+        slot = m.inventory.get(code)
+        if slot.qty == 0:
+            raise RuntimeError(f"{slot.item.name} is sold out")
+        if m.balance &lt; slot.item.price:
+            raise RuntimeError(f"insert {slot.item.price - m.balance} more paise")
+        item = m.inventory.take_one(code)
+        change = make_change(m.balance - item.price)
+        m.balance = 0
+        m.state = IdleState()
+        return item, change
+
+    def cancel(self, m: "Machine") -&gt; list[Coin]:
+        change = make_change(m.balance)
+        m.balance = 0
+        m.state = IdleState()
+        return change</code></pre>
+<h3>Part 3: the machine and a demo</h3>
+<pre><code class="py">class Machine:
+    """The context: it holds the money and the state, and delegates each action."""
+
+    def __init__(self) -&gt; None:
+        self.inventory = Inventory()
+        self.balance = 0
+        self.state: VendingState = IdleState()
+        self._lock = threading.Lock()   # one action at a time, no double dispense
+
+    def insert(self, coin: Coin) -&gt; None:
+        with self._lock:
+            self.state.insert(self, coin)
+
+    def select(self, code: str) -&gt; tuple[Item, list[Coin]]:
+        with self._lock:
+            return self.state.select(self, code)
+
+    def cancel(self) -&gt; list[Coin]:
+        with self._lock:
+            return self.state.cancel(self)
+
+
+if __name__ == "__main__":
+    m = Machine()
+    m.inventory.add("A1", Item("Chips", 2000), qty=1)
+    m.inventory.add("B2", Item("Cola", 4000), qty=5)
+    m.insert(Coin.TEN)
+    m.insert(Coin.TEN)
+    m.insert(Coin.FIVE)
+    item, change = m.select("A1")
+    print("bought", item.name, "change", [c.name for c in change])
+    print("state:", m.state.name, "balance:", m.balance)
+    m.insert(Coin.TEN)
+    try:
+        m.select("A1")
+    except RuntimeError as err:
+        print("error:", err)
+    print("refund:", [c.name for c in m.cancel()], "state:", m.state.name)
+    try:
+        m.select("B2")
+    except RuntimeError as err:
+        print("error:", err)</code></pre>
+<p>Output of the demo:</p>
+<pre><code>bought Chips change ['FIVE']
+state: idle balance: 0
+error: Chips is sold out
+refund: ['TEN'] state: idle
+error: cannot select while idle</code></pre>
+<div class="ex"><b>Example</b> A user inserts ₹10, ₹10 and ₹5 (balance 2500 paise), and selects A1 at ₹20 (2000 paise). The change is 500 paise, so <code>make_change(500)</code> returns one FIVE. The machine goes back to idle with balance 0.</div>
+
+<h2>Concurrency</h2>
+<p>A physical machine has one user at a time, but the software still needs care, for three reasons.</p>
+<ol class="steps">
+<li><b>Double tap.</b> Two selects for the same slot at once could both see stock 1 and both dispense. The lock in <code>Machine</code> makes the check and the take one step.</li>
+<li><b>A payment callback arriving late.</b> If a digital payment confirms after a timeout, the state may already be idle. The state pattern makes this visible: an <code>insert</code> from the callback in idle is a clear decision, not a silent bug.</li>
+<li><b>A remote restock during a sale.</b> The inventory is shared with the operator app. Put the stock check and the decrement under the same lock, or in one database transaction with a condition such as <code>WHERE qty &gt; 0</code>.</li>
+</ol>
+<div class="trap"><b>Pitfall: a check and a write in two calls</b> Writing <code>if slot.qty &gt; 0</code> and then <code>slot.qty -= 1</code> outside a lock lets two threads pass the check. Keep the check and the decrement in one locked call.</div>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Change stock.</b> Track how many coins the machine holds. Greedy change can then fail: give the largest coin only if one is in stock, and if the change cannot be made, refuse the sale before the item drops.</li>
+<li><b>Payment methods.</b> Make the payment a strategy (cash, card, UPI). The machine asks it for a charge and a refund, and the states stay the same.</li>
+<li><b>Out of service.</b> A maintenance state that refuses every action except restock. It is one new class.</li>
+<li><b>Timeouts.</b> If the user has money in and does nothing for 60 seconds, refund and return to idle. A timer calls <code>cancel()</code>.</li>
+<li><b>Notes and more coins.</b> Add enum values. The change algorithm is the same for any denomination set where greedy is exact.</li>
+<li><b>Many machines.</b> A server keeps stock for each machine and the state on the machine itself, so the machine works even when offline.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A vending machine is a state machine: each action is allowed only in some states.</li>
+<li>Use a State class per state, with the base class raising for anything else.</li>
+<li>Store money in paise as integers, never floats.</li>
+<li>Change is computed with greedy, largest coin first, which is exact for rupee coins.</li>
+<li>Keep the inventory separate from the states; check and decrement stock together.</li>
+<li>Lock each action so a double tap cannot dispense twice.</li>
+<li>Cancel returns the balance; a sold-out or short-balance select changes nothing.</li>
+<li>Add timeouts, payment methods and out-of-service as new states or strategies.</li>
+</ul></div>
+<details class="quiz"><summary>What is the main pattern in this design, and why?</summary><p>State. The allowed actions depend on whether money is in, and the State pattern puts each state's rules in one class instead of in conditions across every method.</p></details>
+<details class="quiz"><summary>Why store money in paise and not as float rupees?</summary><p>Binary floats cannot store values such as 0.1 exactly, so sums and comparisons can be off by a tiny amount. Integers in the smallest unit are exact.</p></details>
+<details class="quiz"><summary>How is the change computed?</summary><p>Greedy: repeatedly take the largest coin that fits into the amount. For rupee coins (1, 2, 5, 10) this gives the minimum number of coins.</p></details>
+<details class="quiz"><summary>What should happen when the user selects a sold-out item?</summary><p>Raise a clear error, keep the balance and the state, and let the user pick another slot or cancel. Nothing is dispensed and no money is taken.</p></details>
+<details class="quiz"><summary>What is the difference between idle and has-money?</summary><p>Idle means the balance is zero. Has-money means at least one coin is in, so select and cancel are allowed. Inserting a coin in idle moves the machine to has-money.</p></details>
+<details class="quiz"><summary>Why does the base state class raise an error?</summary><p>So that an action not allowed in the current state fails loudly. A silent no-op would hide bugs, such as a late payment callback arriving after a cancel.</p></details>
+<details class="quiz"><summary>How do you stop a double dispense from a double tap?</summary><p>Put the action under a lock so the check of stock and the decrement happen as one step. The second tap then sees the reduced stock or the idle state.</p></details>
+<details class="quiz"><summary>What if the machine has no coins left to give change?</summary><p>Track the coin stock. Before dropping the item, check that the change can be made, and refuse the sale if not. This is an extension, not part of the basic design.</p></details>
+<details class="quiz"><summary>How would you add card payments?</summary><p>Make the payment a Strategy with charge and refund methods. The state calls it on select, so the machine's states do not change; only the payment object is swapped.</p></details>
+<details class="quiz"><summary>How would you add a maintenance mode?</summary><p>Add an OutOfServiceState class that refuses every action except restock. The machine switches to it on a command, and the other states are not touched.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://refactoring.guru/design-patterns/state">State</a>, Refactoring.Guru</li>
+<li><a href="https://docs.python.org/3/library/enum.html">enum: support for enumerations</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading: thread-based parallelism</a>, Python docs (Lock)</li>
+<li><a href="https://docs.python.org/3/tutorial/floatingpoint.html">Floating point arithmetic: issues and limitations</a>, Python tutorial</li>
+</ul>

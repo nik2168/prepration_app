@@ -1,0 +1,399 @@
+[
+ {
+  "id": "terraform-01",
+  "q": "What is Terraform state and why is it important?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "State is Terraform's record that maps each resource in your code to a real resource in the cloud. Without it, Terraform cannot tell what it already owns, so it would create duplicates or miss changes.",
+  "long": "<p>Your code says <code>aws_s3_bucket.logs</code> should exist with certain settings. The cloud gives that bucket an ID. The state file links the two, and also stores attributes that Terraform needs to compute the next plan.</p>\n<ul>\n<li>It lets plan compare desired state with real state without listing every resource in the account.</li>\n<li>It records dependencies and metadata, so apply knows the order.</li>\n<li>It can hold secrets in plain text, so it needs an encrypted, access-controlled backend.</li>\n</ul>\n<p>Losing or corrupting state is the classic serious mistake: Terraform may then try to create resources that already exist.</p>",
+  "followups": [
+   "What is in a state file?",
+   "What happens if state is lost?"
+  ],
+  "mistakes": [
+   "Committing the state file to git",
+   "Thinking state is a cache that can be deleted freely"
+  ],
+  "sources": [
+   {
+    "label": "Terraform handbook: Terraform questions",
+    "url": "https://hammadhaqqani.github.io/devops-interview-handbook/questions/terraform.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-02",
+  "q": "Explain Terraform's execution plan and apply workflow.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "Init sets up providers and the backend. Plan reads state and real resources and prints the changes without making them. Apply makes the changes, ideally from a saved plan that a reviewer approved.",
+  "long": "<ol>\n<li><b>init</b> downloads providers and modules and configures the backend.</li>\n<li><b>plan</b> refreshes state from the cloud, diffs it against the code, and lists creates, updates and destroys.</li>\n<li><b>apply</b> executes the plan. Passing a saved plan file means the actions are exactly the ones reviewed.</li>\n</ol>\n<p>Mention that plan is the safety step. A <code>-/+</code> line in plan means a resource will be destroyed and recreated, which for a database can mean data loss, so reviewers look for it first.</p>",
+  "followups": [
+   "What does -detailed-exitcode return?",
+   "What is a saved plan?"
+  ],
+  "mistakes": [
+   "Running apply without a plan in production",
+   "Calling plan a dry run that changes nothing in state"
+  ],
+  "sources": [
+   {
+    "label": "Terraform handbook: Terraform questions",
+    "url": "https://hammadhaqqani.github.io/devops-interview-handbook/questions/terraform.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-03",
+  "q": "What is the difference between terraform plan and apply?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "Plan shows what would change and changes nothing. Apply carries out the changes, and it can run a saved plan so the result matches what was reviewed.",
+  "long": "<p>Plan is read-only with respect to the cloud. It may refresh the state file in memory, and it takes the lock while it reads. Apply makes API calls to create, update or delete resources, then writes the new state.</p>\n<p>The safe habit is plan to a file, review the file, and apply the file. Apply without a file re-plans at that moment, so the change you approved and the change you get can differ if someone edited the cloud in between.</p>",
+  "followups": [
+   "Why would apply need a fresh plan?",
+   "What does -refresh-only do?"
+  ],
+  "mistakes": [
+   "Saying plan writes to state",
+   "Applying without reviewing the plan output"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: Top 40 Terraform interview questions 2026",
+    "url": "https://dev.to/devopsrise_0607/top-40-terraform-interview-questions-with-answers-2026-1lol",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-04",
+  "q": "What is remote state and why would you use it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Remote state keeps the state file in a shared backend, such as an encrypted S3 bucket, instead of on one laptop. It lets a team share one source of truth and lets the pipeline run plan and apply against it.",
+  "long": "<p>Local state works for one person. For a team it fails in three ways: nobody else sees the current state, state files get copied and diverge, and the state can be lost with the laptop.</p>\n<p>A remote backend fixes these. Use versioning on the bucket to recover an earlier state, encryption at rest, IAM rules that limit who can read it, and a lock so only one run writes at a time. Give each environment its own state key.</p>",
+  "followups": [
+   "Which backends support locking?",
+   "How do you migrate local state to remote?"
+  ],
+  "mistakes": [
+   "Sharing one state key across environments",
+   "Putting the state bucket in the same stack it manages"
+  ],
+  "sources": [
+   {
+    "label": "Terraform handbook: Terraform questions",
+    "url": "https://hammadhaqqani.github.io/devops-interview-handbook/questions/terraform.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-05",
+  "q": "Explain Terraform state locking and how it works.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "A lock is taken before a run reads and writes state, and released at the end. A second run that tries to take it waits or fails, so two applies cannot corrupt the state.",
+  "long": "<p>Locking matters when two people or two pipeline jobs run apply at the same time. Each would read the same state, make changes, and write back; the second write would overwrite the first.</p>\n<p>With the S3 backend, set <code>use_lockfile = true</code> (Terraform 1.10 and later). Terraform writes a lock object next to the state and deletes it at the end. Older setups used a DynamoDB table for the same purpose. HCP Terraform locks runs for you.</p>\n<p>If a run is killed, the lock can stay. Confirm nothing is still running before you force-unlock with <code>terraform force-unlock</code>, because unlocking a live run can corrupt state.</p>",
+  "followups": [
+   "What is the -lock-timeout flag for?",
+   "When is force-unlock safe?"
+  ],
+  "mistakes": [
+   "Force-unlocking while a run is still active",
+   "Believing a lock makes concurrent edits in code safe"
+  ],
+  "sources": [
+   {
+    "label": "Terraform handbook: Terraform questions",
+    "url": "https://hammadhaqqani.github.io/devops-interview-handbook/questions/terraform.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-06",
+  "q": "What is Terraform state drift and how do you detect it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Drift is a difference between the state and the real resources, usually from a console change or another tool. Detect it with plan or plan -refresh-only, and decide whether to revert it or update the code.",
+  "long": "<p>Someone opens a security group in the console and adds a port. Terraform does not know, so the state is out of date.</p>\n<ol>\n<li>Run <code>terraform plan -refresh-only</code>. It reads the real resources, updates the state in memory, and shows what changed, without changing anything.</li>\n<li>If the change was right, add it to the code and run a plan that shows no changes.</li>\n<li>If it was wrong, run a normal plan and apply, which reverts it.</li>\n</ol>\n<p>Run a scheduled plan in CI, and alert when it finds changes. Prevent most drift with access rules that stop console edits to production.</p>",
+  "followups": [
+   "Does plan change the state file?",
+   "How do you stop console changes?"
+  ],
+  "mistakes": [
+   "Applying to revert a change you did not understand",
+   "Treating drift as a tool bug"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: Top 40 Terraform interview questions 2026",
+    "url": "https://dev.to/devopsrise_0607/top-40-terraform-interview-questions-with-answers-2026-1lol",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-07",
+  "q": "How do you handle Terraform errors and troubleshooting?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Read the first error, check the resource address it names, then check the lock, the provider and its version, and the state. Turn on TF_LOG for the provider call when the message is not enough.",
+  "long": "<p>A good order of checks:</p>\n<ol>\n<li><b>The first error.</b> Terraform often reports the real cause on the first line, and later lines are follow-on errors.</li>\n<li><b>The lock.</b> A message about a locked state means a run is active or stuck. Check before you unlock.</li>\n<li><b>Provider and version.</b> An attribute that is unknown or unsupported often means the provider version changed.</li>\n<li><b>The state.</b> Use <code>terraform state list</code> and <code>terraform state show</code> to see what Terraform thinks exists.</li>\n<li><b>Debug logs.</b> <code>TF_LOG=DEBUG</code> shows the API calls, which is useful for permission errors.</li>\n</ol>",
+  "followups": [
+   "What does TF_LOG do?",
+   "How do you read a permissions error?"
+  ],
+  "mistakes": [
+   "Changing code at random after an error",
+   "Enabling debug logs in CI and printing secrets"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: Top 40 Terraform interview questions 2026",
+    "url": "https://dev.to/devopsrise_0607/top-40-terraform-interview-questions-with-answers-2026-1lol",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-08",
+  "q": "How do you import existing infrastructure into Terraform?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Write a resource block that matches the existing resource, then import it so the state records its ID. Use an import block so the import is reviewed in a plan, then check that the plan shows no changes.",
+  "long": "<pre><code>import {\n  to = aws_s3_bucket.logs\n  id = \"acme-app-logs\"   # the bucket's real name\n}\n\nresource \"aws_s3_bucket\" \"logs\" {\n  bucket = \"acme-app-logs\"\n}\n</code></pre>\n<p>Then run <code>terraform plan</code>. Attributes that differ show as changes, which you fix in the code until the plan is empty. Import does not write the resource's full configuration for you, and some attributes cannot be imported.</p>",
+  "followups": [
+   "What is the limitation of import?",
+   "Why not use terraform import on the command line?"
+  ],
+  "mistakes": [
+   "Importing and then applying without checking the plan",
+   "Assuming the import writes the code"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp: Terraform interview questions",
+    "url": "https://www.datacamp.com/blog/terraform-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-09",
+  "q": "What are Terraform modules and why use them?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 5,
+  "short": "A module is a folder of resources with inputs and outputs. Use one for a pattern you repeat, so every environment uses the same tested code and differs only by its inputs.",
+  "long": "<p>Modules turn copy-paste into a contract. A <code>service</code> module takes an image, a CPU size and a network, and returns a URL. Each environment calls it with its own values.</p>\n<p>Good modules have a small interface, typed variables with defaults, and version pinning when they come from a registry or git. Avoid a module that wraps one resource with no added value, and avoid modules so generic that the inputs become a second language.</p>",
+  "followups": [
+   "How do you version a module?",
+   "What is the difference between a root module and a child module?"
+  ],
+  "mistakes": [
+   "Writing one giant module with 60 inputs",
+   "Pinning a module to a branch name"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp: Terraform interview questions",
+    "url": "https://www.datacamp.com/blog/terraform-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-10",
+  "q": "How do you manage multiple environments such as dev, staging and prod?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "Use one set of modules and one root folder per environment, each with its own state key and its own variables file. Staging and prod run the same code, so a change is tested before production.",
+  "long": "<p>A layout like this works well:</p>\n<ul>\n<li><b>modules/</b> holds the shared resource patterns.</li>\n<li><b>envs/staging/ and envs/prod/</b> each hold a root module, a backend file with a separate state key, and a <code>.tfvars</code> file with the environment's values.</li>\n</ul>\n<p>Promote a change in order: plan and apply to staging, check it, then plan prod and wait for approval. Use separate cloud accounts for prod if possible, so a mistake in staging credentials cannot reach production.</p>",
+  "followups": [
+   "Why not one folder with a workspace per environment?",
+   "How do you stop a prod apply from a staging shell?"
+  ],
+  "mistakes": [
+   "Using the same state key for two environments",
+   "Copying prod settings into staging by hand"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp: Terraform interview questions",
+    "url": "https://www.datacamp.com/blog/terraform-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-11",
+  "q": "count vs for_each: which should you prefer?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Prefer for_each with a stable key. count addresses items by position, so removing an early item renumbers the others and makes Terraform replace them.",
+  "long": "<p>With <code>count</code>, the address is <code>servers[0]</code>, <code>servers[1]</code>, and so on. Delete the first item of the list and <code>servers[1]</code> becomes <code>servers[0]</code>. Terraform sees the address changed and plans to destroy and recreate.</p>\n<pre><code>resource \"aws_iam_user\" \"dev\" {\n  for_each = toset([\"asha\", \"ravi\", \"meena\"])\n  name     = each.key   # the stable key\n}\n</code></pre>\n<p>With <code>for_each</code>, the address is the key, so removing <code>ravi</code> plans only his own destroy. Use <code>count</code> only for simple on/off toggles, such as <code>count = var.enabled ? 1 : 0</code>.</p>",
+  "followups": [
+   "Can you change count to for_each without recreating?",
+   "What if the keys are not known until apply?"
+  ],
+  "mistakes": [
+   "Using count over a list that changes",
+   "Using for_each over a list with duplicates"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: Top 40 Terraform interview questions 2026",
+    "url": "https://dev.to/devopsrise_0607/top-40-terraform-interview-questions-with-answers-2026-1lol",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-12",
+  "q": "How do you handle secrets in Terraform?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Do not put secrets in code or tfvars files committed to git. Read them from a secrets store at runtime, mark variables and outputs sensitive, and protect the state, since it can still contain secret values.",
+  "long": "<p>Three separate problems:</p>\n<ol>\n<li><b>Code and git.</b> Never hard-code a password. Keep <code>*.tfvars</code> with secret values out of the repository.</li>\n<li><b>Runtime.</b> Read the secret from AWS Secrets Manager or SSM Parameter Store with a data source, or inject it as an environment variable in the pipeline.</li>\n<li><b>State and output.</b> Mark <code>sensitive = true</code> on variables and outputs so plan does not print them. This hides the value in the console, but it still goes into the state file.</li>\n</ol>\n<p>So the state backend must be encrypted and restricted, and the pipeline's role should be the only reader.</p>",
+  "followups": [
+   "Does sensitive = true encrypt the value?",
+   "How do you rotate a secret used by Terraform?"
+  ],
+  "mistakes": [
+   "Believing sensitive removes the value from state",
+   "Printing secrets with echo in CI"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: Top 40 Terraform interview questions 2026",
+    "url": "https://dev.to/devopsrise_0607/top-40-terraform-interview-questions-with-answers-2026-1lol",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-13",
+  "q": "How do you integrate Terraform into a CI/CD pipeline?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Run fmt and validate on every pull request, run plan on each pull request with the output posted for review, and run apply only from main after approval, applying the saved plan.",
+  "long": "<pre><code class=\"sh\">terraform fmt -check -recursive\nterraform validate\nterraform plan -out=tfplan -no-color\n# on merge to main, after the environment's approval:\nterraform apply tfplan\n</code></pre>\n<p>Give the plan job read-only cloud access, and the apply job the write role, through OIDC. Keep the backend and lock in the pipeline's reach. Post the plan summary to the pull request so reviewers see the changes without running Terraform themselves.</p>",
+  "followups": [
+   "Why use a separate role for plan and apply?",
+   "How do you show a plan in a pull request?"
+  ],
+  "mistakes": [
+   "Giving the plan job admin rights",
+   "Running apply on every push"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp: Terraform interview questions",
+    "url": "https://www.datacamp.com/blog/terraform-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-14",
+  "q": "What are Terraform workspaces, and how do they differ from modules?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "A workspace is a named copy of state for the same code, so one folder can hold several states. A module is reusable code. Workspaces reuse one folder; modules reuse one pattern across folders.",
+  "long": "<p>Workspaces suit identical copies, for example a short-lived environment per feature branch. The downside is that every workspace shares the same code and backend, so a mistake in the code reaches all of them, and it is easy to apply to the wrong one.</p>\n<p>Modules are about code reuse. They do not separate state by themselves: each root that calls a module still needs its own state. For production, most teams prefer a folder per environment that calls shared modules.</p>",
+  "followups": [
+   "When would you choose workspaces?",
+   "What does terraform.workspace give you?"
+  ],
+  "mistakes": [
+   "Calling workspaces the same as modules",
+   "Using a workspace for prod and dev in one account"
+  ],
+  "sources": [
+   {
+    "label": "Terraform handbook: Terraform questions",
+    "url": "https://hammadhaqqani.github.io/devops-interview-handbook/questions/terraform.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "terraform-15",
+  "q": "What does prevent_destroy do, and when would you use it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 5,
+  "short": "prevent_destroy in the lifecycle block makes any plan that would delete the resource fail. Use it on stateful resources such as databases, as a guard against an accidental rename or removal.",
+  "long": "<p>The guard fails the plan with an error, so the delete never reaches the apply. To remove the resource on purpose, you first remove or change the setting in code, and that change is itself reviewed.</p>\n<p>It does not protect against deletes made in the console, and it does not stop a manual state removal. Pair it with deletion protection in the cloud for databases, and with backups.</p>",
+  "followups": [
+   "Does it stop console deletes?",
+   "How do you remove a protected resource on purpose?"
+  ],
+  "mistakes": [
+   "Believing it is a replacement for backups",
+   "Forgetting that a rename can also trigger a destroy"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

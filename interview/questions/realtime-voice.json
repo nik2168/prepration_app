@@ -1,0 +1,317 @@
+[
+ {
+  "id": "realtime-voice-01",
+  "q": "Compare a cascade voice agent (ASR, LLM, TTS) with a speech-to-speech realtime model.",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "A cascade chains speech-to-text, an LLM and text-to-speech, so each stage is visible and swappable but the latency adds up. A speech-to-speech model takes audio in and gives audio out in one session: often faster and more natural, but with less control between stages.",
+  "long": "<p>Compare them on four things, and say which one your product needs most.</p><ul><li><b>Latency.</b> A cascade is only fast when its stages stream: partial transcripts, token streams and sentence-level TTS. A speech-to-speech model removes two hops, so its first audio is often sooner.</li><li><b>Control.</b> In a cascade you see the text at each stage, can filter it, add a guardrail, log it and retrieve facts before the LLM. A speech-to-speech model hides the text, so guardrails and logging need a different design.</li><li><b>Flexibility.</b> In a cascade you can change the ASR for a language, or the TTS voice, without touching the others. A speech-to-speech model ties the choice to one vendor.</li><li><b>Naturalness and cost.</b> Speech-to-speech keeps prosody and turn-taking cues. Its per-minute cost and session limits need checking.</li></ul><p>For Indian-language calls with exact wording or strict checks, a cascade with a good regional ASR is often the safer start. For natural small talk and simple flows, test speech-to-speech first. Decide with measurements on the same call set.</p>",
+  "followups": [
+   "Where would you put a guardrail in a speech-to-speech design?",
+   "How would you evaluate the two options?"
+  ],
+  "mistakes": [
+   "Calling a cascade slow without checking whether it streams",
+   "Ignoring that the speech-to-speech model hides the text"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-02",
+  "q": "Explain the trade-offs between a realtime speech API and a custom STT, LLM and TTS pipeline.",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 6,
+  "short": "The realtime API gives lower latency and less integration work. A custom pipeline gives control of each stage, vendor choice and per-stage logs, at the cost of more code and more latency to tune.",
+  "long": "<p>Start with what each option hands you.</p><ul><li><b>Realtime API:</b> one session, audio in and out, built-in turn handling in many cases, and less code. The model handles speech, reasoning and voice in one place.</li><li><b>Custom pipeline:</b> separate ASR, LLM and TTS services, which you choose and tune. You own endpointing, barge-in, tool calls, guardrails and logs.</li></ul><p>The costs go the other way. The realtime API limits what you can see and change between stages and ties you to one vendor's voices, prices and session limits. The custom pipeline needs more engineering to reach the same latency, and you must maintain each service.</p><p>A practical answer: prototype with the realtime API to validate the conversation, then decide whether the product needs the control a custom pipeline gives. Some teams keep the custom pipeline for regulated flows and use the realtime API for open conversation.</p>",
+  "followups": [
+   "What do you lose when you cannot see the text before the voice?",
+   "How would you switch vendors later?"
+  ],
+  "mistakes": [
+   "Choosing by a demo instead of measured latency on real calls",
+   "Forgetting session limits and per-minute cost"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-03",
+  "q": "Walk me through how you would build a voice-to-voice agent with a realtime speech model.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Open a realtime session with the instructions and tools, stream the caller's audio in, play the audio the model returns, and handle interruptions by cancelling the response and trimming the stored turn. Log transcripts and events for each call.",
+  "long": "<p>Describe the session lifecycle, then the parts around it.</p><ol><li><b>Connect.</b> Open the realtime session over WebSocket (or WebRTC where the API supports it). Send the session setup: the model, the voice, the system instructions and the tool definitions.</li><li><b>Stream in.</b> Send the caller's audio in small chunks as it is captured. The server-side voice activity detection, if enabled, decides when the caller has finished.</li><li><b>Stream out.</b> Play the audio chunks as they arrive. Keep the transcript events, so you can log what was said.</li><li><b>Tools.</b> When the model calls a tool (an order lookup), run it on your server, return the result to the session and let the model continue. Set a tool timeout.</li><li><b>Interrupt.</b> On barge-in, stop playback, send the cancel event and trim the stored response to what was heard.</li><li><b>Around the session.</b> Authenticate the caller before tools that change data, record the session id with the call, handle reconnects with a summary, and send metrics per call.</li></ol><p>Name the checks: the tool results are validated, the instructions avoid reading out secrets, and session limits and costs are tracked.</p>",
+  "followups": [
+   "How do you pass the caller's account to the session safely?",
+   "What happens if the session drops after a tool call?"
+  ],
+  "mistakes": [
+   "Letting the model read full account numbers aloud",
+   "No trim of the stored response after barge-in"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-04",
+  "q": "How do you start speaking before the LLM has finished its answer?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 2,
+  "short": "Stream the LLM's tokens, cut them into sentences at punctuation, and send each finished sentence to TTS while the model writes the next one. Play audio chunks as they come back, and keep the tool filler for slow calls.",
+  "long": "<p>The rule is to never wait for a stage to finish when the next stage can start on partial output.</p><ol><li><b>Stream tokens.</b> Use the LLM's streaming API so the first token arrives in a few hundred milliseconds.</li><li><b>Chunk into sentences.</b> Buffer tokens until a sentence end (. ? !), or a clause end for long sentences. Do not wait for the whole reply.</li><li><b>Send to TTS per sentence.</b> Each sentence is a TTS request. Keep the requests in order, and start the first one as soon as it is ready.</li><li><b>Play as chunks arrive.</b> The transport sends audio in real time, so the caller hears the first sentence while the second is generated.</li><li><b>Plan for the edges.</b> A very long sentence needs a size limit. Markup needs stripping before TTS. A tool call needs a filler line first.</li></ol><p>State the cost: sentence chunking adds a little delay when the model writes a long sentence, and a barge-in must cancel the queued TTS requests as well as the stream.</p>",
+  "followups": [
+   "How do you keep sentences in order when TTS requests finish at different times?",
+   "What is the risk of a very long first sentence?"
+  ],
+  "mistakes": [
+   "Waiting for the full reply before TTS",
+   "Not cancelling queued TTS requests on barge-in"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-05",
+  "q": "Walk me through the components of a voice agent pipeline.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Transport (telephony or WebRTC), voice activity detection and turn control, speech-to-text, the LLM with tools and memory, text-to-speech, and the barge-in and logging layer that connects them.",
+  "long": "<p>Name the parts in the order audio flows.</p><ol><li><b>Transport.</b> Telephony gateway or WebRTC, which carries audio in and out and handles the call lifecycle.</li><li><b>Voice activity and turns.</b> VAD labels speech, endpointing decides the caller is done, and barge-in decides when to stop the bot.</li><li><b>Speech-to-text.</b> Streaming ASR with partial and final transcripts, tuned for the languages and accents of your callers.</li><li><b>LLM.</b> The reasoning step, with the conversation state, instructions, retrieved facts and tools such as order lookup or booking.</li><li><b>Text-to-speech.</b> Streams audio back, with a voice chosen for the caller's language.</li><li><b>Control and logs.</b> The layer that cancels stages on interruption, records the heard text and traces timings per stage.</li></ol><p>Say that the transport and the control layer are the parts most often missed in a first design.</p>",
+  "followups": [
+   "Which part would you build first?",
+   "Where does the state of the conversation live?"
+  ],
+  "mistakes": [
+   "Listing only ASR, LLM and TTS and forgetting turn control",
+   "No logs per stage"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "realtime-voice-06",
+  "q": "Build a latency budget for one turn of a cascade voice agent.",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Add the stages: endpointing about 400 ms, final ASR about 150 ms, LLM first token about 400 ms, TTS first audio about 200 ms, network about 100 ms. That is about 1.25 seconds, so the plan is to cut endpointing and the LLM time first.",
+  "long": "<p>Use illustrative numbers, say so, and show the arithmetic.</p><p class=\"eq\"><span>Endpointing</span> 400 + <span>final ASR</span> 150 + <span>LLM first token</span> 400 + <span>TTS first audio</span> 200 + <span>network</span> 100 = <b>1,250 ms</b></p><ul><li><b>Endpointing</b> is the easiest to cut: a shorter silence threshold or a turn model.</li><li><b>LLM first token</b> depends on the model size, the prompt length and the region. A shorter prompt and a smaller model for simple turns help.</li><li><b>TTS first audio</b> depends on whether the TTS streams. Choose a streaming voice and send sentences, not paragraphs.</li><li><b>Network</b> depends on regions. Put the media, ASR and LLM close to callers.</li></ul><p>Then measure the real numbers per stage, compare the budget with them, and fix the largest gap first. The budget is a plan, not a result.</p>",
+  "followups": [
+   "Which number would you cut first, and what does it cost?",
+   "How would you show the budget to a product manager?"
+  ],
+  "mistakes": [
+   "Presenting the illustrative numbers as measured",
+   "Optimising TTS when endpointing is the largest share"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-07",
+  "q": "What strategies would you use to bring end-to-end voice latency under 500 ms?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Use a speech-to-speech model or a fully streaming cascade, cut endpointing with a turn model, keep prompts short, stream TTS by sentence, host media and models in the caller's region, and keep connections warm.",
+  "long": "<p>Sub-500 ms to first audio is hard with a classic cascade, because endpointing alone can take 300 ms or more. Work through the path.</p><ol><li><b>Choose the architecture.</b> A speech-to-speech model removes the text hops. Otherwise, stream every stage.</li><li><b>Cut endpointing.</b> Use a semantic turn model or a shorter silence threshold for simple turns, and keep a safety timeout for long pauses.</li><li><b>Shorten the LLM's first token.</b> Keep the prompt short, retrieve less, and use a fast model for simple replies.</li><li><b>Stream TTS.</b> Start speaking the first sentence early, and use a voice that streams audio.</li><li><b>Locate and connect.</b> Put media, models and the bot close to the caller. Keep connections warm to avoid setup time.</li><li><b>Measure.</b> Track P50 and P95 per stage and per region, so you know where the time goes.</li></ol><p>Be honest about the trade-off: the faster options give less control and can cost more. Say which trade you would accept for this product.</p>",
+  "followups": [
+   "What would you accept at 800 ms for a support line?",
+   "How do you check that a faster model still answers correctly?"
+  ],
+  "mistakes": [
+   "Promising sub-500 ms without measuring the endpoint step",
+   "Ignoring the region of the model endpoint"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-08",
+  "q": "Describe the architecture of a streaming voicebot that must respond within 600 ms.",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "A telephony or WebRTC edge feeds frames to a pipeline worker that runs VAD and turn control, streams ASR, LLM and TTS, and keeps the session on that worker. The budget splits the 600 ms across endpointing, first token and first audio.",
+  "long": "<p><b>Budget first.</b> Split 600 ms: endpointing about 200 to 300 ms, final ASR and LLM first token about 200 ms, TTS first audio about 100 ms. These are targets to test, not facts.</p><p><b>Components.</b></p><ul><li>An edge that terminates calls or WebRTC sessions and converts audio to one format.</li><li>A pipeline worker that holds the session, runs VAD and turn control, and streams to the model services.</li><li>Streaming ASR, a fast LLM, and streaming TTS, each in or near the caller's region.</li><li>A session store for state, and traces for each stage.</li></ul><p><b>Behaviour.</b> The worker sends each sentence to TTS as it finishes, cancels on barge-in and sends fillers for slow tools. Sessions are sticky to a worker, and deploys drain workers.</p><p>Say that 600 ms is plausible for a cascade only with a fast turn model and streaming, and that you would confirm it with P95 measurements per region before promising it.</p>",
+  "followups": [
+   "What happens when the LLM is slow for one turn?",
+   "How would you scale to thousands of concurrent calls?"
+  ],
+  "mistakes": [
+   "Drawing boxes without a budget",
+   "Routing one call's audio through different workers mid-call"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-09",
+  "q": "What does 'time to first audio' mean, and why is it the key latency metric for voice?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Time to first audio is the delay from the caller finishing their turn to the first sound of the bot's reply. It is the metric users feel, so it is the one to optimise and report.",
+  "long": "<p>Total response time is not what the caller hears. The caller hears silence until the first audio chunk arrives. So time to first audio (TTFA) is measured from the end of the caller's speech to the first sound out.</p><p>Why it matters: a reply that starts in 500 ms and takes three seconds to finish feels faster than one that starts at 2 seconds and is finished in 2.5 seconds. Users judge responsiveness by the start.</p><p>Report it at P50 and P95, per region and per call type, and split it into stages so you know what to fix. Say that a long reply that streams is better than a short reply that waits.</p>",
+  "followups": [
+   "How do you measure it without guessing?",
+   "How does barge-in affect this number?"
+  ],
+  "mistakes": [
+   "Reporting total generation time instead",
+   "Reporting only the average"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-10",
+  "q": "What is a voice AI agent, and how is it different from a traditional IVR?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "A traditional IVR follows a fixed menu of keypad or word choices. A voice AI agent understands free speech, keeps context across turns, and can call tools to act, while still needing a path to a human.",
+  "long": "<p>An IVR is a decision tree. The caller presses 1 for billing or says a fixed word, and the system follows the branch. It is predictable and cheap, but callers must fit the menu.</p><p>A voice AI agent listens to free speech, works out the intent, asks follow-up questions, keeps the conversation state and uses tools to look up or change data. Its costs are higher and its behaviour is less fixed, so it needs guardrails, evaluation, a clear handoff to a person and logs for each call.</p><p>Many production systems mix the two: a menu for security checks and a voice agent for the open part of the call.</p>",
+  "followups": [
+   "When would you keep an IVR instead?",
+   "How do you hand off from the agent to a person?"
+  ],
+  "mistakes": [
+   "Describing the agent as only faster IVR",
+   "Leaving out handoff and guardrails"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "realtime-voice-11",
+  "q": "How do you keep a realtime voice session alive when the socket drops mid-call?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 4,
+  "short": "Detect the drop with heartbeats, keep a conversation summary outside the socket, reconnect with a fresh session seeded by the summary, and tell the caller what happened if the reconnect fails.",
+  "long": "<p>A realtime session is long-lived and its state can be lost with the socket, so plan for the drop.</p><ol><li><b>Detect.</b> Use heartbeats or the close event, and log the close code. A silent stall is the harder case, so track time since the last event.</li><li><b>Keep state outside the socket.</b> Store the transcript and a rolling summary in the session store, updated after each turn.</li><li><b>Reconnect.</b> Open a new session with the instructions, the summary and the open task, and resume. Do not replay the whole audio.</li><li><b>Tell the caller.</b> If the reconnect fails, use a short line and offer a callback or a handoff, instead of silence.</li><li><b>Test it.</b> Inject socket failures in staging and check that the caller never hears dead air for long.</li></ol>",
+  "followups": [
+   "How do you avoid duplicate actions when a tool call is retried?",
+   "What does the provider's session limit change in this design?"
+  ],
+  "mistakes": [
+   "Retrying the socket without the conversation summary",
+   "Silent failure with no message to the caller"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "realtime-voice-12",
+  "q": "What role does a framework such as Pipecat play in a voice agent?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Pipecat is an open-source Python framework that runs audio, VAD, ASR, LLM, TTS and tools as a pipeline of processors, and handles interruptions as control frames. It lets you swap services without rewriting the call loop.",
+  "long": "<p>A framework does the plumbing a voice team would otherwise rebuild: passing audio frames between stages, running them concurrently, handling interruptions and connecting to transports such as telephony and WebRTC.</p><p>The main ideas are a pipeline of processors that pass typed frames, control frames (for example, an interruption) that flush the stages, and service wrappers for ASR, LLM and TTS providers. You still own the product logic, the prompts, the tools, the evaluation and the telephony setup. The trade-off is one more dependency to learn and to keep up to date.</p>",
+  "followups": [
+   "When would you write your own pipeline instead?",
+   "How would you test a pipeline without a phone?"
+  ],
+  "mistakes": [
+   "Calling the framework the voice model",
+   "Not testing the interruption path"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

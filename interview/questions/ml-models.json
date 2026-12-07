@@ -1,0 +1,183 @@
+[
+ {
+  "id": "ml-models-01",
+  "q": "What is overfitting, and how do you detect and fix it?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Overfitting means the model learns the noise in the training data, so training error is low and error on new data is high. I detect it by comparing training and validation scores, and by looking at learning curves. I fix it with more data, regularization, simpler models, depth limits, early stopping or cross-validated tuning.",
+  "long": "<p>The signal is a gap: a training score near perfect and a validation score much lower. Ways to fix it, in the order I would try them:</p>\n<ul>\n<li><b>More data</b>, when it is available and the labels are clean.</li>\n<li><b>Simpler model or fewer features</b>, such as a shallower tree or dropping columns that only memorise identifiers.</li>\n<li><b>Regularization</b>: an L2 or L1 penalty for linear models, a minimum leaf size or depth cap for trees.</li>\n<li><b>Early stopping</b> for boosting and neural networks, using a validation set.</li>\n<li><b>Ensembling</b>, such as bagging, which averages out variance.</li>\n</ul>\n<p>For LLMs the same idea appears as fine-tuning on too little data, where the model memorises examples and fails on new prompts. The checks are the same: a held-out evaluation set and a stop when it stops improving.</p>",
+  "followups": [
+   "How does early stopping work?",
+   "What is the difference between overfitting and memorisation in a language model?"
+  ],
+  "mistakes": [
+   "Judging overfitting by training loss alone"
+  ],
+  "sources": [],
+  "freq": 0,
+  "reported": false
+ },
+ {
+  "id": "ml-models-02",
+  "q": "Explain the bias-variance trade-off.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Bias is error from a model that is too simple for the pattern, so it underfits. Variance is error from a model that is too sensitive to the particular training sample, so it overfits. Expected test error is bias squared plus variance plus irreducible noise. Increasing complexity lowers bias and raises variance, and the best model balances them.",
+  "long": "<p>Picture repeating the training with different random samples. A straight line gives similar fits every time (low variance) but misses a curve (high bias). A very deep tree fits each sample closely and differently (low bias, high variance). Averaging over many samples removes variance but not bias.</p>\n<p>In practice you see it in curves: validation error is high on both simple and very complex models and lowest in between. Pick the complexity at the validation minimum, not the training minimum, and use cross-validation to find it.</p>",
+  "followups": [
+   "Which of bagging and boosting mainly reduces bias?",
+   "Does more data reduce bias?"
+  ],
+  "mistakes": [
+   "Saying the trade-off means one of bias or variance is always zero"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-models-03",
+  "q": "How do bagging and boosting differ? Where do random forests and gradient boosting fit?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Bagging trains models in parallel on bootstrap samples and averages them, which mainly reduces variance; random forests add random feature subsets at each split. Boosting trains trees in sequence, each fitting the errors of the ones before, which mainly reduces bias. Gradient boosting, XGBoost and LightGBM are boosting; random forests are bagging.",
+  "long": "<p>Bootstrap sampling draws rows with replacement, so each tree sees a different sample. Averaging many deep trees gives a low-variance model. Random feature selection at each split decorrelates the trees further.</p>\n<p>Boosting starts with a simple model, computes the residual errors, and fits a new small tree to them. Repeating this with a learning rate adds up the corrections. It is usually more accurate on tabular data, but needs tuning and early stopping, and it can overfit if run too long.</p>",
+  "followups": [
+   "Why is a random forest easy to tune?",
+   "Why does gradient boosting need a small learning rate?"
+  ],
+  "mistakes": [
+   "Calling gradient boosting a form of bagging"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-models-04",
+  "q": "Your random forest scores 0.99 on training data and 0.75 on the test set. What do you do?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 2,
+  "short": "That is overfitting, or a leak that makes the test set look different from training. I would check for leakage and duplicates first, then compare cross-validation scores, limit the tree depth and minimum leaf size, reduce the number of features, and check that the test set matches production. More trees alone rarely fix it.",
+  "long": "<p>Work through the causes in order of how often they happen:</p>\n<ol>\n<li><b>Leakage or duplicates</b>: the test rows look different, or near-duplicates sit on both sides. Re-split with grouping or by time.</li>\n<li><b>Complexity</b>: lower <code>max_depth</code> or raise <code>min_samples_leaf</code>, and compare cross-validation scores at each setting.</li>\n<li><b>Features</b>: remove identifiers and noisy columns, and check importances for suspicious features.</li>\n<li><b>Data size</b>: a learning curve shows whether more data would close the gap.</li>\n</ol>\n<p>Adding trees makes a forest more stable but does not reduce the gap caused by deep trees. Check the split first.</p>",
+  "followups": [
+   "What does min_samples_leaf do?",
+   "How do you tell a leak from overfitting?"
+  ],
+  "mistakes": [
+   "Adding trees and expecting the gap to close"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-models-05",
+  "q": "For a customer churn model on a table of features, would you pick logistic regression or gradient boosting?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "I would start with logistic regression as the baseline, because it is fast, explainable and gives calibrated probabilities. Then I would try gradient boosting on the same folds. If boosting wins clearly and the team can explain its features, I would use it. If the gain is within the cross-validation spread, I would ship the simpler model.",
+  "long": "<p>The decision depends on four things: how big the gain is on cross-validated folds, how much the business needs explanations (regulators, sales teams), how often the model is retrained, and the serving budget. Boosting usually leads on tabular data with interactions and mixed feature types. Logistic regression wins on small data, when features are already informative, and when each weight has to be defended.</p>\n<p>Whichever I pick, I compare both on the same folds, check calibration if the probability drives an action such as a discount offer, and monitor the score distribution after launch.</p>",
+  "followups": [
+   "How would you explain the boosted model to the sales team?",
+   "What if the classes are very imbalanced?"
+  ],
+  "mistakes": [
+   "Choosing the model before checking the baseline"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-models-06",
+  "q": "What is the difference between L1 and L2 regularization?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Both add a penalty on weight size. L2 penalises squared weights and shrinks them all toward zero, but rarely makes them zero. L1 penalises absolute weights, which can set some weights exactly to zero, so it selects features. Elastic net mixes the two. The penalty strength is tuned on validation data.",
+  "long": "<p>The geometry explains it. The L2 penalty is smooth, and its pull weakens near zero, so weights settle at small non-zero values. The L1 penalty has a constant pull, so a small weight is driven to exactly zero. With correlated features, ridge spreads weight across them, while lasso tends to keep one and drop the rest, which can be unstable from sample to sample.</p>\n<p>Scale the features before penalising them, or the penalty treats features with large units unfairly.</p>",
+  "followups": [
+   "When would you prefer elastic net?",
+   "Why do we scale features before regularization?"
+  ],
+  "mistakes": [
+   "Penalising unscaled features and comparing the weights"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-models-07",
+  "q": "Why is k-nearest neighbours slow at prediction, and why does it need scaling?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "k-NN has no training step; it stores the data and at prediction time finds the k closest rows. Without an index that is a scan over all rows, so it gets slow at scale. Distance depends on feature magnitudes, so a feature with a large range dominates unless the features are scaled.",
+  "long": "<p>The cost sits at prediction time: for each query, the distance to every stored row is needed, unless a spatial index such as a KD-tree or a ball tree narrows the search. Those indexes help in low dimensions and lose ground in high dimensions.</p>\n<p>Scaling is a correctness issue, not a speed one. Income in rupees and age in years differ by orders of magnitude, so distance is almost entirely income. Standardise inside the pipeline, fitted on the training folds.</p>",
+  "followups": [
+   "When would you use an approximate nearest neighbour index?",
+   "How do you choose k?"
+  ],
+  "mistakes": [
+   "Forgetting to scale before k-NN"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-models-08",
+  "q": "How do you tune hyperparameters without leaking the test set?",
+  "kind": "scenario",
+  "level": "junior",
+  "sec": 2,
+  "short": "I split off a test set and leave it alone. Inside the training data, I run cross-validation for each candidate setting (grid or random search), pick the best average score, refit on all training data, and then score the test set once. If the test score is much lower than the cross-validated score, I look for leakage or a shift.",
+  "long": "<p>The reason is that every decision made by looking at a score uses up some of the evaluation data. If the test set guides the choice, the reported number is optimistic. Cross-validation gives a fair estimate for each setting using only training rows.</p>\n<pre><code class=\"py\">from sklearn.model_selection import GridSearchCV\nfrom sklearn.ensemble import RandomForestClassifier\n\ngrid = {\"max_depth\": [4, 8, None], \"min_samples_leaf\": [1, 5]}\nsearch = GridSearchCV(RandomForestClassifier(n_estimators=200),\n                      grid, cv=5, scoring=\"roc_auc\")\nsearch.fit(X_train, y_train)     # test set not touched\nprint(search.best_params_, search.best_score_)</code></pre>\n<p>For large grids, random search over the same ranges often finds good settings with fewer runs.</p>",
+  "followups": [
+   "Why is random search often better than grid search?",
+   "What is nested cross-validation?"
+  ],
+  "mistakes": [
+   "Stopping early based on the test score"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-models-09",
+  "q": "What does a learning curve show, and how would you use it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "A learning curve plots training and validation scores against the amount of training data. If both are low and close, the model underfits and more data will not help much. If the training score is high and the validation score is much lower, the model overfits, and more data or regularization is the next step.",
+  "long": "<p>Use it to decide where to spend effort. The curves answer one question: is the next step more data, a more complex model, or better features?</p>\n<ul>\n<li><b>Gap closing as data grows:</b> variance problem, collect more labels or regularize.</li>\n<li><b>Both low and flat:</b> bias problem, use a richer model or better features.</li>\n<li><b>Validation still rising at the largest size:</b> more data is likely to help.</li>\n</ul>\n<p>scikit-learn's <code>learning_curve</code> function returns these scores for a range of training sizes, using cross-validation at each size.</p>",
+  "followups": [
+   "What is a validation curve, and how does it differ?",
+   "What if the curves never converge?"
+  ],
+  "mistakes": [
+   "Reading the curve only at the final training size"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-models-10",
+  "q": "Why is gradient boosting often better than a neural network on tabular data?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Tabular data has mixed feature types, moderate size and irregular structure. Tree ensembles handle thresholds, missing values and categories naturally, need less tuning and less data, and train quickly on a CPU. Neural networks need more data and tuning to match them on tables, and they are harder to explain. For images, text or audio, neural networks are the better tool.",
+  "long": "<p>Trees split the space into boxes and do not assume smooth relationships between columns, which matches many business tables where a few thresholds matter. Boosting also picks up interactions between features automatically.</p>\n<p>The caveats matter in an interview: boosting is sensitive to leakage and noisy labels, and on very large tables or when features are embeddings, neural networks can match or beat it. I would test both on the same folds, not assume either.</p>",
+  "followups": [
+   "When would you choose a neural network for tabular data?",
+   "What is the role of early stopping in boosting?"
+  ],
+  "mistakes": [
+   "Calling the choice universal without testing both"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

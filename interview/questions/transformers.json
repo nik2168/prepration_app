@@ -1,0 +1,362 @@
+[
+ {
+  "id": "transformers-01",
+  "q": "Explain the self-attention mechanism step by step.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Each token gets a query, key and value vector. Its query is dotted with every key, the scores are scaled and softmaxed into weights, and the output is the weighted sum of the values. Every token mixes in information from the others in one step.",
+  "long": "<p>Walk through the steps and name the shapes. Input X has n tokens with model size d. Learned matrices project X into Q, K and V. Scores are Q times K-transpose, giving an n by n matrix; divide by the square root of the head size; apply a softmax to each row so each row sums to 1; multiply by V.</p><p>Each row of the output is a mix of value vectors, weighted by how well that token's query matches each key. Because the matrices are learned, the model decides what counts as relevant. In a decoder model a causal mask zeroes out future positions first.</p><p>Mention the cost: the score matrix is n by n, which drives both compute and memory as inputs grow.</p>",
+  "followups": [
+   "Why scale by the square root of d_k?",
+   "What is the shape of the attention matrix?"
+  ],
+  "mistakes": [
+   "Saying attention compares words to each other without describing the projections",
+   "Forgetting the softmax step"
+  ],
+  "sources": [
+   {
+    "label": "Vaswani et al., Attention Is All You Need",
+    "url": "https://arxiv.org/abs/1706.03762",
+    "company": "",
+    "year": 2017,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "transformers-02",
+  "q": "How does the Transformer architecture work, and what is its main bottleneck?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A transformer stacks blocks of attention and feed-forward layers, with residual connections and normalisation, after adding positional information. Its main bottleneck is the attention cost, which grows with the square of the input length.",
+  "long": "<p>Describe the pipeline: tokens become embeddings; positions are added; each block runs multi-head self-attention, adds the result back through a residual connection, normalises, runs a per-token feed-forward network, adds again and normalises. After N blocks a linear layer and a softmax give next-token probabilities.</p><p>The bottleneck is memory and compute for attention on long inputs (quadratic in length), plus the KV cache during generation, which grows linearly with length and with every concurrent request. Mitigations: FlashAttention for memory traffic, grouped-query attention for cache size, and retrieval or summaries to keep inputs short.</p>",
+  "followups": [
+   "Why are residual connections needed?",
+   "What does the feed-forward layer add?"
+  ],
+  "mistakes": [
+   "Describing only attention and skipping the feed-forward and residual parts",
+   "Calling the bottleneck the parameter count"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp, GenAI interview questions",
+    "url": "https://www.datacamp.com/blog/genai-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Dao et al., FlashAttention",
+    "url": "https://arxiv.org/abs/2205.14135",
+    "company": "",
+    "year": 2022,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "transformers-03",
+  "q": "What problem did transformers solve compared with older NLP models?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Recurrent models processed text one step at a time, which was slow to train and weakened links between distant words. Transformers let every token attend to every other token in parallel, so training scales well and long-range links are direct.",
+  "long": "<p>An RNN or LSTM carries a hidden state from word to word. Training cannot run those steps in parallel, and information from far back fades, even with gating. Transformers remove the recurrence. Attention connects any two positions in one step, and the matrix products run in parallel on GPUs, which is why models could grow to the sizes we see today.</p><p>Say the trade-off too: the parallel design costs quadratic attention in input length, which is the price of direct links.</p>",
+  "followups": [
+   "What were LSTMs good at that transformers are not?",
+   "Why did parallel training matter for scale?"
+  ],
+  "mistakes": [
+   "Saying transformers are always cheaper per token",
+   "Not linking parallelism to hardware"
+  ],
+  "sources": [
+   {
+    "label": "Analytics Vidhya, LLM interview questions 2026",
+    "url": "https://www.analyticsvidhya.com/blog/2026/01/llm-interview-questions-and-answers/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Vaswani et al., Attention Is All You Need",
+    "url": "https://arxiv.org/abs/1706.03762",
+    "company": "",
+    "year": 2017,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "transformers-04",
+  "q": "Why do transformers need positional encodings?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Attention treats the input as a set, so without position information word order is invisible. Positional encodings add or rotate position signals into each token's vector so the model can tell 'dog bites man' from 'man bites dog'.",
+  "long": "<p>Attention computes weighted sums that do not depend on where a token sits. Two tokens with the same content at different positions would get the same representation. Positional encodings fix this. The original paper used fixed sinusoidal signals added to the embeddings. Learned position embeddings are common in BERT-style models. Rotary embeddings (RoPE) rotate the query and key vectors by an angle that depends on position, so the dot product carries relative distance, and they are standard in many open LLMs.</p><p>Length extrapolation is the practical issue: a model trained on 4k positions may degrade beyond that, so long-context variants adjust the encoding.</p>",
+  "followups": [
+   "What is RoPE, and why did it become standard?",
+   "What goes wrong when you exceed the trained length?"
+  ],
+  "mistakes": [
+   "Saying the encoding is just a label for the first token",
+   "Forgetting that the encoding is needed at all"
+  ],
+  "sources": [
+   {
+    "label": "Su et al., RoFormer (RoPE)",
+    "url": "https://arxiv.org/abs/2104.09864",
+    "company": "",
+    "year": 2021,
+    "reported": false
+   },
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "transformers-05",
+  "q": "What is multi-head attention, and how does it enhance an LLM?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Multi-head attention runs several attention heads in parallel, each with its own projections and smaller size. Each head can focus on a different kind of relation, and the combined output carries more than one view of the sentence.",
+  "long": "<p>A single head averages one kind of similarity. With h heads, the model size d is split into h smaller heads of size d divided by h, each with separate Q, K and V projections. Each computes attention, the outputs are concatenated and projected back to size d.</p><p>The benefit is representational: heads can specialise, for example one tracking syntax and another coreference, though the specialisation is learned, not designed. The cost is that the KV cache scales with the number of key and value heads, which is why grouped-query attention shares them across query heads in many modern models.</p>",
+  "followups": [
+   "What changes in grouped-query attention?",
+   "How does the KV cache size depend on heads?"
+  ],
+  "mistakes": [
+   "Claiming each head has a fixed human-readable role",
+   "Forgetting the output projection"
+  ],
+  "sources": [
+   {
+    "label": "Vaswani et al., Attention Is All You Need",
+    "url": "https://arxiv.org/abs/1706.03762",
+    "company": "",
+    "year": 2017,
+    "reported": false
+   },
+   {
+    "label": "Ainslie et al., GQA",
+    "url": "https://arxiv.org/abs/2305.13245",
+    "company": "",
+    "year": 2023,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "transformers-06",
+  "q": "How are attention scores calculated in a transformer?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Score equals the query dotted with the key, divided by the square root of the head size. Scores are masked where needed, then a softmax per query row makes weights that sum to 1.",
+  "long": "<p>Given queries Q and keys K for one head, compute S = Q K-transpose divided by the square root of d_k. Add a mask (minus infinity for disallowed positions), then A = softmax(S) row by row. The output is A times V. The row for token i says how much token i draws from each position.</p><p>In an interview, say why each step exists: the dot product measures similarity, the division keeps the values in a range where the softmax does not saturate, the mask enforces causality or padding, and the softmax turns similarities into a distribution.</p>",
+  "followups": [
+   "What does the mask do for padded batches?",
+   "What happens without the scaling?"
+  ],
+  "mistakes": [
+   "Forgetting the division by the square root",
+   "Applying softmax across the wrong axis"
+  ],
+  "sources": [
+   {
+    "label": "Vaswani et al., Attention Is All You Need",
+    "url": "https://arxiv.org/abs/1706.03762",
+    "company": "",
+    "year": 2017,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "transformers-07",
+  "q": "What are the differences between encoder-only, decoder-only and encoder-decoder transformers?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Encoder-only models (BERT) see the whole input both ways and suit classification and embeddings. Decoder-only models (GPT-style, most chat LLMs) use a causal mask and generate text. Encoder-decoder models (T5-style) read an input and generate an output, such as translation.",
+  "long": "<p>The difference is the attention pattern. Encoders use full bidirectional attention, so each token sees the whole input. Decoders use causal attention, so each token sees only the past. Encoder-decoder models pair a bidirectional encoder with a decoder that attends to the encoder output through cross-attention.</p><p>Choose by task. Search embeddings and classification favour encoders. Chat, code and open-ended generation favour decoder-only models, which are the most common design for current LLMs. Translation and summarisation of a fixed input have historically suited encoder-decoder designs.</p>",
+  "followups": [
+   "Why do most current chat models use decoder-only designs?",
+   "What is cross-attention?"
+  ],
+  "mistakes": [
+   "Saying BERT is good at generation",
+   "Forgetting the mask is what makes a decoder"
+  ],
+  "sources": [
+   {
+    "label": "Devlin et al., BERT",
+    "url": "https://arxiv.org/abs/1810.04805",
+    "company": "",
+    "year": 2018,
+    "reported": false
+   },
+   {
+    "label": "DataCamp, LLM interview questions",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "transformers-08",
+  "q": "Explain the disadvantages of self-attention and how you can overcome them.",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "Quadratic compute and memory in input length, a growing KV cache, and weaker use of the middle of long inputs. Overcome them with FlashAttention, grouped-query attention, retrieval or summarisation to shorten inputs, and sparse or linear attention variants where quality holds.",
+  "long": "<p>Name the costs. Compute and memory for the score matrix grow with n squared. The KV cache grows with n and with the number of concurrent requests, which limits how many conversations a GPU can serve. Models also attend less reliably to information in the middle of very long inputs.</p><p>Then the fixes, by layer. Kernel: FlashAttention reduces memory traffic with exact attention. Architecture: grouped-query attention shares key and value heads to shrink the cache; sliding-window or sparse attention limits the pairs considered. Product: retrieval and summaries keep the input short. Model choice: state-space or hybrid models trade some recall for linear cost. Test each change on your long-input evaluation set.</p>",
+  "followups": [
+   "When would you pick a state-space model?",
+   "How would you test long-context recall?"
+  ],
+  "mistakes": [
+   "Proposing a new architecture before trying retrieval",
+   "Confusing compute cost with cache memory"
+  ],
+  "sources": [
+   {
+    "label": "Dao et al., FlashAttention",
+    "url": "https://arxiv.org/abs/2205.14135",
+    "company": "",
+    "year": 2022,
+    "reported": false
+   },
+   {
+    "label": "Ainslie et al., GQA",
+    "url": "https://arxiv.org/abs/2305.13245",
+    "company": "",
+    "year": 2023,
+    "reported": false
+   },
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "transformers-09",
+  "q": "What are mixture-of-experts (MoE) models, and why use them?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "An MoE layer holds several expert feed-forward networks and a router that sends each token to a few of them. The model has many parameters but activates only a fraction per token, so it gets more capacity for similar compute per token.",
+  "long": "<p>In a standard transformer, each block's feed-forward network runs for every token. In an MoE layer, a learned router scores the experts for each token and sends it to the top few (often one or two). Only those experts run, so compute per token stays near that of a smaller dense model while total parameters are much higher.</p><p>Costs: all experts must sit in memory, routing can leave some experts underused unless balancing losses are added, and serving needs careful placement across GPUs. Interviewers like the trade: more capacity per unit of compute, more memory and more operational complexity.</p>",
+  "followups": [
+   "What is load balancing in MoE?",
+   "Why does MoE need more memory than its active compute suggests?"
+  ],
+  "mistakes": [
+   "Saying MoE makes the model smaller",
+   "Ignoring memory needs"
+  ],
+  "sources": [
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Vaswani et al., Attention Is All You Need",
+    "url": "https://arxiv.org/abs/1706.03762",
+    "company": "",
+    "year": 2017,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "transformers-10",
+  "q": "How do you calculate the size of the KV cache?",
+  "kind": "coding",
+  "level": "senior",
+  "sec": 4,
+  "short": "Bytes = 2 times layers times KV heads times head size times tokens times bytes per value. The 2 is for keys and values. Multiply by the number of concurrent requests for total GPU memory.",
+  "long": "<p>For each layer and each token, the cache stores one key vector and one value vector per KV head, each of head size. So the formula is 2 times layers times KV heads times head size times tokens times bytes per value. Use 2 bytes for fp16 or bf16 and 1 byte for int8 quantised caches.</p><p>Worked example with illustrative numbers: 32 layers, 8 KV heads, head size 128, 4,096 tokens and fp16 gives 2 times 32 times 8 times 128 times 4,096 times 2, which is 536,870,912 bytes, or 512 MiB for one conversation. Grouped-query attention reduces the KV head count, which reduces this directly.</p>",
+  "followups": [
+   "How does quantising the cache change the number?",
+   "What limits concurrency on a GPU?"
+  ],
+  "mistakes": [
+   "Leaving out the factor of 2 for keys and values",
+   "Using query heads instead of KV heads"
+  ],
+  "sources": [
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Ainslie et al., GQA",
+    "url": "https://arxiv.org/abs/2305.13245",
+    "company": "",
+    "year": 2023,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "transformers-11",
+  "q": "Write scaled dot-product attention for one head, and explain the shapes.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Compute scores = Q times K transpose divided by the square root of the head size, apply the mask, softmax over the last axis, then multiply by V. Shapes: Q and K are (n, d), V is (n, d_v), output is (n, d_v).",
+  "long": "<p>In NumPy or PyTorch it is three lines once the shapes are clear:</p><pre><code class='py'>import math\nimport torch\n\ndef attention(q, k, v, mask=None):\n    # q, k: (n, d); v: (n, dv)\n    scores = q @ k.transpose(-2, -1) / math.sqrt(q.size(-1))\n    if mask is not None:\n        scores = scores.masked_fill(~mask, float('-inf'))\n    weights = torch.softmax(scores, dim=-1)\n    return weights @ v</code></pre><p>Say what each shape means: scores is (n, n), weights is (n, n) with rows summing to 1, output is (n, dv). In a batched model the leading dimensions are batch and heads, and the same code runs on them.</p>",
+  "followups": [
+   "Where does the mask go, and why before the softmax?",
+   "How would you batch this over heads?"
+  ],
+  "mistakes": [
+   "Applying softmax over the wrong dimension",
+   "Putting the mask after the softmax"
+  ],
+  "sources": [
+   {
+    "label": "PyTorch scaled_dot_product_attention documentation",
+    "url": "https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ }
+]

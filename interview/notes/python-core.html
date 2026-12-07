@@ -1,0 +1,255 @@
+<p class="key">Interviewers check that you know a name is not the object it points at. They test aliasing (two names, one list), copies (shallow versus deep), mutable default arguments, which built-in containers allow what, and the difference between <code>is</code> and <code>==</code>. Expect a "what does this print?" question in the first five minutes, then a small coding task where a copy or a set quietly goes wrong.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a sticky note with a name written on it, stuck to a box. Python does the same. <code>a = [1, 2, 3]</code> writes the name <code>a</code> on a box that holds a list. <code>b = a</code> sticks a second note on the same box. Change the box through <code>b</code> and <code>a</code> sees the change, because there was only ever one box.</div>
+<div class="def"><b>Definition</b> In Python every value is an object. A variable is a name bound to an object. Assignment copies the name, never the object. An object is <b>mutable</b> if you can change it in place (list, dict, set) and <b>immutable</b> if you cannot (int, str, tuple, frozenset).</div>
+<ul>
+<li><b>Assignment binds a name.</b> <code>b = a</code> does not copy the list. Use <code>is</code> to check identity (same object) and <code>==</code> to check equality (same value).</li>
+<li><b>Copies are one level deep by default.</b> <code>list.copy()</code> and <code>copy.copy()</code> make a new outer container that still shares the inner objects. <code>copy.deepcopy()</code> copies everything below.</li>
+<li><b>Default arguments are evaluated once.</b> <code>def f(x, items=[])</code> shares one list across every call. Use <code>None</code> as the default and create the list inside the function.</li>
+<li><b>Only hashable objects can be dict keys or set members.</b> A hashable object has a hash that never changes. Lists and dicts are not hashable; tuples of immutable items are.</li>
+<li><b>Dicts keep insertion order</b> (guaranteed since Python 3.7), and lookups are about constant time on average. <code>x in some_list</code> scans the list and gets slower as it grows.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Names and objects</h3><p>A name is a label. The object has an <b>identity</b> (its address in CPython, returned by <code>id()</code>), a <b>type</b> and a <b>value</b>. Two names can point at one object. Rebinding a name (<code>a = 5</code>) changes the label, not the object it used to point at.</p></div>
+<div><h3>Mutable versus immutable</h3><p>Changing a mutable object is visible to everyone holding it. Immutable objects cannot change, so sharing them is safe. A tuple is immutable as a container, but if it holds a list, the list inside can still change: <b>the tuple is fixed, its contents may not be</b>.</p></div>
+<div><h3>Identity versus equality</h3><p><code>==</code> asks "do these have the same value?" (it calls <code>__eq__</code>). <code>is</code> asks "are these the same object?". Use <code>is</code> for <code>None</code> and sentinels, and <code>==</code> for everything else. Never rely on <code>is</code> for numbers or strings; CPython caches some of them as an implementation detail.</p></div>
+<div><h3>Shallow versus deep copy</h3><p>A <b>shallow</b> copy makes a new outer container with the same inner objects. A <b>deep</b> copy makes new copies of inner objects too. Use deep copy for nested, independent state, and remember it is slow for large data.</p></div>
+<div><h3>Memory</h3><p>CPython frees most objects the moment their reference count reaches zero. Reference counting cannot free cycles (two objects pointing at each other), so a separate cycle collector, the <code>gc</code> module, finds and frees them. You rarely tune it in an interview, but you should know it exists.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+a -> list
+b -> list
+list = [1, 2, 3, 4]
+c -> copy
+copy = [1, 2, 3, 4]: new box
+@hi list
+</pre><figcaption>Figure. <code>a</code> and <code>b</code> are two labels on one list, so changing it through either name is seen by both. The copy <code>c</code> is a separate box.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens when you look up <code>d["UPI-123"]</code> in a dict. The same steps explain why keys must be hashable.</p>
+<ol class="steps">
+<li><b>Hash the key.</b> Python calls <code>hash(key)</code>, which returns an integer. Strings are hashed with a per-process random seed, so hash values change between runs; never store them on disk.</li>
+<li><b>Pick a slot.</b> The integer is reduced to a slot index in the internal table. This is why lookup is fast: it jumps to the slot without scanning.</li>
+<li><b>Compare.</b> If the slot holds an entry with the same hash, Python checks <code>key == stored_key</code>. Equal hashes with unequal keys (a collision) are resolved by probing to the next slot.</li>
+<li><b>Return or fail.</b> A match returns the value. An empty slot raises <code>KeyError</code>, or returns the default for <code>d.get</code>.</li>
+<li><b>Why mutable keys break.</b> If a list were allowed as a key, mutating it would change its hash and the entry would be lost in the wrong slot. Python refuses it up front with <code>TypeError: unhashable type</code>.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+key -> hash(key): integer
+hash(key) -> Slot: index
+Slot -> Compare: same hash?
+Compare -> Value: key == stored
+Compare --> KeyError: empty slot
+@hi Compare
+</pre><figcaption>Figure. A dict lookup computes a hash, jumps to a slot and compares keys. Only hashable keys can take part.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>The hash contract.</b> If two objects compare equal with <code>==</code>, they must have the same hash. Python enforces this for you only if you let it. A class that defines <code>__eq__</code> without <code>__hash__</code> gets <code>__hash__ = None</code>, which makes its instances unhashable. A user class that needs to be a key should define both, and base them on the same fields that are never changed.</p>
+<p><b>Why the hash is salted.</b> Since Python 3.3, string hashes use a random seed per process (hash randomisation). That protects dicts from attacks that make every key collide. The practical result is that <code>hash("abc")</code> differs between two runs, so never persist hashes or use them as stable IDs.</p>
+<p><b>Interning.</b> CPython reuses some immutable objects: small integers and identifier-like strings are often shared. This is why <code>is</code> sometimes gives True for values you did not expect. <code>sys.intern</code> lets you ask for the shared copy explicitly, which speeds up dict lookups of many repeated string keys.</p>
+<p><b>Immutable updates in loops.</b> Strings are immutable, so <code>s += piece</code> in a loop builds a new string each time. CPython can sometimes extend the string in place when the reference count is one, but you should not rely on it. The standard pattern is to collect the pieces in a list and call <code>"".join(parts)</code> once. Tuples behave the same way: <code>t = t + (x,)</code> copies the whole tuple, so appending many items this way is quadratic.</p>
+<p><b>Copying containers, quickly.</b> For a flat list, <code>lst[:]</code>, <code>list(lst)</code> and <code>lst.copy()</code> are the same idea and all shallow. For a dict of simple values, <code>dict(d)</code> or <code>d.copy()</code> is shallow too. Reach for <code>copy.deepcopy</code> only when the nesting really goes several levels down, because it is much slower and also copies objects you might have meant to share, such as a lock or a database connection.</p>
+<p><b>Equality of containers.</b> <code>==</code> on lists and dicts compares contents recursively, and <code>is</code> compares identity only. Two different objects can be equal in value and still be separate objects, which is the whole reason <code>is</code> and <code>==</code> are different questions.</p>
+<p><b>Generational collection.</b> The cycle collector sorts objects into three generations. New objects are scanned often, old survivors rarely. This keeps collection pauses short in long-running services, which is one reason a web worker's memory can plateau rather than grow without bound.</p>
+
+<h2>Hands-on</h2>
+<p>Each block runs as written on Python 3.14. The output is shown below it. Type it into a file or the REPL and predict the output first; that is the interview skill.</p>
+
+<h3>Aliasing and copies</h3>
+<pre><code class="py">a = [1, 2, 3]
+b = a                  # same list, second name
+b.append(4)
+print(a, a is b)
+
+import copy
+orig = [[1, 2], [3, 4]]
+shallow = copy.copy(orig)
+deep = copy.deepcopy(orig)
+orig[0].append(99)     # change a nested list
+print(shallow[0], deep[0])</code></pre>
+<pre><code class="txt">[1, 2, 3, 4] True
+[1, 2, 99] [1, 2]</code></pre>
+<p>The shallow copy shows the change because its inner list is the same object. The deep copy does not.</p>
+
+<h3>The mutable default trap</h3>
+<pre><code class="py">def add_item(item, bucket=[]):   # one list, made once
+    bucket.append(item)
+    return bucket
+
+print(add_item("a"))
+print(add_item("b"))
+
+def add_item_safe(item, bucket=None):
+    if bucket is None:           # a fresh list per call
+        bucket = []
+    bucket.append(item)
+    return bucket
+
+print(add_item_safe("a"), add_item_safe("b"))</code></pre>
+<pre><code class="txt">['a']
+['a', 'b']
+['a'] ['b']</code></pre>
+
+<h3>Tuples, hashing and equality</h3>
+<pre><code class="py">t = ([1], 2)
+t[0].append(5)          # allowed: the list inside is mutable
+print(t)
+
+d = {(1, 2): "point"}   # tuples of hashable items are hashable
+print(d[(1, 2)])
+try:
+    d[[1, 2]] = "x"     # a list is not hashable
+except TypeError as e:
+    print("TypeError:", e)
+
+print([1] == [1], [1] is [1])</code></pre>
+<pre><code class="txt">([1, 5], 2)
+point
+TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+True False</code></pre>
+<p>The error text changes slightly between versions. The idea does not: list keys are refused.</p>
+
+<h3>Order, deques and garbage</h3>
+<pre><code class="py">from collections import deque
+import gc
+
+d = {"b": 1, "a": 2}
+d["c"] = 3
+print(list(d))                  # insertion order is kept
+
+q = deque([1, 2, 3])
+q.appendleft(0)
+q.popleft()                     # O(1) at both ends
+print(q)
+
+class Node:
+    def __init__(self):
+        self.other = None
+
+x1, x2 = Node(), Node()
+x1.other, x2.other = x2, x1     # a reference cycle
+del x1, x2                      # counts never reach zero
+print(gc.collect() > 0)         # the cycle collector frees them</code></pre>
+<pre><code class="txt">['b', 'a', 'c']
+deque([1, 2, 3])
+True</code></pre>
+
+<h3>Commands people actually type</h3>
+<pre><code class="sh"># check the interpreter you are on (interviews often ask about versions)
+python3 --version
+
+# time a membership test on a list versus a set (results vary by machine)
+python3 -m timeit -s "x = list(range(10**5))" "99999 in x"
+python3 -m timeit -s "x = set(range(10**5))" "99999 in x"
+
+# run with development checks: warnings, and more memory-safety checks
+python3 -X dev app.py</code></pre>
+
+<h2>In a real system</h2>
+<p>Core Python rules matter most where state is shared. Picture a FastAPI service where a module-level cache dict is read by every request. A default argument that holds a list, or a shallow copy of a nested config, can leak one user's data into another user's response. That is a correctness bug, not a performance one, and it shows up only under load.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile
+tier Service: Handler, Shared cache
+tier Data: Postgres
+Browser -> Handler: request
+Mobile -> Handler: request
+Handler -> Shared cache: read/write
+Handler -> Postgres: query
+@hi Shared cache
+</pre><figcaption>Figure. Simplified. Every request reads the same module-level dict, so a copy or default bug in the cache is shared by all users.</figcaption></figure>
+<p><b>How it scales.</b> Each process has its own objects, so a dict in one worker is not shared with another. Shared state across workers needs Redis or a database, and then the rules above are about serialised copies.</p>
+<p><b>How it fails.</b> The usual failures are a stale value (a copy made too early), leaked state across requests (a mutable default or a module-level list), and a slow membership test on a big list inside a hot loop.</p>
+<p><b>How you monitor it.</b> Count the size of long-lived dicts and lists, and watch memory growth after deploys. Tests that call a function twice in one process catch default-argument bugs.</p>
+<p><b>Numbers to know</b> (approximate, average case, CPython)</p>
+<table>
+<thead><tr><th>Operation</th><th>Cost</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td><code>list.append</code></td><td>about O(1)</td><td>amortised, grows in chunks</td></tr>
+<tr><td><code>x in list</code></td><td>O(n)</td><td>scans every item</td></tr>
+<tr><td><code>x in set</code> or <code>dict</code></td><td>about O(1)</td><td>needs hashable x</td></tr>
+<tr><td><code>list.insert(0, x)</code></td><td>O(n)</td><td>use <code>deque</code> for queues</td></tr>
+<tr><td>small ints</td><td>cached</td><td>-5 to 256, an implementation detail</td></tr>
+</tbody>
+</table>
+<p>The complexity figures are from the Python wiki's time complexity table. Check it when a number matters; the exact cost of a big operation depends on the implementation.</p>
+
+<h2>Design it</h2>
+<p>Core Python shows up in small design choices: the type you store state in, and whether a value is safe to share. Here is a tiny store for payment callbacks that must ignore duplicate notifications. The data type is the design decision.</p>
+<figure class="dg" data-type="class"><pre>
+class CallbackStore
+- seen: set
+- lock: Lock
++ first_time(txn_id): bool
++ forget(txn_id): None
+</pre><figcaption>Figure. One set holds the transaction IDs already processed. A set gives about constant-time membership, unlike a list.</figcaption></figure>
+<pre><code class="py">class CallbackStore:
+    def __init__(self):
+        self._seen: set[str] = set()   # O(1) membership
+
+    def first_time(self, txn_id: str) -> bool:
+        if txn_id in self._seen:       # a duplicate callback
+            return False
+        self._seen.add(txn_id)
+        return True
+
+store = CallbackStore()
+print(store.first_time("UPI-123"))     # True: process it
+print(store.first_time("UPI-123"))     # False: a retry, ignore it</code></pre>
+<p>This store lives in one process. Across several workers you need a shared store such as Redis with <code>SET key value NX</code>, and a TTL so the set does not grow forever.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Type</th><th>Mutable</th><th>Use it for</th><th>Watch out</th></tr></thead>
+<tbody>
+<tr><td>list</td><td>yes</td><td>ordered items you change</td><td><code>in</code> is O(n)</td></tr>
+<tr><td>tuple</td><td>no</td><td>fixed records, dict keys</td><td>may hold mutable items</td></tr>
+<tr><td>dict</td><td>yes</td><td>key to value lookup</td><td>keys must be hashable</td></tr>
+<tr><td>set</td><td>yes</td><td>membership, de-duplication</td><td>no order, no duplicates</td></tr>
+<tr><td>deque</td><td>yes</td><td>queues, sliding windows</td><td>indexing the middle is slow</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start from the question you ask most often. Asking "is this here?" points to a set or dict. Asking "what is the next item?" points to a deque or heap. Keeping an ordered sequence you edit points to a list. Use a tuple when the data must not change after creation, and use <code>frozen</code> dataclasses or <code>NamedTuple</code> for records you share.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: the mutable default argument.</b> <code>def f(items=[])</code> keeps one list for every call, so results pile up across calls. Why it bites: the bug appears only on the second call. Fix: <code>items=None</code>, then create the list inside the function.</div>
+<div class="trap"><b>Pitfall: shallow copy of nested data.</b> <code>new = old.copy()</code> on a dict of lists shares the lists, so editing <code>new["x"]</code> edits <code>old["x"]</code>. Fix: <code>copy.deepcopy</code>, or rebuild the inner containers yourself.</div>
+<div class="trap"><b>Pitfall: <code>is</code> for values.</b> <code>if status is "ok":</code> works in one test and fails in another, because string identity is an implementation detail. Fix: use <code>==</code>. Reserve <code>is</code> for <code>None</code> and singletons.</div>
+<div class="trap"><b>Pitfall: membership in a list inside a loop.</b> Checking <code>id in seen_list</code> for each of 100,000 items is O(n²) work overall. Fix: keep a set next to the list, or build the set once.</div>
+<div class="trap"><b>Debugging a "value changed by itself" report:</b> print <code>id()</code> of both names. Equal ids mean aliasing, not a bug in the function you are looking at. Then check for a default argument or a shared module-level object.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A variable is a name bound to an object. Assignment never copies the object.</li>
+<li>Mutable objects (list, dict, set) can change in place; immutable ones (int, str, tuple) cannot.</li>
+<li><code>is</code> compares identity, <code>==</code> compares value. Use <code>is</code> mainly for <code>None</code>.</li>
+<li>Shallow copies share inner objects; deep copies do not. <code>copy.deepcopy</code> is the tool for nested state.</li>
+<li>Default argument values are created once. Use <code>None</code> and create the container inside the function.</li>
+<li>Dict keys and set members must be hashable. Lists and dicts are not; tuples of hashable items are.</li>
+<li>Dicts keep insertion order. Sets and dicts give about constant-time lookup; list membership is a scan.</li>
+<li>CPython frees objects by reference count and uses the cycle collector for reference cycles.</li>
+</ul></div>
+<details class="quiz"><summary>What does <code>b = a</code> do for a list?</summary><p>It binds a second name to the same list object. No copy is made, so changes through either name are seen by both.</p></details>
+<details class="quiz"><summary>What is the difference between <code>is</code> and <code>==</code>?</summary><p><code>is</code> checks identity (the same object). <code>==</code> checks equality of value by calling <code>__eq__</code>. Two equal lists are == but not is.</p></details>
+<details class="quiz"><summary>What is a shallow copy?</summary><p>A new outer container that holds the same inner objects as the original. Changing a nested list through the copy changes the original too.</p></details>
+<details class="quiz"><summary>Why is <code>def f(x, items=[])</code> a bug?</summary><p>The default list is created once, when the function is defined. Every call that uses the default appends to the same list.</p></details>
+<details class="quiz"><summary>Can a tuple be a dict key?</summary><p>Yes, if every item in it is hashable. A tuple holding a list is not hashable, and using it as a key raises TypeError.</p></details>
+<details class="quiz"><summary>Are dict keys stored in insertion order?</summary><p>Yes. Since Python 3.7 dicts keep insertion order as a language guarantee, not just an implementation detail.</p></details>
+<details class="quiz"><summary>Why use a set for "have I seen this ID?"</summary><p>Set membership is about constant time on average. Checking a list scans it, so the cost grows with the list length.</p></details>
+<details class="quiz"><summary>What does <code>copy.deepcopy</code> do that <code>copy.copy</code> does not?</summary><p>It copies the inner objects recursively as well, so the new object shares no mutable state with the original.</p></details>
+<details class="quiz"><summary>What is the reference cycle problem?</summary><p>Two or more objects that refer to each other keep each other's reference count above zero, so reference counting alone cannot free them. The cycle collector in the gc module does.</p></details>
+<details class="quiz"><summary>Why is a deque better than a list for a queue?</summary><p>Removing from the left of a list shifts every item (O(n)). A deque adds and removes at both ends in about constant time.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/reference/datamodel.html">Data model: objects, values and types</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/copy.html">copy: shallow and deep copy operations</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/stdtypes.html">Built-in types: lists, tuples, dicts, sets</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/collections.html">collections: deque and friends</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/faq/programming.html">Programming FAQ: mutable defaults and aliasing</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/gc.html">gc: garbage collector interface</a>, Python docs</li>
+<li><a href="https://peps.python.org/pep-0584/">PEP 584: dict union operators</a>, Python Enhancement Proposals</li>
+<li><a href="https://wiki.python.org/moin/TimeComplexity">TimeComplexity</a>, Python wiki</li>
+</ul>

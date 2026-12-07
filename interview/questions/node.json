@@ -1,0 +1,380 @@
+[
+ {
+  "id": "node-01",
+  "q": "How does Node.js work?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Node runs JavaScript outside the browser on the V8 engine. It uses one event loop for your code, and libuv handles network and file I/O in the background. Callbacks, promises and streams report results back to the loop, so one process can serve many connections.",
+  "long": "<p>Node has three parts. V8 compiles and runs your JavaScript. libuv provides the event loop, timers, sockets, file system work and a small thread pool. Node's core modules (http, fs, stream, crypto) connect the two and expose the APIs you call.</p>\n<p>A request walks through the system like this: the OS signals that a socket has data, libuv tells the loop, the loop runs the callback for that socket, the callback calls your handler, and the handler awaits I/O. The thread is free again while the I/O runs.</p>\n<p>The consequence is the one interviewers want: Node suits I/O-heavy services and needs care with CPU-heavy code, which must go to worker threads or separate processes.</p>",
+  "followups": [
+   "What is libuv?",
+   "Why is Node single-threaded?"
+  ],
+  "mistakes": [
+   "Saying Node runs each request in a thread",
+   "Calling Node a framework"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-02",
+  "q": "What is an EventEmitter in Node.js?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "EventEmitter is the class in the events module that lets objects emit named events and run listeners for them. Streams, sockets, servers and many libraries extend it. You call on or once to subscribe and emit to publish.",
+  "long": "<p>An emitter keeps a list of listeners for each event name. <code>emit('data', x)</code> calls each listener synchronously, in the order they were added, with the arguments. <code>once</code> removes the listener after its first call.</p>\n<p>Two practical points. An <code>error</code> event with no listener throws, so attach an error listener to anything that can fail. And listeners that are added but never removed are the most common leak: Node warns when one event has more than 10 listeners, a default you can change with <code>setMaxListeners</code>.</p>\n<p>Mention that <code>emit</code> is synchronous. A slow listener delays the code that emitted the event.</p>",
+  "followups": [
+   "What happens if an error event has no listener?",
+   "How do you remove a listener?"
+  ],
+  "mistakes": [
+   "Assuming emit runs listeners asynchronously",
+   "Adding listeners in a loop without removing them"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-03",
+  "q": "What are streams in Node.js, and why use them?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Streams process data in chunks as it arrives, instead of loading all of it into memory first. There are four types: readable, writable, duplex and transform. They handle backpressure, so a fast producer waits for a slow consumer.",
+  "long": "<p>Reading a 2 GB file with <code>readFile</code> loads 2 GB into memory before you can process the first byte. With a read stream, you process each chunk and let it go, so memory stays flat.</p>\n<p>Backpressure is the key idea. A writable's <code>write()</code> returns false when its buffer is full. The producer pauses and waits for the <code>drain</code> event. <code>pipeline()</code> does this for you and also cleans up all streams if one fails.</p>\n<p>Use streams for files, HTTP bodies, large exports, and transforms such as compression or CSV parsing.</p>",
+  "followups": [
+   "What is backpressure?",
+   "What is the difference between pipe and pipeline?"
+  ],
+  "mistakes": [
+   "Using readFile for large files",
+   "Forgetting to handle errors on each stream"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-04",
+  "q": "What is piping in Node.js?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Piping connects a readable stream to a writable stream, so the data flows from one to the other with backpressure. source.pipe(destination) is the basic form; pipeline() is the safer version that also handles errors and cleanup.",
+  "long": "<p>Example: <code>fs.createReadStream('in.csv').pipe(gzip).pipe(fs.createWriteStream('out.csv.gz'))</code> compresses a file in chunks, without holding it in memory.</p>\n<p>The old <code>pipe</code> does not forward errors: if the middle stream fails, the others stay open. The <code>pipeline</code> function from <code>stream</code> or <code>stream/promises</code> takes all streams, calls back once when done, and destroys every stream on error.</p>\n<p>In an HTTP handler, pipe a file stream into the response, and handle the error event of the file stream so the request does not hang.</p>",
+  "followups": [
+   "Why is pipeline safer than pipe?",
+   "How would you pipe a response to a file?"
+  ],
+  "mistakes": [
+   "Piping without error handling",
+   "Ending the destination yourself while pipe does it"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-05",
+  "q": "What is the difference between fork() and spawn() in Node.js?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Both start child processes. spawn runs any command and streams its stdin, stdout and stderr. fork is a special case for another Node script: it sets up an IPC channel so the parent and child can send messages with process.send.",
+  "long": "<p>Use <code>spawn</code> (or <code>execFile</code> when you want the output buffered) to run a tool such as <code>ffmpeg</code> or <code>git</code>. Pass arguments as an array, not a shell string, so the input cannot inject commands.</p>\n<p>Use <code>fork</code> to split work across Node processes that talk to each other, for example a worker that resizes images while the main process keeps serving requests. Each forked child is a full Node process with its own memory and event loop.</p>\n<p>Compare with worker threads: a fork costs more memory and starts slower, but it isolates crashes completely.</p>",
+  "followups": [
+   "When would you pick worker threads over fork?",
+   "How do you avoid shell injection with spawn?"
+  ],
+  "mistakes": [
+   "Passing user input as a shell string",
+   "Forking for tiny tasks that are cheap in one process"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-06",
+  "q": "What is the reactor pattern in Node.js?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "The reactor pattern is the design behind Node's I/O: one thread waits for events from many sources (sockets, files, timers) and dispatches each event to a handler. Handlers must return quickly, so the reactor can dispatch the next event.",
+  "long": "<p>The reactor sits in a loop. It asks the OS which resources are ready, then runs the handler registered for each one. The handler starts any follow-up I/O and returns. Nothing waits on a socket inside the loop.</p>\n<p>Node's version of the pattern is libuv's event loop. It explains both the speed (no thread per connection) and the rule (never block the reactor with long work). A senior answer compares it with the thread-per-request model used by many servers, where each connection costs a thread's stack and context switches.</p>\n<p>Mention the limits: CPU work and synchronous calls stall every event, so the design depends on discipline in the handlers.</p>",
+  "followups": [
+   "How does this compare with thread-per-request?",
+   "What blocks the reactor in practice?"
+  ],
+  "mistakes": [
+   "Describing the reactor as multi-threaded",
+   "Forgetting that handlers must return quickly"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-07",
+  "q": "What is a memory leak in a Node.js application, and how can you detect it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 4,
+  "short": "A memory leak is memory the program keeps but no longer needs, so the heap grows over time until the process is restarted or crashes. Detect it by watching heap use after a load test or deploy, then take heap snapshots with node --inspect and compare them.",
+  "long": "<p>Common causes: listeners added per request and never removed, caches with no size limit, timers that keep references to large objects, and closures that capture request data. In Node, <code>process.memoryUsage()</code> reports the numbers, and <code>v8.getHeapStatistics()</code> shows the heap limit.</p>\n<p>The method: run a steady load, record heap used every minute, and check whether it returns to a baseline after the load stops. If it only rises, take snapshots at two points in time in Chrome DevTools, use the comparison view, and look for objects whose count grows. The retainers panel explains why each object is still alive.</p>\n<p>Mention garbage collection: a steady rise with frequent full collections near the heap limit is a sign that the heap is full of live objects.</p>",
+  "followups": [
+   "What does a heap snapshot show?",
+   "How would you limit a cache's memory?"
+  ],
+  "mistakes": [
+   "Assuming garbage collection always frees memory",
+   "Measuring only RSS, which hides heap detail"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-08",
+  "q": "How do you fix memory leaks once they are identified?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 7,
+  "short": "Find the retainer first, then remove the reference: detach listeners on the way out, bound or evict caches, clear timers, and stop closures from holding request data. Then prove the fix with the same load test and a heap comparison.",
+  "long": "<p>The fix depends on the retainer. A listener added per request should be added once at startup, or removed in the response's close event. A cache should have a maximum size and an eviction policy, such as LRU, with a time-to-live. A timer that holds a big object should be cleared when its work is done.</p>\n<p>Prevention matters as much as the fix: add a test that runs a request in a loop and asserts that heap growth stays under a threshold, and alert on heap growth per deploy.</p>\n<p>In the interview, describe a real case you debugged if you have one, with the snapshot comparison as the evidence.</p>",
+  "followups": [
+   "How would you test for a leak in CI?",
+   "What is an LRU cache?"
+  ],
+  "mistakes": [
+   "Restarting the process as the fix",
+   "Fixing a symptom without rechecking the heap"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-09",
+  "q": "Explain middleware in Express.js and give an example.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Middleware is a function with the signature (req, res, next) that runs in order for each request. It can read or change the request, send a response, or call next() to continue. Examples: logging, parsing JSON, checking the auth token, and handling errors.",
+  "long": "<pre><code class=\"js\">app.use((req, res, next) =&gt; {\n  req.startedAt = Date.now();\n  next();\n});\napp.get('/me', authenticate, (req, res) =&gt; {\n  res.json({ id: req.user.id });\n});</code></pre>\n<p>Middleware added with <code>app.use</code> runs for every route below it. Middleware attached to one route runs only for that route. The order is the order in the code, which is why authentication must come before the handlers it protects.</p>\n<p>A middleware that does not call next() and does not send a response leaves the request hanging. Always do one or the other.</p>",
+  "followups": [
+   "What is the difference between app.use and app.get?",
+   "How do you add middleware to one route only?"
+  ],
+  "mistakes": [
+   "Putting authentication after the handler",
+   "Forgetting next() in one branch"
+  ],
+  "sources": [
+   {
+    "label": "FinalRound AI: Express.js interview questions",
+    "url": "https://www.finalroundai.com/blog/expressjs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-10",
+  "q": "How do you handle errors in Express? Write an error-handling middleware.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Pass errors to next(err), or throw in a synchronous handler, or reject a promise in an Express 5 handler. Define one error middleware with four arguments at the end of the stack. It sets the status code, logs the error, and returns a safe JSON body.",
+  "long": "<pre><code class=\"js\">class HttpError extends Error {\n  constructor(status, message) {\n    super(message);\n    this.status = status;\n  }\n}\n\napp.use((err, req, res, next) =&gt; {\n  const status = err instanceof HttpError ? err.status : 500;\n  if (status === 500) console.error(err);\n  res.status(status).json({\n    error: status === 500 ? 'server error' : err.message,\n  });\n});</code></pre>\n<p>Key points: the function must have four parameters or Express will not treat it as an error handler. Hide internal messages on 500 responses. Register it after all routes. Express 5 forwards rejected promises from async handlers, so one handler covers both kinds of failure.</p>",
+  "followups": [
+   "Why must the error middleware have four arguments?",
+   "How would you add a request ID to each error log?"
+  ],
+  "mistakes": [
+   "Sending err.stack to clients",
+   "Placing the error handler before the routes"
+  ],
+  "sources": [
+   {
+    "label": "FinalRound AI: Express.js interview questions",
+    "url": "https://www.finalroundai.com/blog/expressjs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-11",
+  "q": "How do you handle graceful shutdown in an Express application?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "On SIGTERM, stop accepting new connections, wait for in-flight requests to finish up to a deadline, close the database pool and queues, then exit. Mark the health check as failing first, so the load balancer stops sending traffic before the server closes.",
+  "long": "<p>Steps in order. First, flip a flag so the health endpoint returns 503; the load balancer then drains the instance. Second, call <code>server.close()</code>, which stops new connections and waits for existing ones. Third, close the pool and the queue consumers. Fourth, exit, with a hard timeout so a stuck request cannot block the deploy forever.</p>\n<p>Mention the orchestrator details: Kubernetes sends SIGTERM, waits for the grace period (30 seconds by default), then sends SIGKILL. Make the deadline shorter than that.</p>\n<p>A test: start the server, send a slow request, send SIGTERM, and assert that the slow request still gets its response.</p>",
+  "followups": [
+   "What if a request takes longer than the deadline?",
+   "Why flip the health check before closing?"
+  ],
+  "mistakes": [
+   "Calling process.exit at once on SIGTERM",
+   "Closing the database pool before requests finish"
+  ],
+  "sources": [
+   {
+    "label": "FinalRound AI: Express.js interview questions",
+    "url": "https://www.finalroundai.com/blog/expressjs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-12",
+  "q": "How would you design a scalable Node.js API?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 5,
+  "short": "Run stateless replicas behind a load balancer, one process per core. Keep sessions and caches in Redis, put data in Postgres with a bounded connection pool, move slow work to a queue, add timeouts and rate limits, and expose health and metrics endpoints for the orchestrator.",
+  "long": "<p>Start with the requirements: requests per second, peak factor, latency target, and which operations are slow. Then describe the layers. The edge does TLS and routing. Stateless Node replicas hold no user state, so any replica can take any request. Redis holds sessions and short-lived caches. Postgres holds the data, with indexes and a connection pool sized to the database's limits.</p>\n<p>For slow work such as PDF generation or email, the API enqueues a job and returns 202 Accepted. A worker process consumes the queue, which gives retries and back pressure.</p>\n<p>Cover failure: timeouts on every outbound call, a circuit breaker for a failing dependency, rate limits at the gateway, and graceful shutdown. Close with monitoring: latency percentiles, error rate, event loop delay and heap per process.</p>",
+  "followups": [
+   "How many replicas would you start with?",
+   "Where would you cache responses?"
+  ],
+  "mistakes": [
+   "Storing sessions in process memory",
+   "Scaling vertically before fixing blocking code"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-13",
+  "q": "How are worker threads different from clusters?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 4,
+  "short": "The cluster module runs several separate Node processes that share a server port, so you scale request capacity across cores. Worker threads run JavaScript in threads inside one process, with optional shared memory, so you use them for CPU-heavy tasks without splitting the server.",
+  "long": "<p>Cluster copies your whole application. Each worker has its own memory and crashes independently, and the primary distributes incoming connections. It is the right tool for more HTTP throughput on one machine, though most teams now use a process manager or containers instead.</p>\n<p>Worker threads share a process. Each has its own V8 isolate and event loop, and they communicate by message passing, or by SharedArrayBuffer for numeric data. They start faster than processes but share the process's memory limit, so a leak in a worker can still take the process down.</p>\n<p>Rule of thumb: cluster or replicas for many requests, worker threads for one heavy computation.</p>",
+  "followups": [
+   "What does a worker thread cost in memory?",
+   "Can a worker share objects with the main thread?"
+  ],
+  "mistakes": [
+   "Using clusters for a single slow computation",
+   "Assuming a worker's crash is isolated from the process"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "node-14",
+  "q": "How can you implement rate limiting in an Express.js application?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Add a rate-limit middleware keyed by API key or user ID, with a window or token bucket and a limit per plan. Return 429 with Retry-After when the limit is hit. For several servers, store the counters in Redis so every replica sees the same count.",
+  "long": "<p>Keep the logic in one middleware so every route gets the same behaviour. Choose the key carefully: user or API key for signed-in traffic, IP only for anonymous routes, and remember <code>trust proxy</code> so the IP is the client's, not the proxy's.</p>\n<p>Use an existing library for the first version, such as express-rate-limit, with a Redis store when you run more than one replica. Test the 429 path, the Retry-After header and the reset after the window. For the full design, including token bucket and failure behaviour, see the rate-limiting topic.</p>",
+  "followups": [
+   "Where does the counter live with three replicas?",
+   "What should happen if Redis is down?"
+  ],
+  "mistakes": [
+   "Counting in memory per replica",
+   "Keying on IP alone behind a proxy"
+  ],
+  "sources": [
+   {
+    "label": "FinalRound AI: Express.js interview questions",
+    "url": "https://www.finalroundai.com/blog/expressjs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

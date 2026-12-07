@@ -1,0 +1,165 @@
+[
+ {
+  "id": "owasp-01",
+  "q": "What are the OWASP Top 10 categories, and which one is first?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "OWASP Top 10:2025 ranks A01 Broken Access Control, A02 Security Misconfiguration, A03 Software Supply Chain Failures, A04 Cryptographic Failures, A05 Injection, A06 Insecure Design, A07 Authentication Failures, A08 Software or Data Integrity Failures, A09 Security Logging and Alerting Failures, A10 Mishandling of Exceptional Conditions. SSRF is inside A01.",
+  "long": "<p>The list is a ranking of common, high-impact weakness groups, built from data about real applications, not a complete checklist. Name the top few well and say what each one looks like in code.</p><ul><li><b>A01 Broken Access Control</b>: missing owner or role checks, including SSRF in the 2025 edition.</li><li><b>A05 Injection</b>: SQL, OS command and XSS.</li><li><b>A07 Authentication Failures</b>: weak login, no rate limits, weak session handling.</li></ul><p>The list is revised about every few years (2021, then 2025), so name the edition you mean.</p>",
+  "followups": [
+   "Where does CSRF fit?",
+   "What changed from 2021 to 2025?"
+  ],
+  "mistakes": [
+   "Listing the categories without an example of each",
+   "Calling the list a complete checklist"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-02",
+  "q": "How do you prevent SQL injection?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 7,
+  "short": "Use parameterised queries (placeholders) so the database receives the statement and the values separately. Use the ORM's bound parameters, never string formatting. For identifiers such as table or column names, which cannot be parameterised, use an allow-list.",
+  "long": "<p>Injection happens when data is concatenated into code. Placeholders keep the two apart: the value can contain any character, and it is still just a value.</p><ul><li>Python sqlite3 and psycopg: <code>cursor.execute(\"... WHERE id = %s\", (id,))</code>.</li><li>ORMs: query builders with bound values. Watch for raw-SQL escapes that accept f-strings.</li><li>Least privilege: the app's database user should not own tables or run DDL.</li><li>Defence in depth: validate input types (an integer id is an integer), and log database errors without returning them.</li></ul>",
+  "followups": [
+   "Why can't you parameterise a table name?"
+  ],
+  "mistakes": [
+   "Escaping quotes by hand instead of using placeholders"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-03",
+  "q": "What is an IDOR, and how would you find one?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 3,
+  "short": "An insecure direct object reference: a user changes an id in a request and reads or changes an object they do not own, because the server checked that they are logged in but not that they own it. Find it with two test accounts: create an object as A, then request it as B and expect 403 or 404.",
+  "long": "<p>How to test properly:</p><ol><li>Create two accounts (A and B) in the same tenant and in another tenant.</li><li>As A, create objects and note their ids.</li><li>As B, send GET, PUT and DELETE to A's ids, and try sequential ids too.</li><li>Any success (200, 204) is a bug. Fix by filtering queries on owner or tenant (for example <code>WHERE id = ? AND owner_id = ?</code>), not by checking after the fetch.</li></ol><p>IDORs are often found by reviewers looking at every route that has an id, and at update routes that accept a different owner id in the body.</p>",
+  "followups": [
+   "Why is 404 better than 403 here?"
+  ],
+  "mistakes": [
+   "Checking the owner only on GET and not on PUT or DELETE"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-04",
+  "q": "Explain XSS and how you prevent it.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Cross-site scripting runs attacker-supplied script in another user's browser, because text is rendered as HTML or script. Prevent it by escaping output for its context, using a template engine that escapes by default, avoiding raw-HTML sinks, sanitising any rich text with a tested library, and adding a Content Security Policy as a second layer.",
+  "long": "<p>Three kinds:</p><ul><li><b>Stored:</b> saved text (a comment) is shown to other users.</li><li><b>Reflected:</b> a search term in the URL is echoed into the page; the attacker sends a link.</li><li><b>DOM-based:</b> client JavaScript writes untrusted data into the page.</li></ul><p>Escaping is context-specific: HTML body, attribute, JavaScript and URL each need their own encoding. A Content Security Policy (CSP) limits where scripts may load from and blocks inline scripts, which limits the damage if an injection slips through.</p>",
+  "followups": [
+   "What is a CSP?",
+   "Why is HttpOnly on the cookie relevant?"
+  ],
+  "mistakes": [
+   "Sanitising on input instead of escaping on output"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-05",
+  "q": "How does CSRF work, and how do you stop it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "A malicious site makes the victim's browser send a state-changing request, and the browser attaches the victim's cookie. Stop it with SameSite=Lax or Strict cookies, a per-session CSRF token checked on each state change, and an Origin check. Requests that use an Authorization header rather than cookies are not exposed the same way.",
+  "long": "<p>The attack needs the victim to be logged in, the browser to send the cookie automatically, and the server to accept the request without proof it came from its own pages.</p><ul><li><b>SameSite:</b> the first and cheapest defence.</li><li><b>CSRF token:</b> a random value bound to the session, embedded in forms and checked server-side.</li><li><b>Origin or Referer check:</b> reject unexpected origins on state-changing routes.</li><li>Never change state on GET.</li></ul>",
+  "followups": [
+   "Does HTTPS stop CSRF?"
+  ],
+  "mistakes": [
+   "Trusting that the form is on your own domain"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-06",
+  "q": "What is SSRF, and why is it dangerous in cloud environments?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Server-side request forgery makes your server fetch a URL the attacker chose, such as an image URL, a webhook target or an import link. In cloud environments the attacker points it at the instance metadata address (169.254.169.254) or internal services, and reads credentials or admin pages the outside world cannot reach.",
+  "long": "<p>Defences:</p><ul><li>Allow-list the hosts that may be fetched; reject everything else.</li><li>Resolve the host name and block private, loopback and link-local addresses, then connect to the checked address (defends against DNS rebinding).</li><li>Do not follow redirects without re-running the checks.</li><li>Use IMDSv2 (session-token) on AWS, which blocks simple forwarded GET requests to metadata.</li><li>Give the fetching service the smallest network access it needs.</li></ul><p>SSRF is in A01 in the 2025 edition.</p>",
+  "followups": [
+   "What is IMDSv2?"
+  ],
+  "mistakes": [
+   "Blocking only the string 'localhost'"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-07",
+  "q": "What is broken access control, and how do you design against it?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Broken access control is when a user can do or see something they should not. Design it out: deny by default, check permission on every request on the server (not in the UI), check the owner or tenant on every object query, put the rules in one policy layer, and test with two accounts for each role.",
+  "long": "<p>Points to cover:</p><ul><li><b>Deny by default:</b> a new route is closed until a rule allows it.</li><li><b>Object level:</b> filter queries on owner or tenant so the data is never loaded for the wrong user.</li><li><b>Function level:</b> admin routes check the role on the server.</li><li><b>One policy layer:</b> a shared <code>can(user, action, resource)</code> used everywhere.</li><li><b>Tests:</b> a matrix of roles against routes, run in CI.</li></ul><p>Hiding a button is not access control; the API is still reachable.</p>",
+  "followups": [
+   "How would you handle tenant isolation in one database?"
+  ],
+  "mistakes": [
+   "Relying on the frontend to hide admin functions"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-08",
+  "q": "What is the difference between authentication and authorisation, and which failures belong to each?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Authentication proves identity (login, MFA, sessions, tokens). Authorisation decides what that identity may do (roles, ownership). Weak passwords, no rate limits and bad session handling are authentication failures. Missing owner checks and exposed admin routes are authorisation failures, which fall under broken access control.",
+  "long": "<p>A quick test: if the bug lets someone pretend to be another user, it is authentication. If the bug lets a real user reach something they do not own, it is authorisation.</p><p>Both fail in practice. A system can have strong login and still leak every order through an IDOR. Mention both in an answer, and say which one you tested.</p>",
+  "followups": [
+   "How do JWT claims relate to authorisation?"
+  ],
+  "mistakes": [
+   "Using the terms as synonyms"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-09",
+  "q": "How should an application handle errors and logs safely?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Show users a generic error with a request id, never a stack trace, query text or file path. Log the full details on the server, with sensitive fields (passwords, tokens, card numbers) removed. Log security events such as failed logins and denied access, and alert on unusual patterns.",
+  "long": "<p>Two audiences, two messages. Users need a clear next step and a reference id to quote to support. Operators need the full context.</p><ul><li>Return <code>{\"error\": \"internal\", \"request_id\": \"...\"}</code> with status 500.</li><li>Log the exception, route, user id and request id; never log passwords, tokens or full card data.</li><li>Keep security logs immutable or in a separate store, with restricted access.</li><li>Fail closed when a security check itself errors (a policy call that times out should deny).</li></ul>",
+  "followups": [
+   "What is fail open vs fail closed?"
+  ],
+  "mistakes": [
+   "Logging request bodies with passwords"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "owasp-10",
+  "q": "Walk me through a security review of a single endpoint that takes an id and updates a record.",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Check authentication (is the caller logged in, is the token valid). Check authorisation (does the caller own or belong to the tenant of this record, for this action). Validate input (types, ranges, allowed fields only, no mass assignment). Use parameterised queries. Return safe errors, log the denial, and test it with a second account.",
+  "long": "<ol><li><b>Authentication:</b> session or token verified on the server.</li><li><b>Authorisation:</b> owner or tenant filter on the update query itself, and the role for the action.</li><li><b>Input:</b> schema validation; allow-list of updatable fields so the caller cannot set owner_id or role.</li><li><b>Query:</b> placeholders; the update includes the owner in its WHERE clause.</li><li><b>Output:</b> return only the fields the caller may see; escape any value rendered later.</li><li><b>Errors and logs:</b> 404 for objects the caller cannot see; log the denial without secrets.</li><li><b>Test:</b> two accounts, PUT to the other account's id, expect no change.</li></ol>",
+  "followups": [
+   "What is mass assignment?"
+  ],
+  "mistakes": [
+   "Checking the owner on read but not on update"
+  ],
+  "freq": 0
+ }
+]

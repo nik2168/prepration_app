@@ -1,0 +1,273 @@
+<p class="key">Interviewers check four things: that you can tell classification, detection and segmentation apart, that you can define IoU and non-maximum suppression (NMS) precisely and write them, that you understand why a model is exported to ONNX and run with ONNX Runtime, and that you can reason about cost when many camera or video streams share one machine. Expect "what does a YOLO model output?" and "how do you remove duplicate boxes?" in the first five minutes.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a security guard watching a wall of CCTV screens. Classification answers "is there a fire in this picture?". Detection answers "where is each fire, how sure am I, and what is it?" by drawing a box around each one with a label and a score. YOLO is a detector that looks at the whole picture in a single pass, which is why it is fast enough for video.</div>
+<div class="def"><b>Definition</b> <b>Object detection</b> finds every object of interest in an image and returns, for each one, a class label, a <b>bounding box</b> (a rectangle around it) and a <b>confidence score</b>. YOLO (You Only Look Once) is a family of one-stage detectors that predicts all boxes and classes in one forward pass of a convolutional network.</div>
+<ul>
+<li><b>Classification:</b> one label per image. <b>Detection:</b> many labels with boxes. <b>Segmentation:</b> a class for every pixel.</li>
+<li><b>IoU (intersection over union):</b> overlap of two boxes, the area they share divided by the area they cover together. Between 0 and 1.</li>
+<li><b>NMS (non-maximum suppression):</b> keep the most confident box, drop the others that overlap it too much, and repeat.</li>
+<li><b>ONNX:</b> an open file format for trained models. <b>ONNX Runtime</b> runs them on CPU or GPU without the training framework.</li>
+<li><b>mAP:</b> the standard quality score for detectors, the mean of average precision over classes and IoU thresholds.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The bounding box</h3><p>A box is four numbers. Common formats are two corners (x1, y1, x2, y2) and a centre with size (cx, cy, w, h). Always check which one a model outputs, because mixing them is the most common bug.</p></div>
+<div><h3>Confidence and threshold</h3><p>The model gives a score for every box and class. A <b>confidence threshold</b> (for example 0.25) drops weak guesses before NMS. Raising it means fewer false alarms and more missed objects.</p></div>
+<div><h3>IoU</h3><p><b>IoU = area of overlap / area of union.</b> Two identical boxes give 1.0, two boxes that do not touch give 0. Detectors count a prediction as correct when its IoU with the ground truth is at least 0.5 in the classic PASCAL VOC style of scoring.</p></div>
+<div><h3>NMS</h3><p>A detector often fires several boxes on one object. NMS sorts boxes by score, keeps the best, removes the rest that overlap it above an IoU threshold, and repeats. It runs per class, so a person and a car that overlap both survive.</p></div>
+<div><h3>One pass, many outputs</h3><p>YOLO's network produces a grid of predictions in one pass. YOLOv8 is anchor-free: each prediction is tied to a location on the feature map, not to a set of hand-made anchor shapes, and it predicts class scores separately from the box.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Frame = BGR image from OpenCV
+Frame -> Preprocess: resize 640, RGB, scale
+Preprocess -> Model: ONNX Runtime session.run
+Model -> Decode: about 8400 candidate boxes
+Decode -> Filter: score above threshold
+Filter -> NMS: per class, IoU threshold
+NMS -> Events: boxes, labels, scores
+@hi Model
+</pre><figcaption>Figure. One frame, from pixels to a short list of boxes. Only the middle step is the neural network; the rest is code you must get exactly right.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>The path one frame takes through a YOLOv8 model exported to ONNX. Numbers are for the standard 640 by 640 input.</p>
+<ol class="steps">
+<li><b>Read the frame.</b> OpenCV's <code>VideoCapture.read()</code> returns a NumPy array in <b>BGR</b> order and shape (height, width, 3).</li>
+<li><b>Letterbox to 640 by 640.</b> Scale the longer side to 640 and pad the rest with grey, so the aspect ratio is kept. Remember the scale and the padding; you need them in step 7.</li>
+<li><b>Convert the layout.</b> BGR to RGB, HWC to CHW (channels first), values from 0 to 255 to 0.0 to 1.0, and add a batch dimension, giving shape (1, 3, 640, 640).</li>
+<li><b>Run the session.</b> <code>session.run(None, {input_name: x})</code> returns the raw output. For a COCO-trained YOLOv8 it has shape (1, 84, 8400): 4 box values and 80 class scores for each of 8400 candidates.</li>
+<li><b>Decode.</b> Transpose to (8400, 84). Take the best class score of each row, and the 4 box values as centre, width and height.</li>
+<li><b>Filter and suppress.</b> Drop rows below the confidence threshold, then run NMS per class.</li>
+<li><b>Undo the letterbox.</b> Subtract the padding and divide by the scale to get boxes in the original frame's pixels.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Camera, Reader, Detector, ONNX Runtime, Rules
+Camera -> Reader: RTSP frame
+Reader -> Detector: BGR frame
+Detector -> ONNX Runtime: tensor 1x3x640x640
+ONNX Runtime --> Detector: raw output
+Detector -> Rules: boxes after NMS
+@num
+note Detector, Rules: thresholds live in config
+</pre><figcaption>Figure. The calls for one frame. Rules, not the model, decide whether a detection becomes an event.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>Why ONNX? A training framework is large and tied to its own versions. ONNX stores the network graph and weights in a portable file, so the serving process can be slim and can run on a different machine type. ONNX Runtime chooses an <b>execution provider</b> such as CPU or CUDA, and applies graph optimisations such as fusing operations. Export loses nothing if you check that the ONNX outputs match the PyTorch outputs on a few inputs.</p>
+<p>Why NMS is a separate step: the network is trained to predict many overlapping boxes, and removing duplicates is a cheap rule-based step outside the network. Some newer detectors, such as DETR, learn to avoid duplicates inside the model and need no NMS, at the cost of slower training.</p>
+
+<h2>Hands-on</h2>
+<p>IoU in plain Python. Two boxes share a 5 by 5 corner. The intersection is 25, each box has area 100, so the union is 175.</p>
+<pre><code class="py">def iou(a, b):
+    # boxes are (x1, y1, x2, y2)
+    x1 = max(a[0], b[0])
+    y1 = max(a[1], b[1])
+    x2 = min(a[2], b[2])
+    y2 = min(a[3], b[3])
+    inter = max(0, x2 - x1) * max(0, y2 - y1)
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    area_b = (b[2] - b[0]) * (b[3] - b[1])
+    return inter / (area_a + area_b - inter)
+
+print(round(iou((0, 0, 10, 10), (5, 5, 15, 15)), 3))</code></pre>
+<p>Output:</p>
+<pre><code class="sh">0.143</code></pre>
+
+<p>Greedy NMS for one class. The boxes are sorted by score, and any box whose IoU with a kept box is above the threshold is dropped.</p>
+<pre><code class="py">def nms(boxes, scores, thr=0.5):
+    order = sorted(range(len(boxes)), key=lambda i: -scores[i])
+    keep = []
+    while order:
+        i = order.pop(0)
+        keep.append(i)
+        order = [j for j in order
+                 if iou(boxes[i], boxes[j]) <= thr]
+    return keep
+
+boxes = [(0, 0, 10, 10), (1, 1, 11, 11), (50, 50, 60, 60)]
+scores = [0.9, 0.8, 0.7]
+print(nms(boxes, scores))</code></pre>
+<p>Output: box 1 overlaps box 0 with IoU 0.68, so it is dropped; box 2 is far away.</p>
+<pre><code class="sh">[0, 2]</code></pre>
+
+<p>Export a YOLOv8 model to ONNX and run it on a zero tensor, to see the shapes:</p>
+<pre><code class="py">from ultralytics import YOLO
+
+YOLO("yolov8n.pt").export(format="onnx", imgsz=640)  # yolov8n.onnx
+
+import numpy as np
+import onnxruntime as ort
+
+sess = ort.InferenceSession(
+    "yolov8n.onnx", providers=["CPUExecutionProvider"])
+inp = sess.get_inputs()[0]
+print(inp.name, inp.shape)
+x = np.zeros((1, 3, 640, 640), dtype=np.float32)
+out = sess.run(None, {inp.name: x})[0]
+print(out.shape)</code></pre>
+<p>Output for a COCO-trained YOLOv8 nano model. The input name is <code>images</code> in the default export.</p>
+<pre><code class="sh">images [1, 3, 640, 640]
+(1, 84, 8400)</code></pre>
+
+<p>Reading frames from a video file with OpenCV. Frames come out in BGR order:</p>
+<pre><code class="py">import cv2
+
+cap = cv2.VideoCapture("clip.mp4")
+ok, frame = cap.read()        # BGR, uint8
+if ok:
+    print(frame.shape)        # (height, width, 3)
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+cap.release()</code></pre>
+<p>Output for a 720p clip: <code>(720, 1280, 3)</code>.</p>
+
+<p>Commands:</p>
+<pre><code class="sh">pip install ultralytics onnxruntime opencv-python
+yolo export model=yolov8n.pt format=onnx imgsz=640
+python -c "import onnxruntime as ort; print(ort.get_available_providers())"</code></pre>
+
+<h2>In a real system</h2>
+<p>A detector is one stage in a pipeline. Frames come from cameras, go through a reader and one or more detectors, and the detections become events that an API stores, ranks and sends as alerts. The model is a small part of the work; the hard parts are the streams, the thresholds and the alerts.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Sources: CCTV camera, Video file
+tier Processing: Frame reader, Detector workers
+tier Rules: Thresholds, Priority levels
+tier Outputs: API, Console, Alerts
+CCTV camera -> Frame reader: RTSP stream
+Video file -> Frame reader
+Frame reader -> Detector workers: sampled frames
+Detector workers -> Thresholds: detections
+Thresholds -> Priority levels
+Priority levels -> API: events
+API -> Console
+API -> Alerts
+@hi Detector workers
+</pre><figcaption>Simplified. A generic detection pipeline; the parts of the real project are in the box below.</figcaption></figure>
+
+<p><b>How it scales.</b> Cost is frames per second times the time per frame. A camera at 25 frames per second sends 25 frames a second; running every frame is rarely needed for events that last seconds. Sampling a few frames per second, batching frames across cameras, and keeping one model loaded per worker are the usual levers. Each model you add to a camera multiplies the cost, which is why "run all models at once" is a product decision as much as a technical one.</p>
+<p class="eq"><span>10 cameras</span> × <span>5 sampled frames a second</span> = <span>50 frames a second</span>; at <span>20 ms</span> per frame on one worker, that is <b>50 × 0.02 = 1 worker-second per second, so about 1 worker fully busy</b></p>
+<p><b>How it fails.</b> Streams drop and must reconnect with back-off. Night, rain and low light change the input and lower confidence. A new camera angle can shift the input distribution enough to hurt recall. Thresholds are tuned for one site and can flood operators with false alarms at another. Plan for a health check per stream and a dead-letter log for frames that fail.</p>
+<p><b>How you monitor it.</b> Frames processed per second per stream, the lag between capture and alert, alert volume per hour, the share of alerts that operators mark as false, GPU and CPU use, and the model version stored with each event so you can compare releases.</p>
+<table>
+<thead><tr><th>Number</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>YOLOv8 input</td><td>640 × 640</td><td>Default export size</td></tr>
+<tr><td>Candidates at 640</td><td>8400</td><td>80² + 40² + 20² across three feature-map scales</td></tr>
+<tr><td>IoU for a match</td><td>0.5 (classic)</td><td>COCO also averages 0.5 to 0.95</td></tr>
+<tr><td>COCO classes</td><td>80</td><td>The pretrained label set</td></tr>
+</tbody>
+</table>
+<div class="mine"><b>From my projects: Vision Intelligence (CCTV 360 Plus)</b> At MindCres I built 10+ detection use cases with YOLOv8 and ONNX Runtime for the Andhra Pradesh government's CCTV retrofit, from June to July 2026. The use cases covered face recognition, fire and smoke, violence, weapons, crashes, helmet and vehicle safety, floods, falls, wrong-way driving and crowd density. I also built the FastAPI backend and the Next.js console, with response priority levels, WhatsApp alerts and an option to run all models at once. The trade-off to say out loud: running every model on every stream multiplies compute, so the option needs a per-camera budget. <a data-proj="vision-intel">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which use cases used pretrained weights and which did you train or fine-tune, and on what footage? How many cameras ran at once, what frame rate did you sample, and what was the time per frame on your hardware? Your notes do not record accuracy, camera counts or speeds, so measure or recall them before you quote any.</div>
+
+<h2>Design it</h2>
+<p>An LLD view of a detection service. Keep the model behind an interface, so a YOLOv8 ONNX model, a different detector or a test fake can plug in, and keep the rules that turn detections into events separate from the model.</p>
+<figure class="dg" data-type="class"><pre>
+interface Detector
++ detect(frame): list
+class YoloOnnxDetector
+- session: InferenceSession
+- conf: float
+- iou: float
++ detect(frame): list
+class Detection
+- box: tuple
+- label: str
+- score: float
+class UseCaseRule
+- name: str
+- label: str
+- min_score: float
+- priority: int
++ matches(det): bool
+Detector <|.. YoloOnnxDetector : implements
+YoloOnnxDetector ..> Detection : returns
+UseCaseRule ..> Detection : filters
+</pre><figcaption>Figure. Each use case is a rule over the same detector output, so one model run can serve several use cases.</figcaption></figure>
+<pre><code class="py">from dataclasses import dataclass
+import numpy as np
+
+
+@dataclass
+class Detection:
+    box: tuple        # (x1, y1, x2, y2) in frame pixels
+    label: str
+    score: float
+
+
+class YoloOnnxDetector:
+    def __init__(self, session, names, conf=0.25, iou=0.5):
+        self.session = session
+        self.names = names      # class index -> label
+        self.conf = conf
+        self.iou = iou
+
+    def detect(self, frame) -> list[Detection]:
+        x, scale, pad = self._preprocess(frame)
+        raw = self.session.run(None, {"images": x})[0]
+        boxes, scores, labels = self._decode(raw, scale, pad)
+        keep = self._nms(boxes, scores, self.iou)
+        return [Detection(boxes[i], self.names[labels[i]], scores[i])
+                for i in keep]</code></pre>
+<p>The helpers <code>_preprocess</code>, <code>_decode</code> and <code>_nms</code> are the steps from How it works. Test each one on known inputs, such as the IoU example above.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Detector</th><th>Choose it when</th><th>Costs</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td>YOLO (one-stage)</td><td>Video, edge devices, many streams</td><td>Lower accuracy on small objects than the best two-stage models</td><td>Needs NMS and tuned thresholds</td></tr>
+<tr><td>Faster R-CNN (two-stage)</td><td>Accuracy matters more than speed</td><td>Slower per frame</td><td>Heavier to run on many streams</td></tr>
+<tr><td>DETR-style (transformer)</td><td>Clean set predictions, no NMS</td><td>Long training, slower inference</td><td>Needs more data and tuning</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Runtime</th><th>Choose it when</th><th>Costs</th></tr></thead>
+<tbody>
+<tr><td>ONNX Runtime</td><td>Portable CPU or GPU serving</td><td>Export must be checked for each model</td></tr>
+<tr><td>PyTorch eager</td><td>Prototyping and research</td><td>Training framework in the serving image</td></tr>
+<tr><td>TensorRT</td><td>Maximum speed on NVIDIA GPUs</td><td>Vendor lock-in and more build work</td></tr>
+</tbody>
+</table>
+<p>To pick, start from the deployment hardware and the number of streams, then the accuracy target. Most CCTV-style products pick a one-stage detector for speed and export to ONNX so the serving image stays small. Move to a heavier model only for the use cases where the misses cost the most.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Two thresholds mixed up.</b> The confidence threshold drops weak boxes; the NMS IoU threshold removes overlapping ones. Setting the NMS value to a confidence like 0.25 removes nearly everything. <b>Fix:</b> name them separately in config and log both.</div>
+<div class="trap"><b>Pitfall: Boxes drawn in the wrong place.</b> The model sees a letterboxed 640 image, so boxes are in that space. Drawing them on the original frame without undoing the scale and padding puts them off target. <b>Fix:</b> keep the scale and padding from preprocessing and reverse them.</div>
+<div class="trap"><b>Pitfall: BGR and RGB.</b> OpenCV reads BGR; most models expect RGB. The model still runs, but colours are swapped and accuracy drops quietly. <b>Fix:</b> convert once in preprocessing and test one known image.</div>
+<div class="trap"><b>Pitfall: Running every frame.</b> Sending 25 frames a second from every camera to the model exhausts CPU before the alerts are reviewed. <b>Fix:</b> sample frames per use case, batch them, and set a per-stream budget.</div>
+<div class="trap"><b>Pitfall: Testing on the footage you trained on.</b> Scores from the same videos look excellent and say nothing about a new camera. <b>Fix:</b> split by camera or site, not by frame.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Detection returns a class, a box and a score for each object; classification returns one label per image.</li>
+<li>IoU is intersection over union; 1.0 means identical boxes, 0 means no overlap.</li>
+<li>NMS keeps the best box of each overlapping group, per class.</li>
+<li>YOLOv8 at 640 produces about 8400 candidates; decode, filter, then NMS.</li>
+<li>Undo the letterbox and check BGR to RGB before trusting any box.</li>
+<li>ONNX is a portable model file; ONNX Runtime runs it on CPU or GPU through execution providers.</li>
+<li>Cost is frames per second times time per frame, so sample frames and budget per camera.</li>
+<li>Judge models on held-out cameras or sites with mAP, and monitor alert quality in production.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between classification, detection and segmentation?</summary><p>Classification gives one label for the whole image. Detection gives a label, a bounding box and a score for each object. Segmentation gives a class for every pixel.</p></details>
+<details class="quiz"><summary>How do you compute IoU?</summary><p>Divide the area of the intersection of the two boxes by the area of their union. Identical boxes give 1.0; boxes that do not overlap give 0.</p></details>
+<details class="quiz"><summary>Describe non-maximum suppression.</summary><p>Sort the boxes of one class by score, keep the top box, drop every remaining box whose IoU with it is above the threshold, and repeat with what is left.</p></details>
+<details class="quiz"><summary>Why does NMS run per class?</summary><p>Two objects of different classes can overlap, for example a person on a bicycle. Suppressing across classes would delete a correct box, so NMS compares boxes only with others of the same label.</p></details>
+<details class="quiz"><summary>What does a YOLOv8 output of shape (1, 84, 8400) mean?</summary><p>One image, 84 values per candidate (4 box values and 80 class scores for COCO), and 8400 candidates for a 640 by 640 input. You transpose it and filter before NMS.</p></details>
+<details class="quiz"><summary>Why export a model to ONNX?</summary><p>ONNX is a portable graph format. It lets the serving process run the model with ONNX Runtime, without the training framework, and on different hardware through execution providers.</p></details>
+<details class="quiz"><summary>What is letterboxing, and why must you undo it?</summary><p>Resizing to a square while keeping the aspect ratio by adding padding. The boxes come out in the padded space, so you subtract the padding and divide by the scale to map them back to the frame.</p></details>
+<details class="quiz"><summary>What is mAP?</summary><p>Mean average precision: the average precision for each class, averaged over classes, at one or more IoU thresholds. COCO reports the mean over IoU thresholds from 0.5 to 0.95.</p></details>
+<details class="quiz"><summary>Why does OpenCV's colour order matter for a model?</summary><p>OpenCV returns BGR, while most models are trained on RGB. Skipping the conversion swaps the colour channels, so accuracy drops without any error.</p></details>
+<details class="quiz"><summary>How would you control the cost of running many detectors on many cameras?</summary><p>Sample frames per camera and per use case, batch frames across streams, share one decoded frame across models, and set a compute budget per camera, so the cost grows in known steps.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.ultralytics.com/models/yolov8/">YOLOv8 documentation</a>, Ultralytics</li>
+<li><a href="https://docs.ultralytics.com/integrations/onnx/">ONNX export for YOLO models</a>, Ultralytics</li>
+<li><a href="https://onnxruntime.ai/docs/">ONNX Runtime documentation</a>, ONNX Runtime</li>
+<li><a href="https://onnx.ai/">ONNX, the open format for machine learning models</a>, ONNX project</li>
+<li><a href="https://docs.opencv.org/">OpenCV documentation</a>, OpenCV</li>
+<li><a href="https://cocodataset.org/#detection-eval">COCO detection evaluation</a>, COCO</li>
+<li><a href="https://pytorch.org/vision/stable/generated/torchvision.ops.nms.html">torchvision.ops.nms</a>, PyTorch</li>
+<li><a href="https://arxiv.org/abs/1506.02640">You Only Look Once: Unified, Real-Time Object Detection</a>, Redmon et al., CVPR 2016</li>
+<li><a href="https://arxiv.org/abs/1506.01497">Faster R-CNN: Towards Real-Time Object Detection with Region Proposal Networks</a>, Ren et al., NeurIPS 2015</li>
+<li><a href="https://arxiv.org/abs/2005.12872">End-to-End Object Detection with Transformers (DETR)</a>, Carion et al., ECCV 2020</li>
+</ul>

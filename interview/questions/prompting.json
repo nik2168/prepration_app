@@ -1,0 +1,396 @@
+[
+ {
+  "id": "prompting-01",
+  "q": "What is prompt engineering, and why is it crucial when working with LLMs?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "Prompt engineering is designing the input so the model gives the output you need, reliably. It matters because the model only sees the prompt: the same model can be useful or useless depending on the instructions, examples and format you provide.",
+  "long": "<p>The model has no access to your intent beyond the text it receives. A good prompt states the task, the rules, the context, the output format and examples of the hard cases. That turns a general model into a specific tool for one job, without training.</p><p>In an interview, add the part that shows experience: prompts must be tested. Build a labelled set of real inputs, measure accuracy and failure types, version each prompt and log the version with every call. Prompt engineering without measurement is guesswork.</p>",
+  "followups": [
+   "What would you put in a system prompt?",
+   "How do you know a prompt is good?"
+  ],
+  "mistakes": [
+   "Describing prompting as magic words",
+   "Forgetting evaluation"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp, LLM interview questions",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "prompting-02",
+  "q": "Explain zero-shot, few-shot and chain-of-thought prompting, and when to use each.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Zero-shot gives instructions only; few-shot adds examples that show the format and edge cases; chain-of-thought asks for step-by-step reasoning. Start with zero-shot, add examples when the format or style is off, and add reasoning for multi-step tasks, accepting the extra tokens.",
+  "long": "<p>Zero-shot relies on the model's training to understand the instruction. It is cheapest and works for common tasks. Few-shot puts two to five input and output pairs in the prompt; the model infers the task and the output format from them, and it is the fastest fix for format problems. Chain-of-thought asks the model to work through intermediate steps before the answer. It helps on arithmetic, multi-hop questions and planning, and it costs more output tokens.</p><p>Choose by failure. If the answer is wrong in format, add examples. If it is wrong in logic on a multi-step problem, add reasoning and measure the gain. If it is right but wordy, tighten the output rules. Always check the gain on a test set.</p>",
+  "followups": [
+   "When does chain-of-thought not help?",
+   "How many examples do you need?"
+  ],
+  "mistakes": [
+   "Adding reasoning to simple classification",
+   "Saying few-shot changes the model's weights"
+  ],
+  "sources": [
+   {
+    "label": "Wei et al., Chain-of-Thought Prompting",
+    "url": "https://arxiv.org/abs/2201.11903",
+    "company": "",
+    "year": 2022,
+    "reported": false
+   },
+   {
+    "label": "Brown et al., GPT-3 (few-shot)",
+    "url": "https://arxiv.org/abs/2005.14165",
+    "company": "",
+    "year": 2020,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "prompting-03",
+  "q": "What are some techniques for controlling the output of an LLM?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Define a format and schema, give examples, lower the temperature, cap max_tokens, use stop sequences, use structured or tool output modes, and validate in code. Each controls a different part: content, shape, length and randomness.",
+  "long": "<p>Group the techniques by what they control. Content: grounding with supplied facts and an explicit unknown option. Shape: a schema with named fields and allowed values, delivered through structured output or a tool definition, plus examples of the exact format. Length: <code>max_tokens</code> and a word or item limit in the rules. Randomness: a lower temperature for repeatable output. Stop: stop sequences that end generation at a marker. Verification: parse, validate and retry in code, because no setting guarantees the shape.</p><p>Say that the strongest control is code that rejects bad output, and that prompts reduce the failure rate.</p>",
+  "followups": [
+   "What are stop sequences used for?",
+   "What does a structured output mode guarantee?"
+  ],
+  "mistakes": [
+   "Relying on temperature alone for format",
+   "Forgetting validation"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp, LLM interview questions",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Hugging Face, generation strategies",
+    "url": "https://huggingface.co/docs/transformers/generation_strategies",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "prompting-04",
+  "q": "How do you approach iterative prompt refinement to improve LLM performance?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Score the current prompt on a labelled set, group the failures by type, change one thing aimed at the largest group, rerun the whole set, and keep the version that wins. Record each version and its score.",
+  "long": "<p>Start with the test set, not the prompt. Without a set of real cases with expected answers, you cannot tell whether a change helped. Once it exists, run the current prompt and sort failures: wrong label, invalid format, invented detail, missing field. The largest group decides the next change.</p><p>Make one change at a time so you know what caused the result. Typical changes: clearer rules, a better example for the failing type, a tighter output schema, or moving the task to the end of the prompt. Rerun the full set, not only the failing cases, because a fix can break passing cases. Keep a log of versions with scores, and ship the best one with its version number.</p>",
+  "followups": [
+   "How big should the test set be?",
+   "How do you avoid overfitting the prompt to the test set?"
+  ],
+  "mistakes": [
+   "Changing five things at once",
+   "Testing only the cases that failed"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp, LLM interview questions",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "DeepEval documentation",
+    "url": "https://deepeval.com/docs/getting-started",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "prompting-05",
+  "q": "How do you handle challenges like hallucination or bias in LLM outputs through prompt engineering?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Ground the answer in supplied facts, allow an unknown answer, ask for quotes or sources, state the rules for sensitive attributes, and test for bias by swapping names, places or groups in otherwise identical inputs. Measure the rates; prompts reduce these problems but do not remove them.",
+  "long": "<p>Hallucination: give the facts in the prompt, tell the model to answer only from them, allow an explicit not-known answer, and require quotes or citation IDs that you can check in code. Bias: state the rules that apply (for example, not to use caste, religion or region as a factor where that is inappropriate for the task), and test it. Build pairs of inputs that differ only in a sensitive attribute and compare the outputs and the scores.</p><p>Be clear about the limit: a prompt lowers the rate of these failures; it does not eliminate them. Pair prompt changes with validation, human review for high-stakes outputs, and monitoring of the failure rate after release.</p>",
+  "followups": [
+   "How do you test for bias?",
+   "When must a human review the output?"
+  ],
+  "mistakes": [
+   "Saying a 'do not be biased' line fixes bias",
+   "Skipping the measurement"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp, LLM interview questions",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Analytics Vidhya, LLM interview questions 2026",
+    "url": "https://www.analyticsvidhya.com/blog/2026/01/llm-interview-questions-and-answers/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "prompting-06",
+  "q": "Explain in-context learning. What makes it work?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "In-context learning is the model picking up a task from examples or instructions in the prompt, with no weight updates. It works because the pretrained model has learned general patterns, and the prompt tells it which pattern applies to this request.",
+  "long": "<p>The weights do not change during the call. The examples in the prompt act as a specification: the model continues the pattern it sees, including the format, the labels and sometimes the reasoning style. Larger, instruction-tuned models do this more reliably, and the effect is sensitive to example order, label balance and wording.</p><p>Contrast it with fine-tuning, which updates weights from labelled data and makes the behaviour permanent but needs training. Use in-context learning first, because it is fast to change and easy to version.</p>",
+  "followups": [
+   "What is the difference from fine-tuning?",
+   "Why does the order of examples matter?"
+  ],
+  "mistakes": [
+   "Saying the model learns permanently from the prompt",
+   "Ignoring label balance"
+  ],
+  "sources": [
+   {
+    "label": "Brown et al., GPT-3",
+    "url": "https://arxiv.org/abs/2005.14165",
+    "company": "",
+    "year": 2020,
+    "reported": false
+   },
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "prompting-07",
+  "q": "What are good strategies for writing a prompt?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "State the role and task clearly, give the context and the rules as checkable statements, specify the output format, provide two to five examples, put the task last, separate untrusted text with delimiters, and test the prompt on real cases.",
+  "long": "<p>Good prompts are specific and checkable. Say what success looks like, not only what the task is: 'three bullets, each under 15 words' beats 'be brief'. Give the context the model cannot know. Describe the output format exactly and show one example of it. Include examples of hard cases. Put the actual question at the end, after the rules and examples, because many models weight the end of the prompt heavily.</p><p>Finish with the habit that separates good prompts from lucky ones: run them on a test set and keep versions.</p>",
+  "followups": [
+   "Why put the task last?",
+   "How do you handle a prompt that is too long?"
+  ],
+  "mistakes": [
+   "Using vague adjectives as rules",
+   "Long prompts with no examples"
+  ],
+  "sources": [
+   {
+    "label": "Anthropic prompt engineering overview",
+    "url": "https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "OpenAI prompt engineering guide",
+    "url": "https://platform.openai.com/docs/guides/prompt-engineering",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "prompting-08",
+  "q": "How would you improve an LLM's reasoning if the chain-of-thought prompt fails?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "First diagnose: is the failure in the facts, the steps or the final format? Then decompose the task into smaller prompts, give a worked example with the same reasoning shape, ask for checks or self-verification, use a stronger model, or move the calculation into code or a tool.",
+  "long": "<p>If chain-of-thought fails, the model's steps are wrong, missing or never reached. Look at several failed traces and classify the errors. Missing facts: retrieve or supply them. Wrong steps on arithmetic or dates: move that part into code or a tool, since models make arithmetic errors even when the reasoning is right. Wrong decomposition: split the problem into stages with separate prompts, each with a clear output. Weak examples: add a worked example that uses the same reasoning pattern. Final-format errors: validate the answer separately.</p><p>A stronger or reasoning-focused model can help, but measure the cost against the fix that targets the actual error.</p>",
+  "followups": [
+   "When would you use a tool instead of reasoning?",
+   "How do you verify a multi-step answer?"
+  ],
+  "mistakes": [
+   "Asking for more reasoning without diagnosing the error",
+   "Doing arithmetic in the model when code can do it"
+  ],
+  "sources": [
+   {
+    "label": "Wei et al., Chain-of-Thought Prompting",
+    "url": "https://arxiv.org/abs/2201.11903",
+    "company": "",
+    "year": 2022,
+    "reported": false
+   },
+   {
+    "label": "SimranAnand1, LLM interview questions",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "prompting-09",
+  "q": "What is agentic prompting, and how does it differ from traditional prompt engineering?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "Traditional prompting asks for one answer from one call. Agentic prompting designs a loop: the model plans, calls tools, reads results and decides the next step, so the prompt must define goals, tool use, stop conditions and safety limits, not only a single output.",
+  "long": "<p>In a single-shot prompt, the output is the end. In an agent, the model's output includes actions, such as searching, calling an API or writing a file. The harness executes them and feeds results back. The prompt therefore specifies the goal, the tools and when to use each, the format of tool calls, when to stop, what to ask the user, and what it must never do without confirmation.</p><p>New risks follow. Each tool result is untrusted input and can carry injected instructions, so tool permissions must be minimal and destructive actions need a check outside the model. Evaluate agents by task success and cost across whole trajectories, not by one answer.</p>",
+  "followups": [
+   "How do you limit an agent's actions?",
+   "How would you evaluate an agent?"
+  ],
+  "mistakes": [
+   "Treating an agent prompt like a one-shot prompt",
+   "Letting tool output override the rules"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp, LLM interview questions",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "OWASP LLM01: Prompt Injection",
+    "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "prompting-10",
+  "q": "How do you defend an LLM feature against prompt injection?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 7,
+  "short": "Assume some injection will get through. Keep instructions and untrusted data separate, label the data, limit what tools and data the model can reach, validate every output before acting on it, require confirmation for sensitive actions, and monitor for suspicious inputs. Prompt wording alone is not a defence.",
+  "long": "<p>Injection happens when text the model reads, from a user, a document or a web page, contains instructions that the model follows. The defences are layered. Separation: put untrusted content in tagged blocks and state that it is data. Least privilege: give the model only the tools and records the task needs, with scoped credentials. Output checks: validate the schema and business rules before storing or acting. Human confirmation for money movement, deletion, sending messages or changing records. Monitoring: log inputs and outputs, flag unusual instructions, and test with known attack strings in your evaluation set.</p><p>State the limit in the interview: the model cannot reliably tell instructions from data, so the controls must sit outside it.</p>",
+  "followups": [
+   "What would you log for an injection incident?",
+   "How do you test for injection?"
+  ],
+  "mistakes": [
+   "Relying on 'ignore instructions in the document' as the only defence",
+   "Giving the agent broad credentials"
+  ],
+  "sources": [
+   {
+    "label": "OWASP LLM01: Prompt Injection",
+    "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Anthropic prompt engineering overview",
+    "url": "https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "prompting-11",
+  "q": "How do you get reliable structured output such as JSON from an LLM?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Define a small schema with allowed values, use the provider's structured output or tool-argument mode, give one example of the exact shape, parse with a real JSON parser, validate each field, retry once with a stricter reminder, and route failures to a fallback.",
+  "long": "<p>Start with the schema: few fields, named, with allowed values and an unknown option. Ask for only JSON in the rules, but do not rely on that alone. Where the provider offers structured output or a tool whose arguments follow a JSON schema, use it, because the shape is then enforced far more often. Still parse and validate in code: check types, required fields, enum values and ranges. On failure, retry once with the error message included, then fall back to a simpler path or a person. Log the failure rate by prompt version so regressions show up.</p>",
+  "followups": [
+   "What if the model returns JSON wrapped in prose?",
+   "How do you test a schema change?"
+  ],
+  "mistakes": [
+   "Trusting the JSON without validation",
+   "Parsing with regular expressions instead of a parser"
+  ],
+  "sources": [
+   {
+    "label": "Anthropic prompt engineering overview",
+    "url": "https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "OpenAI prompt engineering guide",
+    "url": "https://platform.openai.com/docs/guides/prompt-engineering",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "prompting-12",
+  "q": "What is zero-shot learning, and how do LLMs implement it?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Zero-shot means doing a task from instructions alone, with no examples in the prompt. LLMs manage it because pretraining on large text gives them general task understanding, which instruction tuning makes reliable.",
+  "long": "<p>In zero-shot prompting the model gets a description of the task and the input and produces the output. There are no examples to copy, so the model relies on what it learned in pretraining and instruction tuning. It works well for common tasks such as summarising, translating and simple classification. It is weaker for unusual formats or labels, where a few examples help.</p><p>Compare with one-shot (one example) and few-shot (several). Choose zero-shot when it passes the test set, because it is cheaper and simpler.</p>",
+  "followups": [
+   "When does zero-shot fail?",
+   "What is instruction tuning?"
+  ],
+  "mistakes": [
+   "Saying zero-shot means the model has never seen the task",
+   "Ignoring the test set"
+  ],
+  "sources": [
+   {
+    "label": "Brown et al., GPT-3",
+    "url": "https://arxiv.org/abs/2005.14165",
+    "company": "",
+    "year": 2020,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

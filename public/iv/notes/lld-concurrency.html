@@ -1,0 +1,302 @@
+<p class="key">Interviewers check three things: that you can see which shared state needs protection, that you can pick the right primitive (lock, condition variable, thread-safe queue, atomic counter) and say why, and that you can avoid deadlock. It usually comes up inside another design ("what if two threads call this at once?") or as a producer-consumer coding question.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Two cashiers share one cash drawer. Both count the cash at the same time and write the new total back, so one of the updates is lost. Concurrency control is the rule that says only one cashier touches the drawer at a time, or that the drawer refuses a change that was based on an old count.</div>
+<div class="def"><b>Definition</b> Concurrency control makes a class safe for several threads at once: each change to shared state happens as one indivisible (atomic) step, and no thread can see an object half-updated.</div>
+<ul>
+<li><b>Find the shared mutable state first.</b> Local variables and immutable values need no lock.</li>
+<li><b>Protect the invariant, not one field.</b> A transfer changes two balances, so both change under one lock.</li>
+<li><b>Check-then-act needs one lock.</b> "If the seat is free, book it" is two steps; another thread can book it in between.</li>
+<li><b>Use a condition or a queue when threads must wait</b> for work to arrive or for space to free up.</li>
+<li><b>Take several locks in one fixed order</b>, or two threads can wait on each other forever.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Race condition</h3><p>The result depends on timing. Two threads read 9, both write 10, and one increment is lost. The fix is to make read-modify-write one atomic step.</p></div>
+<div><h3>Critical section</h3><p>The code that touches shared state. Keep it short: no network calls, no sleeps and no disk I/O while holding the lock.</p></div>
+<div><h3>Atomic and visible</h3><p><b>Atomic</b> means the step cannot be split by another thread. <b>Visible</b> means another thread sees the write. A lock gives both.</p></div>
+<div><h3>Check-then-act</h3><p>The most common bug: <code>if queue is not empty: take()</code>. Another thread can empty the queue between the check and the take. Do both under the same lock.</p></div>
+<div><h3>Wait and notify</h3><p>A lock makes others wait for the lock. A <b>condition variable</b> makes a consumer wait until data exists, then wakes it when a producer adds some.</p></div>
+<div><h3>Deadlock</h3><p>Thread 1 holds lock A and waits for B; thread 2 holds B and waits for A. Neither moves. The fix is one global order for locks.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Producer -> Bounded buffer: put(item)
+Bounded buffer -> Consumer: get() returns item
+Bounded buffer --> Producer: wait if full
+Bounded buffer --> Consumer: wait if empty
+@hi Bounded buffer
+</pre><figcaption>Figure. A bounded buffer sits between producers and consumers. The lock keeps its list safe, and the two waits stop producers from overfilling it and consumers from taking from an empty one.</figcaption></figure>
+<p>Two version notes. Python 3.13 added an optional <b>free-threaded</b> build (named <code>python3.13t</code>) with no global interpreter lock (GIL), so code that looked safe because of the GIL can now lose updates. Java has real atomic types such as <code>AtomicInteger</code>; Python's standard library has no equivalent, so you use a lock.</p>
+
+<h2>How it works</h2>
+<p>What happens when two threads each call <code>incr()</code> on a shared counter. <code>counter += 1</code> is three steps underneath: read, add, write.</p>
+<ol class="steps">
+<li><b>Thread A reads 5.</b> No lock is held, so nothing stops anyone else.</li>
+<li><b>Thread B reads 5</b> before A has written.</li>
+<li><b>A writes 6, then B writes 6.</b> Two increments happened, but the value rose by one. That is a lost update.</li>
+<li><b>With a lock,</b> B waits at the door until A releases it, then reads 6 and writes 7.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Thread A, Lock, Counter, Thread B
+== without a lock ==
+A -> Counter: read 5
+B -> Counter: read 5
+A -> Counter: write 6
+B -> Counter: write 6
+note Counter, Lock: two increments, value is 6
+== with a lock ==
+A -> Lock: acquire
+B -> Lock: acquire, waits
+A -> Counter: read, add, write
+A -> Lock: release
+Lock --> B: granted
+B -> Counter: read, add, write
+</pre><figcaption>Figure. The lock turns read, add and write into one step that the other thread must wait for.</figcaption></figure>
+<p>A bounded buffer adds waiting. A producer that finds the buffer full waits; a consumer that finds it empty waits. Both release the lock while they wait, so the other side can make progress.</p>
+<ol class="steps">
+<li><b>put(item):</b> take the lock, and while the buffer is full, wait. Waiting releases the lock.</li>
+<li><b>Append the item,</b> then notify waiting threads that something changed.</li>
+<li><b>get():</b> take the lock, and while the buffer is empty, wait.</li>
+<li><b>Remove the oldest item,</b> notify, and return it.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>The four parts below run as one file. Each block states what it does; the output is what you see when you run it on CPython 3.12 or 3.13.</p>
+
+<h3>Part 1: a thread-safe singleton (double-checked locking)</h3>
+<pre><code class="py">import threading
+
+class Config:
+    _instance = None
+    _lock = threading.Lock()
+
+    def __new__(cls):
+        if cls._instance is None:            # fast path: no lock taken
+            with cls._lock:
+                if cls._instance is None:    # re-check: another thread may have won
+                    cls._instance = super().__new__(cls)
+        return cls._instance
+
+print(Config() is Config())   # True, even when called from many threads</code></pre>
+<pre><code class="txt">True</code></pre>
+<p>The second check, inside the lock, is what makes this safe. Without it, two threads that both pass the first check each create an instance. In a module, a plain module-level object is the usual Python singleton, because imports run once.</p>
+
+<h3>Part 2: a counter that does not lose updates</h3>
+<pre><code class="py">import threading
+
+class Counter:
+    def __init__(self):
+        self._value = 0
+        self._lock = threading.Lock()
+
+    def incr(self, n=1):
+        with self._lock:              # read, add and write as one step
+            self._value += n
+
+    @property
+    def value(self):
+        with self._lock:
+            return self._value
+
+def hammer(counter, times):
+    for _ in range(times):
+        counter.incr()
+
+counter = Counter()
+threads = [threading.Thread(target=hammer, args=(counter, 50_000))
+           for _ in range(8)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print(counter.value)          # always 400000 with the lock</code></pre>
+<pre><code class="txt">400000</code></pre>
+
+<h3>Part 3: a bounded buffer with a condition variable</h3>
+<pre><code class="py">import threading
+from collections import deque
+
+class BoundedBuffer:
+    def __init__(self, capacity):
+        self._items = deque()
+        self._capacity = capacity
+        self._cond = threading.Condition()   # a lock plus wait and notify
+
+    def put(self, item):
+        with self._cond:
+            while len(self._items) == self._capacity:
+                self._cond.wait()            # releases the lock while waiting
+            self._items.append(item)
+            self._cond.notify_all()
+
+    def get(self):
+        with self._cond:
+            while not self._items:           # while, not if: re-check after waking
+                self._cond.wait()
+            item = self._items.popleft()
+            self._cond.notify_all()
+            return item
+
+buf = BoundedBuffer(3)
+out = []
+
+def producer():
+    for i in range(10):
+        buf.put(i)
+
+def consumer():
+    for _ in range(10):
+        out.append(buf.get())
+
+p = threading.Thread(target=producer)
+c = threading.Thread(target=consumer)
+p.start(); c.start()
+p.join(); c.join()
+print(out)</code></pre>
+<pre><code class="txt">[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]</code></pre>
+<p>The producer blocks whenever three items are waiting, so the buffer never grows past three. In real code, <code>queue.Queue(maxsize=3)</code> does exactly this with less code to get wrong.</p>
+
+<h3>Part 4: a transfer that cannot deadlock</h3>
+<pre><code class="py">import threading
+
+class Account:
+    def __init__(self, balance):
+        self.balance = balance
+        self.lock = threading.Lock()
+
+def transfer(src, dst, amount):
+    if src is dst:
+        return False
+    # Always lock the two accounts in the same global order (by id),
+    # so two opposite transfers cannot each hold one lock and wait for the other.
+    first, second = sorted((src, dst), key=id)
+    with first.lock:
+        with second.lock:
+            if src.balance &lt; amount:
+                return False
+            src.balance -= amount
+            dst.balance += amount
+            return True
+
+a, b = Account(100), Account(100)
+threads = [threading.Thread(target=transfer, args=(a, b, 30)) for _ in range(5)]
+threads += [threading.Thread(target=transfer, args=(b, a, 20)) for _ in range(5)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print(a.balance + b.balance)   # the total is always 200</code></pre>
+<pre><code class="txt">200</code></pre>
+<p>Ten transfers run in parallel, and some fail because A runs out of money. Which ones fail depends on timing, so the individual balances change from run to run. The total never does, because every successful transfer subtracts from one account and adds the same amount to the other, and both locks are held for that pair. That invariant is what the lock order protects.</p>
+<pre><code class="sh">python3.13t -c "import sys; print(sys._is_gil_enabled())"   # False on the free-threaded build</code></pre>
+
+<h2>In a real system</h2>
+<p>Concurrency control works at three levels. Inside one process you use locks, conditions and queues, as above. Across processes, the database does the work: row locks, <code>SELECT ... FOR UPDATE</code>, or a version column for optimistic updates. Across machines, you use atomic operations in a shared store such as Redis (<code>SET key value NX</code> or a Lua script). In an LLD round, answer for the process level and name the other two.</p>
+<figure class="dg" data-type="layers"><pre>
+Process = locks, Condition, queue.Queue
+Database = row locks, FOR UPDATE, version column
+Shared store = Redis: SET NX, Lua scripts
+@arrows
+@hi Database
+</pre><figcaption>Figure. Each level is safe for the scope it covers. A lock in one process does not protect two servers, so the database or Redis must enforce the rule across them.</figcaption></figure>
+<p>Numbers to know:</p>
+<p class="eq"><span>Lock held for a 100 ms network call</span> → at most <b>1 / 0.1 s = 10 operations per second</b> through that lock</p>
+<p class="eq"><span>Python switch interval</span> (how often a running thread yields the interpreter) = <b>5 ms</b> by default, from <code>sys.getswitchinterval()</code></p>
+<p class="eq"><span>Eight threads</span> each doing 50,000 increments = <b>400,000</b> with the lock, and any smaller total shows lost updates</p>
+<p>Scaling out a locked hot spot: shard the state (one counter per shard, summed on read), so no single lock sees every request.</p>
+
+<h2>Design it</h2>
+<figure class="dg" data-type="class"><pre>
+interface Buffer
++ put(item): None
++ get(): item
+class BoundedBuffer
+- items: deque
+- capacity: int
+- cond: Condition
++ put(item): None
++ get(): item
+class Producer
++ run(): None
+class Consumer
++ run(): None
+Buffer &lt;|.. BoundedBuffer
+Producer ..> Buffer : uses
+Consumer ..> Buffer : uses
+</pre><figcaption>Figure. Producers and consumers depend on the Buffer interface. BoundedBuffer hides the lock and the condition, so the threads never touch them directly.</figcaption></figure>
+<p>Skeleton to write first, then fill in from Hands-on Part 3:</p>
+<pre><code class="py">from typing import Protocol
+
+class Buffer(Protocol):
+    def put(self, item) -&gt; None: ...
+    def get(self): ...
+
+class BoundedBuffer:
+    def __init__(self, capacity: int):
+        # deque for items, Condition for the lock and the waiting
+        ...
+
+    def put(self, item) -&gt; None:
+        # wait while full, append, notify
+        ...
+
+    def get(self):
+        # wait while empty, pop left, notify, return
+        ...</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Primitive</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Lock (Python <code>Lock</code>, Java <code>synchronized</code>)</td><td>Short check-then-act on shared fields</td><td>Others wait; nested locks risk deadlock</td></tr>
+<tr><td>Condition (<code>wait</code> and <code>notify</code>)</td><td>Consumers wait for items or space</td><td>Easy to get wrong without a loop</td></tr>
+<tr><td>Thread-safe queue (<code>queue.Queue</code>, Java <code>BlockingQueue</code>)</td><td>Producer-consumer with a size bound</td><td>Less control over ordering and batching</td></tr>
+<tr><td>Atomic variable (Java <code>AtomicInteger</code>)</td><td>One counter or flag</td><td>Only one variable; retries under heavy contention</td></tr>
+</tbody>
+</table>
+<p>Pick the simplest primitive that covers the invariant. If the whole job is one counter, an atomic variable is enough. If the job is "wait for work", use a queue, not a loop that sleeps and polls. Reach for a lock only when two or more fields must change together, and keep it as short as possible. Java's <code>ConcurrentHashMap</code> is the map version of this trade: it locks at a finer grain than <code>synchronized</code> on a whole <code>HashMap</code>, but a check-then-put on it still needs <code>putIfAbsent</code> or <code>compute</code>.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: if instead of while around wait()</b> The thread wakes up, but another consumer may have taken the item first, so the list is empty again. Fix: always re-check the condition in a <code>while</code> loop.</div>
+<div class="trap"><b>Pitfall: holding a lock during I/O</b> A 100 ms database or HTTP call under the lock lets only 10 callers per second through. Fix: read or compute outside the lock, then take the lock only to change shared state.</div>
+<div class="trap"><b>Pitfall: locks taken in different orders</b> Transfer A to B on one thread and B to A on another can deadlock. Fix: sort the locks by a fixed key, as in Part 4.</div>
+<div class="trap"><b>Pitfall: a Python Lock is not reentrant</b> If a locked method calls another locked method on the same object, the thread waits for itself forever. Fix: use <code>threading.RLock</code>, or split the work into private helpers that assume the lock is already held.</div>
+<div class="trap"><b>Pitfall: "the GIL makes it safe"</b> <code>x += 1</code> is still three steps. The GIL can hide the race for a long time, and the free-threaded build (<code>python3.13t</code>) does not have one, so the race shows up there.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> Smart Schedule queues calls from contact data, and the call-reliability work fixed duplicate dials. A duplicate dial is a race: two workers take the same job before either records it. Say what the bug was and how the fix stopped it. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> EXPERIENCE.md says the duplicate dials were fixed but not how. Write down the root cause and the change you made, so you can answer "how did you make sure a job was claimed once?"</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Find the shared mutable state first; local variables need no lock.</li>
+<li>A race is a result that depends on timing. Read-modify-write must be one atomic step.</li>
+<li>Check-then-act needs the check and the action under the same lock.</li>
+<li>Use a condition variable, and always wait in a <code>while</code> loop that re-checks.</li>
+<li>Prefer a thread-safe queue for producer-consumer work, with a size bound.</li>
+<li>Take multiple locks in one global order to prevent deadlock.</li>
+<li>Keep lock sections short: never hold a lock during network or disk I/O.</li>
+<li>Python has no standard atomic integer; use a lock. Java has <code>AtomicInteger</code>.</li>
+</ul></div>
+<details class="quiz"><summary>What is a race condition?</summary><p>A result that depends on the timing of threads. Two threads read the same value, both change it, and one update is lost.</p></details>
+<details class="quiz"><summary>Why is <code>counter += 1</code> not thread-safe?</summary><p>It reads the value, adds one and writes it back as separate steps. Another thread can run between them, so an update is lost unless a lock covers all three.</p></details>
+<details class="quiz"><summary>Why use <code>while</code> instead of <code>if</code> around <code>wait()</code>?</summary><p>After waking, another thread may have consumed the item or filled the space. The condition must be checked again before acting.</p></details>
+<details class="quiz"><summary>How do you avoid deadlock when a transfer locks two accounts?</summary><p>Always acquire the locks in the same global order, for example sorted by id, so no two threads can each hold one lock and wait for the other.</p></details>
+<details class="quiz"><summary>Is a Python <code>threading.Lock</code> reentrant?</summary><p>No. The thread that holds it cannot acquire it again and will block forever. Use <code>threading.RLock</code> when the same thread must re-enter.</p></details>
+<details class="quiz"><summary>What does a condition variable add over a plain lock?</summary><p>A way to wait until a state becomes true and to wake waiting threads when it changes, without polling or busy looping.</p></details>
+<details class="quiz"><summary>Why does double-checked locking check twice?</summary><p>The first check avoids taking the lock on every call. The second check, inside the lock, stops two threads that both passed the first check from each creating an instance.</p></details>
+<details class="quiz"><summary>What is a bounded buffer?</summary><p>A fixed-capacity queue. Producers wait when it is full and consumers wait when it is empty.</p></details>
+<details class="quiz"><summary>Why keep a lock held for as short a time as possible?</summary><p>Every other thread that needs the lock waits. A slow call inside the lock caps throughput at roughly one call per lock hold.</p></details>
+<details class="quiz"><summary>What does the free-threaded build of Python 3.13 change for concurrency?</summary><p>It is an optional build without the global interpreter lock, so threads really run in parallel. Races that the GIL used to hide can now lose updates, so locks are needed everywhere shared state changes.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/threading.html">threading: thread-based parallelism</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/queue.html">queue: a synchronized queue class</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/collections.html#collections.deque">collections.deque: thread-safe appends and pops at both ends</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/sys.html#sys.getswitchinterval">sys.getswitchinterval</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/whatsnew/3.13.html">What's new in Python 3.13: free-threaded build</a>, Python Software Foundation</li>
+<li><a href="https://docs.oracle.com/javase/tutorial/essential/concurrency/">Concurrency tutorial</a>, Oracle Java documentation</li>
+<li><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/atomic/AtomicInteger.html">AtomicInteger API</a>, Oracle Java documentation</li>
+<li><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html">ConcurrentHashMap API</a>, Oracle Java documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE">SELECT: FOR UPDATE and FOR SHARE</a>, PostgreSQL documentation</li>
+</ul>

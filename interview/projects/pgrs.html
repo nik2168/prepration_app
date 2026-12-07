@@ -1,0 +1,208 @@
+<p class="key">As a software engineer (AI and full stack) at MindCres, I worked on PGRS, the Government of Andhra Pradesh's live public grievance portal, used by 100k+ people a month and 2,000+ government officers. My headline result: I cut dashboard API response times from 90 seconds to 4 seconds on a constantly updating dataset of 14M+ records.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>Say it in 60 seconds</b> "PGRS is the Andhra Pradesh government's portal where citizens raise grievances and officers resolve them. It is live, with more than 100,000 users a month and over 2,000 officers. I built the analytics dashboards and grievance routing. The dashboard APIs took 90 seconds on a dataset of more than 14 million records that never stops changing; with database indexing and caching at three levels (API responses, LLM responses and the frontend) I brought them down to 4 seconds. I also built the WhatsApp intake that routes more than 40,000 grievances a month to the right department using RAG, a LangGraph pipeline that turns speech, images and documents into classified grievances, and voice tools: a calling toolkit that checks with citizens whether their issue was really fixed, and a prompt evaluation suite for the multilingual IVR."</div>
+<ul>
+<li><b>Problem:</b> officers needed fast, trustworthy insight into a huge, live stream of grievances, and every complaint had to reach the right department, whatever language or format it arrived in.</li>
+<li><b>Users:</b> 100k+ monthly users of the state portal and 2,000+ government officers.</li>
+<li><b>What I built:</b> analytics dashboards with village-level maps and filters, grievance routing, the WhatsApp intake with RAG and PDF complaint generation, multi-input processing with LangGraph, a post-resolution calling toolkit, and IVR work (Asterisk alongside Exotel, a call scheduler, per-question sentiment, a DeepEval suite).</li>
+<li><b>Result:</b> dashboard APIs from 90 s to 4 s; 40,000+ grievances a month routed through WhatsApp.</li>
+</ul>
+<div class="ex"><b>Prepare</b> Your exact role on a team project: how big the team was, who owned the backend, data and frontend, and which parts were yours alone. Say "I" for what you built and "we" for shared work such as the fine-tuned intent classifier, which you built with the team.</div>
+
+<h2>Architecture</h2>
+<p>PGRS takes grievances in through several channels, processes them with AI, and gives officers dashboards over the result. These are the parts my notes name, grouped by role.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Users: Officer, Citizen
+tier Channels: Dashboards, WhatsApp, Voice IVR
+tier Services: FastAPI backend, AI pipeline, Calling toolkit
+tier Models: Gemini, Sarvam
+tier Data: PostgreSQL, ClickHouse
+Citizen -> WhatsApp
+Citizen -> Voice IVR
+Officer -> Dashboards
+WhatsApp -> FastAPI backend
+Dashboards -> FastAPI backend
+Voice IVR -> Calling toolkit
+FastAPI backend -> AI pipeline
+AI pipeline -> Gemini
+AI pipeline -> Sarvam
+FastAPI backend -> PostgreSQL
+FastAPI backend -> ClickHouse
+WhatsApp = webhook
+Voice IVR = Exotel, Asterisk
+Dashboards = React
+AI pipeline = LangGraph, RAG
+Calling toolkit = call audio
+@hi FastAPI backend
+</pre><figcaption>Simplified: logical parts, not deployment units. Which model each step used and which store served which query are yours to fill in from memory.</figure>
+<table>
+<thead><tr><th>Layer</th><th>Stack</th></tr></thead>
+<tbody>
+<tr><td>Frontend</td><td>React, TypeScript</td></tr>
+<tr><td>Backend</td><td>FastAPI (Python)</td></tr>
+<tr><td>Data</td><td>PostgreSQL, ClickHouse</td></tr>
+<tr><td>AI</td><td>LangGraph, Gemini, Sarvam, CLIP, DeepEval</td></tr>
+<tr><td>Voice</td><td>Pipecat, Exotel, Asterisk</td></tr>
+</tbody>
+</table>
+<p><b>Why two databases is a normal answer.</b> PostgreSQL is a row store built for transactions (OLTP: insert a grievance, update its status). ClickHouse is a column store built for scanning and aggregating many rows (<a data-topic="olap">OLAP</a>: count resolutions by district for a month). Many teams keep the system of record in one and run heavy analytics on the other.</p>
+<div class="ex"><b>Prepare</b> Redraw this from memory with the real names. What did ClickHouse hold, and how did data get there from PostgreSQL? Which model did speech-to-text, translation and classification (Gemini, Sarvam, or your own)? Where did each service run?</div>
+
+<h2>What I built</h2>
+<h3>Analytics dashboards</h3>
+<p>Insights on resolution rates, officer performance, geographical hotspots and sentiment, with village-level maps and filters, for officers on the live portal. Topics: <a data-topic="olap">ClickHouse and OLAP</a>, <a data-topic="sql">SQL</a>, <a data-topic="react-performance">React performance</a>.</p>
+
+<h3>Faster dashboard APIs: 90 s to 4 s</h3>
+<p>Database indexing plus API, LLM-response and frontend caching on a constantly updating 14M+ record dataset. This is the deep dive below. Topics: <a data-topic="postgres-indexes">indexes</a>, <a data-topic="query-tuning">query tuning</a>, <a data-topic="caching">caching</a>.</p>
+
+<h3>WhatsApp intake and routing</h3>
+<p>A WhatsApp intake pipeline that routes 40,000+ grievances a month to the right departments using RAG, and generates a PDF complaint. Topics: <a data-topic="rag">RAG</a>, <a data-topic="rag-retrieval">retrieval</a>, <a data-topic="embeddings">embeddings</a>.</p>
+<p><b>How RAG-based routing generally works:</b> the grievance text is turned into an embedding, the closest matching reference text is retrieved (for example department descriptions or past grievances that were routed correctly), and an LLM picks the department with that context in its prompt. Retrieval keeps the model grounded in the government's own categories instead of its guesses.</p>
+<figure class="dg" data-type="flow"><pre>
+Citizen message -> Webhook -> Retrieve context -> LLM picks dept -> Department queue
+LLM picks dept -> PDF complaint
+Webhook = receives messages
+Retrieve context = RAG
+@hi Retrieve context
+</pre><figcaption>Simplified: the steps a WhatsApp intake with RAG routing cannot do without. What was in the index, and what happened when the model was unsure, are for you to describe.</figcaption></figure>
+<div class="ex"><b>Prepare</b> What was in the retrieval index? Which embedding model and vector store? What did the LLM see and return (one department, or a ranked list)? What happened on low confidence: a default queue, a human, a retry? Did you measure routing accuracy, and how?</div>
+
+<h3>Multi-input grievance processing with LangGraph</h3>
+<p>Speech, images and documents turned into text, then intent classification, translation and CLIP-based image verification, built as a LangGraph graph. Topics: <a data-topic="langgraph">LangGraph</a>, <a data-topic="stt-tts">speech-to-text</a>, <a data-topic="vision">computer vision</a>.</p>
+<figure class="dg" data-type="flow"><pre>
+Speech -> To text
+Image -> To text
+Document -> To text
+Image -> CLIP check
+To text -> Translate -> Classify intent
+To text = one text per grievance
+CLIP check = photo vs complaint
+@hi Classify intent
+</pre><figcaption>Simplified: the steps my notes list. The order of translation and classification is one plausible version; describe your real graph and its branches.</figcaption></figure>
+<p><b>What LangGraph adds:</b> you model the pipeline as a graph of nodes that read and update one shared state, with conditional edges (for example "if the input is audio, go to speech-to-text"). Each step can be retried, logged and tested on its own. <b>What CLIP does:</b> it embeds images and text in the same space, so you can score how well a photo matches a sentence; a common use is checking that an uploaded photo really shows what the complaint describes.</p>
+<div class="ex"><b>Prepare</b> The node list and the conditional edges. Did WhatsApp voice notes, photos and PDFs feed this graph, or was it a separate entry point? What exactly did CLIP verify, against what text, and with what threshold? What happened when a step failed?</div>
+
+<h3>Intent classifier (with the team)</h3>
+<p>We fine-tuned an intent classifier model as a team. Topics: <a data-topic="fine-tuning">fine-tuning</a>, <a data-topic="ml-metrics">metrics</a>.</p>
+<div class="ex"><b>Prepare</b> Your part, the base model, how many labelled examples and intents, the train/test split, and the metric you reported (accuracy, or per-class F1 for rare intents).</div>
+
+<h3>Post-resolution calling toolkit</h3>
+<p>After a grievance is marked resolved, the toolkit analyses the citizen's call audio to verify the resolution, flag bribe demands and compute a citizen satisfaction index. Topics: <a data-topic="voice-ai">voice AI</a>, <a data-topic="stt-tts">speech-to-text</a>.</p>
+<div class="ex"><b>Prepare</b> How a call was analysed (transcribe then classify, or audio straight to a model), how a bribe flag was raised and who reviewed it, and how the satisfaction index was calculated from the answers.</div>
+
+<h3>Voice IVR work</h3>
+<p>I integrated Asterisk alongside Exotel for the multilingual voice IVR (interactive voice response), and added a call scheduler, per-question sentiment and a DeepEval prompt evaluation suite. Topics: <a data-topic="telephony">telephony</a>, <a data-topic="voice-ops">call scheduling</a>, <a data-topic="ai-evaluation">evaluating LLM apps</a>.</p>
+
+<h3>Shared toolkits</h3>
+<p>I set up the shared Python toolkits monorepo (8 versioned packages), moved the IVR service onto it, and built the multilingual sentiment toolkit used across voice projects. <a data-proj="toolkits">Read the project</a>.</p>
+
+<h2>Deep dive</h2>
+<h3>Dashboard APIs: from 90 seconds to 4 seconds</h3>
+<p>This is the story interviewers will dig into. The facts: dashboard API responses took 90 seconds on a 14M+ record dataset that updates constantly, and I brought them to 4 seconds through <b>database indexing</b> and <b>caching at three levels</b>: API responses, LLM responses and the frontend.</p>
+
+<h3>How this kind of fix works</h3>
+<p>The steps below are the general technique and why each lever saves time. The PGRS specifics are what you fill in from memory.</p>
+<ol class="steps">
+<li><b>Measure first.</b> Time each part of the slow request: the database queries, any LLM call, serialisation, the network. Run the slow queries with <code>EXPLAIN (ANALYZE, BUFFERS)</code> to see whether the database scans whole tables. See <a data-topic="query-tuning">EXPLAIN and query tuning</a>.</li>
+<li><b>Index the filters.</b> Without a matching index, the database reads every row to answer "grievances in this area in this date range": a <b>sequential scan</b> over millions of rows. A B-tree index on the columns the dashboard filters and groups by lets it jump to the matching rows. In a composite index, put equality columns first and the range column (such as a date) last. Every index slows writes, which matters on a table that changes all day. See <a data-topic="postgres-indexes">indexes</a>.</li>
+<li><b>Cache API responses.</b> Many officers open the same views with the same filters. Cache-aside: build a key from the endpoint and its filters, return the stored response if present, otherwise compute it and store it with an expiry (TTL). The cost is staleness: with a TTL of a few minutes, a dashboard can be a few minutes behind.</li>
+<li><b>Cache LLM responses.</b> A model call can take seconds and costs money. If the same prompt with the same inputs comes again, return the stored answer. The key must include everything that changes the answer: the prompt version, the model and the data.</li>
+<li><b>Cache in the frontend.</b> Keep the last response in the browser, show it at once on a revisit, and refetch in the background (stale-while-revalidate). This removes the wait users feel, not the server's work.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Browser, API, Cache, DB, LLM
+@num
+Browser -> API: dashboard request
+API -> Cache: look up key
+Cache --> API: miss
+API -> DB: indexed query
+DB --> API: aggregates
+API -> LLM: prompt, if needed
+LLM --> API: text
+API -> Cache: store with TTL
+API --> Browser: response
+== same view again ==
+Browser -> API: same request
+API -> Cache: look up key
+Cache --> API: hit
+API --> Browser: fast response
+@hi Cache
+</pre><figcaption>Simplified: one dashboard request with layered caching (API is the FastAPI backend, DB the database). The first request pays for the indexed query and the LLM call; repeats are served from the cache. The frontend cache, not drawn, skips even the second request.</figcaption></figure>
+<div class="trap"><b>Pitfall: the question behind "4 seconds".</b> A sharp interviewer asks whether 4 s is the time with a warm cache or a cold one, and whether it is a typical request or the slowest. Know the answer before you walk in, and say it plainly.</div>
+<div class="ex"><b>Prepare</b> Which endpoints were slow, and was 90 s the slowest, a typical one or a p95? How you found the cause (logs, a profiler, EXPLAIN). Which indexes you added, with before and after EXPLAIN plans. Where the API cache lived (in-process, Redis or another store), how keys were built, the TTLs, and how stale data was handled on a constantly updating dataset. What the dashboard asked the LLM for. How much of the gain came from indexes and how much from caching. How you measured 4 s, warm or cold.</div>
+<h3>Going deeper</h3>
+<ul>
+<li><b>Invalidation versus TTL.</b> Deleting cache entries whenever the data changes is exact but hard when every new grievance touches many aggregates. A short TTL is simpler and usually fine for dashboards, where a few minutes of delay is acceptable. Be ready to say which you chose and why.</li>
+<li><b>Stampedes.</b> When a popular key expires, many requests can recompute it at once. A lock per key, or refreshing just before expiry, avoids that.</li>
+<li><b>Pre-aggregation.</b> Another common lever is to store summaries (per day, per district) and query those instead of raw rows; column stores such as ClickHouse are built for this kind of aggregate.</li>
+</ul>
+
+<h2>Results</h2>
+<p class="eq"><span>Dashboard API</span> <span>90 s</span> → <b>4 s</b></p>
+<p class="eq"><span>90 s ÷ 4 s</span> = <b>about 22× faster</b></p>
+<table>
+<thead><tr><th>What</th><th>Number</th></tr></thead>
+<tbody>
+<tr><td>Dashboard API response time</td><td>90 s → 4 s</td></tr>
+<tr><td>Dataset behind the dashboards</td><td>14M+ records, constantly updating</td></tr>
+<tr><td>Portal users</td><td>100k+ a month</td></tr>
+<tr><td>Government officers using it</td><td>2,000+</td></tr>
+<tr><td>Grievances routed via WhatsApp</td><td>40,000+ a month</td></tr>
+<tr><td>Shared toolkit packages</td><td>8, versioned</td></tr>
+</tbody>
+</table>
+<p>Recognition: I received the MindCres Genesis Award in February 2026, during the period I worked on PGRS.</p>
+<div class="ex"><b>Prepare</b> What the Genesis Award recognised, in one sentence, before you connect it to this project. Any other numbers you remember (routing accuracy, IVR call volumes, evaluation scores) must be ones you can defend.</div>
+
+<h2>Decisions and trade-offs</h2>
+<p>The "why" column gives the usual reasoning for each choice. Check it against what you and the team actually decided.</p>
+<table>
+<thead><tr><th>Decision</th><th>Why</th><th>The cost</th></tr></thead>
+<tbody>
+<tr><td>Index the slow dashboard queries</td><td>Cheapest fix, no new infrastructure</td><td>Slower writes and more disk on a busy table</td></tr>
+<tr><td>Cache API responses</td><td>Many officers request the same views</td><td>Dashboards can lag the live data by the TTL</td></tr>
+<tr><td>Cache LLM responses</td><td>Model calls are slow and paid</td><td>Stale text if the key misses an input</td></tr>
+<tr><td>Cache in the frontend</td><td>Instant revisits, fewer requests</td><td>Needs background refetch to stay fresh</td></tr>
+<tr><td>RAG for routing</td><td>Grounds the choice in the state's own categories</td><td>Index to maintain; retrieval misses lead to wrong routes</td></tr>
+<tr><td>LangGraph for multi-input</td><td>One graph, a branch per input type</td><td>Another framework to learn and debug</td></tr>
+<tr><td>Asterisk alongside Exotel</td><td>More control over call flows</td><td>You run and monitor a PBX yourself</td></tr>
+<tr><td>DeepEval suite for prompts</td><td>Catch regressions when prompts change</td><td>Test cases to maintain; judge cost and noise</td></tr>
+</tbody>
+</table>
+
+<h2>What I would change</h2>
+<p>Pick the one or two you truly believe; interviewers ask this to test judgement, not to hear a list.</p>
+<ul>
+<li><b>A latency budget per endpoint, with alerts.</b> A dashboard should never drift to 90 s unnoticed; an alert at, say, 10 s would catch the next slow query early.</li>
+<li><b>Pre-aggregated tables for the heaviest views,</b> refreshed on a schedule, so the hottest dashboards read summaries instead of raw rows.</li>
+<li><b>A labelled routing set.</b> Keep a sample of grievances with their correct department and track routing accuracy on every prompt or index change, the way the IVR prompts had a DeepEval suite.</li>
+<li><b>Evaluate the LangGraph pipeline node by node,</b> so a drop in classification quality can be traced to transcription, translation or the classifier.</li>
+</ul>
+
+<h2>Questions interviewers ask</h2>
+<details class="quiz"><summary>Walk me through how you cut 90 seconds to 4 seconds.</summary><p>Use a short STAR answer: the dashboard APIs took 90 s on a constantly updating 14M+ record dataset; you measured where the time went; you added database indexes for the slow queries and caching at three levels (API responses, LLM responses, the frontend); the result was 4 s. Then stop and let them pick a layer to dig into.</p><p>Prepare: the endpoint, the cause you found, and one before-and-after EXPLAIN plan.</p></details>
+<details class="quiz"><summary>How did you find out what was slow?</summary><p>Describe the method: timing each stage of the request and reading the query plans with EXPLAIN ANALYZE to spot sequential scans or large sorts. Interviewers want to hear that you measured before changing anything.</p><p>Prepare: the tool you used and what the first plan showed.</p></details>
+<details class="quiz"><summary>Which indexes did you add, and what did they cost you?</summary><p>Name the columns from memory and explain the order in any composite index (equality columns first, then the range column). Then the cost: every insert and update maintains each index, which matters on a constantly updating table, so you only add indexes the dashboards really use.</p><p>Prepare: the index definitions and whether write latency changed.</p></details>
+<details class="quiz"><summary>The data changes all the time. How did you keep cached dashboards correct?</summary><p>Explain your choice between a TTL and explicit invalidation, and why a few minutes of staleness is acceptable for dashboards while a grievance's own status page must be live. Mention what you did for keys that many users hit at once.</p><p>Prepare: your TTLs and which views, if any, were never cached.</p></details>
+<details class="quiz"><summary>Is 4 seconds with a warm cache or a cold one?</summary><p>Answer directly with the truth, then add the other number if you know it. If 4 s was the cached path, say what the uncached time became after indexing alone. Honesty here earns more trust than a bigger number.</p></details>
+<details class="quiz"><summary>How does RAG route a grievance to a department?</summary><p>Explain the general flow: embed the grievance, retrieve the most relevant reference text, and have the LLM choose a department with that context. Then give your specifics and what happened when the model was unsure.</p><p>Prepare: what was indexed, the fallback, and how you checked routing quality across 40,000+ grievances a month.</p></details>
+<details class="quiz"><summary>Why LangGraph rather than a plain chain or a script?</summary><p>Inputs differ (speech, image, document), so the flow branches; a graph with shared state and conditional edges makes each branch explicit, retryable and testable. Admit the cost: one more framework to learn and debug.</p><p>Prepare: the nodes and edges of your graph.</p></details>
+<details class="quiz"><summary>What did CLIP verify, and how?</summary><p>CLIP scores how well an image matches a text. Describe what text you compared the citizen's photo against, the threshold, and what happened to a grievance whose photo failed the check.</p><p>Prepare: the threshold and an example of a caught mismatch.</p></details>
+<details class="quiz"><summary>You fine-tuned an intent classifier. What was your part?</summary><p>Say "we" for the team effort and then be precise about your own piece: data preparation, training, evaluation or serving. Give the metric you used and why (per-class F1 if some intents were rare).</p><p>Prepare: the base model, dataset size, number of intents and the score.</p></details>
+<details class="quiz"><summary>How does the calling toolkit flag a bribe demand?</summary><p>Describe the pipeline from call audio to a flag and stress the human side: a flag is a lead for review, not a verdict, so false positives must be cheap to dismiss. Explain how the satisfaction index was computed.</p><p>Prepare: the model or rules used, who reviewed flags, and how often they were right.</p></details>
+<details class="quiz"><summary>Why run Asterisk alongside Exotel?</summary><p>Exotel is a cloud telephony provider; Asterisk is an open-source PBX you run yourself, which gives more control over call flows. Give your project's actual reason and the operational cost of running a PBX.</p><p>Prepare: what each one handled in the IVR.</p></details>
+<details class="quiz"><summary>How did you evaluate the IVR prompts?</summary><p>Explain the DeepEval suite: a fixed set of test conversations, metrics scored automatically (often by an LLM judge), and a pass mark that a prompt change must meet before release. Mention multilingual cases.</p><p>Prepare: the metrics, the number of test cases and one regression the suite caught. See the <a data-proj="toolkits">toolkits page</a>.</p></details>
+
+<h2>Related topics</h2>
+<ul>
+<li><a data-topic="postgres-indexes">Indexes</a> and <a data-topic="query-tuning">EXPLAIN and query tuning</a>: the indexing half of 90 s to 4 s.</li>
+<li><a data-topic="caching">Caching and CDNs</a> and <a data-topic="redis">Redis</a>: a common home for an API cache; say whether yours was.</li>
+<li><a data-topic="olap">ClickHouse and OLAP</a>: why analytics often runs on a column store.</li>
+<li><a data-topic="rag">RAG end to end</a>, <a data-topic="rag-retrieval">hybrid search and reranking</a> and <a data-topic="embeddings">embeddings</a>: the routing pipeline.</li>
+<li><a data-topic="langgraph">LangGraph</a> and <a data-topic="vision">computer vision</a>: multi-input processing and CLIP.</li>
+<li><a data-topic="fine-tuning">Fine-tuning vs RAG</a> and <a data-topic="ml-metrics">ML metrics</a>: the intent classifier.</li>
+<li><a data-topic="telephony">Telephony</a>, <a data-topic="voice-ops">call scheduling</a> and <a data-topic="ai-evaluation">evaluating LLM apps</a>: the IVR work.</li>
+<li><a data-topic="my-stories">Stories from my projects</a> and <a data-topic="star">STAR</a>: turning this page into behavioural answers.</li>
+<li>Related projects: <a data-proj="voicelens">VoiceLens</a>, <a data-proj="toolkits">Python toolkits</a>.</li>
+</ul>

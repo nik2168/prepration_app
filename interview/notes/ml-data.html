@@ -1,0 +1,234 @@
+<p class="key">Interviewers check whether you can produce a number you can trust. They look for three things: that you split data before you learn anything from it, that you fit preprocessing on training rows only, and that you can name the leak in a model that looks too good. Expect "your model has 0.99 AUC, why would you not believe it?" as a 5-minute question.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Imagine a student who gets the exam paper a day early. Their practice test score is perfect, but it tells you nothing about the real exam. Data leakage is the same thing for a model: some information about the answer sneaks into training, so the test score looks great and the model fails in production.</div>
+<div class="def"><b>Definition</b> <b>Data leakage</b> is any way that information from outside the training data (the test rows, the future, or the target itself) reaches the model during training or feature building, so that evaluation scores are higher than real performance.</div>
+<ul>
+<li><b>Split first.</b> Hold out a test set before you compute means, scalers, encoders or imputation values. Train on one part, check on another, and touch the final test set once.</li>
+<li><b>Split the way production works.</b> If you predict next week from last month, split by time. If one customer has many rows, split by customer. A random split can leak both.</li>
+<li><b>Fit preprocessing on training data only.</b> Scalers, imputers, encoders and feature selectors learn from training rows and are then applied to the rest.</li>
+<li><b>Watch for imbalance.</b> If 1 in 100 rows is positive, a model that always says "no" has 99% accuracy and finds nothing.</li>
+<li><b>Be suspicious of perfect scores.</b> An AUC of 0.99 on a hard problem usually means a leak, a duplicate, or a feature that comes from the outcome.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Three data splits</h3><p><b>Train</b> is what the model learns from. <b>Validation</b> (or a cross-validation fold) is what you use to pick settings such as depth or regularization. <b>Test</b> is the final, untouched check you report once. Reusing the test set for tuning quietly turns it into a validation set.</p></div>
+<div><h3>Leakage</h3><p>Two main kinds. <b>Train-test contamination</b>: the same row, a near duplicate, or statistics from all rows end up on both sides. <b>Target leakage</b>: a feature that is only known after the outcome, such as "refund issued" when predicting "will the order be returned".</p></div>
+<div><h3>Representative split</h3><p>The test set should look like the data you will see later. <b>Stratified</b> splits keep the same class ratio in each side. <b>Grouped</b> splits keep all rows of one entity (a customer, a patient, a device) on one side. <b>Time</b> splits train on the past and test on the future.</p></div>
+<div><h3>Features</h3><p>A <b>feature</b> is one input column the model sees. Good features carry signal the model cannot find alone, such as "orders in the last 30 days" or "days since last login". <b>Feature engineering</b> means building them from raw data, and every one must be computable at prediction time.</p></div>
+<div><h3>Imbalance</h3><p>When one class is rare (fraud, defects, churn), accuracy hides failure. Fix it with class weights, resampling of the <b>training</b> data only, or by moving the decision threshold. Then judge the model with precision, recall and PR-AUC instead of accuracy.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Raw rows = one row per event
+Split = train, test (before any fitting)
+Fit = scaler, encoder, imputer on train only
+Transform = same fitted steps on test
+Score = one honest number on test
+Future rows --> Transform = production
+@hi Split
+</pre><figcaption>Figure. The order matters: the split comes first, and every fitted step learns only from the training rows.</figcaption></figure>
+
+<h3>Feature types you will meet</h3>
+<table>
+<thead><tr><th>Type</th><th>Example</th><th>Usual handling</th></tr></thead>
+<tbody>
+<tr><td>Numeric</td><td>Order value in rupees</td><td>Impute, scale if the model needs it, log if very skewed</td></tr>
+<tr><td>Categorical, few values</td><td>State, payment mode</td><td>One-hot encode, with an "unknown" option</td></tr>
+<tr><td>Categorical, many values</td><td>Pincode, merchant ID</td><td>Target encoding (out-of-fold) or hashing</td></tr>
+<tr><td>Date and time</td><td>Order timestamp</td><td>Split into hour, weekday, days since an event</td></tr>
+</tbody>
+</table>
+
+<h2>How it works</h2>
+<p>A clean supervised workflow, step by step. The same order works for any model.</p>
+<ol class="steps">
+<li><b>Frame the question.</b> Write down what one row is, what the target is, and when the prediction is made. The last part decides which features are allowed.</li>
+<li><b>Split before anything else.</b> Use a random split for independent rows, a stratified split for classification with a rare class, a grouped split when rows repeat per entity, and a time split for forecasting-style problems.</li>
+<li><b>Build the pipeline.</b> Put imputing, scaling and encoding inside one pipeline object together with the model. Calling <code>fit</code> on the pipeline fits every step on the training rows only.</li>
+<li><b>Cross-validate on training data.</b> Use k folds (five is common) for model choice. For time data use forward-chaining folds so each fold trains only on the past.</li>
+<li><b>Score the test set once.</b> Report one number per metric, with its spread across folds if you have it. Keep the test set for the final check.</li>
+<li><b>Check for leaks.</b> Look at the features with the highest importance. If one is suspiciously strong, ask when it is recorded. If it is recorded after the outcome, drop it.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Data, Splitter, Pipeline, Model
+@num
+Data -> Splitter: all rows
+Splitter -> Pipeline: train rows only
+Pipeline -> Pipeline: fit imputer, scaler
+Pipeline -> Model: fit on transformed train
+Splitter -> Pipeline: test rows
+Pipeline -> Model: transform, then predict
+Model --> Pipeline: scores
+== report ==
+Pipeline --> Data: one honest score
+</pre><figcaption>Figure. The test rows pass through the fitted steps but never influence them.</figcaption></figure>
+
+<h3>Why scaling needs the pipeline</h3>
+<p>A standard scaler stores the mean and the standard deviation of each column. If you compute them on all rows, the test rows have already shaped the numbers the model sees. The leak is small for a scaler, but it is the same mistake that makes an imputer or a target encoder look far better than it is. The fix is structural: put the steps in a pipeline so that cross-validation refits them inside every fold.</p>
+
+<h3>Going deeper: which models need scaling</h3>
+<p>Tree models (decision trees, random forests, gradient boosting) split on thresholds, so a scale change does not matter to them. Linear models with regularization, k-nearest neighbours, support vector machines and neural networks depend on the scale of the inputs, so scaling helps them converge and treats every feature fairly. Scaling is a preprocessing choice to check, not a rule you apply to everything.</p>
+
+<h2>Hands-on</h2>
+<p>This script builds 2,000 rows of pure noise with 10% positives. Nothing in the features predicts the target, so an honest model should score about 0.5 ROC-AUC (a coin flip). The second half adds one leaked column and shows the score jump. Install once with <code>pip install scikit-learn numpy</code>.</p>
+<pre><code class="py">import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.metrics import roc_auc_score
+
+rng = np.random.default_rng(0)
+X = rng.normal(size=(2000, 5))              # 5 features, no signal
+y = (rng.random(2000) &lt; 0.10).astype(int)   # 10% positives
+idx = np.arange(len(y))
+tr, te = train_test_split(idx, test_size=0.25,
+                          stratify=y, random_state=0)
+print("positive rate train/test:",
+      round(y[tr].mean(), 3), round(y[te].mean(), 3))
+
+model = make_pipeline(StandardScaler(),
+                      LogisticRegression(max_iter=1000))
+model.fit(X[tr], y[tr])
+p = model.predict_proba(X[te])[:, 1]
+print("honest test ROC-AUC:", round(roc_auc_score(y[te], p), 3))
+
+# Leak: a feature copied from the label, recorded after the outcome
+leak = y + rng.normal(0, 0.5, size=len(y))
+XL = np.column_stack([X, leak])
+model.fit(XL[tr], y[tr])
+p = model.predict_proba(XL[te])[:, 1]
+print("leaky test ROC-AUC:", round(roc_auc_score(y[te], p), 3))</code></pre>
+<pre><code class="txt">positive rate train/test: 0.102 0.102
+honest test ROC-AUC: 0.497
+leaky test ROC-AUC: 0.939</code></pre>
+<p>The stratified split keeps the 10% positive rate on both sides. The honest score sits at chance. The leaked column lifts it to 0.94 because the column is the label plus noise, which a model in production would never have. The script is about 25 lines and runs in well under a second.</p>
+<figure class="ch" data-type="bar" data-x="Model" data-y="Test ROC-AUC"><pre>
+x: Honest split, Leaky feature
+ROC-AUC: 0.50, 0.94
+</pre><figcaption>Figure. Same model, same rows, one leaked column (numbers from the script above, synthetic data). The jump is the leak, not skill.</figcaption></figure>
+
+<h3>The commands people actually type</h3>
+<pre><code class="sh">python3 -m venv .venv && source .venv/bin/activate
+pip install scikit-learn pandas numpy
+python data_check.py          # your split and pipeline
+pip install imbalanced-learn  # only for SMOTE resampling</code></pre>
+
+<h3>Checking for duplicates and leaks in pandas</h3>
+<pre><code class="py">import pandas as pd
+
+df = pd.read_csv("orders.csv")
+dupes = df.duplicated(subset=["customer_id", "order_ts"])
+print("duplicate rows:", dupes.sum())
+
+# Is any feature suspiciously close to the target?
+for col in df.select_dtypes("number").columns:
+    if col != "returned":
+        corr = df[col].corr(df["returned"])
+        if abs(corr) &gt; 0.9:
+            print("check when", col, "is recorded:", round(corr, 2))</code></pre>
+<p>Two cheap checks catch many leaks. Duplicate keys across rows show repeated entities; a correlation near 1 with the target is a feature to question, not celebrate. Neither check proves a leak, but both tell you where to look.</p>
+
+<h2>In a real system</h2>
+<p>In production the data pipeline is part of the model. The same feature code must run for training and for live scoring, or the model sees a world it was never trained on (training-serving skew). Common setups keep one feature definition in a shared library or a feature store, record when each feature value was known, and build training sets as of the prediction time so no future value slips in.</p>
+<ul>
+<li><b>Scale:</b> feature jobs run on batch data (Spark, pandas for small sets, SQL for many teams) and sometimes on streams for real-time features. Training sets can be large, so sample by entity when you iterate.</li>
+<li><b>Failure modes:</b> a source system changes a column's meaning, a categorical gets a new value, an upstream join multiplies rows, or nulls rise silently. Each shows up as a drop in quality, not an error.</li>
+<li><b>Monitoring:</b> track the share of nulls, the range of each numeric feature, the category mix, and the positive rate of the target against a baseline. Alert when they move outside the training range.</li>
+</ul>
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Usual value</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Test share</td><td>About 20 to 25%</td><td>Enough rows to see a difference</td></tr>
+<tr><td>CV folds</td><td>5 (sometimes 10)</td><td>Stable estimate, moderate cost</td></tr>
+<tr><td>Rare class</td><td>Under 5% positives</td><td>Accuracy stops meaning anything</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>Accuracy</span> of always saying "no" = <b>1 − positive rate</b>, so at 1% fraud the trivial model scores 99%.</p>
+
+<h2>Design it</h2>
+<p>The interface is what matters: a splitter, a feature pipeline that is fitted once and reused, and a model that only sees what the pipeline gives it. Keeping the fit and transform steps behind one object makes leakage hard to write by accident.</p>
+<figure class="dg" data-type="class"><pre>
+class FeaturePipeline
+  + fit(train_rows)
+  + transform(rows): Matrix
+class Model
+  + fit(X, y)
+  + predict_proba(X): Vector
+FeaturePipeline *-- Model
+class Splitter
+  + split(rows, strategy): Split
+</pre><figcaption>Figure. The pipeline owns its fitted state and the model. The splitter is separate so every experiment uses the same rule.</figcaption></figure>
+<pre><code class="py">class TrainedModel:
+    def __init__(self, pipeline, model):
+        self.pipeline = pipeline   # fitted on train only
+        self.model = model
+
+    def fit(self, rows, y):
+        X = self.pipeline.fit_transform(rows)
+        self.model.fit(X, y)
+        return self
+
+    def predict_proba(self, rows):
+        X = self.pipeline.transform(rows)  # no refit here
+        return self.model.predict_proba(X)[:, 1]</code></pre>
+<p>The rule to say out loud: <code>transform</code> never refits. A prediction call that quietly refits would leak the batch it scores into the model.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Use when</th><th>Cost or risk</th></tr></thead>
+<tbody>
+<tr><td>Random split</td><td>Rows are independent, no time order</td><td>Leaks entities and time if they exist</td></tr>
+<tr><td>Stratified split</td><td>Classification with a rare class</td><td>Only helps class balance, not groups</td></tr>
+<tr><td>Grouped split</td><td>Many rows per customer or device</td><td>Smaller effective test set</td></tr>
+<tr><td>Time split</td><td>Predicting the future</td><td>Less data early, drift over time</td></tr>
+<tr><td>Oversampling (SMOTE)</td><td>Few positives, small data</td><td>Synthetic rows can look unreal; apply to training folds only</td></tr>
+<tr><td>Class weights</td><td>Simple imbalance fix</td><td>Changes calibration of probabilities</td></tr>
+</tbody>
+</table>
+<p>To pick, start from how the data is produced. Ask whether rows are independent, whether one entity repeats, and whether the future is involved. Those three answers choose the split. Then pick the imbalance fix that keeps the probabilities honest for your use. Only after that choose the model.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Fitting the scaler or imputer on all rows</b> The test set shapes the training statistics, so the score is optimistic. <b>Fix:</b> put these steps in a pipeline and fit it on training data only.</div>
+<div class="trap"><b>Pitfall: Random split on time or grouped data</b> A customer's later orders end up in training while earlier ones are in test, so the model memorises the customer. <b>Fix:</b> use a time split or a grouped split.</div>
+<div class="trap"><b>Pitfall: A feature recorded after the outcome</b> "Refund issued" predicts "returned" perfectly, and it is useless on the day you need the prediction. <b>Fix:</b> record each feature's timestamp and build training data as of the prediction moment.</div>
+<div class="trap"><b>Pitfall: Target encoding without out-of-fold values</b> Each row's own label is folded into its feature, so the model learns the encoding. <b>Fix:</b> compute encodings out-of-fold (for example <code>TargetEncoder</code>, which cross-fits internally during <code>fit_transform</code>).</div>
+<div class="trap"><b>Pitfall: Tuning on the test set</b> Each "one more try" uses the test score to decide, so the reported number is overfit to it. <b>Fix:</b> tune with cross-validation on training data and report the test score once.</div>
+<div class="mine"><b>From my projects: PGRS</b> I fine-tuned an intent classifier with the team for the grievance intake, where citizen messages are routed to departments. In the interview, say how the training and test messages were split, and whether the same complaint or citizen could appear on both sides. <a data-proj="pgrs">Read the project</a>
+<div class="ex"><b>Prepare</b> How were the labelled examples split, and was any complaint duplicated across the split? Which metric did you judge the classifier on, and how many classes did it have? Have those answers ready from memory; they are not in the project notes.</div></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Split the data first; fit every preprocessing step on training rows only.</li>
+<li>Use a stratified split for rare classes, a grouped split for repeated entities, and a time split for the future.</li>
+<li>Data leakage is any information the model could not have at prediction time, including the target itself.</li>
+<li>Put imputers, scalers and encoders in a pipeline so cross-validation refits them inside each fold.</li>
+<li>Tree models do not need scaling; linear models, KNN, SVM and neural networks usually do.</li>
+<li>With a rare class, accuracy is misleading: always-no can score 99% at 1% positives.</li>
+<li>A suspiciously perfect score is a leak until proven otherwise.</li>
+<li>Never let <code>transform</code> refit; only <code>fit</code> learns from data.</li>
+</ul></div>
+<details class="quiz"><summary>What is data leakage?</summary><p>Information the model could not have at prediction time reaches training or feature building, so the evaluation score is higher than real performance. Examples are test rows in training, statistics computed on all rows, and features recorded after the outcome.</p></details>
+<details class="quiz"><summary>Why split before fitting a scaler?</summary><p>The scaler learns the mean and standard deviation from whatever it sees. If it sees the test rows, those rows influence the training inputs, and the score is inflated. Split first, then fit the scaler on training rows only.</p></details>
+<details class="quiz"><summary>When do you use a time split?</summary><p>When production predicts future events from past data, such as next week's orders from the last six months. Training on the past and testing on the future matches how the model is used. A random split can let future patterns leak into training.</p></details>
+<details class="quiz"><summary>What does a stratified split guarantee?</summary><p>That each side of the split keeps roughly the same class ratio as the full data. It matters for rare classes; with 1% positives, a small test set could otherwise contain almost none.</p></details>
+<details class="quiz"><summary>Why can a grouped split matter even with random rows?</summary><p>If one customer has many rows, a random split puts some of that customer's rows in training and some in test. The model can memorise the customer, so the test score is too high. A grouped split keeps each customer on one side.</p></details>
+<details class="quiz"><summary>Which models usually need feature scaling?</summary><p>Linear models with regularization, k-nearest neighbours, support vector machines and neural networks, because their behaviour depends on input magnitudes. Decision trees and tree ensembles split on thresholds and are not affected by scale.</p></details>
+<details class="quiz"><summary>What is target leakage? Give an example.</summary><p>A feature that carries information about the label that will not exist at prediction time. For example, predicting whether an order will be returned while using a "refund issued" flag that is set only after the return.</p></details>
+<details class="quiz"><summary>Why is accuracy misleading on an imbalanced dataset?</summary><p>A model that always predicts the majority class scores the majority rate. At 1% positives it reaches 99% accuracy and detects nothing. Use precision, recall, PR-AUC or a per-class view.</p></details>
+<details class="quiz"><summary>How do you handle a high-cardinality categorical feature?</summary><p>Options include target encoding computed out-of-fold, hashing into a fixed number of buckets, or grouping rare values into an "other" class. One-hot encoding with thousands of columns is usually too sparse and slow.</p></details>
+<details class="quiz"><summary>What is the difference between fit and transform in a pipeline?</summary><p><code>fit</code> learns parameters (means, vocabularies, encodings) from data, and should only ever see training rows. <code>transform</code> applies those learned parameters to new rows and never changes them.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://scikit-learn.org/stable/common_pitfalls.html">Common pitfalls and recommended practices</a>, scikit-learn documentation (data leakage section)</li>
+<li><a href="https://scikit-learn.org/stable/modules/cross_validation.html">Cross-validation: evaluating estimator performance</a>, scikit-learn documentation</li>
+<li><a href="https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.train_test_split.html">train_test_split</a>, scikit-learn API reference (stratify option)</li>
+<li><a href="https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html">TimeSeriesSplit</a>, scikit-learn API reference</li>
+<li><a href="https://scikit-learn.org/stable/modules/compose.html">Pipelines and composite estimators</a>, scikit-learn documentation</li>
+<li><a href="https://scikit-learn.org/stable/modules/preprocessing.html">Preprocessing data</a>, scikit-learn documentation (scaling, encoding, target encoder)</li>
+<li><a href="https://imbalanced-learn.org/stable/">imbalanced-learn documentation</a>, resampling methods such as SMOTE</li>
+<li><a href="https://developers.google.com/machine-learning/crash-course">Machine Learning Crash Course</a>, Google for Developers</li>
+</ul>

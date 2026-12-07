@@ -1,0 +1,276 @@
+<p class="key">Interviewers check three things: that you know a render is a function call that returns a description of the UI (not DOM work), that you can say what triggers a re-render and what the commit does, and that you follow the rules of hooks. Expect two or three concept questions, then a debugging question about a stale value, an effect that loops, or a list that misbehaves.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A React component is a recipe card. A render is the cook reading the card with today's ingredients (props and state) and writing down what the plate should look like. React then compares that new plan with the last plan and changes only the parts of the real page that differ. The cook does not rebuild the whole thali every time one katori changes.</div>
+<div class="def"><b>Definition</b> React runs your component functions to produce a tree of elements (a description of the UI), compares it with the previous tree (reconciliation), and applies only the differences to the DOM in one step (commit). Effects run after the commit to sync with things outside React.</div>
+<ul>
+<li><b>A component is a function.</b> It takes props, returns JSX, and should give the same output for the same inputs. Calling it is a render.</li>
+<li><b>A re-render is not a DOM update.</b> React may call your function many times; it touches the page only if the output changed.</li>
+<li><b>State updates are queued.</b> <code>setCount(5)</code> asks React for a new render. The value you read in the current function does not change.</li>
+<li><b>Effects are for outside systems.</b> Timers, subscriptions, network calls and DOM measurements belong in <code>useEffect</code> or <code>useLayoutEffect</code>, not in the render body.</li>
+<li><b>Hooks follow two rules.</b> Call them only at the top level of a component or custom hook, and always in the same order.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Component = function</h3><p>A component is a function that returns elements. <b>Element</b> means a plain object describing one node, such as "a button with label Save". Elements are cheap to create; the browser is not touched until the commit.</p></div>
+<div><h3>Render and commit</h3><p>A <b>render</b> computes the next description of the UI. A <b>commit</b> writes the changes to the DOM and attaches refs. Work in the render phase can be paused or thrown away (see concurrent rendering below); commits cannot.</p></div>
+<div><h3>Reconciliation</h3><p>React walks the new tree and matches it with the old one. Same type in the same position means <b>update</b> in place. A different type means <b>unmount and mount</b> the subtree again, so its state is lost.</p></div>
+<div><h3>State is a snapshot</h3><p>Each render has its own copy of state. A handler that was created in render 1 keeps seeing the values from render 1. This is why three calls to <code>setN(n + 1)</code> add only 1, while <code>setN(v =&gt; v + 1)</code> adds 3.</p></div>
+<div><h3>Effects synchronise</h3><p>An effect says "keep this outside system in step with these values". It runs after the commit, and its <b>cleanup</b> runs before the next run and on unmount. The dependency array tells React when to re-run it.</p></div>
+<div><h3>Keys identify items</h3><p>In a list, <code>key</code> tells React which child is which when items move, insert or disappear. Keys must be unique among siblings and stable across renders; an array index is only safe for a list that never changes order.</p></div>
+</div>
+
+<figure class="dg" data-type="flow"><pre>
+State change = setState or parent render
+State change -> Render: call component functions
+Render -> Reconcile: compare new tree with old
+Reconcile -> Commit: apply only the differences
+Commit -> Effects: run useEffect after paint
+Effects --> State change: effect may set state
+Render = pure, no DOM access
+Commit = DOM writes, refs
+@hi Render
+</pre><figcaption>Figure. The loop every update follows. Only the commit touches the page, and effects can start a new update, which is why they need care.</figcaption></figure>
+
+<figure class="dg" data-type="tree"><pre>
+App
+  Header
+    SearchBox
+  ProductList
+    ProductCard key=101
+    ProductCard key=102
+  Footer
+@hi ProductList
+</pre><figcaption>Figure. By default a parent's render calls every child's function again, even if the child's props did not change. Memoisation is the way to stop that (see the performance topic).</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens from a click to the screen, step by step, for a React 18 or 19 app with the default client rendering.</p>
+<ol class="steps">
+<li><b>Trigger.</b> Something asks for an update: a <code>setState</code> call, a parent that rendered again, a new context value, or a transition started by <code>startTransition</code>. React queues the work and batches updates that arrive close together, so three <code>setState</code> calls in one click produce one render.</li>
+<li><b>Render.</b> React calls the component functions from the top of the changed subtree down. Each call reads props and the current state snapshot and returns elements. Nothing is written to the page yet.</li>
+<li><b>Reconcile.</b> React compares the new elements with the previous ones, child by child. It uses element types and keys to decide which DOM nodes to keep, which to create and which to remove.</li>
+<li><b>Commit.</b> React applies the DOM changes in one synchronous step. Refs are attached or detached here. Then <code>useLayoutEffect</code> callbacks run before the browser paints.</li>
+<li><b>Paint and effects.</b> The browser paints the new frame. Then <code>useEffect</code> callbacks run (usually after paint). Any cleanup from the previous run has already executed. If an effect sets state, the loop starts again.</li>
+</ol>
+<p>In React 18 and later, rendering is <b>concurrent</b>: React may start a render, pause it to handle a keypress, and throw the unfinished work away. That is why render code must be pure. A render that writes to a global variable or sends an email will do it twice or more under <code>StrictMode</code> in development.</p>
+
+<figure class="dg" data-type="seq"><pre>
+participants: User, Button, React, DOM
+@num
+User -> Button: click
+Button -> React: setCount(c =&gt; c + 1)
+React -> React: render Counter again
+React -> DOM: commit text "2"
+React -> React: run useEffect after paint
+== next click ==
+User -> Button: click
+Button -> React: setCount(c =&gt; c + 1)
+</pre><figcaption>Figure. A click queues an update. The DOM changes only at the commit, and the effect runs after the browser has painted.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Snapshot: why the count only goes up by one</h3>
+<pre><code class="js">import { useState } from "react";
+
+export function Counter() {
+  const [n, setN] = useState(0);
+
+  function addOnce() {
+    setN(n + 1);   // reads n = 0 in this render
+    setN(n + 1);   // still 0, so queues 1 again
+    setN(n + 1);
+  }
+
+  function addThree() {
+    setN(v =&gt; v + 1);   // each call gets the latest queued value
+    setN(v =&gt; v + 1);
+    setN(v =&gt; v + 1);
+  }
+
+  return (
+    &lt;div&gt;
+      &lt;p&gt;Count: {n}&lt;/p&gt;
+      &lt;button onClick={addOnce}&gt;Add once x3&lt;/button&gt;
+      &lt;button onClick={addThree}&gt;Add three x1&lt;/button&gt;
+    &lt;/div&gt;
+  );
+}</code></pre>
+<p><b>Output</b> after clicking "Add once x3" from zero:</p>
+<pre><code class="txt">Count: 1</code></pre>
+<p>After clicking "Add three x1" from zero: <code>Count: 3</code>. The first button hands React the same value three times; the second hands it three functions that each build on the previous result.</p>
+
+<h3>An effect with cleanup and a stale-proof fetch</h3>
+<pre><code class="js">import { useEffect, useState } from "react";
+
+export function UserName({ userId }) {
+  const [name, setName] = useState(null);
+
+  useEffect(() =&gt; {
+    const ctrl = new AbortController();
+    setName(null);
+    fetch(`/api/users/${userId}`, { signal: ctrl.signal })
+      .then(r =&gt; r.json())
+      .then(u =&gt; setName(u.name))
+      .catch(err =&gt; {
+        if (err.name !== "AbortError") console.error(err);
+      });
+    return () =&gt; ctrl.abort();   // runs before the next run
+  }, [userId]);
+
+  return &lt;p&gt;{name ?? "Loading..."}&lt;/p&gt;;
+}</code></pre>
+<p>When <code>userId</code> changes quickly from 1 to 2, the cleanup aborts the request for 1, so a slow old response cannot overwrite the name for 2. The effect is about syncing with the network, which is the job <code>useEffect</code> is for.</p>
+
+<h3>Stable keys in a list</h3>
+<pre><code class="js">// Good: the id belongs to the item and survives reordering
+{todos.map(t =&gt; &lt;TodoRow key={t.id} todo={t} /&gt;)}
+
+// Risky: index shifts when a row is inserted at the top,
+// so React reuses the wrong row's input state
+{todos.map((t, i) =&gt; &lt;TodoRow key={i} todo={t} /&gt;)}</code></pre>
+
+<h3>The rules of hooks</h3>
+<pre><code class="js">// Breaks: the hook order changes between renders
+function Panel({ open }) {
+  if (open) {
+    const [text, setText] = useState("");   // skipped when closed
+  }
+  return null;
+}
+
+// Fixed: always call the hook, decide what to do after
+function Panel({ open }) {
+  const [text, setText] = useState("");
+  if (!open) return null;
+  return &lt;input value={text} onChange={e =&gt; setText(e.target.value)} /&gt;;
+}</code></pre>
+<p>React stores hook state in a list tied to call order. If the order changes, React reads the wrong slot. In development you see a warning about a change in the order of Hooks. The lint rule <code>react-hooks/rules-of-hooks</code> catches this before you run the code.</p>
+
+<h3>Commands you will type</h3>
+<pre><code class="sh">npm create vite@latest my-app -- --template react-ts
+cd my-app &amp;&amp; npm install
+npm run dev                       # dev server with StrictMode checks
+npm install react@latest react-dom@latest
+npm run build &amp;&amp; npm run preview  # check the production bundle</code></pre>
+
+<h2>In a real system</h2>
+<p>React runs in the browser, so its position is at the very edge of your system. A typical front end sits in this layout:</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: React SPA, Browser cache
+tier Edge: CDN, Load balancer
+tier Services: Backend API, Auth service
+tier Data: Postgres, Redis
+Browser cache -> React SPA: static assets
+React SPA -> CDN: GET /app.js
+CDN -> Load balancer: cache miss
+Load balancer -> Backend API: JSON
+Backend API -> Postgres: queries
+Backend API -> Redis: cache
+@hi React SPA
+</pre><figcaption>Simplified. The React code is the only part that runs on the user's phone, so its render cost shows up as lag, not as server load.</figcaption></figure>
+<p><b>How it scales.</b> Each user runs one React tree. The limits are device speed and the amount of work done per frame, not server capacity. A list with 10,000 rows, or a context that changes 60 times a second, costs the most on a budget Android phone. Many small apps on one page (micro front ends) multiply bundle size and runtime.</p>
+<p><b>How it fails.</b> A render error in one component unmounts the tree below it unless an <b>error boundary</b> catches it. Error boundaries are still class components in React 19; the usual choice is the <code>react-error-boundary</code> library. Errors thrown in event handlers and async code are not caught by a boundary. A stale effect can also show old data after a fast navigation, which the abort pattern above prevents.</p>
+<p><b>How you monitor it.</b> In development, React DevTools shows which components re-rendered and why. In production, the <code>web-vitals</code> library reports Core Web Vitals (see the browser topic), and an error tracker such as Sentry records render errors with the component stack.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Number</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>16.7 ms</td><td>Frame budget at 60 Hz. A render and paint must fit, or the page janks.</td></tr>
+<tr><td>100 ms</td><td>Response time users perceive as instant.</td></tr>
+<tr><td>React 19</td><td>Stable since December 2024; <code>use</code>, actions and <code>ref</code> as a prop.</td></tr>
+<tr><td>React 19.2</td><td>Stable <code>useEffectEvent</code> and <code>&lt;Activity&gt;</code> (October 2025).</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Designing a React feature is mostly about the component boundaries, the props contract and the hooks that own the logic. Here is a small order-tracking widget: a presentational list, a custom hook that owns the fetching, and a parent that composes them.</p>
+<figure class="dg" data-type="class"><pre>
+interface Order = id, status, total
+class OrderList
+  + props: orders, onSelect
+class OrderPanel
+  + renders: OrderList, StatusBadge
+abstract Hook useOrders
+  + orders: Order[]
+  + loading: boolean
+  + error: string | null
+OrderPanel *-- OrderList
+OrderPanel ..> useOrders : uses
+useOrders ..> Order : returns
+</pre><figcaption>Simplified. The hook owns async state; the components only render what they are given, so they are easy to test.</figcaption></figure>
+<pre><code class="ts">type Order = { id: string; status: "placed" | "shipped"; total: number };
+
+function useOrders(customerId: string) {
+  const [state, setState] = useState&lt;{
+    orders: Order[]; loading: boolean; error: string | null;
+  }&gt;({ orders: [], loading: true, error: null });
+
+  useEffect(() =&gt; {
+    const ctrl = new AbortController();
+    fetch(`/api/customers/${customerId}/orders`, { signal: ctrl.signal })
+      .then(r =&gt; { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((orders: Order[]) =&gt; setState({ orders, loading: false, error: null }))
+      .catch(e =&gt; { if (e.name !== "AbortError")
+        setState(s =&gt; ({ ...s, loading: false, error: String(e.message) })); });
+    return () =&gt; ctrl.abort();
+  }, [customerId]);
+
+  return state;
+}</code></pre>
+<p>Data model: the <code>Order</code> type is the contract between the API and the UI. API: one GET endpoint per customer, with an error on non-2xx responses so the hook can report it. In production you would often replace the hook with TanStack Query, which handles caching, retries and refetching (see the state management topic).</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Use when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Function components with hooks</td><td>Always, for new code</td><td>Hook rules must be followed</td></tr>
+<tr><td>Class components</td><td>Only for error boundaries</td><td>Verbose; no hooks</td></tr>
+<tr><td><code>useState</code></td><td>One or two independent values</td><td>Many related fields get messy</td></tr>
+<tr><td><code>useReducer</code></td><td>Next state depends on rules or several fields</td><td>More code for simple cases</td></tr>
+<tr><td><code>useEffect</code></td><td>Syncing with an outside system</td><td>Easy to overuse; see pitfalls</td></tr>
+</tbody>
+</table>
+<p>Pick the simplest tool that expresses the rule. If a value can be computed from props or state during render, compute it; do not store it in state and sync it with an effect. Use an effect only for work that reaches outside React: network, timers, subscriptions, the DOM API. Use event handlers for work that a user action causes directly.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: reading state right after setState</b> The value does not change until the next render, so <code>setN(n+1); console.log(n)</code> prints the old number. The fix is to compute the next value in a variable, or to use the updater form <code>setN(v =&gt; v + 1)</code>.</div>
+<div class="trap"><b>Pitfall: effect with a missing dependency</b> An effect that reads <code>userId</code> but has <code>[]</code> as dependencies runs once and uses the first value forever. The lint rule <code>react-hooks/exhaustive-deps</code> flags this. Fix the dependency list, or move the value into the effect.</div>
+<div class="trap"><b>Pitfall: an effect that sets the state it depends on</b> <code>useEffect(() =&gt; setCount(count + 1), [count])</code> loops forever. Ask whether the value can be computed in render or set in an event handler instead.</div>
+<div class="trap"><b>Pitfall: components defined inside components</b> A component declared inside another one is a new function on every render, so React unmounts and remounts its whole subtree, losing input focus and state. Move it to the top level of the file.</div>
+<div class="trap"><b>Pitfall: mutating state objects</b> <code>state.items.push(x); setState(state)</code> changes the object in place, so React sees the same reference and may skip the render. Create a new array or object with spread or <code>map</code>.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A component is a function; a render calls it and returns elements, with no DOM writes.</li>
+<li>The commit applies only the differences found by reconciliation.</li>
+<li>Re-renders come from state updates, parent renders and context changes.</li>
+<li>State is a snapshot per render; use the updater form when the next value depends on the last one.</li>
+<li>Effects sync with outside systems and clean up with a returned function.</li>
+<li>Keys must be stable and unique among siblings; the index breaks when order changes.</li>
+<li>Hooks must be called at the top level, in the same order, every render.</li>
+<li>Derive values during render; reach for effects only for outside work.</li>
+</ul></div>
+<details class="quiz"><summary>What is a render in React?</summary><p>Calling the component function to produce the element tree for that moment. It does not change the DOM by itself; the commit does.</p></details>
+<details class="quiz"><summary>What is the difference between a render and a commit?</summary><p>A render computes the next UI description and can be paused or discarded. A commit writes the changes to the DOM and attaches refs, and it cannot be interrupted.</p></details>
+<details class="quiz"><summary>Why does calling setN(n + 1) three times add only 1?</summary><p>All three calls read the same n from the same render snapshot, so each queues the same value. Use setN(v =&gt; v + 1) to build on the queued value.</p></details>
+<details class="quiz"><summary>When does a child component re-render?</summary><p>When its own state or context it reads changes, or when its parent renders again, even if its props are the same (unless it is memoised).</p></details>
+<details class="quiz"><summary>What does the useEffect cleanup function do?</summary><p>It runs before the effect runs again and when the component unmounts, to undo the subscription, timer or request the effect started.</p></details>
+<details class="quiz"><summary>Why are keys needed in lists?</summary><p>They let React match each element with its previous instance when items move or change. Without stable keys, React can reuse the wrong component and its state.</p></details>
+<details class="quiz"><summary>What breaks the rules of hooks?</summary><p>Calling a hook inside a condition, loop or nested function, so the order of hook calls differs between renders.</p></details>
+<details class="quiz"><summary>What is a controlled component?</summary><p>An input whose value comes from React state, with onChange updating that state. An uncontrolled component keeps its value in the DOM and is read with a ref.</p></details>
+<details class="quiz"><summary>What does StrictMode do in development?</summary><p>It renders components twice and mounts, unmounts and remounts effects once, to expose impure renders and missing cleanups. It does not change production behaviour.</p></details>
+<details class="quiz"><summary>Why can't an error boundary catch an error in an onClick handler?</summary><p>Boundaries catch errors thrown during rendering, commits and lifecycle or effect code. Event handler errors run outside React's render, so you catch them with try/catch.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://react.dev/learn/render-and-commit">Render and Commit</a>, react.dev</li>
+<li><a href="https://react.dev/learn/state-as-a-snapshot">State as a Snapshot</a>, react.dev</li>
+<li><a href="https://react.dev/learn/synchronizing-with-effects">Synchronizing with Effects</a>, react.dev</li>
+<li><a href="https://react.dev/learn/you-might-not-need-an-effect">You Might Not Need an Effect</a>, react.dev</li>
+<li><a href="https://react.dev/reference/rules/rules-of-hooks">Rules of Hooks</a>, react.dev</li>
+<li><a href="https://react.dev/learn/preserving-and-resetting-state">Preserving and Resetting State</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/StrictMode">StrictMode</a>, react.dev</li>
+<li><a href="https://react.dev/blog/2024/12/05/react-19">React 19 release</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/Component">Component (error boundaries)</a>, react.dev</li>
+</ul>

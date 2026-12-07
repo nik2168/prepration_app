@@ -1,0 +1,234 @@
+[
+ {
+  "id": "trees-graphs-01",
+  "q": "Find the maximum path sum in a binary tree, where the path can start and end at any node.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Post-order walk. Each call returns the best downward path from the node (one side only), and records the best path that bends at the node (both sides). Negative branches are dropped with max(0, ...). O(n) time, O(h) space.",
+  "long": "<p>The path can go up through a node and down two sides, so the answer is not always from the root. Use a post-order walk. For each node, ask each child for the best path that starts at that child and goes down, and drop negative results with <code>max(0, ...)</code>. The path that bends at this node is <i>node.val + left + right</i>; record it in an outside <code>best</code>. Return to the parent only <i>node.val + max(left, right)</i>, because a parent cannot use a path that bends twice.</p><pre><code class=\"py\">def max_path_sum(root):\n    best = float(\"-inf\")\n    def gain(node):\n        nonlocal best\n        if node is None:\n            return 0\n        gl = max(0, gain(node.left))\n        gr = max(0, gain(node.right))\n        best = max(best, node.val + gl + gr)\n        return node.val + max(gl, gr)\n    gain(root)\n    return best</code></pre><p>On the tree -10 with children 9 and 20, and 20 with children 15 and 7, the answer is 42 (15 + 20 + 7). Complexity: O(n) time, O(h) space.</p>",
+  "followups": [
+   "Why must the value returned to the parent use only one child?",
+   "What changes if all node values are negative?"
+  ],
+  "mistakes": [
+   "Returning left + right to the parent, which counts a path that bends twice",
+   "Forgetting to clamp negative child gains to zero"
+  ],
+  "sources": [
+   {
+    "label": "GeeksforGeeks: Flipkart interview list",
+    "url": "https://www.geeksforgeeks.org/?p=641088",
+    "company": "Flipkart",
+    "year": null,
+    "reported": true
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "trees-graphs-02",
+  "q": "Return the diameter of a binary tree: the longest path between any two nodes, in edges.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Compute each node's height in a post-order walk. At each node, the best path that bends there is left + right; record it outside and return 1 + max(left, right). O(n) time.",
+  "long": "<p>This is the same idea as maximum path sum with unit weights. The height of a leaf is 1 and of <code>None</code> is 0. At each node, the longest path that passes through it uses the tallest left branch and the tallest right branch, so the candidate is <i>left + right</i> in edges. Record the candidate, return <i>1 + max(left, right)</i>. The code below was run on the sample tree (1 with children 2 and 3, and 2 with children 4 and 5), and it prints 3.</p><pre><code class=\"py\">def diameter(root):\n    \"\"\"Longest path in edges between any two nodes.\"\"\"\n    best = 0\n\n    def height(node):\n        nonlocal best\n        if node is None:\n            return 0\n        left = height(node.left)\n        right = height(node.right)\n        best = max(best, left + right)  # path bending at this node\n        return 1 + max(left, right)\n\n    height(root)\n    return best</code></pre><p>Complexity: O(n) time, O(h) space for the recursion, where h is the height (n for a linked-list shape).</p>",
+  "followups": [
+   "Why is the answer not simply the height of the tree?",
+   "How would you write this without recursion?"
+  ],
+  "mistakes": [
+   "Counting nodes instead of edges, which adds one",
+   "Returning the path through the node instead of the height"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-03",
+  "q": "Print a binary tree level by level, left to right.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "BFS with a deque. Record the queue size before each level, pop exactly that many nodes, and push their children. O(n) time, O(w) space for the widest level.",
+  "long": "<p>Level order is breadth-first search. Keep a <code>deque</code> of nodes. For each level, take the number of nodes in the queue first (<code>len(q)</code>), pop that many, collect their values, and push their children. Those children form the next level. Taking the count before the inner loop is what keeps levels apart. Use <code>popleft</code>; <code>list.pop(0)</code> is O(n) and makes the walk quadratic. Complexity: O(n) time, O(w) space.</p>",
+  "followups": [
+   "How would you print the right-side view?",
+   "What if the tree is very wide?"
+  ],
+  "mistakes": [
+   "Using list.pop(0) as a queue",
+   "Not capturing the level size before the loop, which merges levels"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-04",
+  "q": "Count the number of islands in a grid of land and water.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Treat each land cell as a vertex with four neighbours. Scan cells; for each unseen land cell, count one island and flood-fill it with DFS (explicit stack) using a seen set. O(R x C).",
+  "long": "<p>Each cell is a vertex, and two land cells touching on a side are joined by an edge. The grid scan finds the first unseen land cell of each island, and a DFS marks every cell of that island as seen. Count one per start. An explicit stack avoids recursion depth problems on a big grid. You can also overwrite visited land with water to save the seen set, but then say that you are changing the input. Complexity: O(R x C) time and space.</p><pre><code class=\"py\">def num_islands(grid):\n    rows, cols = len(grid), len(grid[0])\n    seen = set()\n    count = 0\n    for r in range(rows):\n        for c in range(cols):\n            if grid[r][c] != \"1\" or (r, c) in seen:\n                continue\n            count += 1\n            seen.add((r, c))\n            stack = [(r, c)]\n            while stack:\n                y, x = stack.pop()\n                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):\n                    ny, nx = y + dy, x + dx\n                    if not (0 &lt;= ny &lt; rows and 0 &lt;= nx &lt; cols):\n                        continue\n                    if grid[ny][nx] == \"1\" and (ny, nx) not in seen:\n                        seen.add((ny, nx))\n                        stack.append((ny, nx))\n    return count</code></pre>",
+  "followups": [
+   "What changes if diagonal cells also connect?",
+   "How would you do this with union-find?"
+  ],
+  "mistakes": [
+   "Counting cells instead of islands",
+   "Marking a cell as seen only after pushing its neighbours"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-05",
+  "q": "Given n courses and prerequisite pairs, return a valid study order, or report that none exists.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Topological sort with Kahn's algorithm: indegree counts, a queue of zero-indegree vertices, output in order. If the output has fewer than n vertices, there is a cycle and no order exists.",
+  "long": "<p>Build the adjacency list and the indegree array in one pass over the edges. Queue every course with indegree 0. Pop one, add it to the answer, and decrease the indegree of the courses it unlocks; queue any that reach 0. At the end, if you output n courses, that is the order. If not, the remaining courses wait on each other in a cycle. The sample run printed <code>[0, 1, 2, 3]</code> for the diamond graph and <code>[]</code> for a two-course cycle. Complexity: O(V + E).</p>",
+  "followups": [
+   "Can there be more than one valid answer?",
+   "How do you return the lexicographically smallest order?"
+  ],
+  "mistakes": [
+   "Reporting a cycle only when the queue is empty at the start",
+   "Forgetting the check that all n vertices were output"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-06",
+  "q": "When do you choose BFS over DFS, and when do you choose DFS over BFS?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "BFS for fewest steps and level-by-level work; DFS for exploring everything, components, cycle checks and answers that flow up from children. Both cost O(V + E).",
+  "long": "<p>Pick BFS when the question is about distance measured in edges, or about layers: the shortest path in an unweighted graph, the nearest exit, degrees of separation. BFS uses memory for the widest layer. Pick DFS when you need to visit everything, count components, detect a cycle, or compute something from the children of a node such as height, a path sum or a subtree size. DFS uses memory for the depth. Both are O(V + E) time, so the choice is about the question and the memory shape, not speed.</p>",
+  "followups": [
+   "Which one uses less memory on a wide, shallow tree?",
+   "Can DFS find the shortest path?"
+  ],
+  "mistakes": [
+   "Saying DFS finds the shortest path, which only holds for special cases",
+   "Ignoring memory: BFS holds a whole layer"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-07",
+  "q": "What is the difference between a tree and a graph?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "A tree is a connected graph with no cycles: one root, each node has one parent, and n - 1 edges. A graph may have cycles and several components, so walks need a visited set.",
+  "long": "<p>A tree is connected and has no cycles. There is one path between any two nodes, one root, and each non-root node has exactly one parent. A general graph can have cycles, several connected parts, and directed or weighted edges. The practical difference is the visited set: on a tree a walk that only follows child pointers cannot revisit a node, but on a graph it can loop forever unless you record what you have seen.</p>",
+  "followups": [
+   "Is a linked list a tree?",
+   "How many edges does a tree with n nodes have?"
+  ],
+  "mistakes": [
+   "Saying a tree can have two parents",
+   "Forgetting that a tree with n nodes has n - 1 edges"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-08",
+  "q": "What does inorder traversal of a binary search tree give you, and why?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Left, node, right. On a binary search tree, every left value is smaller and every right value is larger, so inorder returns the values in sorted order.",
+  "long": "<p>Inorder visits the left subtree, then the node, then the right subtree. In a binary search tree (BST) every value in the left subtree is smaller than the node and every value in the right subtree is larger. So the output is sorted ascending. This gives a way to check whether a tree is a BST, and to find the k-th smallest value, by stopping after k items. It only holds for a valid BST: a tree that breaks the rule can still produce an unsorted inorder list.</p>",
+  "followups": [
+   "How would you check that a tree is a valid BST?",
+   "What is postorder used for?"
+  ],
+  "mistakes": [
+   "Claiming inorder sorts any binary tree"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-09",
+  "q": "Your DFS over a tree shaped like a linked list of 100,000 nodes crashes with RecursionError. Why, and how do you fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Python's default recursion limit is 1000 frames. Each recursive call uses one frame, so a deep input overflows. Fix with an explicit stack, not by raising the limit.",
+  "long": "<p>CPython limits how deep the call stack can grow; the default is 1000 (<code>sys.getrecursionlimit()</code>). A skewed tree of depth 100,000 needs 100,000 frames, so the call fails with <code>RecursionError</code>. Raising the limit with <code>sys.setrecursionlimit</code> can work for moderate depths, but a very high limit can crash the process with a C stack overflow. The clean fix is an explicit stack: push nodes into a list, pop them, and push their children, so the depth lives on the heap. For post-order answers, push a marker that says the children are done.</p>",
+  "followups": [
+   "How would you detect the depth before running the walk?",
+   "Does BFS have this problem?"
+  ],
+  "mistakes": [
+   "Raising the recursion limit to a huge number and assuming it is safe"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-10",
+  "q": "How would you detect a circular dependency between modules or React components?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Model the imports as a directed graph. A cycle exists if DFS finds an edge to a node that is still on the current path, or if Kahn's algorithm cannot output every node.",
+  "long": "<p>Treat each module as a vertex and each import as a directed edge. Run a DFS with two markers per node: unvisited, on the current path, done. If the walk reaches a node that is still on the current path, that edge closes a cycle, and you can print the cycle by walking the path. Alternatively run Kahn's algorithm: whatever it cannot output is in or behind a cycle. In a build tool, run the check when the dependency changes, not at the end of the build, so the error points at the change that introduced it.</p>",
+  "followups": [
+   "Which cycle would you report if there are several?",
+   "How do you fix a cycle in React?"
+  ],
+  "mistakes": [
+   "Checking only direct imports and missing longer loops"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-11",
+  "q": "Find the shortest path, in steps, from a start cell to an exit in a grid with walls.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "BFS on the grid from the start, with a seen set marked on enqueue. Keep the distance with each queue item. The first time you reach the exit, that distance is the answer.",
+  "long": "<p>The grid is an unweighted graph: each open cell has up to four neighbours, and every step costs 1. BFS reaches cells in order of distance, so the first time you pop the exit you have the fewest steps. Store (row, column, distance) in the queue, mark cells seen when you add them, and return -1 if the queue empties. Complexity: O(R x C) time and space.</p>",
+  "followups": [
+   "Why is DFS wrong for this?",
+   "What changes if some cells cost more to enter?"
+  ],
+  "mistakes": [
+   "Marking cells visited on pop, which can give a longer answer",
+   "Using DFS and returning the first path it finds"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "trees-graphs-12",
+  "q": "Design a dependency resolver for a package manager: install a package and everything it needs, in a safe order.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Model packages as a DAG. Walk the dependencies with DFS, install in post-order, reject cycles, and cache resolved versions. Discuss version ranges as a separate, harder problem.",
+  "long": "<p>Start by stating the rule: a package is installed after everything it depends on, and no package may depend on itself through a chain. The resolver walks the graph from the requested package, using DFS with the on-path marker to detect cycles. It installs in post-order, so dependencies come before the packages that need them. Real resolvers also pick one version per package that satisfies every range, which is a constraint problem, not a graph walk. Mention caching of resolved results, a lock file for repeatable installs, and how a failure is reported with the cycle path.</p>",
+  "followups": [
+   "How do you handle two packages needing different versions of the same library?",
+   "How would you make it fast for thousands of packages?"
+  ],
+  "mistakes": [
+   "Installing in pre-order, so a package arrives before its dependency"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

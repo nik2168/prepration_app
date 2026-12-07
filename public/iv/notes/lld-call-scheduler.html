@@ -1,0 +1,294 @@
+<p class="key">Interviewers check three things: that you model each business rule (calling window, holiday, daily cap, minimum gap) as its own small class with one method, that you can explain how several rules combine into one answer ("the next time a call is allowed"), and that you can say how the design holds when two workers schedule calls for the same number at the same time. Expect it as a 45-minute coding round with a follow-up on time zones and retries.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a doctor's clinic that calls patients for reminders. The clinic may call only between 9 a.m. and 9 p.m., not on public holidays, at most twice a day to the same person, and never twice within half an hour. A call that breaks a rule is not thrown away: it moves to the next time that is allowed. A call scheduler answers one question for every request: <i>when is the next moment this call may go out?</i></div>
+<div class="def"><b>Definition</b> A call scheduler holds outbound call requests, works out for each the earliest time that passes every rule (calling window, holidays, per-number caps and gaps), books that slot, and dials when the time comes. A dry run returns the planned times without dialing.</div>
+<ul>
+<li><b>Rules return a time, not a yes or no.</b> Each rule answers "allowed now, or allowed at time X?". That makes rules easy to combine.</li>
+<li><b>Combine by looping to a fixed point.</b> Apply every rule in turn; repeat until no rule moves the time. A cap can push a call to tomorrow, and then the window must push it to the opening hour.</li>
+<li><b>Time zones are per contact.</b> A window of 9 to 21 means 9 to 21 in the contact's zone, not in the server's.</li>
+<li><b>Book the slot when you accept the request.</b> Otherwise two requests both see the same free slot.</li>
+<li><b>Dry run</b> runs the same code with a dialer that only prints. It shows the plan before any money or call is spent.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional.</b></p>
+<ul>
+<li>Accept a call request for a contact: the number, the contact's time zone, and the earliest time the caller wants.</li>
+<li>Apply these rules: calling window in local time, holiday dates, at most N calls per number per local day, and at least G minutes between calls to the same number.</li>
+<li>Book the earliest slot that passes every rule, and return it to the caller.</li>
+<li>When a slot is due, hand the request to a dialer. A dry-run dialer must be possible without changing the scheduler.</li>
+<li>Count attempts, so retries can be added later.</li>
+</ul>
+<p><b>Non-functional.</b></p>
+<ul>
+<li>Time is injected (a clock function), so tests can run "at 8:30 on Monday" without waiting.</li>
+<li>Adding a new rule (for example, a DND list) must not change the scheduler.</li>
+<li>Deterministic: the same requests and clock give the same slots.</li>
+</ul>
+<p><b>Out of scope.</b> The dialing provider, retries with backoff, call outcomes, and persistence. Name them and show where each would plug in.</p>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+interface Rule
+  + next_ok(req, t, history): datetime
+class CallingWindow
+  - start: time
+  - end: time
+class Holidays
+  - days: set
+class DailyCap
+  - limit: int
+class MinGap
+  - gap: timedelta
+class CallRequest
+  - contact_id: str
+  - number: str
+  - tz: str
+  - not_before: datetime
+  - attempts: int
+class History
+  - calls: dict
+class Scheduler
+  - rules: list
+  - history: History
+  + earliest_slot(req): datetime
+  + submit(req): datetime
+  + run_due(now): list
+interface Dialer
+  + dial(number): bool
+class DryRunDialer
+Rule &lt;|.. CallingWindow
+Rule &lt;|.. Holidays
+Rule &lt;|.. DailyCap
+Rule &lt;|.. MinGap
+Scheduler o-- Rule : runs in order
+Scheduler *-- History : owns
+Scheduler ..&gt; CallRequest : schedules
+Scheduler --&gt; Dialer : uses
+Dialer &lt;|.. DryRunDialer
+</pre><figcaption>Figure. Each rule is one small class behind the same method; the scheduler owns the booking history and only talks to the dialer through an interface.</figcaption></figure>
+<p>The rule to say out loud: <b>a rule never books and never dials.</b> It only reads the history and answers with a time. The scheduler is the only class that writes. That keeps each rule testable on its own.</p>
+<p>Look at the relations. <code>History</code> is owned (<code>*--</code>) by the scheduler, because a slot is meaningless outside it. Rules are only aggregated (<code>o--</code>): they are configuration that can be shared or swapped.</p>
+
+<h2>Patterns used and why</h2>
+<div class="cards">
+<div><h3>Strategy</h3><p><b>Each rule.</b> Every rule is a class behind the same <code>next_ok()</code> method. Changing the window or adding a holiday list means passing a different object. The scheduler does not change.</p></div>
+<div><h3>Fixed-point loop</h3><p><b>Combining rules.</b> Rules interact: a cap moves a call to tomorrow, and then the window moves it to 9 a.m. The scheduler runs the rules in a loop until no rule changes the time. Each rule only ever moves the time later, so the loop ends. A guard counter stops a badly written rule set from looping forever.</p></div>
+</div>
+<h3>Going deeper</h3>
+<p>The Strategy pattern as taught describes one choice of algorithm. Here the rules are a list, so they are closer to a pipeline or a Chain of Responsibility. The difference matters less than the shared contract: every rule takes a time and returns a time no earlier than it. Say that contract out loud; it is what makes the fixed-point loop safe.</p>
+<div class="ex"><b>Example</b> A contact is in Kolkata (UTC+5:30). It is 08:30 there on Monday, the window is 9 to 21, and the number already has two calls booked for Monday. The window moves the time to 09:00. The cap sees two bookings on Monday and moves it to midnight Tuesday. The window moves it to 09:00 Tuesday. Two more passes change nothing, so the slot is Tuesday 09:00.</div>
+<p>Not used on purpose: a database-backed rule table (too much for an interview), and a single if-else of all rules (adding a rule would edit the scheduler).</p>
+
+<h2>Code</h2>
+<p>The full program is about 145 lines and runs on Python 3.9 or later, because it uses <code>zoneinfo</code> from the standard library. It is shown in three parts: the request and the shared helpers, the four rules, and the scheduler with a demo.</p>
+<h3>Part 1: requests, history and helpers</h3>
+<pre><code class="py">from __future__ import annotations
+
+import heapq
+import itertools
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Protocol
+from zoneinfo import ZoneInfo
+
+
+@dataclass
+class CallRequest:
+    contact_id: str
+    number: str            # the dialled number (an opaque id in this demo)
+    tz: str                # the contact's IANA zone, for example "Asia/Kolkata"
+    not_before: datetime   # timezone-aware: the earliest time the caller wants
+    attempts: int = 0
+
+
+@dataclass
+class History:
+    """Call slots already booked, per number. Every rule reads it."""
+    calls: dict[str, list[datetime]] = field(default_factory=dict)
+
+
+def next_midnight(t: datetime, tz: ZoneInfo) -&gt; datetime:
+    local = t.astimezone(tz)
+    nxt = datetime.combine(local.date() + timedelta(days=1), time(0), tzinfo=tz)
+    return nxt.astimezone(timezone.utc)
+
+
+class Rule(Protocol):
+    def next_ok(self, req: CallRequest, t: datetime, history: History) -&gt; datetime:
+        """Return t if a call at t passes this rule, else the next time that does."""</code></pre>
+<h3>Part 2: the four rules</h3>
+<pre><code class="py">
+
+class CallingWindow:
+    """Dial only between start and end, in the contact's local time."""
+
+    def __init__(self, start: time, end: time):
+        self.start, self.end = start, end
+
+    def next_ok(self, req, t, history):
+        tz = ZoneInfo(req.tz)
+        local = t.astimezone(tz)
+        if self.start &lt;= local.time() &lt; self.end:
+            return t
+        day = local.date() if local.time() &lt; self.start else local.date() + timedelta(days=1)
+        return datetime.combine(day, self.start, tzinfo=tz).astimezone(timezone.utc)
+
+
+class Holidays:
+    """No calls on the listed local dates."""
+
+    def __init__(self, days: set[date]):
+        self.days = days
+
+    def next_ok(self, req, t, history):
+        tz = ZoneInfo(req.tz)
+        if t.astimezone(tz).date() not in self.days:
+            return t
+        return next_midnight(t, tz)
+
+
+class DailyCap:
+    """At most `limit` calls to one number per local calendar day."""
+
+    def __init__(self, limit: int):
+        self.limit = limit
+
+    def next_ok(self, req, t, history):
+        tz = ZoneInfo(req.tz)
+        day = t.astimezone(tz).date()
+        booked = sum(1 for c in history.calls.get(req.number, [])
+                     if c.astimezone(tz).date() == day)
+        return t if booked &lt; self.limit else next_midnight(t, tz)
+
+
+class MinGap:
+    """Leave at least `gap` between calls to the same number."""
+
+    def __init__(self, gap: timedelta):
+        self.gap = gap
+
+    def next_ok(self, req, t, history):
+        booked = history.calls.get(req.number, [])
+        if not booked:
+            return t
+        return max(t, max(booked) + self.gap)</code></pre>
+<h3>Part 3: the scheduler, a dialer and a demo</h3>
+<pre><code class="py">
+
+class Dialer(Protocol):
+    def dial(self, number: str) -&gt; bool: ...
+
+
+class DryRunDialer:
+    def dial(self, number: str) -&gt; bool:
+        print(f"dry run: would dial {number}")
+        return True
+
+
+class Scheduler:
+    def __init__(self, rules: list[Rule], dialer: Dialer, clock=None):
+        self.rules = rules
+        self.dialer = dialer
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.history = History()
+        self._heap: list[tuple[datetime, int, CallRequest]] = []
+        self._seq = itertools.count()
+
+    def earliest_slot(self, req: CallRequest) -&gt; datetime:
+        t = max(req.not_before, self.clock())
+        for _ in range(100):                 # rules push each other: loop to a fixed point
+            before = t
+            for rule in self.rules:
+                t = rule.next_ok(req, t, self.history)
+            if t == before:
+                return t
+        raise RuntimeError("no slot found: check the rules for a conflict")
+
+    def submit(self, req: CallRequest) -&gt; datetime:
+        slot = self.earliest_slot(req)
+        self.history.calls.setdefault(req.number, []).append(slot)   # reserve it now
+        heapq.heappush(self._heap, (slot, next(self._seq), req))
+        return slot
+
+    def run_due(self, now: datetime | None = None) -&gt; list[str]:
+        now = now or self.clock()
+        fired = []
+        while self._heap and self._heap[0][0] &lt;= now:
+            _, _, req = heapq.heappop(self._heap)
+            req.attempts += 1
+            self.dialer.dial(req.number)
+            fired.append(req.contact_id)
+        return fired
+
+
+if __name__ == "__main__":
+    ist = "Asia/Kolkata"
+    start = datetime(2026, 12, 7, 3, 0, tzinfo=timezone.utc)     # 08:30 in Kolkata
+    rules = [CallingWindow(time(9), time(21)), Holidays({date(2026, 12, 25)}),
+             DailyCap(2), MinGap(timedelta(minutes=30))]
+    sched = Scheduler(rules, DryRunDialer(), clock=lambda: start)
+    for i in range(3):
+        slot = sched.submit(CallRequest(f"c{i}", "num_A", ist, not_before=start))
+        print(f"c{i} -&gt;", slot.astimezone(ZoneInfo(ist)).strftime("%Y-%m-%d %H:%M IST"))
+    print("fired:", sched.run_due(now=datetime(2026, 12, 7, 4, 30, tzinfo=timezone.utc)))</code></pre>
+<p>The demo starts at 08:30 in Kolkata. The first two calls land at 09:00 and 09:30 on the same day. The third would be the third call that day, so the cap moves it to the next morning. Then the scheduler dials the two due calls.</p>
+<pre><code class="txt">c0 -&gt; 2026-12-07 09:00 IST
+c1 -&gt; 2026-12-07 09:30 IST
+c2 -&gt; 2026-12-08 09:00 IST
+dry run: would dial num_A
+dry run: would dial num_A
+fired: ['c0', 'c1']</code></pre>
+<p>Check the output against the rules. The second call is 30 minutes after the first (the gap). The third is past the daily cap of 2, so it waits for the next local day, then the window opens it at 9 a.m.</p>
+
+<h2>Concurrency</h2>
+<p>The demo is single-threaded, which is correct for one worker. With several workers or web servers, three things need work.</p>
+<ul>
+<li><b>Double booking.</b> Two requests for the same number can read the same history and pick the same slot. Guard the read-check-write of <code>submit()</code> with one lock per number (or a database transaction with a row lock on the number). In a shared store, a unique key on (number, slot) turns a race into an error you can retry.</li>
+<li><b>Shared history.</b> The in-process dict must become shared state: a database table of booked slots, or a Redis sorted set per number, scored by the slot time. Counting a local day then becomes a range query.</li>
+<li><b>Dialing once.</b> Two workers that both see a slot as due could both dial. Claim each due row with a conditional update (or a lease) before dialing, so only one worker dials. Duplicate dials are the bug to name here.</li>
+</ul>
+<p>The clock also needs care. Compare everything in UTC and convert to the contact's zone only inside the rules, so a server in another zone or a daylight change cannot shift a slot.</p>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Retries with backoff:</b> after a failed attempt, submit again with <code>not_before = now + backoff</code>. Count attempts and stop at a limit. The retry goes through the same rules, so a retry never breaks a cap.</li>
+<li><b>Rule changes after booking:</b> a holiday added later, or a window changed, leaves booked slots in place. Re-check due slots before dialing, and reschedule the ones that now fail, so a late rule change is not ignored.</li>
+<li><b>Dry-run preview:</b> run the same <code>submit()</code> calls on a fresh scheduler with a dry-run dialer and a fixed clock, then show the list of slots. Nothing is dialed and the plan matches the real run.</li>
+<li><b>Per-campaign limits:</b> a cap on total calls per hour across all numbers. This is another rule with its own history key.</li>
+<li><b>Wrap-around windows:</b> a window such as 21:00 to 06:00 crosses midnight. The demo rule handles only same-day windows; say how you would extend it.</li>
+</ul>
+<div class="mine"><b>From my projects: VoiceLens</b> I built Smart Schedule, a rule engine that queues calls from contact data. It checks calling windows, holidays, per-number daily caps and minimum gaps, and it has a dry-run preview. The page's code is a small model of that kind of engine, not the production code. The same project also fixed call reliability problems such as duplicate dials. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which rule caused the most deferrals in a real run, how big a typical batch was, and how the dry-run preview was shown to the operator. My notes do not give these numbers, so decide what you can say honestly. Also be ready to say what caused the duplicate dials and how you stopped them.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A call scheduler finds the earliest time a call may go out, then books it.</li>
+<li>Each rule takes a time and returns a time no earlier than it: "allowed now, or next allowed at X".</li>
+<li>Combine rules with a loop that runs until no rule moves the time.</li>
+<li>Calling windows and holidays use the contact's time zone, not the server's.</li>
+<li>Book the slot at submit time, or two requests will take the same slot.</li>
+<li>The dry run is the same code with a dialer that only prints.</li>
+<li>With several workers, guard bookings per number and claim each due call before dialing.</li>
+</ul></div>
+<details class="quiz"><summary>What question does the scheduler answer for each request?</summary><p>When is the earliest moment this call may go out, given every rule and the bookings already made?</p></details>
+<details class="quiz"><summary>Why does each rule return a time rather than a yes or no?</summary><p>A time lets a rule say how far to move the call. Rules can then be combined: one moves the call, another checks it again, until nothing changes.</p></details>
+<details class="quiz"><summary>How do you know the fixed-point loop ends?</summary><p>Every rule returns a time no earlier than the one it was given, so the time only moves forward. A guard counter also stops a broken rule set that never settles.</p></details>
+<details class="quiz"><summary>Why book the slot when the request is submitted?</summary><p>If you only booked at dial time, two requests submitted together would both see the same free slot and both would be scheduled into it.</p></details>
+<details class="quiz"><summary>Which time zone does a calling window use?</summary><p>The contact's, not the server's. A window of 9 to 21 means local hours for the person being called.</p></details>
+<details class="quiz"><summary>How does a daily cap move a call?</summary><p>If the number already has its cap of calls on that local day, the call moves to the next local midnight. The window rule then moves it to the opening time.</p></details>
+<details class="quiz"><summary>What does a dry run prove, and how do you build one?</summary><p>It shows the planned slots without dialing. Use the same code with a dialer that prints, and a fixed clock, so the plan matches the real run.</p></details>
+<details class="quiz"><summary>How would you stop two workers from dialing the same call?</summary><p>Claim each due row with a conditional update or a lease before dialing, so only one worker's update succeeds. Also guard bookings per number with a lock or a unique key on (number, slot).</p></details>
+<details class="quiz"><summary>How do you add a new rule, such as a do-not-call list?</summary><p>Write a class with the same <code>next_ok()</code> method and add it to the list. The scheduler and the other rules do not change.</p></details>
+<details class="quiz"><summary>Why is the clock injected instead of calling now() inside the scheduler?</summary><p>So tests can set any time, such as 08:30 on a Monday, and check the slots without waiting or flaky timing.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/zoneinfo.html">zoneinfo: IANA time zone support</a>, Python docs</li>
+<li><a href="https://peps.python.org/pep-0615/">PEP 615: Support for the IANA Time Zone Database in the Standard Library</a></li>
+<li><a href="https://docs.python.org/3/library/datetime.html">datetime: Basic date and time types</a>, Python docs (aware datetimes, combine, astimezone)</li>
+<li><a href="https://docs.python.org/3/library/heapq.html">heapq: Heap queue algorithm</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/typing.html#typing.Protocol">typing.Protocol</a>, Python docs</li>
+<li><a href="https://refactoring.guru/design-patterns/strategy">Strategy</a>, Refactoring.Guru</li>
+</ul>

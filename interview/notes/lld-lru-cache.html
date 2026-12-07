@@ -1,0 +1,308 @@
+<p class="key">Interviewers check three things: that you reach O(1) for both get and put by pairing a hash map with a doubly linked list, that you handle the edge cases (update of an existing key, a full cache, a missing key), and that you can make the cache safe for several threads. Expect "implement an LRU cache" as a 20 to 30 minute coding round, with a concurrency follow-up.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Picture a kitchen counter that holds three dishes. Each time someone uses a dish, it goes to the front. When a new dish arrives and the counter is full, the dish at the back, the one nobody touched for longest, goes in the bin. The cache is that counter, and the key is the dish's name.</div>
+<div class="def"><b>Definition</b> An LRU (least recently used) cache holds a fixed number of key-value pairs. When it is full and a new key arrives, it evicts the key that was read or written least recently.</div>
+<ul>
+<li><b>Used for:</b> page and query caches, session lookups, and the small in-memory layer in front of a database or an API.</li>
+<li><b>Both operations are O(1) on average:</b> get and put take constant time, whatever the cache size.</li>
+<li><b>Two structures make that work:</b> a hash map finds an entry by key; a doubly linked list keeps the usage order and removes the oldest entry in constant time.</li>
+<li><b>A get counts as use.</b> It moves the key to the front, so reading protects a key from eviction.</li>
+<li><b>Edge cases to name:</b> update of an existing key, capacity of one, get on a missing key, and what gets evicted when the cache is full.</li>
+</ul>
+
+<h2>Requirements</h2>
+<ul>
+<li><b>Constructor:</b> takes a positive capacity; reject zero or negative values.</li>
+<li><b>get(key):</b> returns the value, or a default if the key is absent. It never raises for a missing key. It marks the key as most recently used.</li>
+<li><b>put(key, value):</b> inserts a new key or updates an existing one. If the cache is over capacity, it evicts the least recently used key first.</li>
+<li><b>Complexity:</b> get and put in O(1) average time.</li>
+<li><b>Thread safety:</b> many request threads share one cache, so every operation must be safe to run at the same time.</li>
+<li><b>Out of scope (say so):</b> TTL expiry, persistence, loading missing values, and a distributed cache. Each one is an extension.</li>
+</ul>
+<h3>Clarifying questions to ask</h3>
+<ul>
+<li>Is a get a "use"? (Yes in LRU. A peek that does not count as use is a separate method.)</li>
+<li>Do keys and values have a size limit, or is capacity a count of entries?</li>
+<li>Is it used by one thread or by many?</li>
+</ul>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+interface Cache
++ get(key): value
++ put(key, value): None
+class LRUCache
+- capacity: int
+- map: dict
+- head: Node
+- tail: Node
+- lock: Lock
++ get(key): value
++ put(key, value): None
+class Node
+- key
+- value
+- prev: Node
+- next: Node
+class LFUCache
+- capacity: int
++ get(key): value
++ put(key, value): None
+Cache &lt;|.. LRUCache
+Cache &lt;|.. LFUCache
+LRUCache *-- Node : owns list
+</pre><figcaption>Figure. LRUCache and LFUCache both implement Cache, so callers never know which eviction policy they got. The cache owns its nodes; the nodes never leave the cache.</figcaption></figure>
+<p>Two decisions show in the diagram. The map and the list are both private, because they must always agree; a caller who changes one of them breaks the cache. And the eviction policy sits behind the Cache interface, so LFU is an extension rather than a rewrite.</p>
+
+<h3>The invariants to state out loud</h3>
+<p>Name these before you write code. Each one is a test you can run afterwards, and each one is what a bad edit breaks first.</p>
+<ul>
+<li><b>Map and list agree:</b> every key in the map is a node in the list, and every node in the list is a key in the map, exactly once.</li>
+<li><b>Size bound:</b> the number of entries never exceeds the capacity, even for one moment during put.</li>
+<li><b>Order:</b> walking from head to tail visits nodes from most to least recently used.</li>
+<li><b>Sentinels stay put:</b> head and tail never hold a key and never move.</li>
+</ul>
+
+<h2>Patterns used and why</h2>
+<table>
+<thead><tr><th>Choice</th><th>Why</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Hash map plus doubly linked list</td><td>O(1) lookup and O(1) reorder or eviction</td><td>Two structures to keep in step</td></tr>
+<tr><td>Sentinel head and tail nodes</td><td>No special case for an empty list or a single node</td><td>Two extra objects</td></tr>
+<tr><td>Node stores the key</td><td>Eviction can find the map entry to delete</td><td>Key is held twice</td></tr>
+<tr><td>Strategy behind an interface</td><td>LRU, LFU or FIFO can be swapped</td><td>An extra class to write</td></tr>
+</tbody>
+</table>
+<h3>How get and put work</h3>
+<p>The map answers "where is this key?" in one step. The list answers "what is the order?" with the most recent node at the front and the least recent at the back. Each operation touches only a few pointers.</p>
+<ol class="steps">
+<li><b>get(key):</b> look the key up in the map. If it is missing, return the default. If it is there, unlink its node from the list and link it at the front. Return its value.</li>
+<li><b>put(key, value), key present:</b> update the value, unlink the node, and link it at the front.</li>
+<li><b>put(key, value), key new, cache full:</b> take the node at the back (the least recent), remove its key from the map, and unlink it.</li>
+<li><b>put(key, value), any new key:</b> create a node, add it to the map, and link it at the front.</li>
+</ol>
+<figure class="dg" data-type="layers"><pre>
+Hash map = key to node, O(1) lookup
+Doubly linked list = usage order, front is most recent
+Eviction = take the node before the tail sentinel
+@hi Doubly linked list
+</pre><figcaption>Figure. The map gives the node; the list gives the order. Eviction removes from the back, so the cache never scans for the oldest entry.</figcaption></figure>
+<p>Why a doubly linked list? To unlink a node in O(1), you need its previous node. A singly linked list would need a scan from the head. Why sentinels? Without them, every insert and remove has to check for the empty list and the first and last node.</p>
+<h3>Going deeper: why not a dict with timestamps?</h3>
+<p>A tempting shortcut is a dict that stores a last-used time with each value. get updates the time in O(1), which is fine. The problem is eviction: to find the oldest entry you scan all of them, which is O(n) on every put into a full cache. A heap can find the minimum in O(log n), but it does not support updating a key's priority cheaply, so you end up with stale entries to skip. The linked list avoids both problems, because its order is the eviction order and every move is a pointer change.</p>
+<div class="viz" data-viz="lru"></div>
+
+<h2>Code</h2>
+<p>The code is split into four parts. Run them in one file, in order. Parts 1 and 2 are one class.</p>
+
+<h3>Part 1: the nodes and the empty cache</h3>
+<pre><code class="py">import threading
+
+
+class _Node:
+    """One entry in the usage list. It holds its key so eviction can delete the map entry."""
+    __slots__ = ("key", "value", "prev", "next")
+
+    def __init__(self, key=None, value=None):
+        self.key = key
+        self.value = value
+        self.prev = None
+        self.next = None
+
+
+class LRUCache:
+    """Fixed capacity. The node after head is the most recent; the node before tail is the least."""
+
+    def __init__(self, capacity: int):
+        if capacity &lt;= 0:
+            raise ValueError("capacity must be positive")
+        self.capacity = capacity
+        self._map = {}                  # key -&gt; node, for O(1) lookup
+        self._head = _Node()            # sentinel: holds no data
+        self._tail = _Node()            # sentinel: holds no data
+        self._head.next = self._tail
+        self._tail.prev = self._head
+        self._lock = threading.Lock()   # guards the map and the list together
+
+    def _unlink(self, node):
+        node.prev.next = node.next
+        node.next.prev = node.prev
+
+    def _push_front(self, node):
+        node.prev = self._head
+        node.next = self._head.next
+        self._head.next.prev = node
+        self._head.next = node</code></pre>
+
+<h3>Part 2: get, put and len</h3>
+<pre><code class="py">    def get(self, key, default=None):
+        with self._lock:                 # get changes the order, so it is a write
+            node = self._map.get(key)
+            if node is None:
+                return default
+            self._unlink(node)
+            self._push_front(node)       # now the most recently used
+            return node.value
+
+    def put(self, key, value):
+        with self._lock:
+            node = self._map.get(key)
+            if node is not None:         # existing key: update and move to front
+                node.value = value
+                self._unlink(node)
+                self._push_front(node)
+                return
+            if len(self._map) &gt;= self.capacity:   # full: evict the least recent
+                lru = self._tail.prev
+                self._unlink(lru)
+                del self._map[lru.key]
+            node = _Node(key, value)
+            self._map[key] = node
+            self._push_front(node)
+
+    def __len__(self):
+        with self._lock:
+            return len(self._map)</code></pre>
+
+<div class="trap"><b>Pitfall: evicting from the list but not the map</b> The list shrinks, the map still holds the key, and the cache reports entries it no longer has. Fix: delete the key from the map in the same step as the unlink (Part 2 does both).</div>
+<div class="trap"><b>Pitfall: forgetting the update case</b> Calling put on an existing key that is already full must not evict anything. Without the early return for an existing key, the cache evicts a good entry for no reason and then inserts a duplicate node for the same key.</div>
+<div class="trap"><b>Pitfall: reading the node after unlinking it</b> The order of operations matters: take the key and value you need from the node before you unlink or reuse it, or you return the value of a removed node.</div>
+
+<h3>Part 3: a demo you can run</h3>
+<pre><code class="py">if __name__ == "__main__":
+    cache = LRUCache(2)
+    cache.put("a", 1)
+    cache.put("b", 2)
+    print(cache.get("a"))    # 1, and "a" is now the most recent
+    cache.put("c", 3)        # full: evicts "b", the least recent
+    print(cache.get("b"))    # None
+    print(cache.get("c"))    # 3
+    print(len(cache))        # 2</code></pre>
+<pre><code class="txt">1
+None
+3
+2</code></pre>
+<p>Walk the trace out loud: after the get on "a", the order is a then b. Adding "c" evicts the back of the list, which is "b". The get on "b" then misses, so it returns the default.</p>
+
+<h3>Part 4: the short version with the standard library</h3>
+<pre><code class="py">from collections import OrderedDict
+
+class OrderedLRU:
+    """Same behaviour, using OrderedDict as both the map and the usage order."""
+
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self._d = OrderedDict()
+
+    def get(self, key, default=None):
+        if key not in self._d:
+            return default
+        self._d.move_to_end(key)         # OrderedDict keeps the most recent at the end
+        return self._d[key]
+
+    def put(self, key, value):
+        self._d[key] = value
+        self._d.move_to_end(key)
+        if len(self._d) &gt; self.capacity:
+            self._d.popitem(last=False)  # remove the least recent, at the front</code></pre>
+<p>This is a fine answer in a Python round when the interviewer allows the standard library. Say that you know the manual version because the interviewer may ask you to write the list yourself.</p>
+
+<h3>Part 5: sharding for many threads</h3>
+<pre><code class="py">class ShardedLRU:
+    """N independent LRU caches, each with its own lock. Eviction is per shard."""
+
+    def __init__(self, capacity_per_shard, shards=8):
+        self._shards = [LRUCache(capacity_per_shard) for _ in range(shards)]
+
+    def _shard(self, key):
+        return self._shards[hash(key) % len(self._shards)]
+
+    def get(self, key, default=None):
+        return self._shard(key).get(key, default)
+
+    def put(self, key, value):
+        self._shard(key).put(key, value)
+
+    def __len__(self):
+        return sum(len(s) for s in self._shards)
+
+
+sc = ShardedLRU(2, shards=4)
+for i in range(10):
+    sc.put(f"k{i}", f"v{i}")
+print(len(sc) &lt;= 8)            # True: at most 2 entries per shard
+print(sc.get("k9"))         # v9: the last key written is the most recent in its shard</code></pre>
+<pre><code class="txt">True
+v9</code></pre>
+
+<h2>Concurrency</h2>
+<figure class="dg" data-type="seq"><pre>
+participants: Thread A, List, Thread B
+== without a lock ==
+A -> List: get "x": unlink node X
+B -> List: get "y": unlink node Y, uses X's neighbour
+note List: pointers now point at a removed node
+== with one lock ==
+A -> List: acquire, move X to front, release
+B -> List: acquire, move Y to front, release
+</pre><figcaption>Figure. Two gets both rewire pointers. Without one lock around the whole move, the list can end up with a node linked from one side only.</figcaption></figure>
+<p>The trap is that get looks like a read but it is a write: it moves a node in the list. So a reader-writer lock that lets many readers in at once is wrong here. Every get and put takes the same lock.</p>
+<ul>
+<li><b>One lock is correct.</b> The critical section is a few pointer updates, so the lock is held only while a few pointers change. For most services that is not the bottleneck.</li>
+<li><b>Sharding for hot caches.</b> Split the cache into N independent caches by <code>hash(key) % N</code>, each with its own lock. Threads on different shards do not wait for each other. The cost: LRU is per shard, not global, so the global "least recent" key is only approximately evicted.</li>
+<li><b>Do not compute under the lock.</b> If a miss means a slow database read, read outside the lock, then take the lock to insert. Two threads may then both load the same key; that is usually acceptable, and you can say how to prevent it with a per-key in-flight future.</li>
+<li><b>The standard library.</b> <code>functools.lru_cache</code> is thread-safe for its own bookkeeping, but it may call the wrapped function twice for one key if two threads miss at once.</li>
+<li><b>Python note.</b> The GIL does not make this code safe: a thread can switch between the pointer updates. Keep the lock.</li>
+</ul>
+<div class="trap"><b>Pitfall: a read-write lock for get</b> Readers take the shared side, so two gets move nodes at the same time and corrupt the list. Fix: one exclusive lock for every operation, or a lock per shard.</div>
+
+<h2>Extensions interviewers ask</h2>
+<table>
+<thead><tr><th>Policy</th><th>Evicts</th><th>Extra cost</th></tr></thead>
+<tbody>
+<tr><td>LRU</td><td>Least recently used</td><td>Two pointers per node</td></tr>
+<tr><td>LFU</td><td>Least often used, ties by recency</td><td>A count per key, and a way to find the minimum</td></tr>
+<tr><td>FIFO</td><td>Oldest inserted, regardless of use</td><td>Simplest; a queue alone is enough</td></tr>
+<tr><td>TTL</td><td>Anything past its expiry time</td><td>A timestamp per entry and a sweep</td></tr>
+</tbody>
+</table>
+<ul>
+<li><b>LFU (least frequently used):</b> keep a count per key; evict the lowest count, and break ties by recency. Implement it as another class behind the Cache interface.</li>
+<li><b>TTL (time to live):</b> store <code>expires_at</code> with the value. get treats an expired entry as a miss and deletes it; a background sweep removes the rest. Say which one you would implement first, and why the lazy check on get is the one that matters for correctness.</li>
+<li><b>Capacity by size:</b> count bytes, not entries, and evict until the new value fits. A single value larger than the capacity should be refused, not stored.</li>
+<li><b>Statistics:</b> count hits, misses and evictions, and expose them. Hit ratio tells you whether the cache is worth its memory.</li>
+<li><b>Loader:</b> <code>get_or_load(key, loader)</code>, where the loader runs outside the lock and the result is inserted under it.</li>
+<li><b>Multi-level cache:</b> a small local LRU in front of a larger shared cache. A miss in the first level checks the second, and each level keeps its own eviction.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>LRU evicts the key used least recently; a get counts as a use.</li>
+<li>A hash map gives O(1) lookup; a doubly linked list gives O(1) reorder and eviction.</li>
+<li>Sentinel head and tail nodes remove edge cases.</li>
+<li>Update of an existing key moves it to the front; it does not add an entry.</li>
+<li>Eviction removes the node before the tail and its key from the map.</li>
+<li>Every operation takes one lock, because get is a write.</li>
+<li>Shard for hot caches; accept that LRU becomes per shard.</li>
+<li>Do slow loads outside the lock, and say how to avoid duplicate loads.</li>
+</ul></div>
+<details class="quiz"><summary>What two data structures make an LRU cache O(1)?</summary><p>A hash map from key to node for O(1) lookup, and a doubly linked list for O(1) reordering and removal of the least recent node.</p></details>
+<details class="quiz"><summary>Why a doubly linked list and not a singly linked one?</summary><p>Unlinking a node in the middle needs its previous node. With a doubly linked list you have it in O(1); with a singly linked list you would scan from the head.</p></details>
+<details class="quiz"><summary>What does get do to the order?</summary><p>It moves the key to the most recent position, because reading counts as use.</p></details>
+<details class="quiz"><summary>What happens on put when the key already exists?</summary><p>The value is replaced and the node moves to the front. No entry is added, and nothing is evicted.</p></details>
+<details class="quiz"><summary>What happens on put when the cache is full and the key is new?</summary><p>Evict the node before the tail (the least recent), remove its key from the map, then insert the new node at the front.</p></details>
+<details class="quiz"><summary>Why are the head and tail sentinels useful?</summary><p>They are always present, so inserts and removals never need to check for an empty list or a missing neighbour.</p></details>
+<details class="quiz"><summary>Is a read-write lock right for get?</summary><p>No. get changes the list, so it is a write. Use one exclusive lock, or a lock per shard.</p></details>
+<details class="quiz"><summary>Why not just use functools.lru_cache?</summary><p>It caches the results of one function keyed by its arguments. You cannot put or read arbitrary keys directly, and you cannot control or inspect the eviction, so it does not fit a general cache.</p></details>
+<details class="quiz"><summary>How do you add a TTL?</summary><p>Store an expiry time with each value. get treats an expired entry as a miss and removes it; a background sweep removes entries nobody reads.</p></details>
+<details class="quiz"><summary>What is the cost of sharding the cache?</summary><p>Each shard has its own LRU order, so the global least recent key is only approximately evicted. In return, threads on different shards do not share a lock.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/collections.html#collections.OrderedDict">collections.OrderedDict: move_to_end and popitem</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/functools.html#functools.lru_cache">functools.lru_cache</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading: Lock and RLock</a>, Python Software Foundation</li>
+<li><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashMap.html">LinkedHashMap: access order and removeEldestEntry</a>, Oracle Java documentation</li>
+<li><a href="https://redis.io/docs/latest/develop/reference/eviction/">Key eviction in Redis</a>, Redis documentation</li>
+</ul>

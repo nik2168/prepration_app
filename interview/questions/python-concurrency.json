@@ -1,0 +1,375 @@
+[
+ {
+  "id": "python-concurrency-01",
+  "q": "What is the Global Interpreter Lock (GIL), and why does it matter?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "The GIL is a lock in CPython that lets only one thread run Python bytecode at a time. It matters because threads cannot speed up pure Python CPU work on the default build, but they still help with I/O, since the GIL is released while a thread waits.",
+  "long": "<p>The GIL keeps CPython's memory management simple and safe, because reference counts are not updated by two threads at once. The cost is that a process with several threads still runs Python code on one core at a time.</p>\n<ul>\n<li><b>Helps:</b> threads waiting on network, disk or sockets let other threads run.</li>\n<li><b>Does not help:</b> four threads doing pure Python math take about as long as one.</li>\n<li><b>Escape routes:</b> multiprocessing (separate interpreters, each with its own GIL), native extensions that release the GIL, and the free-threaded build (optional from Python 3.13, supported from 3.14).</li>\n</ul>\n<p>The default thread switch interval is 5 ms, so the GIL is passed between threads, but never two threads running bytecode at once.</p>",
+  "followups": [
+   "Does NumPy release the GIL?",
+   "What is the free-threaded build?"
+  ],
+  "mistakes": [
+   "Saying threads never help in Python; they help with I/O"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-02",
+  "q": "When would you use asyncio vs threading vs multiprocessing?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use asyncio for many concurrent I/O waits on one thread, when the libraries are async. Use threads for blocking I/O libraries. Use processes for CPU-heavy Python. Decide by whether the work waits or computes.",
+  "long": "<table>\n<thead><tr><th>Workload</th><th>Choice</th><th>Why</th></tr></thead>\n<tbody>\n<tr><td>Thousands of network calls, async client</td><td>asyncio</td><td>cheap tasks, one thread</td></tr>\n<tr><td>Blocking SDK calls, a few at a time</td><td>threads or to_thread</td><td>the GIL is released while waiting</td></tr>\n<tr><td>Image or text processing in pure Python</td><td>processes</td><td>each process has its own GIL</td></tr>\n</tbody>\n</table>\n<p>Two rules help. Do not run blocking code inside a coroutine. And processes cost memory and pickling time, so use them only when the CPU work is large enough to pay for it.</p>",
+  "followups": [
+   "Can you combine asyncio with a process pool?"
+  ],
+  "mistakes": [
+   "Choosing asyncio for CPU-heavy work"
+  ],
+  "sources": [
+   {
+    "label": "techinterview.org: Python interview questions 2025",
+    "url": "https://www.techinterview.org/post/3233474450/python-interview-questions-2025-generators-decorators-async-await-type-hints-dataclasses-concurrency-gil-memory-management/",
+    "company": "",
+    "year": 2025,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-03",
+  "q": "What is asyncio and what is the event loop?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "asyncio runs coroutines on one thread using an event loop. The loop runs a coroutine until it awaits something slow, then runs other ready coroutines and resumes the first when its result arrives.",
+  "long": "<p>The event loop is a loop that asks the operating system which sockets or timers are ready (using select or epoll on Linux), then resumes the coroutines waiting on them. Nothing runs in parallel; the speed-up comes from not waiting idly.</p>\n<pre><code class=\"py\">import asyncio\n\nasync def job(name, t):\n    await asyncio.sleep(t)       # yields to the loop\n    return name\n\nasync def main():\n    results = await asyncio.gather(job(\"a\", 0.2), job(\"b\", 0.2))\n    print(results)               # ['a', 'b'] after about 0.2 s, not 0.4 s\n\nasyncio.run(main())</code></pre>\n<p><b>How to answer.</b> Describe the loop, the await points, and the single thread. Then say the cost: a blocking call stops the loop for everyone.</p>",
+  "followups": [
+   "What does asyncio.run do?"
+  ],
+  "mistakes": [
+   "Saying asyncio creates threads for each coroutine"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp: FastAPI interview questions",
+    "url": "https://www.datacamp.com/blog/fastapi-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "python-concurrency-04",
+  "q": "What does await actually do?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "await pauses the current coroutine until the awaited object finishes, and gives control back to the event loop in the meantime. It can only be used inside an async function, and it does not create a thread.",
+  "long": "<p><code>await x</code> asks the object <code>x</code> for its result. If the result is ready, the coroutine continues at once. If not, the coroutine is suspended and stored, and the loop runs something else.</p>\n<p><b>Why it cannot be used everywhere.</b> Suspending needs the frame to be paused and resumed by the loop, which only an <code>async def</code> function can do. A plain function can call a coroutine function only through the loop, for example with <code>asyncio.run</code>.</p>\n<p><b>What it is not.</b> Awaiting a coroutine does not start it in parallel with other coroutines; use <code>create_task</code> or <code>gather</code> for that.</p>",
+  "followups": [
+   "Why can't you await inside a normal function?"
+  ],
+  "mistakes": [
+   "Thinking await makes the call run in another thread"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp: FastAPI interview questions",
+    "url": "https://www.datacamp.com/blog/fastapi-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "python-concurrency-05",
+  "q": "An async endpoint blocks unexpectedly. How do you find the cause, and what happens when you use blocking operations in async code?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 7,
+  "short": "A blocking call (time.sleep, a sync HTTP or database client, a long CPU loop) inside async code stops the event loop, so every other request waits. Find it with asyncio debug mode, latency measurements, or a stack dump, then move the call to an async client or to_thread.",
+  "long": "<p><b>What happens.</b> The coroutine never reaches an <code>await</code> while the blocking call runs, so the loop cannot switch. Requests on the same worker queue up behind it.</p>\n<p><b>How to find it.</b></p>\n<ol>\n<li>Run with <code>PYTHONASYNCIODEBUG=1</code>. Slow callbacks, by default over 0.1 s, are logged with their names.</li>\n<li>Send one request, then ten. If latency rises together for all of them, the loop is blocked.</li>\n<li>Read the code path for synchronous libraries inside <code>async def</code>: requests, a sync ORM, time.sleep, file reads of large files.</li>\n<li>Take a stack dump during the stall (for example with py-spy) to see the blocking line.</li>\n</ol>\n<pre><code class=\"py\">async def bad(): \n    time.sleep(0.2)                       # blocks the loop\nasync def good():\n    await asyncio.to_thread(time.sleep, 0.2)   # runs in a thread\n</code></pre>\n<p><b>Fix.</b> Use an async client, or wrap the blocking call with <code>asyncio.to_thread</code>, or move CPU work to a process pool.</p>",
+  "followups": [
+   "How would you prevent it in review?",
+   "What is asyncio.to_thread doing internally?"
+  ],
+  "mistakes": [
+   "Adding more workers, which hides the blocking call instead of fixing it"
+  ],
+  "sources": [
+   {
+    "label": "DataCamp: FastAPI interview questions",
+    "url": "https://www.datacamp.com/blog/fastapi-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-06",
+  "q": "How do you run blocking code inside asyncio?",
+  "kind": "coding",
+  "level": "senior",
+  "sec": 3,
+  "short": "Use asyncio.to_thread(func, *args) on Python 3.9 and later, or loop.run_in_executor with a thread or process pool. The blocking function runs in a worker, and the coroutine awaits its result without blocking the loop.",
+  "long": "<pre><code class=\"py\">import asyncio, time\n\ndef read_report(path):          # blocking, synchronous code\n    time.sleep(0.2)\n    return f\"report from {path}\"\n\nasync def main():\n    reports = await asyncio.gather(\n        asyncio.to_thread(read_report, \"a.csv\"),\n        asyncio.to_thread(read_report, \"b.csv\"),\n    )\n    print(reports)              # both run in threads; the loop stays free\n\nasyncio.run(main())</code></pre>\n<p><b>How to answer.</b> Show to_thread, mention run_in_executor for a process pool when the work is CPU-heavy, and note that blocking code in a thread still holds the GIL if it is pure Python.</p>",
+  "followups": [
+   "When would you choose a process pool here?"
+  ],
+  "mistakes": [
+   "Calling the blocking function directly and awaiting its None result"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-07",
+  "q": "Contrast asyncio.sleep() with time.sleep() and explain their impact on concurrency.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "asyncio.sleep suspends only the current coroutine, letting the loop run others. time.sleep blocks the whole thread, so in async code nothing else runs during the sleep.",
+  "long": "<pre><code class=\"py\">import asyncio\n\nasync def tick(name):\n    await asyncio.sleep(0.2)     # other tasks run during this wait\n    return name\n\nasync def main():\n    print(await asyncio.gather(tick(\"x\"), tick(\"y\")))   # about 0.2 s total\n\nasyncio.run(main())</code></pre>\n<p>Replace <code>asyncio.sleep</code> with <code>time.sleep</code> in that snippet and the total becomes about 0.4 s, because the two waits run one after another. In a synchronous program, <code>time.sleep</code> is correct; in a coroutine, it is a bug.</p>",
+  "followups": [
+   "Does asyncio.sleep(0) do anything?"
+  ],
+  "mistakes": [
+   "Using time.sleep in an async handler because it looks similar"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-08",
+  "q": "Explain the difference between coroutines, tasks, and futures.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "A coroutine is the function object you call with async def, which creates an awaitable but does not run it. A task wraps a coroutine and schedules it on the loop. A future is a placeholder for a result that will be set later, and a task is a future that runs a coroutine.",
+  "long": "<ul>\n<li><b>Coroutine:</b> <code>coro = fetch()</code> creates it. Nothing runs until it is awaited or wrapped in a task.</li>\n<li><b>Task:</b> <code>asyncio.create_task(coro)</code> schedules it right away, so it runs concurrently with the caller.</li>\n<li><b>Future:</b> a low-level object holding a result that is set later, for example by a callback. Tasks subclass it.</li>\n</ul>\n<p>Say the practical difference: awaiting a coroutine runs it now, one at a time; wrapping it in a task lets other work proceed while it runs.</p>",
+  "followups": [
+   "Why would a library return a future?"
+  ],
+  "mistakes": [
+   "Expecting calling a coroutine function to run its body"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-09",
+  "q": "What is the difference between asyncio.gather() and asyncio.create_task()?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "create_task schedules one coroutine to run in the background and returns a Task you can await later. gather runs several awaitables together and returns their results in order, waiting for all of them.",
+  "long": "<pre><code class=\"py\">import asyncio\n\nasync def job(n):\n    await asyncio.sleep(0.1)\n    return n * 2\n\nasync def main():\n    t = asyncio.create_task(job(1))      # starts now, in the background\n    other = await job(5)                 # meanwhile, this runs\n    done = await asyncio.gather(job(2), job(3))   # results in order\n    print(other, await t, done)          # 10 2 [4, 6]\n\nasyncio.run(main())</code></pre>\n<p>The default <code>gather</code> does not cancel the other awaitables when one fails, so exceptions need handling. In Python 3.11 and later, <code>TaskGroup</code> is the safer tool: it cancels the rest on the first failure.</p>",
+  "followups": [
+   "What does return_exceptions=True change?"
+  ],
+  "mistakes": [
+   "Assuming gather cancels other tasks when one fails"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-10",
+  "q": "How is exception handling done in asyncio tasks?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 3,
+  "short": "An exception in a task is stored in it and raised again when you await the task or read its result. If nobody retrieves it, asyncio logs 'Task exception was never retrieved' when the task is garbage collected. gather and TaskGroup give you a way to collect them.",
+  "long": "<pre><code class=\"py\">import asyncio\n\nasync def boom():\n    raise ValueError(\"gateway down\")\n\nasync def main():\n    t = asyncio.create_task(boom())\n    await asyncio.sleep(0)            # let it fail\n    try:\n        await t                       # the exception surfaces here\n    except ValueError as e:\n        print(\"caught:\", e)\n\nasyncio.run(main())</code></pre>\n<p>With <code>TaskGroup</code>, a failure cancels the siblings and raises an <code>ExceptionGroup</code> when the block exits. Catch it with <code>except*</code>. Never let a background task fail silently: keep a reference and await it, or add a done callback that logs the error.</p>",
+  "followups": [
+   "What does except* do?"
+  ],
+  "mistakes": [
+   "Creating tasks and never awaiting or checking them"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-11",
+  "q": "Explain cancellation and cleanup in asyncio.",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 3,
+  "short": "Cancelling a task raises asyncio.CancelledError at its next await. Cleanup goes in a finally block or an async context manager, and the error must be re-raised, not swallowed, so the task can finish cancelling.",
+  "long": "<pre><code class=\"py\">import asyncio\n\nasync def work():\n    try:\n        await asyncio.sleep(10)\n    except asyncio.CancelledError:\n        print(\"cleaning up\")\n        raise                       # re-raise so the cancel completes\n\nasync def main():\n    t = asyncio.create_task(work())\n    await asyncio.sleep(0.1)\n    t.cancel()\n    try:\n        await t\n    except asyncio.CancelledError:\n        print(\"cancelled\")\n\nasyncio.run(main())</code></pre>\n<p>Timeouts use the same mechanism: <code>asyncio.timeout</code> cancels the body and turns the cancellation into <code>TimeoutError</code> outside the block (Python 3.11 and later).</p>",
+  "followups": [
+   "Why must CancelledError be re-raised?"
+  ],
+  "mistakes": [
+   "A bare except that swallows the cancellation"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-12",
+  "q": "When should you avoid using asyncio?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 6,
+  "short": "Avoid asyncio for CPU-heavy work, for code with few waits, for simple scripts, and when the libraries you need are blocking and have no async version. In those cases threads, processes or plain synchronous code are simpler.",
+  "long": "<ul>\n<li><b>CPU-bound work:</b> one thread still runs it on one core. Use processes.</li>\n<li><b>Few concurrent waits:</b> a simple sequential script is easier to read and debug.</li>\n<li><b>Blocking libraries:</b> wrapping every call in <code>to_thread</code> adds noise. A thread pool may be cleaner.</li>\n<li><b>Team familiarity:</b> async code spreads through the codebase; every caller must be async too.</li>\n</ul>\n<p>Say that asyncio is a tool for many concurrent waits, not a way to make Python faster.</p>",
+  "followups": [
+   "How would you migrate a blocking codebase to async?"
+  ],
+  "mistakes": [
+   "Converting everything to async without a reason"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-13",
+  "q": "How does asyncio avoid GIL problems for I/O?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "asyncio does not run threads that fight over the GIL. One thread runs the event loop, and the waiting is done by the operating system, which reports readiness. The loop only runs Python when something is ready.",
+  "long": "<p>With threads, each waiting thread holds a stack and is woken by the OS. With asyncio, a waiting coroutine is just an object stored by the loop, so there are no extra threads competing for the lock. The GIL is still there, but there is only one thread that needs it.</p>\n<p>The gain is in not wasting time on idle waits. It does not make a CPU-heavy coroutine faster, because one thread still runs it.</p>",
+  "followups": [
+   "Why is asyncio sometimes slower than threads for a few blocking calls?"
+  ],
+  "mistakes": [
+   "Saying asyncio removes the GIL"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: asyncio interview questions and practice problems",
+    "url": "https://dev.to/imsushant12/asyncio-interview-questions-and-practice-problems-3ode",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-concurrency-14",
+  "q": "What is the difference between a thread and a process for running parallel Python code?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A thread shares memory with its process and runs under the GIL, so it does not run Python code in parallel on the default build. A process has its own interpreter, its own GIL and memory, so CPU work can run on several cores at once.",
+  "long": "<p>Threads are cheap to start and share data directly, which makes them handy for I/O. The shared memory is also the risk: you need locks or queues. Processes avoid the GIL but cost more memory, take longer to start, and need data to be pickled to move between them.</p>\n<p>Say the rule that the question is testing: threads for waiting, processes for computing. On a free-threaded build of Python 3.14 the picture changes for threads, but the default build still has the GIL.</p>",
+  "followups": [
+   "How would you share data between processes?"
+  ],
+  "mistakes": [
+   "Claiming threads are useless in Python"
+  ],
+  "sources": [
+   {
+    "label": "techinterview.org: Python interview questions 2025",
+    "url": "https://www.techinterview.org/post/3233474450/python-interview-questions-2025-generators-decorators-async-await-type-hints-dataclasses-concurrency-gil-memory-management/",
+    "company": "",
+    "year": 2025,
+    "reported": false
+   },
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ }
+]

@@ -1,6 +1,246 @@
+<p class="key">Interviewers check that you can explain how an approximate nearest-neighbour index trades recall for speed, that you know the knobs (HNSW's M and efSearch, IVF's nlist and nprobe) and what each costs in memory, and that you can keep filtered search from quietly returning fewer results than asked. Expect it in RAG and search rounds, usually as "800 million vectors and 200 GB of RAM: what do you build?"</p>
+
 <h2>In one minute</h2>
-<p>Vectors represent similarity. Approximate nearest-neighbor indexes trade recall for latency and resources. Filtering and lexical signals can improve practical retrieval.</p>
-<div class="ex"><b>Example</b> For policy search, combine keyword matches on policy numbers with embedding similarity on descriptions. Filter by tenant, then rerank the combined results.</div>
-<figure class="dg" data-type="flow"><pre>Query -&gt; Keyword and vector candidates -&gt; Scope filter -&gt; Combine and rerank</pre><figcaption>How vector databases and hybrid search works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Using similarity alone as a permission check or a factuality score.</div>
+<div class="easy"><b>In simple words</b> Imagine a library with a million books, each described by a list of 768 numbers that captures its meaning. To find the books most like one you are holding, you could compare it with every book (exact, but slow). A vector index is a smart shelf layout that lets you jump close to the right books and check only a few hundred of them. You accept a tiny chance of missing one of the true best matches in return for answering in milliseconds.</div>
+<div class="def"><b>Definition</b> A vector database stores embeddings (lists of floats produced by a model) and answers <b>k-nearest-neighbour (kNN)</b> queries: "which k stored vectors are closest to this query vector?" Large sets use <b>approximate nearest neighbour (ANN)</b> indexes such as <b>HNSW</b> (a layered graph) or <b>IVF</b> (clusters), which trade a little <b>recall</b> for a lot of speed.</div>
+<ul>
+<li><b>Recall@k:</b> the share of the true top-k (found by exact search) that the approximate index also returns. A 0.95 recall means 1 in 20 true neighbours is missed on average.</li>
+<li><b>Two costs:</b> RAM (the index holds the vectors plus graph or cluster data) and query latency. Build time and write cost matter too.</li>
+<li><b>Filters are the trap:</b> "only this tenant's documents" or "only 2026" can cut results below k unless the index and the filter are designed together.</li>
+<li><b>Same model, same metric:</b> embed queries and documents with the same model version and the same distance metric, or the ranking is meaningless.</li>
+<li><b>Choose by scale:</b> exact search for small sets, HNSW when RAM is available and latency matters most, IVF with compression (PQ) when RAM is the limit, and a dedicated store or pgvector depending on scale and what else lives in your database.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Distance metric</h3><p>Measures "closeness". <b>Cosine similarity</b> compares direction only (the angle between vectors). <b>Dot product</b> also counts length. <b>L2 (Euclidean) distance</b> is the straight-line gap. If you normalise every vector to length 1, cosine and dot product give the same ranking, and L2 gives the same ranking too.</p></div>
+<div><h3>Exact search (flat)</h3><p>Compute the distance to every vector, keep the top k. Always correct, cost grows with the number of vectors times the dimension. Fine for tens of thousands of vectors, a useful baseline, and the source of ground truth for measuring recall.</p></div>
+<div><h3>HNSW</h3><p><b>Hierarchical Navigable Small World</b>: a multi-layer graph. Top layers are sparse and act as long highways; the bottom layer links each vector to close neighbours. A query enters at the top, greedily hops toward the query, then widens its search at the bottom.</p></div>
+<div><h3>IVF</h3><p><b>Inverted file index</b>: k-means splits vectors into <code>nlist</code> clusters with a centroid each. A query finds the closest <code>nprobe</code> centroids and scans only those clusters. More probes means more recall and more work.</p></div>
+<div><h3>PQ</h3><p><b>Product quantization</b> cuts each vector into sub-vectors and replaces each with a short code (often 1 byte). A 768-dim float32 vector takes 3,072 bytes; 96 one-byte codes take 96 bytes, about 32 times less. The price is some accuracy, which you usually win back by re-ranking with the full vectors.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Query embedding -> ANN index: candidates
+ANN index -> Metadata filter: candidate ids
+Metadata filter -> Re-rank: exact distance
+Re-rank -> Top k results
+Vectors = full float32 copies
+ANN index --> Vectors: re-rank source
+@hi ANN index
+</pre><figcaption>Figure. The usual shape of a production query: the index proposes candidates cheaply, the filter removes wrong ones, and exact distances on the survivors pick the final k.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Embed.</b> Run each chunk of text through the embedding model once at ingest time. Store the vector with its metadata (tenant ID, date, document ID, language).</li>
+<li><b>Build the index.</b> HNSW inserts each vector into the graph, choosing its layer at random with a bias toward the bottom and linking it to about <code>M</code> neighbours per layer. IVF first runs k-means to fix the centroids, then assigns each vector to its nearest cluster.</li>
+<li><b>Query.</b> Embed the question with the same model. HNSW walks the graph and keeps the best <code>efSearch</code> candidates; IVF scans the <code>nprobe</code> nearest clusters.</li>
+<li><b>Filter.</b> Apply the metadata filter either before the search (pre-filter), after it (post-filter), or inside the traversal (inline or filtered search). Each has a cost, covered below.</li>
+<li><b>Re-rank and return.</b> Compute exact distances on the candidates (from full vectors if you compressed), sort, and return the top k with scores.</li>
+<li><b>Measure.</b> On a sample of queries, run exact search as the reference and report recall@k and p95 latency together. A single number is never enough.</li>
+</ol>
+
+<h3>Going deeper: the HNSW knobs</h3>
+<p>HNSW has three parameters that matter in an interview. They are set at different times, and that decides what you can change later.</p>
+<table>
+<thead><tr><th>Parameter</th><th>Controls</th><th>When set</th></tr></thead>
+<tbody>
+<tr><td><code>M</code></td><td>Links per node. More links mean better recall and more RAM.</td><td>Build time (fixed)</td></tr>
+<tr><td><code>efConstruction</code></td><td>Candidates examined while building. Better graph, slower build.</td><td>Build time (fixed)</td></tr>
+<tr><td><code>efSearch</code></td><td>Candidates kept while querying. Higher means better recall and more latency.</td><td>Query time (tunable live)</td></tr>
+</tbody>
+</table>
+<p>So if recall is low on a live index, raising <code>efSearch</code> is the cheap first move. Raising <code>M</code> or <code>efConstruction</code> means rebuilding the index.</p>
+<p>In IVF, <code>nlist</code> (clusters) is fixed at build time and <code>nprobe</code> (clusters scanned per query) is the query-time knob. Too few clusters makes each scan large; too many makes the clusters thin and recall drop unless <code>nprobe</code> rises.</p>
+
+<h3>Going deeper: filtered search</h3>
+<p>Filters are where production search goes wrong. Three strategies, each with a failure mode:</p>
+<ul>
+<li><b>Post-filter:</b> run the ANN search for k results, then drop the ones that fail the filter. If only 2% of documents belong to this tenant, you get about 0.02 × k results back. This is the "returns two results when the user wanted ten" bug.</li>
+<li><b>Pre-filter:</b> find all matching ids first, then search only those. Exact and correct when the match set is small (a brute-force scan of a small set is cheap). Slow when the match set is large and the graph has no shortcut to it.</li>
+<li><b>Inline (filtered traversal):</b> skip non-matching nodes during the graph walk. Keeps recall and latency for moderate filters, but needs engine support, and very selective filters can make the walk stall.</li>
+</ul>
+<p>Practical fixes: over-fetch (ask for k × 5, then filter and trim), let the engine iterate until it has k matches (pgvector's iterative index scans, added in version 0.8.0), partition by tenant so each tenant has its own index or shard, or switch to exact search when the filter leaves only a few thousand vectors.</p>
+
+<h3>Going deeper: sizing the memory</h3>
+<p class="eq"><span>800,000,000 vectors</span> × <span>768 dims</span> × <span>4 bytes</span> = <b>about 2.5 TB</b> raw float32</p>
+<p class="eq"><span>800,000,000</span> × <span>96 bytes (PQ codes)</span> = <b>about 77 GB</b> of compressed codes, which fits a 200 GB budget with room for graph or cluster data</p>
+<p>The answer to the 200 GB question is therefore: compress with PQ (or scalar quantisation), keep only the codes in RAM, keep full vectors on disk for re-ranking, and shard the corpus across machines if one box is not enough.</p>
+
+<h2>Hands-on</h2>
+<p>First, the distance maths in plain Python, with three toy vectors. The output is shown after the code.</p>
+<pre><code class="py">import math
+
+def cosine(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    return dot / (norm_a * norm_b)
+
+docs = {"cat": [1.0, 0.0], "kitten": [0.9, 0.1], "car": [0.0, 1.0]}
+query = [1.0, 0.05]
+
+ranked = sorted(docs.items(), key=lambda kv: cosine(query, kv[1]), reverse=True)
+for name, vec in ranked:
+    print(f"{name:8s} {cosine(query, vec):.3f}")
+</code></pre>
+<pre><code class="txt">cat      0.999
+kitten   0.998
+car      0.050
+</code></pre>
+
+<p>Next, measuring recall. Exact search gives the reference; the approximate index gives a list that is sometimes wrong.</p>
+<pre><code class="py">def recall_at_k(exact_ids, approx_ids, k):
+    truth = set(exact_ids[:k])
+    found = set(approx_ids[:k])
+    return len(truth & found) / k
+
+exact  = [7, 2, 9, 4, 1]   # brute-force top 5
+approx = [7, 9, 4, 3, 6]   # what the index returned
+print(round(recall_at_k(exact, approx, 3), 3))
+</code></pre>
+<pre><code class="txt">0.667
+</code></pre>
+<p>Two of the three true neighbours (7 and 9) were found, so recall@3 is 2/3.</p>
+
+<p>Now pgvector in PostgreSQL, with an HNSW index and a tenant filter. The operators are <code>&lt;=&gt;</code> (cosine distance), <code>&lt;-&gt;</code> (L2) and <code>&lt;#&gt;</code> (negative inner product).</p>
+<pre><code class="sql">CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE chunks (
+  id        bigserial PRIMARY KEY,
+  tenant_id int NOT NULL,
+  body      text,
+  embedding vector(768)
+);
+
+CREATE INDEX chunks_hnsw ON chunks
+  USING hnsw (embedding vector_cosine_ops)
+  WITH (m = 16, ef_construction = 64);
+
+SET hnsw.ef_search = 100;              -- query-time recall knob
+SET hnsw.iterative_scan = relaxed_order; -- keep scanning until k rows pass the filter
+
+SELECT id, body
+FROM chunks
+WHERE tenant_id = 42
+ORDER BY embedding &lt;=&gt; $1          -- $1 = query embedding
+LIMIT 10;
+</code></pre>
+<p>The same index without <code>iterative_scan</code> can return fewer than 10 rows for a tenant that owns a small share of the table. Check that in your version of pgvector before you rely on it.</p>
+
+<p>The commands people run to check the index is used:</p>
+<pre><code class="sql">EXPLAIN ANALYZE
+SELECT id FROM chunks
+ORDER BY embedding &lt;=&gt; $1
+LIMIT 10;
+-- look for "Index Scan using chunks_hnsw" and check the actual rows and time
+</code></pre>
+
+<h2>In a real system</h2>
+<p>A vector store sits beside the source of truth. Documents live in object storage or a relational database, a pipeline chunks and embeds them, and the index serves only the search path. The RAG flow is: query, embed, retrieve top k, then build the prompt. Retrieval quality limits the answer quality, so the index is on the critical path of every question.</p>
+<div class="mine"><b>From my projects: PGRS</b> The WhatsApp intake pipeline routes 40,000+ grievances a month to departments using RAG, so retrieval has to be right on every message, not just on a demo set. I have not recorded which vector store or index type it used, so fill that in before the interview. <b>Prepare</b> Which index, which metric, how the department or state filter was applied, and what recall you measured. <a data-proj="pgrs">Read the project</a></div>
+<p><b>Scaling.</b> Shard by tenant or by hash of the ID. Each shard has its own index and gets a share of the query load; a query fans out to every shard and merges the top k, so fan-out cost grows with shard count. Replicas add read throughput.</p>
+<p><b>Failures.</b> A stale index after an embedding model change returns confident wrong answers. Always store the model name and version with each vector, and plan a full re-embed and rebuild on model change. Deletes in HNSW are usually marked, not removed, so you need periodic rebuilds or compaction. IVF clusters drift as data changes and need re-training.</p>
+<p><b>Monitoring.</b> Track query latency at p50 and p95, recall on a fixed golden set (rerun weekly), the share of queries returning fewer than k results, index size against RAM, and the freshness lag from document update to searchable.</p>
+<table>
+<thead><tr><th>Number</th><th>Value to remember</th></tr></thead>
+<tbody>
+<tr><td>float32 vector, 768 dims</td><td>3,072 bytes</td></tr>
+<tr><td>Same vector after PQ (96 codes)</td><td>96 bytes (about 32 times smaller)</td></tr>
+<tr><td>Typical RAG retrieval budget</td><td>tens of milliseconds, not seconds</td></tr>
+<tr><td>Good recall target for RAG</td><td>0.95 or higher, measured, not assumed</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The LLD view is a small interface that hides the index choice, so you can swap exact search for HNSW or pgvector without changing callers.</p>
+<figure class="dg" data-type="class"><pre>
+interface VectorIndex
+  + add(id: str, vec: float[], meta: dict)
+  + delete(id: str)
+  + search(vec: float[], k: int, filter: dict): Hit[]
+  + rebuild()
+class ExactIndex
+class HnswIndex
+  - m: int
+  - efSearch: int
+class PgVectorIndex
+class Retriever
+  - index: VectorIndex
+  + retrieve(query: str, k: int): Chunk[]
+VectorIndex &lt;|.. ExactIndex
+VectorIndex &lt;|.. HnswIndex
+VectorIndex &lt;|.. PgVectorIndex
+Retriever o-- VectorIndex
+</pre><figcaption>Figure. Callers depend on the interface; the index strategy is chosen per deployment.</figcaption></figure>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass
+class Hit:
+    id: str
+    score: float
+
+class Retriever:
+    def __init__(self, embedder, index, over_fetch=5):
+        self.embedder = embedder      # same model used at ingest
+        self.index = index
+        self.over_fetch = over_fetch  # fetch extra, then trim after filtering
+
+    def retrieve(self, query: str, k: int, tenant_id: int) -> list[Hit]:
+        vec = self.embedder.embed(query)
+        hits = self.index.search(vec, k * self.over_fetch, {"tenant_id": tenant_id})
+        return hits[:k]
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Costs and limits</th></tr></thead>
+<tbody>
+<tr><td>Exact (flat) scan</td><td>Small sets, tests, ground truth</td><td>Cost grows with every vector; too slow for large sets</td></tr>
+<tr><td>HNSW in memory</td><td>Low latency and high recall matter most</td><td>High RAM; slow builds; deletes need rebuilds</td></tr>
+<tr><td>IVF with PQ</td><td>Huge sets, RAM is the limit</td><td>Lower recall unless re-ranked; needs re-clustering</td></tr>
+<tr><td>pgvector</td><td>Already on PostgreSQL; joins and SQL filters matter</td><td>Shares resources with the OLTP database; tune per workload</td></tr>
+<tr><td>Dedicated store (Qdrant, Milvus, Pinecone and others)</td><td>Very large sets, multi-tenant, managed sharding</td><td>Another system to run and to keep in sync with the source</td></tr>
+</tbody>
+</table>
+<p>To pick, start from three numbers: how many vectors, how fast the answer must be, and how often documents change. Then check whether the filters are selective. A small corpus on PostgreSQL with mild filters is usually the right first answer; a billion vectors with strict per-tenant filters pushes you to a dedicated, sharded store. Say the trade-off out loud, because the interviewer is listening for it.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: post-filtering that returns fewer than k</b> The index returns k candidates, the filter removes most of them, and the user sees two results. <b>Fix:</b> over-fetch, use the engine's iterative or filtered search, or partition by tenant.</div>
+<div class="trap"><b>Pitfall: query and document embeddings from different models or versions</b> Scores look plausible but the ranking is noise. <b>Fix:</b> store the model name and version with every vector; refuse to mix them; re-embed everything on a model change.</div>
+<div class="trap"><b>Pitfall: judging recall offline and forgetting latency</b> A 0.99 recall setting with <code>efSearch = 1000</code> may miss the latency budget. <b>Fix:</b> plot recall against p95 latency for a few settings and pick the knee of the curve.</div>
+<div class="trap"><b>Pitfall: offline recall good, online quality bad</b> Usual causes: the live index was built from older embeddings, the query path uses different chunking or normalisation, or the filter in production is stricter than in the test set. <b>Fix:</b> compare the same query on the exact index and the live one, then check the embed and filter code paths.</div>
+<div class="trap"><b>Pitfall: normalising inconsistently</b> Cosine on unnormalised vectors and dot product on normalised ones can disagree. <b>Fix:</b> pick one metric, match it at build and query, and normalise at ingest if the metric is dot product.</div>
+<div class="mine"><b>From my projects: PGRS</b> Grievance routing depends on retrieval being right for the right department. If a department's documents are missing from results, check the filter path first, then the embedding version. <b>Say it this way:</b> "I measure recall against exact search on a golden set, and I treat the filter as part of the index design." <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A vector database answers "which stored vectors are closest to this one", usually approximately.</li>
+<li>Recall@k is measured against exact search; always report it with latency.</li>
+<li>HNSW: layered graph; <code>M</code> and <code>efConstruction</code> are fixed at build, <code>efSearch</code> is tunable live.</li>
+<li>IVF: clusters; <code>nlist</code> is fixed at build, <code>nprobe</code> is the query-time knob.</li>
+<li>PQ compresses vectors about 32 times in the example above, and re-ranking recovers most of the lost accuracy.</li>
+<li>Post-filtering can return fewer than k results; fix it with over-fetch, iterative or filtered search, or tenant partitioning.</li>
+<li>Store the embedding model and version with each vector; a model change means re-embedding.</li>
+<li>Pick by scale, latency, filter selectivity and update rate; pgvector is a sound first answer for moderate sizes.</li>
+</ul></div>
+<details class="quiz"><summary>What is recall@k in vector search?</summary><p>The share of the true top-k neighbours, found by exact search, that the approximate index also returns. It is the quality measure for ANN indexes, and you report it next to latency.</p></details>
+<details class="quiz"><summary>What is the difference between cosine similarity and dot product?</summary><p>Cosine compares only the direction (angle) of two vectors. Dot product also depends on their lengths. For unit-length vectors the two rank results identically.</p></details>
+<details class="quiz"><summary>How does HNSW search work?</summary><p>It walks a multi-layer graph. It enters at the sparse top layer, hops greedily toward the query, drops a layer, and repeats until the bottom layer, where it keeps the best <code>efSearch</code> candidates.</p></details>
+<details class="quiz"><summary>Which HNSW parameters can you change on a live index?</summary><p><code>efSearch</code>, at query time. <code>M</code> and <code>efConstruction</code> shape the graph at build time, so changing them means rebuilding.</p></details>
+<details class="quiz"><summary>How does IVF work and what does nprobe control?</summary><p>k-means splits the vectors into <code>nlist</code> clusters. A query scans only the <code>nprobe</code> clusters with the closest centroids. More probes raise recall and cost more time.</p></details>
+<details class="quiz"><summary>Why can a filtered vector query return fewer than k results?</summary><p>With post-filtering, the index returns k candidates before the filter, and the filter removes most of them when the filter is selective. The fix is over-fetching, an engine that keeps searching until k rows pass, or partitioning by tenant.</p></details>
+<details class="quiz"><summary>What does product quantization trade away, and what does it buy?</summary><p>It buys a large memory cut (often tens of times smaller) by replacing vectors with short codes. It costs some accuracy, usually recovered by re-ranking the shortlist with full vectors.</p></details>
+<details class="quiz"><summary>When would you use exact search instead of an ANN index?</summary><p>For small collections, where a full scan is fast enough, for filters that leave only a small candidate set, and always as the reference when measuring recall.</p></details>
+<details class="quiz"><summary>What do you change first if recall is 0.90 and you need 0.97 without changing the embedding model?</summary><p>Raise <code>efSearch</code> (HNSW) or <code>nprobe</code> (IVF), then measure latency. If that is not enough, rebuild with higher <code>M</code> or <code>efConstruction</code>, or reduce compression.</p></details>
+<details class="quiz"><summary>What happens to an HNSW index when vectors are deleted?</summary><p>Deletes are usually marked (tombstoned) rather than removed from the graph at once. Space and recall recover through periodic compaction or a rebuild.</p></details>
+<details class="quiz"><summary>Why must you store the embedding model version with each vector?</summary><p>Vectors from different models live in different spaces. Mixing them gives meaningless scores, and a model change needs a full re-embed and index rebuild.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/1603.09320">Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs</a>, Malkov and Yashunin, arXiv (the HNSW paper)</li>
+<li><a href="https://github.com/pgvector/pgvector">pgvector README: types, operators, HNSW and IVFFlat indexes, iterative index scans</a>, pgvector project</li>
+<li><a href="https://github.com/facebookresearch/faiss/wiki">Faiss wiki: indexes, IVF, PQ and the nprobe and efSearch parameters</a>, Meta FAIR</li>
+<li><a href="https://doi.org/10.1109/TPAMI.2010.57">Product quantization for nearest neighbor search</a>, Jégou, Douze and Schmid, IEEE TPAMI 2011</li>
+<li><a href="https://ann-benchmarks.com/">ANN-Benchmarks: recall against queries per second for ANN algorithms</a>, Aumüller, Bernhardsson and Faithfull</li>
+<li><a href="https://qdrant.tech/documentation/">Qdrant documentation: filtering and payload indexes</a>, Qdrant</li>
+</ul>

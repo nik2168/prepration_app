@@ -1,0 +1,236 @@
+<p class="key">Interviewers check that you can call foundation models through Amazon Bedrock with one API across providers, that you can ground answers with a managed knowledge base (RAG), and that you can control cost, throttling and unsafe output. Expect "when would you use Bedrock instead of calling the model provider directly" and a RAG design on AWS.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a food court in a mall. You do not build a kitchen for each cuisine; you order from many stalls through one counter, pay the mall, and the mall keeps the kitchens clean and the bills in one place. Amazon Bedrock is that counter for AI models: one AWS API, many model makers, with the data and billing staying inside your AWS account.</div>
+<div class="def"><b>Definition</b> <b>Amazon Bedrock</b> is a managed service that gives API access to foundation models from several providers (Amazon Nova and Titan, Anthropic Claude, Meta Llama, Mistral, Cohere and others, depending on region and availability). It adds a unified Converse API, managed RAG through Knowledge Bases, safety controls through Guardrails, and tool-using Agents.</div>
+<ul>
+<li><b>One API:</b> the Converse API uses the same request shape across models, so switching a model is mostly a config change.</li>
+<li><b>Data stays in your account:</b> prompts and outputs are not used to train the base models, and traffic can stay inside AWS through VPC endpoints.</li>
+<li><b>Managed RAG:</b> Knowledge Bases chunk, embed and index your documents, then retrieve and answer with citations.</li>
+<li><b>Safety:</b> Guardrails filter topics, words, personal data and ungrounded answers, on input and output.</li>
+<li><b>Capacity choice:</b> on-demand (pay per token, shared quotas) or Provisioned Throughput (reserved model units with a commitment).</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Model access</h3><p>A foundation model is a large pre-trained model you call, not train. In Bedrock you use a <b>model ID</b> or an <b>inference profile</b> (a cross-region ID that routes to capacity in several regions). Some models need access enabled for your account in that region before first use.</p></div>
+<div><h3>Converse vs InvokeModel</h3><p><b>Converse</b> is the unified message API: messages, a system prompt, inference settings, tool use, and streaming with ConverseStream. <b>InvokeModel</b> sends the model's own JSON body and suits features the unified API does not cover. Start with Converse.</p></div>
+<div><h3>Knowledge base (managed RAG)</h3><p>You point it at an S3 bucket, pick an embedding model and a vector store (for example OpenSearch Serverless or Aurora PostgreSQL with pgvector). It syncs documents, splits them into chunks, and serves <b>Retrieve</b> (chunks only) or <b>RetrieveAndGenerate</b> (answer with citations).</p></div>
+<div><h3>Guardrails</h3><p>A reusable policy with <b>content filters</b> (hate, violence and similar, with strength settings), <b>denied topics</b>, <b>word filters</b>, <b>sensitive information filters</b> (PII such as phone numbers and card numbers) and a <b>contextual grounding check</b> that tests whether an answer is supported by the source text.</p></div>
+<div><h3>Agents and actions</h3><p>A Bedrock Agent plans steps, calls <b>action groups</b> (APIs or Lambda functions you define with an OpenAPI schema) and can use a knowledge base. Use it when the model must take actions in your systems; a plain Converse call with your own tool loop gives more control.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Voice agent
+tier Edge: API Gateway, Auth
+tier Services: Chat service, Ingest job
+tier AI: Bedrock Converse, Guardrail, Knowledge base
+tier Data: S3 documents, Vector store, Chat DB
+Web app -> API Gateway
+Voice agent -> API Gateway
+API Gateway -> Chat service
+Chat service -> Guardrail: check input
+Chat service -> Knowledge base: retrieve
+Knowledge base -> Vector store: nearest chunks
+Chat service -> Bedrock Converse: prompt + chunks
+Chat service --> Chat DB: save turn
+S3 documents -> Ingest job: new files
+Ingest job --> Knowledge base: sync
+@hi Bedrock Converse
+</pre><figcaption>Figure. A chat request is checked by a guardrail, grounded in a knowledge base, and answered by a model; documents reach the index through an ingest path.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>The path of one grounded question through a Bedrock RAG service:</p>
+<ol class="steps">
+<li><b>Check the input.</b> Apply the guardrail to the user's text. Block or redirect the request if it hits a denied topic or contains personal data you must not send onward.</li>
+<li><b>Retrieve.</b> Call the knowledge base's Retrieve API with the question. It embeds the query, finds the nearest chunks in the vector store, and returns text, source and a relevance score.</li>
+<li><b>Build the prompt.</b> Put the retrieved chunks in the prompt with clear labels, and instruct the model to answer only from them and to say when the answer is missing.</li>
+<li><b>Generate.</b> Call Converse with the model, the system prompt, the chunks and the question, and the guardrail's output check enabled. Stream the answer to the user.</li>
+<li><b>Record and measure.</b> Log the model ID, token counts from the usage block, latency, retrieval scores and the guardrail action. These are the numbers you need for cost and quality reviews.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: App, Guardrail, KB, Model
+App -> Guardrail: check user input
+Guardrail --> App: allowed
+App -> KB: Retrieve(question)
+KB --> App: top chunks + scores
+App -> Model: Converse(prompt, chunks)
+Model --> App: answer + usage
+App -> Guardrail: check output
+note App: log tokens, latency, scores
+@num
+</pre><figcaption>Figure. The guardrail checks both sides, and retrieval happens before the model is called.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A Converse call with boto3. It needs AWS credentials, model access enabled in the region, and a model ID or inference profile that your account can use.</p>
+<pre><code class="py">import boto3
+
+client = boto3.client("bedrock-runtime", region_name="us-east-1")
+resp = client.converse(
+    modelId="REPLACE_WITH_MODEL_OR_PROFILE_ID",
+    system=[{"text": "Answer in one short sentence."}],
+    messages=[{
+        "role": "user",
+        "content": [{"text": "What is a vector database?"}],
+    }],
+    inferenceConfig={"maxTokens": 200, "temperature": 0.2},
+)
+print(resp["output"]["message"]["content"][0]["text"])
+print(resp["usage"])  # inputTokens, outputTokens, totalTokens
+</code></pre>
+<p>Example output, illustrative only:</p>
+<pre><code class="txt">A vector database stores embeddings and finds the
+nearest ones to a query quickly.
+{'inputTokens': 31, 'outputTokens': 22, 'totalTokens': 53}</code></pre>
+<p>Retrieving chunks from a knowledge base. The knowledge base ID is a placeholder, and the call uses the agent runtime client.</p>
+<pre><code class="py">import boto3
+
+kb = boto3.client("bedrock-agent-runtime", region_name="us-east-1")
+resp = kb.retrieve(
+    knowledgeBaseId="REPLACE_KB_ID",
+    retrievalQuery={"text": "What is the refund window?"},
+    retrievalConfiguration={
+        "vectorSearchConfiguration": {"numberOfResults": 5},
+    },
+)
+for r in resp["retrievalResults"]:
+    print(round(r["score"], 3), r["content"]["text"][:60])
+</code></pre>
+<p>Attaching a guardrail to the same Converse call. The guardrail ID and version are placeholders from your Bedrock console.</p>
+<pre><code class="py">resp = client.converse(
+    modelId="REPLACE_WITH_MODEL_OR_PROFILE_ID",
+    messages=[{"role": "user",
+               "content": [{"text": user_text}]}],
+    guardrailConfig={
+        "guardrailIdentifier": "REPLACE_GUARDRAIL_ID",
+        "guardrailVersion": "1",
+        "trace": "enabled",
+    },
+)
+if resp.get("stopReason") == "guardrail_intervened":
+    answer = "Sorry, I cannot help with that."
+</code></pre>
+<p>Retries for throttling. On-demand quotas are per account and region, so a traffic spike returns throttling errors. Use botocore's retry mode with backoff rather than a fixed sleep.</p>
+<pre><code class="py">from botocore.config import Config
+
+cfg = Config(
+    retries={"mode": "adaptive", "max_attempts": 6},
+    read_timeout=60,
+)
+client = boto3.client("bedrock-runtime", config=cfg,
+                      region_name="us-east-1")
+</code></pre>
+
+<h2>In a real system</h2>
+<p>In production, Bedrock is one dependency in a larger AI service. Its strengths are operational: no GPUs to run, AWS IAM for access, VPC endpoints, CloudWatch metrics and logs, and the same security reviews your company already does for AWS.</p>
+<ul>
+<li><b>How it scales:</b> on-demand capacity is shared and quota-limited per model, region and account; raise quotas through Service Quotas, spread load across inference profiles, or buy Provisioned Throughput for steady, high traffic. Batch inference suits offline jobs (documents overnight) at a lower price than real-time calls.</li>
+<li><b>How it fails:</b> throttling (retry with backoff and jitter, then degrade to a cached or shorter answer), a model region outage (fail over to another region's profile if the data rules allow), a bad answer (guardrail and grounding checks, human review for high-stakes flows), and a slow retrieval (set a timeout and answer without context if needed, and say so).</li>
+<li><b>How you monitor it:</b> CloudWatch metrics for invocations, latency, throttles and token counts; guardrail intervention counts; retrieval scores; and a quality sample reviewed against a test set. Token counts are the cost signal.</li>
+</ul>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>On-demand quota</td><td>Per model, region and account</td><td>Check Service Quotas before launch</td></tr>
+<tr><td>Provisioned Throughput</td><td>Model units with a commitment</td><td>Predictable latency for steady load</td></tr>
+<tr><td>Batch inference</td><td>S3 in, S3 out, async jobs</td><td>Lower cost, not for chat</td></tr>
+<tr><td>Knowledge base sync</td><td>Re-sync after document changes</td><td>Chunking choice changes recall</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>Cost per call</span> = (<span>input tokens</span> × input price) + (<span>output tokens</span> × output price)</p>
+<span class="fx">Output tokens usually cost more than input tokens; measure both from the usage block.</span>
+
+<h3>Going deeper</h3>
+<p><b>Chunking</b> decides recall. Fixed-size chunks with some overlap are a safe default; a chunk that cuts a table or a clause in half is the usual cause of a wrong answer. Knowledge Bases lets you pick the strategy, and you should test it with real questions. <b>Metadata filters</b> narrow retrieval to one tenant or document type, which matters for multi-tenant apps: a filter on tenant ID stops one customer's documents from reaching another's prompt. <b>Prompt caching</b> is available for some models and reduces cost for long, repeated prefixes such as a large system prompt.</p>
+<p><b>SageMaker versus Bedrock.</b> SageMaker is for training, fine-tuning and hosting your own or open models on instances you size. Bedrock is for calling managed foundation models without hosting them. A team that needs a custom model architecture or full control of the GPU runs SageMaker; a team that needs fast, managed access to strong models runs Bedrock.</p>
+
+<h2>Design it</h2>
+<p>The LLD view for a grounded answer service. Each class has one job, and the guardrail and the model client are behind interfaces so tests can replace them.</p>
+<figure class="dg" data-type="class"><pre>
+interface Retriever
+  + retrieve(query: str, tenant: str): list
+class KnowledgeBaseRetriever
+  - kb_id: str
+class LLMClient
+  + answer(system: str, prompt: str): Answer
+class BedrockConverseClient
+  - model_id: str
+class Guard
+  + check(text: str): bool
+class GroundedAnswerService
+  + ask(tenant, question): Answer
+KnowledgeBaseRetriever ..|> Retriever : implements
+BedrockConverseClient ..|> LLMClient : implements
+GroundedAnswerService --> Retriever : uses
+GroundedAnswerService --> LLMClient : uses
+GroundedAnswerService --> Guard : uses
+</pre><figcaption>Figure. The service depends on three interfaces, so the model, the retriever and the guard can each be swapped or faked in a test.</figcaption></figure>
+<pre><code class="py">class GroundedAnswerService:
+    def __init__(self, retriever, llm, guard):
+        self.retriever = retriever
+        self.llm = llm
+        self.guard = guard
+
+    def ask(self, tenant, question):
+        if not self.guard.check(question):
+            return "Sorry, I cannot help with that."
+        chunks = self.retriever.retrieve(question, tenant)
+        if not chunks:
+            return "I could not find that in your documents."
+        return self.llm.answer(SYSTEM_PROMPT, build(question, chunks))
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Trade-off</th></tr></thead>
+<tbody>
+<tr><td>Bedrock</td><td>AWS shop, many models, managed RAG and guardrails</td><td>Model list and features vary by region</td></tr>
+<tr><td>Provider API directly</td><td>Newest features first, or no AWS footprint</td><td>Your own keys, logs, quotas and data path</td></tr>
+<tr><td>SageMaker</td><td>Own or open models, training, custom hosting</td><td>You size and run the endpoints</td></tr>
+<tr><td>Amazon Q</td><td>Ready-made assistants for staff (Q Business, Q Developer)</td><td>Product, not an API you build on</td></tr>
+</tbody>
+</table>
+<p>Pick Bedrock when the company already runs on AWS and needs data controls, one bill and managed RAG. Pick the provider API directly when you need a feature first, such as a brand-new model release or a provider-specific tool. Pick SageMaker when you own the model. Amazon Q is for staff using an assistant, not for building your product. Whatever you pick, put a thin client interface in front so the switch is one class.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: assuming a model is available everywhere.</b> Why it bites: a model exists in one region and not in the one you deployed to, or needs access enabled first. Fix: check the model list and access for your region, and use an inference profile where it fits.</div>
+<div class="trap"><b>Pitfall: no grounding instruction.</b> Why it bites: the model answers from its training data and invents policy details. Fix: tell it to answer only from the chunks, say when they do not cover the question, and cite sources; test with questions that have no answer.</div>
+<div class="trap"><b>Pitfall: fixed-size chunks that split a clause.</b> Why it bites: the retrieved text is half a sentence and the answer is wrong. Fix: try a chunking strategy that respects structure, and measure recall on a labelled set.</div>
+<div class="trap"><b>Pitfall: retrying throttled calls in a tight loop.</b> Why it bites: retries add to the throttling and the bill. Fix: exponential backoff with jitter and a retry cap, plus a fallback answer.</div>
+<div class="trap"><b>Pitfall: one tenant's documents in the retrieval.</b> Why it bites: a missing filter leaks another customer's text into a prompt. Fix: a tenant metadata filter applied on every retrieve, and a test that proves the filter.</div>
+<p>My production AI work used Gemini, Sarvam and LangGraph rather than Bedrock, so describe Bedrock from the design side and say what you would reuse from the RAG pipelines you built.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Bedrock gives one AWS API to many foundation models; data stays in your account.</li>
+<li>Converse is the unified message API; start there.</li>
+<li>Knowledge Bases is managed RAG: S3 documents, chunks, vectors, Retrieve or RetrieveAndGenerate.</li>
+<li>Guardrails filter topics, words, PII and ungrounded answers on input and output.</li>
+<li>On-demand is shared and quota-limited; Provisioned Throughput buys steady capacity.</li>
+<li>Batch inference is for offline jobs, not chat.</li>
+<li>Measure tokens, latency, throttles and retrieval scores on every call.</li>
+<li>SageMaker is for hosting and training your own models; Bedrock is for managed models.</li>
+</ul></div>
+<details class="quiz"><summary>What is Amazon Bedrock and when would you use it?</summary><p>A managed AWS service giving API access to foundation models from several providers, with managed RAG and guardrails. Use it when the product runs on AWS and needs data controls, one bill and no GPU hosting.</p></details>
+<details class="quiz"><summary>What is Amazon Q and how does it differ from Bedrock?</summary><p>Amazon Q is a set of ready-made assistants for employees (Q Business) and developers (Q Developer). Bedrock is a service you build on, with model APIs for your own product.</p></details>
+<details class="quiz"><summary>Converse or InvokeModel?</summary><p>Converse, for most work: one message format across models, with tool use and streaming. InvokeModel sends a model-specific JSON body and suits features the unified API lacks.</p></details>
+<details class="quiz"><summary>What is a Bedrock knowledge base?</summary><p>Managed RAG: you point it at documents in S3, it chunks and embeds them into a vector store, and it serves Retrieve for chunks or RetrieveAndGenerate for an answer with citations.</p></details>
+<details class="quiz"><summary>What can a Bedrock guardrail block?</summary><p>Harmful content by category, denied topics, specific words, personal data such as phone or card numbers, and answers that are not grounded in the source text. It applies to input and output.</p></details>
+<details class="quiz"><summary>On-demand or Provisioned Throughput?</summary><p>On-demand for variable or early traffic, paid per token and shared within quotas. Provisioned Throughput for steady, high traffic that needs predictable latency, paid for by reserved model units with a commitment.</p></details>
+<details class="quiz"><summary>How do you handle throttling from Bedrock?</summary><p>Retry with exponential backoff and jitter, cap the attempts, and fall back to a cached or shorter answer. Ask for a quota increase or spread traffic across inference profiles if throttling is steady.</p></details>
+<details class="quiz"><summary>How do you stop one tenant's documents reaching another tenant's prompt?</summary><p>Store the tenant ID as metadata on every chunk and apply it as a filter on every retrieval. Test the filter with two tenants so a missing filter fails the test.</p></details>
+<details class="quiz"><summary>Bedrock or SageMaker for a custom fine-tuned model?</summary><p>SageMaker, because it trains and hosts your own models on instances you size. Bedrock hosts managed models and does not give you the training infrastructure.</p></details>
+<details class="quiz"><summary>What should you measure for cost on a Bedrock feature?</summary><p>Input and output tokens per call from the usage block, call counts per feature, batch versus real-time split, and cache hit rate for repeated prompts. Output tokens are often the larger share.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html">What is Amazon Bedrock</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html">Carry out a conversation with the Converse API</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base.html">Knowledge bases for Amazon Bedrock</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html">Guardrails for Amazon Bedrock</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prov-throughput.html">Provisioned Throughput</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference.html">Batch inference</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/agents.html">Automate tasks with Agents for Amazon Bedrock</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/welcome.html">Amazon Bedrock API reference</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/whatis.html">What is Amazon SageMaker AI</a>, AWS docs</li>
+<li><a href="https://aws.amazon.com/bedrock/pricing/">Amazon Bedrock pricing</a>, AWS</li>
+</ul>

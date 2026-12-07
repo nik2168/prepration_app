@@ -1,6 +1,201 @@
+<p class="key">Interviewers check that you can pick an EC2 instance family and purchase option for a workload, explain how Auto Scaling reacts to load, and choose between an Application Load Balancer (ALB) and a Network Load Balancer (NLB). Expect a scaling scenario such as a traffic spike at 8 p.m., then a question on ALB versus NLB.</p>
+
 <h2>In one minute</h2>
-<p>Choose compute by execution model and operational needs. EC2 gives VM control. Lambda fits short-lived functions. ECS and EKS orchestrate containers, while ECR stores container images.</p>
-<div class="ex"><b>Example</b> Run a FastAPI API in ECS behind an ALB, store images in ECR, and use Lambda with API Gateway for a small event-driven endpoint if its constraints fit.</div>
-<figure class="dg" data-type="flow"><pre>Code or container -&gt; Lambda or container registry -&gt; Compute and scaling -&gt; Network entry point</pre><figcaption>How eC2, Lambda, ECS, EKS, and ECR works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Choosing Kubernetes solely for a workload that needs an ordinary managed container service.</div>
+<div class="easy"><b>In simple words</b> Think of a restaurant on a festival night. You have a few chefs (instances) on duty, a host at the door (the load balancer) who sends each group to a free table, and a manager (Auto Scaling) who calls in more chefs when the queue grows and sends them home when it shrinks. EC2 is the chef, Auto Scaling is the manager, and the load balancer is the host.</div>
+<div class="def"><b>Definition</b> Amazon EC2 provides virtual servers (instances) you can start and stop on demand. EC2 Auto Scaling changes the number of instances in a group based on policies, and Elastic Load Balancing spreads incoming traffic across healthy instances.</div>
+<ul>
+<li><b>Instance type:</b> a family and size, such as <code>m7i.large</code>. Pick by CPU, memory and network needs, not by habit.</li>
+<li><b>Purchase option:</b> On-Demand for flexibility, Savings Plans or Reserved Instances for steady load, Spot for interruptible batch work.</li>
+<li><b>Auto Scaling group:</b> a minimum, maximum and desired count, plus scaling policies that add or remove instances.</li>
+<li><b>ALB:</b> works at HTTP and HTTPS (layer 7), routes by path and host, and supports WebSockets.</li>
+<li><b>NLB:</b> works at TCP, UDP and TLS (layer 4), keeps a static IP per zone, and handles very high throughput with low latency.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Instance families</h3><p>General purpose (M), compute optimized (C), memory optimized (R), and storage optimized (I). Newer generations, such as the 7th, are usually faster per dollar. Burstable T instances suit light, spiky work but run out of CPU credits under sustained load.</p></div>
+<div><h3>Purchase options</h3><p><b>On-Demand</b> is pay per second with no commitment. <b>Savings Plans</b> and <b>Reserved Instances</b> trade a one- or three-year commitment for a lower rate. <b>Spot</b> is spare capacity at a large discount, which AWS can reclaim with a two-minute warning.</p></div>
+<div><h3>Scaling policies</h3><p><b>Target tracking</b> keeps a metric near a value, such as 50% CPU. <b>Step scaling</b> adds more capacity as the alarm gets worse. <b>Scheduled</b> scaling changes the count at fixed times, such as before a known sale.</p></div>
+<div><h3>Health checks</h3><p>The load balancer and Auto Scaling both check health. An unhealthy instance is removed from the rotation and, with health-based replacement, terminated and replaced.</p></div>
+<div><h3>Layer 4 versus layer 7</h3><p>An ALB reads the HTTP request, so it can route <code>/api</code> to one group and <code>/static</code> to another. An NLB forwards TCP or UDP connections without reading them, which is faster and keeps the client IP for non-HTTP protocols.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Mobile app, Web browser
+tier Edge: Application Load Balancer
+tier Services: Instance A, Instance B, Instance C
+tier Control: Auto Scaling group, CloudWatch alarm
+Mobile app -> Application Load Balancer: HTTPS
+Web browser -> Application Load Balancer: HTTPS
+Application Load Balancer -> Instance A: health checked
+Application Load Balancer -> Instance B: health checked
+Application Load Balancer -> Instance C: health checked
+CloudWatch alarm -> Auto Scaling group: scale out
+Auto Scaling group --> Instance C: add or remove
+@hi Auto Scaling group
+</pre><figcaption>Figure. The load balancer spreads requests across healthy instances, and Auto Scaling adds or removes instances when the CloudWatch alarm fires.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>This is what happens when traffic doubles at 8 p.m. on an e-commerce site with an ALB and a target-tracking policy.</p>
+<ol class="steps">
+<li><b>The metric rises.</b> The average CPU across the group climbs above the target, for example 50%. CloudWatch publishes the metric every minute.</li>
+<li><b>The policy calculates the new count.</b> Target tracking estimates how many instances would bring the metric back to the target, and sets the desired count.</li>
+<li><b>Auto Scaling launches instances.</b> It starts new instances from a launch template, using the same image and configuration.</li>
+<li><b>Instances warm up.</b> Each new instance runs its startup script and passes health checks. The ALB sends no traffic until the target is healthy.</li>
+<li><b>The ALB spreads traffic.</b> It routes each request to a healthy target, using least outstanding requests or round robin, across the Availability Zones in the group.</li>
+<li><b>Traffic falls and the group shrinks.</b> When the metric drops, the policy removes instances. Connection draining lets in-flight requests finish before an instance is terminated.</li>
+</ol>
+<div class="ex"><b>Example</b> A cab-booking API runs on three instances during the day and needs ten at the evening peak. A target-tracking policy at 50% CPU and a minimum of three gives the right count without anyone changing settings. A scheduled action raises the minimum to eight before a known Diwali sale.</div>
+
+<h2>Hands-on</h2>
+<p>The commands people type to create a launch template, an Auto Scaling group behind a target group, and a target-tracking policy.</p>
+<pre><code class="sh"># Launch template with the image, instance type and a startup script
+aws ec2 create-launch-template --launch-template-name web-v3 \
+  --launch-template-data '{"ImageId":"ami-0abc1234","InstanceType":"m7i.large","UserData":"'"$(base64 -w0 start.sh)"'"}'
+
+# Auto Scaling group across two subnets, behind a target group, with health checks from the ELB
+aws autoscaling create-auto-scaling-group --auto-scaling-group-name web \
+  --launch-template LaunchTemplateName=web-v3,Version='$Latest' \
+  --min-size 3 --max-size 10 --desired-capacity 3 \
+  --vpc-zone-identifier "subnet-0a1,subnet-0b2" \
+  --target-group-arns arn:aws:elasticloadbalancing:ap-south-1:123456789012:targetgroup/web/abc \
+  --health-check-type ELB --health-check-grace-period 120
+
+# Target tracking: keep average CPU near 50 percent
+aws autoscaling put-scaling-policy --auto-scaling-group-name web \
+  --policy-name cpu-50 --policy-type TargetTrackingScaling \
+  --target-tracking-configuration '{"PredefinedMetricSpecification":{"PredefinedMetricType":"ASGAverageCPUUtilization"},"TargetValue":50.0}'
+
+# Check which instances are in service and healthy
+aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names web \
+  --query "AutoScalingGroups[0].Instances[].[InstanceId,LifecycleState,HealthStatus]" --output table</code></pre>
+<p>A small Python check that a target group is healthy before a deploy is marked complete.</p>
+<pre><code class="py">import boto3
+
+elb = boto3.client("elbv2", region_name="ap-south-1")
+TG = "arn:aws:elasticloadbalancing:ap-south-1:123456789012:targetgroup/web/abc"
+
+def healthy_count(target_group_arn: str) -> int:
+    health = elb.describe_target_health(TargetGroupArn=target_group_arn)
+    return sum(1 for t in health["TargetHealthDescriptions"]
+               if t["TargetHealth"]["State"] == "healthy")
+
+if healthy_count(TG) < 3:
+    raise SystemExit("deploy blocked: fewer than 3 healthy targets")
+print("ok: enough healthy targets")</code></pre>
+
+<h2>In a real system</h2>
+<p>An EC2 fleet sits behind a load balancer in public subnets, with the instances in private subnets. Auto Scaling spreads instances across at least two Availability Zones, so one zone failing does not stop the service. Images are built from a pipeline, and the launch template points to the latest good image. CloudWatch collects CPU, memory (through the agent), request counts and latency.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Users
+tier Edge: Application Load Balancer, NAT gateway
+tier Services: Web in AZ a, Web in AZ b
+tier Control: Auto Scaling group, CloudWatch alarms
+tier Data: Cache, Database
+Users -> Application Load Balancer: HTTPS
+Application Load Balancer -> Web in AZ a: port 8080
+Application Load Balancer -> Web in AZ b: port 8080
+Web in AZ a -> Cache: session data
+Web in AZ b -> Database: queries
+CloudWatch alarms -> Auto Scaling group: scale
+Auto Scaling group -> Web in AZ b: launch or stop
+@hi Auto Scaling group
+</pre><figcaption>Figure. Instances in two Availability Zones sit behind the load balancer, and the alarms drive the group's size.</figcaption></figure>
+<p><b>How it scales.</b> Scaling takes minutes, not seconds, because a new instance must boot and pass health checks. Keep a warm buffer for sudden spikes, use a minimum that covers the normal peak, and scale out faster than you scale in. An ALB scales itself, but its capacity warms up over time for sudden surges, so pre-warm with a support request before a known sale.</p>
+<p><b>How it fails.</b> The common failures are a health check that fails for a reason the app does not care about, which causes a replacement loop; a scale-in that removes instances during a deploy; a Spot interruption with no fallback; and a single-zone group. Make the health check test the app, not the database, and set a grace period long enough for the boot.</p>
+<p><b>How you monitor it.</b> Watch the group's desired and in-service counts, the target group's healthy host count, the load balancer's target 5xx and latency, and instance CPU and memory. Alarm on any drop in healthy targets below the minimum.</p>
+<div class="mine"><b>From my projects: VoiceLens</b> The VoiceLens AWS setup used ECS Fargate behind a load balancer, with a VPC, RDS and CloudWatch logs, set up with Terraform. Fargate is a container service, so the scaling and health-check ideas here apply by analogy, but my sources do not give the scaling settings. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> What health check path and what scaling target did the VoiceLens load balancer use? Have the target, the minimum and the maximum count ready from memory.</div>
+
+<h3>Going deeper</h3>
+<p><b>Lifecycle hooks.</b> A lifecycle hook pauses a launch or termination so a script can run, such as registering with a service or draining a queue. Without a hook, an instance can be removed before its work is saved.</p>
+<p><b>Cross-zone load balancing.</b> With it on, the ALB spreads requests evenly across all targets in all zones, not only within each zone. It helps when zones have different instance counts, but it adds cross-zone data transfer.</p>
+<p><b>Spot with a mixed-instances policy.</b> An Auto Scaling group can mix On-Demand and several Spot instance types. Diversifying types lowers the chance that one capacity pool is reclaimed at once.</p>
+
+<h2>Design it</h2>
+<p>The design is a launch template, a group, a target group and a policy. The class view shows how they relate.</p>
+<figure class="dg" data-type="class"><pre>
+class LaunchTemplate
+  + image_id: string
+  + instance_type: string
+  + user_data: string
+class AutoScalingGroup
+  + min_size: int
+  + max_size: int
+  + desired: int
+  + subnets: string[]
+class ScalingPolicy
+  + metric: string
+  + target_value: float
+class TargetGroup
+  + protocol: string
+  + health_check_path: string
+class Instance
+  + id: string
+  + az: string
+  + state: string
+AutoScalingGroup *-- Instance : runs
+AutoScalingGroup --> LaunchTemplate : uses
+ScalingPolicy ..> AutoScalingGroup : adjusts
+TargetGroup o-- Instance : routes to
+</pre><figcaption>Figure. A launch template builds instances, the group runs them, a policy adjusts the count, and the target group sends traffic to the healthy ones.</figcaption></figure>
+<pre><code class="yaml">launch_template: web-v3
+  image: ami-0abc1234 (built by the pipeline)
+  instance_type: m7i.large
+asg: web
+  min: 3, desired: 3, max: 10
+  subnets: private-a, private-b
+  health_check: ELB, grace 120 seconds
+policy: target tracking, average CPU 50
+target_group: web, HTTP 8080, path /healthz</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>ALB</td><td>HTTP or HTTPS APIs, path routing, WebSockets</td><td>Layer 7; adds a little latency per request</td></tr>
+<tr><td>NLB</td><td>TCP or UDP, very high throughput, static IPs</td><td>No HTTP routing; health checks are simpler</td></tr>
+<tr><td>On-Demand instances</td><td>Unpredictable or short workloads</td><td>Highest per-hour price</td></tr>
+<tr><td>Spot instances</td><td>Batch, retries and stateless workers</td><td>Can be reclaimed with two minutes' warning</td></tr>
+</tbody>
+</table>
+<p>Choose an ALB for web APIs, and an NLB when you need TCP, UDP or static IPs at scale. Use On-Demand or Savings Plans for the steady base, and Spot for work that can be retried.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a health check that tests the database.</b> If the database is slow, every instance fails and the group replaces them all in a loop. Fix: health checks test the app's own liveness, and dependency checks stay separate.</div>
+<div class="trap"><b>Pitfall: grace period too short.</b> An instance is marked unhealthy and replaced before it finishes booting. Fix: set the health-check grace period to the real boot time, and measure it.</div>
+<div class="trap"><b>Pitfall: scaling only on CPU.</b> A queue-bound worker can be idle on CPU while its queue grows. Fix: scale on a metric that matches the bottleneck, such as queue depth per instance.</div>
+<div class="trap"><b>Pitfall: Spot as the only capacity.</b> A reclaim wave removes the whole group. Fix: keep an On-Demand base, and mix instance types.</div>
+<div class="trap"><b>Pitfall: sticky sessions hide a bug.</b> Session affinity works until an instance is replaced and the session is lost. Fix: store sessions in Redis or a database, and keep instances stateless.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Instance family and size should follow CPU, memory and network needs, and a newer generation is often cheaper per unit of work.</li>
+<li>On-Demand is flexible; Savings Plans cut the price for a steady base; Spot is cheap but can be reclaimed.</li>
+<li>Auto Scaling needs a minimum, a maximum, a launch template and a scaling policy.</li>
+<li>Target tracking keeps a metric near a value; scheduled scaling covers known peaks.</li>
+<li>ALB is layer 7 for HTTP routing; NLB is layer 4 for TCP, UDP and static IPs.</li>
+<li>Health checks decide which instances receive traffic and which get replaced.</li>
+<li>Spread instances across at least two Availability Zones and keep the app stateless.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between ALB and NLB?</summary><p>ALB works at HTTP and HTTPS and routes by path or host. NLB works at TCP, UDP and TLS, forwards connections without reading them, and gives static IPs.</p></details>
+<details class="quiz"><summary>What is target tracking scaling?</summary><p>A policy that keeps a metric, such as average CPU, near a chosen target by adding or removing instances.</p></details>
+<details class="quiz"><summary>When would you use scheduled scaling?</summary><p>For a known peak, such as a festival sale, so the group grows before traffic arrives rather than after it.</p></details>
+<details class="quiz"><summary>What happens when a Spot instance is reclaimed?</summary><p>AWS sends a two-minute interruption notice, and the instance is stopped or terminated. Auto Scaling can launch a replacement.</p></details>
+<details class="quiz"><summary>What are Savings Plans and how do they differ from Reserved Instances?</summary><p>Both trade a one- or three-year commitment for a lower rate. Savings Plans commit to an hourly spend across services, and Reserved Instances commit to specific instance attributes.</p></details>
+<details class="quiz"><summary>Why does a health check grace period matter?</summary><p>It gives a new instance time to boot before health checks can mark it unhealthy and replace it.</p></details>
+<details class="quiz"><summary>How do you spread an Auto Scaling group across zones?</summary><p>Give it subnets in at least two Availability Zones, so launches balance across them and one zone failing leaves capacity running.</p></details>
+<details class="quiz"><summary>Why keep instances stateless behind a load balancer?</summary><p>Instances are replaced and removed, so state stored on them is lost. Stateless instances let any healthy target serve any request.</p></details>
+<details class="quiz"><summary>What is connection draining?</summary><p>When an instance is removed, the load balancer stops sending new requests but lets in-flight requests finish before termination.</p></details>
+<details class="quiz"><summary>How do you decide between an ALB and EC2 with Lambda?</summary><p>Use an ALB with EC2 for long-running or steady HTTP services that need control of the runtime, and Lambda with API Gateway for short, event-driven requests with spiky load.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html">Amazon EC2 concepts</a>, AWS EC2 User Guide</li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-types.html">Amazon EC2 instance types</a>, AWS EC2 User Guide</li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/what-is-amazon-ec2-auto-scaling.html">What is Amazon EC2 Auto Scaling?</a>, AWS Auto Scaling User Guide</li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html">Target tracking scaling policies</a>, AWS Auto Scaling User Guide</li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html">What is an Application Load Balancer?</a>, AWS ELB User Guide</li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html">What is a Network Load Balancer?</a>, AWS ELB User Guide</li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances.html">Spot Instances</a>, AWS EC2 User Guide</li>
+<li><a href="https://aws.amazon.com/ec2/pricing/">Amazon EC2 pricing</a>, AWS</li>
+</ul>

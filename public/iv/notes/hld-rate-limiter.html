@@ -1,0 +1,253 @@
+<p class="key">Interviewers check four things: that you can state the requirements before you draw, that you can make a limit hold across many servers without a race, that you know which failures you accept (fail open or fail closed), and that the limiter adds only a few milliseconds to each request. Expect a 45-minute round where you design a shared limiter for many APIs and many servers.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A rate limiter is the bouncer at a club door. It counts how many people from each group have come in during the last minute, and turns away the ones over their share. The club has many doors, so the bouncers must share one headcount. Otherwise a group could walk in through every door at once.</div>
+<div class="def"><b>Definition</b> A distributed rate limiter is a shared service (or library backed by a shared store) that decides, for each request, whether the caller has used up its quota for a rule, using counters that every server reads and updates atomically.</div>
+<ul>
+<li><b>Key:</b> who is limited, such as an API key, user ID, tenant or IP address, plus the route.</li>
+<li><b>Rule:</b> a rate and a burst, for example 10 per second with a burst of 20, from the caller's plan.</li>
+<li><b>Decision:</b> allowed, or rejected with HTTP 429 Too Many Requests and a Retry-After header.</li>
+<li><b>State:</b> counters in a shared low-latency store, usually Redis, updated in one atomic step.</li>
+<li><b>Failure choice:</b> when the limiter cannot answer, allow the request (fail open) or reject it (fail closed). Decide per rule, and say why.</li>
+</ul>
+
+<h2>Requirements</h2>
+<h3>Functional</h3>
+<ul>
+<li>Limit requests per key and per route, with rules that differ by plan or endpoint.</li>
+<li>Return 429 with <code>Retry-After</code> when a caller is over its limit, and show remaining quota in headers.</li>
+<li>Let product teams change rules without a deploy.</li>
+<li>Work for many APIs, not only one service.</li>
+</ul>
+<h3>Non-functional</h3>
+<ul>
+<li><b>Latency:</b> the check adds a few milliseconds at the 99th percentile. The limiter sits on every request.</li>
+<li><b>Scale:</b> handle about 1 million checks a second at peak across all APIs.</li>
+<li><b>Accuracy:</b> the limit holds across servers. A small overshoot (a few percent) under race conditions is acceptable; a large one is not.</li>
+<li><b>Availability:</b> the limiter must not become the outage. It must degrade in a chosen way.</li>
+</ul>
+<h3>Out of scope</h3>
+<ul>
+<li>Billing and quota reporting dashboards (mention as a follow-up).</li>
+<li>Bot detection and CAPTCHA.</li>
+</ul>
+<p>Ask two questions before you draw. Is the API authenticated, with keys, or open to anonymous traffic? Is the limit per second, minute or day? The answers change the key and the algorithm.</p>
+
+<h2>Estimates</h2>
+<p>Assume 1 million checks a second at peak, about 10 million active callers, and one Redis operation per check. These are illustrative numbers. Show the arithmetic and state the assumption.</p>
+<p class="eq"><span>1,000,000 checks/s ÷ 100,000 ops/s per Redis node</span> ≈ <b>10 nodes</b> of capacity</p>
+<p class="eq"><span>10 nodes × 2 for headroom and failover</span> ≈ <b>20 Redis primaries</b>, sharded by key</p>
+<p class="eq"><span>10 M callers × about 100 bytes per counter</span> ≈ <b>1 GB</b> of memory</p>
+<p class="eq"><span>1 ms Redis round trip + 0.1 ms app work</span> ≈ <b>about 1 ms added</b> per request in the same data centre</p>
+<p>The 100,000 operations per second per node is a planning figure, not a promise. Say "I would benchmark this on the real hardware" and you sound senior.</p>
+<div class="ex"><b>Example</b> "A million checks a second, each one a single atomic Redis call, is about ten busy nodes. I would plan twenty for headroom, shard by key, and keep the check to one round trip." That is enough to start the design.</div>
+
+<h2>API</h2>
+<pre><code class="sh"># Internal check, called by the gateway or middleware
+POST /v1/check
+{"key": "apikey:9f2a", "route": "orders.create", "cost": 1}
+-&gt; 200 {"allowed": true,  "remaining": 7, "limit": 10}
+-&gt; 200 {"allowed": false, "remaining": 0, "retry_after_ms": 2000}
+
+# Rules, managed by product teams
+PUT /v1/rules/free-orders
+{"scope": "apikey", "route": "orders.*", "rate": 10, "burst": 20, "version": 4}
+
+# What the external caller receives when denied
+HTTP/1.1 429 Too Many Requests
+Retry-After: 2
+RateLimit-Limit: 10
+RateLimit-Remaining: 0
+RateLimit-Reset: 2</code></pre>
+<p>The <code>Retry-After</code> header is in seconds (RFC 9110). The <code>RateLimit-*</code> names follow the IETF draft for rate-limit headers, which was still a draft when this was written. Say "the IETF draft" and name the header format your team uses. In practice, many teams make the check a library call inside the gateway and skip the HTTP check entirely; mention both.</p>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Store</th><th>Shape</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Rules (config DB)</td><td>rule_id, scope, route pattern, rate, burst, version</td><td>Small and rarely written; cached in every server</td></tr>
+<tr><td>Counters (Redis)</td><td>Hash per key: tokens, last refill time</td><td>Expires after the bucket would refill fully</td></tr>
+<tr><td>Events (logs)</td><td>key, rule, allowed, time</td><td>Sampled, for dashboards and abuse review</td></tr>
+</tbody>
+</table>
+<p>The counter is a Redis hash with two fields, so one key holds both the tokens and the time they were last counted. A time to live (TTL) removes counters for callers who went quiet, so memory stays bounded.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Mobile app, Partner API, Browser
+tier Edge: API gateway
+tier Services: Orders API, Search API, Payments API
+tier Async: Rule publisher, Event logger
+tier Data: Redis shards, Rules DB
+Mobile app -> API gateway: request
+Partner API -> API gateway: request
+Browser -> API gateway: request
+API gateway -> Orders API: allowed
+API gateway -> Search API: allowed
+API gateway -> Payments API: allowed
+API gateway -> Redis shards: check (1 round trip)
+Rules DB --> Rule publisher: new version
+Rule publisher --> API gateway: push rules
+API gateway --> Event logger: decisions
+Redis shards = token buckets, sharded by key
+@hi API gateway
+</pre><figcaption>Figure. The gateway checks one shared store before forwarding. Rules are pushed to the gateway, so a check never reads the rules database.</figcaption></figure>
+<p>Put the check at the edge for coarse limits, such as per API key per route. Put a second check in the service for business limits that need data the gateway does not have, such as "no more than 3 coupon redemptions per user per day". Both use the same library and the same store.</p>
+
+<h2>Deep dives</h2>
+
+<h3>1. The check itself: one atomic step</h3>
+<p>Race conditions are the hard part. If two servers each read "9 tokens left" and both subtract one, they both allow the request and the limit is broken by one. The fix is to do the whole read, refill, decide and write in one atomic step. A Redis Lua script does this: Redis runs the script without interleaving other commands.</p>
+<pre><code class="lua">-- KEYS[1] = bucket key; ARGV[1] = rate per second, ARGV[2] = capacity, ARGV[3] = cost
+local rate = tonumber(ARGV[1])
+local cap  = tonumber(ARGV[2])
+local cost = tonumber(ARGV[3])
+local t    = redis.call('TIME')
+local now  = tonumber(t[1]) * 1000 + tonumber(t[2]) / 1000   -- ms, Redis clock
+
+local b      = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
+local tokens = tonumber(b[1]) or cap
+local ts     = tonumber(b[2]) or now
+tokens = math.min(cap, tokens + (now - ts) / 1000 * rate)
+
+local allowed = 0
+if tokens &gt;= cost then
+  tokens = tokens - cost
+  allowed = 1
+end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)
+redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000))
+return {allowed, math.floor(tokens)}</code></pre>
+<p>Use the Redis server clock (<code>TIME</code>), not each app server's clock. App servers can disagree by many milliseconds, and a skewed clock gives some callers free tokens.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Gateway, Redis
+@num
+Gateway -> Redis: EVALSHA check(key, 10/s, cap 20)
+Redis -> Redis: refill, decide, write (atomic)
+Redis --> Gateway: {allowed=1, remaining=7}
+Gateway -> Gateway: forward request
+== next request, bucket empty ==
+Gateway -> Redis: EVALSHA check(key, 10/s, cap 20)
+Redis --> Gateway: {allowed=0, remaining=0}
+Gateway --> Gateway: 429 + Retry-After
+</pre><figcaption>Figure. One script call decides the request. Redis never interleaves another command between the read and the write.</figcaption></figure>
+
+<h3>Going deeper: sliding window counter</h3>
+<p>A token bucket allows a burst, and some teams want a strict count per window instead. The sliding window counter keeps two numbers per key: this window's count and the previous window's count. It estimates the last minute as:</p>
+<p class="eq"><span>estimate</span> = previous × (1 − elapsed fraction of this window) + current</p>
+<p>For example, 30 seconds into a minute, with 60 requests last minute and 20 this minute, the estimate is 60 × 0.5 + 20 = 50. It is close to exact, uses two counters, and removes the boundary burst of a fixed window (where a caller sends the full limit at 0:59 and again at 1:00). It is an approximation: the estimate assumes requests were spread evenly across the previous window.</p>
+
+<h3>2. Many servers and many shards</h3>
+<p>One Redis node cannot hold a million checks a second, so shard by key. Use consistent hashing (or Redis Cluster's fixed slots) so that every check for one key always goes to the same shard. Then the count for a key is never split across shards, and the atomic script still works.</p>
+<figure class="dg" data-type="flow"><pre>
+Gateway -> Hash router: key apikey:9f2a
+Hash router -> Shard 3: hash(key) picks shard
+Hash router -> Shard 7: other keys
+Shard 3 = counters for 1/20 of keys
+Shard 7 = counters for 1/20 of keys
+@hi Hash router
+</pre><figcaption>Figure. Each key lives on one shard, so one atomic script sees every request for that key.</figcaption></figure>
+<p>When you add shards, some keys move. That is fine for a rate limiter: a moved key starts with a fresh bucket, which at worst lets one caller burst once. Say that explicitly; interviewers accept an honest small error.</p>
+
+<h3>3. Hot keys and the local pre-check</h3>
+<p>One huge tenant can send most of the traffic for one key, and its shard becomes the bottleneck. Two options:</p>
+<ul>
+<li><b>Split the bucket.</b> Give the hot key N sub-buckets, each with 1/N of the rate, and pick one at random per request. The total limit still holds, and the load spreads over N keys.</li>
+<li><b>Local allowance.</b> Each gateway asks for a lease, say 100 tokens every 100 milliseconds, and spends them locally. It is fast but approximate: the total can overshoot by the sum of the leases still in flight. Keep the lease small.</li>
+</ul>
+<p>Use exact counting for money and login attempts. Use the approximate, faster option for generic API quotas.</p>
+
+<h3>Going deeper: the local lease</h3>
+<p>A lease lets a gateway spend tokens without a network call for each request. The gateway asks the shared store for a block of tokens, spends them locally, and asks again when the block runs low.</p>
+<pre><code class="py">import time
+
+class LeasedBucket:
+    def __init__(self, fetch_lease, lease_size=50, min_left=10):
+        self.fetch_lease = fetch_lease   # calls the shared Redis script
+        self.lease_size = lease_size
+        self.min_left = min_left
+        self.tokens = 0
+        self.expires_at = 0.0
+
+    def allow(self) -&gt; bool:
+        now = time.monotonic()
+        if now &gt;= self.expires_at or self.tokens &lt; self.min_left:
+            granted, ttl_ms = self.fetch_lease(self.lease_size)
+            self.tokens += granted
+            self.expires_at = now + ttl_ms / 1000
+        if self.tokens &gt; 0 and now &lt; self.expires_at:
+            self.tokens -= 1
+            return True
+        return False</code></pre>
+<p>The shared store charges for a whole block at once, so Redis sees one call per 50 requests instead of 50. The error is bounded: the total allowed across all gateways can exceed the limit by about the sum of the unspent leases. Keep the lease small and short-lived, and the overshoot stays small.</p>
+<div class="ex"><b>Example</b> A caller with a limit of 10,000 per second and 40 gateways, each holding a lease of 50 tokens, could in the worst case have 2,000 tokens out at once, which is 20 percent of one second's limit. That is why a lease must be small compared with the limit, and why it expires within about a second. With a small limit, use a smaller lease or none.</div>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Latency:</b> keep the check to one round trip. Run the Redis shards in the same data centre as the gateways. Measure p99, not the average.</li>
+<li><b>Fail open or fail closed:</b> for public API quotas, fail open, because an outage of the limiter should not take the product down. For login, OTP and payment attempts, fail closed or fall back to a local limiter, because those are abuse targets.</li>
+<li><b>Redis down:</b> use a timeout of a few milliseconds. On timeout, apply the rule's failure mode, and keep a local in-memory limiter as a backup so a single gateway still limits its own traffic.</li>
+<li><b>Replication:</b> each shard has a replica for failover. Accept that a failover can lose the last few counter updates; that makes the limit slightly loose for a moment, which is acceptable.</li>
+<li><b>Rules:</b> rules are versioned and pushed to gateways over a pub/sub channel, with a periodic full refresh in case a message was missed. A bad rule must be rolled back quickly, so keep the previous version.</li>
+<li><b>Multiple regions:</b> run one limiter per region. Global limits across regions are approximate; say so, and say what you would give up.</li>
+<li><b>Monitoring:</b> allow and deny rates per rule, 429 rate per route, Redis latency, timeouts that triggered the failure mode, and the top keys by denials (for abuse review).</li>
+</ul>
+<div class="mine"><b>From my projects: VoiceLens</b> The call scheduler enforces rules that work like rate limits on outbound calls: calling windows, holidays, a per-number daily cap and a minimum gap between calls. Those are safety limits, so the design choice was strict and rule-driven, not best effort. In an interview, say "a rule engine with caps and minimum gaps, and a dry-run preview". <a data-proj="voicelens">Read the project</a></div>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Algorithm</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Fixed window</td><td>Cheap, coarse quotas</td><td>Boundary burst: up to 2× the limit in a short span</td></tr>
+<tr><td>Sliding window counter</td><td>Strict-looking counts, low memory</td><td>An estimate, not exact</td></tr>
+<tr><td>Token bucket</td><td>Bursts are fine, average must hold</td><td>Two fields to store per key; burst size is a tuning choice</td></tr>
+<tr><td>Leaky bucket</td><td>Smooth output to a fragile downstream</td><td>Adds queueing delay; rejects when full</td></tr>
+</tbody>
+</table>
+<p>Pick the token bucket for public APIs: it is simple, allows the bursts real clients send, and keeps the average rate. Use the sliding window counter when a product rule says "no more than N in any 60 seconds" and a burst is not allowed. For the location, the gateway is right for coarse limits and the service for business limits. Queue instead of reject only when the work is asynchronous and can wait.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>Should you drop requests or queue them?</b> Drop (429) for synchronous APIs, because a queued request holds a connection and a thread. Queue only for background work, with a deadline.</li>
+<li><b>How do you identify clients when there is no login?</b> Use the IP, but remember many users share one public IP behind carrier NAT, so set higher limits for IP keys and trust <code>X-Forwarded-For</code> only from your own load balancer.</li>
+<li><b>Why not keep the counter in each server's memory?</b> Each server would count only its own traffic, so a caller with 20 servers gets 20 times the limit.</li>
+<li><b>What about a million rules?</b> Index rules by scope and route, cache the matching rule per key for a few seconds, and keep the rules table small.</li>
+<li><b>How do you test it?</b> Replay a traffic trace in shadow mode, first logging decisions with no enforcement, then enforce for a small slice.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>State the key, the rule and the failure mode before drawing anything.</li>
+<li>A token bucket allows bursts and holds the average rate; it is the usual default.</li>
+<li>Do read, refill, decide and write in one atomic Redis script to avoid races.</li>
+<li>Use the Redis clock, not each server's clock.</li>
+<li>Shard counters by key with consistent hashing; each key lives on one shard.</li>
+<li>Split hot keys into sub-buckets, or use short local leases for approximate limits.</li>
+<li>Return 429 with Retry-After, and show remaining quota in headers.</li>
+<li>Fail open for public APIs; fail closed for login and payment abuse targets.</li>
+<li>Push rules as versioned config, and keep the last good version for rollback.</li>
+<li>Monitor allow and deny rates, check latency, and fallback counts.</li>
+</ul></div>
+<details class="quiz"><summary>Why is a read-then-write rate check broken across servers?</summary><p>Two servers can both read the same count, both decide the request is allowed, and both write, so the limit is exceeded. The read, decide and write must be one atomic step.</p></details>
+<details class="quiz"><summary>What does a token bucket with rate 10 per second and capacity 20 allow?</summary><p>A burst of up to 20 requests at once, then an average of 10 per second as tokens refill.</p></details>
+<details class="quiz"><summary>Why use the Redis server clock inside the script?</summary><p>App servers' clocks can disagree by milliseconds or more, which gives some callers extra tokens. One clock keeps refill math consistent.</p></details>
+<details class="quiz"><summary>How do you spread a million checks a second over Redis?</summary><p>Shard counters by key with consistent hashing, so each key lives on one shard and one atomic script still sees every request for it.</p></details>
+<details class="quiz"><summary>What is a hot key, and how do you handle it?</summary><p>A key with very high traffic that overloads one shard. Split its bucket into sub-buckets with a share of the rate each, or use short local leases that are approximate.</p></details>
+<details class="quiz"><summary>What do fail open and fail closed mean for a limiter?</summary><p>Fail open allows requests when the limiter cannot answer. Fail closed rejects them. Public APIs usually fail open; login and OTP endpoints often fail closed.</p></details>
+<details class="quiz"><summary>What does a 429 response need?</summary><p>The 429 Too Many Requests status, and a Retry-After header saying when to try again, in seconds. Remaining-quota headers help well-behaved clients slow down.</p></details>
+<details class="quiz"><summary>Why does the sliding window counter avoid the fixed-window boundary burst?</summary><p>It weights the previous window's count by how much of it still overlaps the last window, so requests just before and after a boundary both count.</p></details>
+<details class="quiz"><summary>Why not keep the counters in each server's memory?</summary><p>Each server would count only its own traffic. A caller spread over 20 servers would get about 20 times the intended limit.</p></details>
+<details class="quiz"><summary>How should rule changes reach the gateways?</summary><p>As versioned config pushed over a pub/sub channel, with a periodic full refresh as a backup, and the previous version kept for rollback.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110: HTTP Semantics (Retry-After)</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6585">RFC 6585: Additional HTTP Status Codes (429 Too Many Requests)</a>, IETF</li>
+<li><a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/">RateLimit header fields for HTTP (draft)</a>, IETF HTTP API working group</li>
+<li><a href="https://redis.io/docs/latest/develop/interact/programmability/eval-intro/">Introduction to Redis scripting with EVAL</a>, Redis documentation</li>
+<li><a href="https://redis.io/docs/latest/commands/time/">TIME</a>, Redis command reference</li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/scaling/">Redis Cluster scaling</a>, Redis documentation</li>
+<li><a href="https://stripe.com/blog/rate-limiters">Stripe: Rate limiters</a>, Stripe engineering blog (token bucket and load shedding in production)</li>
+<li><a href="https://blog.cloudflare.com/counting-things-a-lot-of-different-things/">Counting things, a lot of different things</a>, Cloudflare blog (sliding window counter)</li>
+<li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html">Throttle requests to your REST APIs for better throughput</a>, AWS documentation</li>
+</ul>

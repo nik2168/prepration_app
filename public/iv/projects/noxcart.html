@@ -1,0 +1,104 @@
+<p class="key">NoxCart is my personal e-commerce project with a recommendation engine built on TensorFlow.js. It is live at noxcart.vercel.app, and the code is in a GitHub repository named FoodHub. The sources name only the recommendation engine and its library, so the rest of this page is for you to fill in from your own build.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>Say it in 60 seconds</b> "NoxCart is an e-commerce app I built myself. Its main feature is a recommendation engine that suggests products to a shopper, using TensorFlow.js. It is deployed and live, so a visitor can use it. The point of the project is to show that I can take a model from idea to a working feature in a product people can open."</div>
+<ul>
+<li><b>Problem:</b> a shop with many products needs to suggest the right ones to each shopper, without a human curating the list.</li>
+<li><b>Users:</b> shoppers on the live site.</li>
+<li><b>What I built:</b> an e-commerce app with a recommendation engine using TensorFlow.js.</li>
+<li><b>Result:</b> live at noxcart.vercel.app. The sources give no traffic or conversion figures.</li>
+</ul>
+<div class="ex"><b>Prepare</b> The product types in the shop, how many items there were, and what a shopper saw first. These make the recommendation problem concrete.</div>
+
+<h2>Architecture</h2>
+<p>The sources do not say where the model runs or what the rest of the stack is. This is the general flow, and only the TensorFlow.js step is named.</p>
+<figure class="dg" data-type="flow"><pre>
+Shopper -> Storefront app
+Storefront app -> Recommendation model: TensorFlow.js
+Recommendation model -> Suggested items
+Suggested items -> Shopper
+Recommendation model = scores items
+@hi Recommendation model
+</pre><figcaption>Simplified: the shopper sees suggestions that a model scores. Where the model runs, in the browser or on a server, is for you to describe.</figcaption></figure>
+<div class="ex"><b>Prepare</b> The front-end framework, the backend (if any), the database, and where the model ran. Interviewers ask about the whole stack of a personal project as if it were a job.</div>
+
+<h2>What I built</h2>
+<h3>The shop</h3>
+<p>An e-commerce app: browsing products and the shopping flow around them. Topics: <a data-topic="react">React</a>, <a data-topic="node">Node.js</a>.</p>
+<div class="ex"><b>Prepare</b> The features you built (cart, checkout, accounts, admin), and which ones you are proud of.</div>
+<h3>The recommendation engine</h3>
+<p>A model, built with TensorFlow.js, that scores products for a shopper and returns the top suggestions. Topics: <a data-topic="ml-models">ML models</a>, <a data-topic="embeddings">embeddings</a>.</p>
+<div class="ex"><b>Prepare</b> The kind of model (collaborative filtering, content-based, or a small neural network), what data it learned from, and how the suggestions were ranked.</div>
+
+<h2>Deep dive</h2>
+<h3>How a recommendation is made</h3>
+<p>The interviewer will ask what the model does with the data. The general shape is the same for most recommenders: turn users and items into numbers, score the candidates for one user, and show the best few.</p>
+<figure class="dg" data-type="flow"><pre>
+Shopper activity -> Build features -> Score candidates -> Rank top items
+Rank top items -> Show suggestions
+Build features = users and items as vectors
+Score candidates = model output per item
+@hi Score candidates
+</pre><figcaption>Simplified: the general recommender flow. Your model's features and scoring are the part to describe.</figcaption></figure>
+<ol class="steps">
+<li><b>Collect activity.</b> Views, cart adds, and purchases are the signals. A purchase says more than a view.</li>
+<li><b>Build features.</b> Turn each user and each product into numbers. Products can use their category, price and text; users can use their history.</li>
+<li><b>Score candidates.</b> For one shopper, the model scores the products they have not seen. In a collaborative approach, the score reflects what similar shoppers bought.</li>
+<li><b>Rank and filter.</b> Sort by score, remove items already bought or out of stock, and keep the top few.</li>
+<li><b>Show and log.</b> Show the suggestions and log what was clicked, so the next version can learn from it.</li>
+</ol>
+<div class="ex"><b>Prepare</b> Which signal the model learned from, how the training data was built, and whether training ran offline or in the browser.</div>
+<h3>Going deeper</h3>
+<ul>
+<li><b>Cold start.</b> A new shopper or a new product has no history, so the model has nothing to score on. Fall back to popular or category-based items until there is activity.</li>
+<li><b>Running TensorFlow.js.</b> A model runs in the browser or in Node.js. The model file is downloaded, so its size is a cost on the first visit.</li>
+</ul>
+
+<h2>Results</h2>
+<p>The sources give the live address and the feature, and no measured results. Do not quote a click-through or sales figure unless you measured it.</p>
+<table>
+<thead><tr><th>What</th><th>Fact</th></tr></thead>
+<tbody>
+<tr><td>Status</td><td>Live at noxcart.vercel.app</td></tr>
+<tr><td>Core feature</td><td>Recommendation engine with TensorFlow.js</td></tr>
+<tr><td>Code</td><td>GitHub repository named FoodHub</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> Any measurement you made of the recommendations, such as click-through on suggestions against a plain popular list. If you made none, say so and say how you would measure it.</div>
+
+<h2>Decisions and trade-offs</h2>
+<table>
+<thead><tr><th>Decision</th><th>Why</th><th>The cost</th></tr></thead>
+<tbody>
+<tr><td>TensorFlow.js for the model</td><td>Runs in JavaScript, so the same language covers the app</td><td>Fewer ML tools than Python, and a larger download in the browser</td></tr>
+<tr><td>Recommendations on a shopper's history</td><td>Personal suggestions beat a single list</td><td>Cold start for new users and items</td></tr>
+<tr><td>A small, simple model</td><td>Easy to train, run and explain</td><td>Less accurate than a large model on big catalogues</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> Your real reason for TensorFlow.js. If it was learning, say so; interviewers respect a clear reason more than a made-up one.</div>
+
+<h2>What I would change</h2>
+<p>Pick the one or two you truly believe; interviewers ask this to test judgement.</p>
+<ul>
+<li><b>An evaluation set.</b> Hold back some shopper activity and measure how often the held-out purchase appears in the top suggestions. Then track it on every model change.</li>
+<li><b>A cold-start path.</b> Show popular and category items for new users, and blend in personal scores as history grows.</li>
+<li><b>Train offline, serve small.</b> Train the model on a schedule outside the browser, and ship only the small model the shop needs.</li>
+</ul>
+
+<h2>Questions interviewers ask</h2>
+<details class="quiz"><summary>What does your recommendation engine do, in one minute?</summary><p>It scores the products a shopper has not seen, using what the shopper did and what similar shoppers did, and shows the top few. Name the signal and the model type, then stop and let the interviewer ask.</p><p>Prepare: the exact model type and signal.</p></details>
+<details class="quiz"><summary>Why TensorFlow.js instead of a Python model service?</summary><p>It keeps the app in one language and lets the model run where the app runs. The cost is fewer ML tools and a larger download. Say the reason you actually had.</p></details>
+<details class="quiz"><summary>What is collaborative filtering, and how is it different from content-based?</summary><p>Collaborative filtering uses patterns across users: people who bought A often buy B. Content-based uses the item's own features, such as category and text. Collaborative needs history; content-based works on new items.</p></details>
+<details class="quiz"><summary>How do you handle a new user or a new product?</summary><p>This is the cold-start problem. Show popular items or category-based picks until there is activity, then blend in personal scores.</p></details>
+<details class="quiz"><summary>How did you evaluate the recommendations?</summary><p>Describe the method you used, such as holding back purchases and checking whether they appear in the top suggestions. If you did not measure, say that honestly and describe how you would.</p><p>Prepare: the metric and the number, if you have one.</p></details>
+<details class="quiz"><summary>Where does the model run, and what does the browser download?</summary><p>Say where the model runs and what the browser downloads on a first visit. A large model slows the first load, so keep it small or load it after the page shows.</p><p>Prepare: the model file size and where it was served from.</p></details>
+<details class="quiz"><summary>How do the recommendations stay fresh when products change?</summary><p>Rerun training on a schedule or on new data, and filter out items that are out of stock at ranking time, so a suggestion never points at something unavailable.</p></details>
+<details class="quiz"><summary>What would you do if the model suggested the same popular items to everyone?</summary><p>This is a popularity bias. Penalise very popular items in ranking, add diversity so the list spans categories, and check the evaluation set for it.</p></details>
+
+<h2>Related topics</h2>
+<ul>
+<li><a data-topic="ml-models">ML models</a>: how a model is trained and used.</li>
+<li><a data-topic="ml-metrics">ML metrics</a>: measuring how good the suggestions are.</li>
+<li><a data-topic="embeddings">Embeddings</a>: turning items and users into vectors.</li>
+<li><a data-topic="react">React</a>: the storefront front end.</li>
+</ul>

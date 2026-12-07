@@ -1,0 +1,232 @@
+[
+ {
+  "id": "structured-output-01",
+  "q": "How do you get reliable JSON from an LLM?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Use the provider's schema mode with a JSON Schema generated from a typed model, so the shape is constrained. Then validate the result in my own code, check the stop reason for truncation or refusal, and retry with the validation error a small number of times. Schema mode guarantees shape, not truth, so I still test the content.",
+  "long": "<p>Reliability comes from four layers, and I would name them in this order.</p><ol><li><b>Define one typed model.</b> A Pydantic or Zod type is the contract. The JSON Schema I send to the model is generated from it, so the prompt and the check cannot drift apart.</li><li><b>Constrain the output.</b> Use schema mode (for example, a <code>json_schema</code> response format with strict mode on OpenAI, or a response schema on Gemini). This limits what the model can generate, so keys and enum values are right. On providers without a schema flag, a forced tool call with the schema as the tool input does the same job.</li><li><b>Handle the edges.</b> Check the stop reason. A length stop means the JSON may be cut off. A refusal may come back with no object. Return a clean error instead of a parser exception.</li><li><b>Validate and retry.</b> Parse with the typed model. If it fails, send the error back and try again, two or three times at most. Then fall back to a default or a human queue.</li></ol><p>I would end by saying: schema mode guarantees the shape, not the truth. A category can be well formed and still wrong, so I measure accuracy on a labelled sample.</p>",
+  "followups": [
+   "What if the provider has no schema mode?",
+   "How many retries would you allow, and why?",
+   "How do you know the extracted values are correct?"
+  ],
+  "mistakes": [
+   "Saying JSON mode is enough, without a schema check",
+   "Retrying the same prompt with no error feedback",
+   "Forgetting that a length limit can cut the JSON in half"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-02",
+  "q": "What is the difference between JSON mode and structured outputs with a schema?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "JSON mode guarantees that the text is valid JSON, and nothing more: the keys and types can still be anything. Schema mode also constrains the keys, types and allowed values to a JSON Schema I supply. Schema mode is the one I want for extraction, and I still validate in code.",
+  "long": "<p>Both modes fix the parsing problem, but they fix different amounts of it.</p><ul><li><b>JSON mode</b> makes the model produce a valid JSON object. A response can be <code>{\"catgory\": 5}</code> and still pass, because the text is valid JSON. The code then fails later, far from the cause.</li><li><b>Schema mode</b> supplies a JSON Schema. The provider restricts generation so that required keys are present, types match and enum values come from the list. OpenAI's strict mode does this for <code>json_schema</code> response formats.</li></ul><p>Schema mode has rules of its own. Objects need <code>additionalProperties</code> set to false, and every property must appear in <code>required</code>; an optional field is written as a union with null. Some JSON Schema keywords are not supported in strict mode, so I check the provider's list before using them.</p><p>Even with schema mode, I keep a typed validator in the app. The schema guarantees the shape; the validator enforces my business rules and catches anything the provider does not check.</p>",
+  "followups": [
+   "Why is <code>additionalProperties</code> set to false in strict mode?",
+   "Does schema mode make the answer more accurate?"
+  ],
+  "mistakes": [
+   "Describing JSON mode as type-safe",
+   "Thinking schema mode removes the need for validation"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-03",
+  "q": "The model returns valid JSON, but one field has the wrong type in production. What do you do?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "First I find out whether schema mode was on for that call, then I look at the raw output and the validation log for that field. Then I tighten the schema or the validator for the field, add the bad case to my test set, and decide whether to coerce, reject or retry.",
+  "long": "<p>I work from evidence, not from a guess about the model.</p><ol><li><b>Check the call path.</b> Was schema mode on? A fallback path, or an older prompt-only version, often explains a type error that never shows up on the main path.</li><li><b>Look at the raw text.</b> Store the raw model output with each request, so I can see the exact value, for example <code>\"yes\"</code> where I expected a boolean.</li><li><b>Decide the rule.</b> For a harmless coercion, such as <code>\"5\"</code> to 5, a typed validator can convert it. For a value that changes meaning, such as <code>\"yes\"</code> on a field that says urgent, I reject it and retry with the error in the prompt.</li><li><b>Fix the cause.</b> Add a description or enum to the schema field, and check the prompt for ambiguous wording.</li><li><b>Prevent a repeat.</b> Add the case to a regression set of past failures and run it on every prompt or model change.</li></ol><p>I would not add silent coercion everywhere. Each conversion hides a mismatch, and the hidden ones come back as wrong data.</p>",
+  "followups": [
+   "When is coercion acceptable?",
+   "How would you find all the failures from last week?"
+  ],
+  "mistakes": [
+   "Adding a catch-all that turns any value into a string",
+   "Changing the prompt without a test set to check for regressions"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-04",
+  "q": "Design a service that extracts a typed candidate profile from uploaded resumes.",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "Start with the schema: name, contact fields, experience list, skills list, with enums where values are closed. Use schema mode per document, validate each record, store the raw text and the result, and send failures to a review queue. Measure field-level accuracy on a labelled sample.",
+  "long": "<p>I would structure the answer around the data flow.</p><ol><li><b>Schema first.</b> A <code>Candidate</code> type with a list of <code>Experience</code> items, each with a title, company and start and end dates. Dates are strings in ISO format, checked by the validator. Skills are a list, not free text.</li><li><b>Chunk long documents.</b> A long CV can be truncated or confused. I extract sections separately if the CV is long, then merge the results.</li><li><b>Extract with schema mode.</b> One call per document, with the schema and a short prompt that says to leave a field null when the document does not say it.</li><li><b>Validate and route.</b> Records that pass go to the database. Records that fail, or where the model left required fields empty, go to a review queue with the raw text.</li><li><b>Measure.</b> Build a labelled set of 100 or so CVs, and report accuracy per field. Names and dates are usually the weakest.</li><li><b>Privacy.</b> Contact details are personal data: limit access, and store only what the product needs.</li></ol>",
+  "followups": [
+   "How would you handle a CV in a language the model reads poorly?",
+   "What do you store with each result, and why?"
+  ],
+  "mistakes": [
+   "Making every field required, so the model invents values to fill them",
+   "Skipping a labelled test set and judging quality by eye"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-05",
+  "q": "How do you handle a model call that returns cut-off JSON?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "I check the stop reason first. A length stop means the output hit the token limit, so the JSON is incomplete. I raise the output limit, shorten the schema, or split the work into smaller calls. I do not try to repair the JSON with string tricks.",
+  "long": "<p>The parse error is a symptom. The stop reason is the cause.</p><ul><li><b>Detect it.</b> Read the stop reason before parsing. Providers report a length or max-tokens stop separately from a normal end.</li><li><b>Fix the budget.</b> Raise the maximum output tokens if the task needs it, and check the cost.</li><li><b>Reduce the work.</b> Split a long list into batches, so each call returns a short object.</li><li><b>Do not repair blindly.</b> Closing brackets with a regex makes a broken object look valid, and the missing fields then cause errors downstream.</li><li><b>Fail clearly.</b> If the output is still cut off after a retry, return an error code to the caller.</li></ul>",
+  "followups": [
+   "Why not repair the JSON with a library?",
+   "How would you test for this before release?"
+  ],
+  "mistakes": [
+   "Reporting it as a parser bug",
+   "Retrying with the same limit, which gives the same cut-off"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-06",
+  "q": "Why use an enum or a Literal type for a field in an LLM output?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A closed set of values makes the output checkable and the downstream code simpler. Schema mode can make out-of-set values impossible, and the validator rejects them otherwise. It also stops the model from inventing new labels that your routing does not handle.",
+  "long": "<p>The main benefit is that the set of possible answers is known, so the rest of the system can be written against it.</p><ul><li><b>Routing.</b> A category field decides which queue a ticket goes to. A label such as <code>bill</code> that is not in the set would fall into no queue.</li><li><b>Analytics.</b> Counting values is only useful if the values are consistent. Free text gives you <code>refund</code>, <code>Refund</code> and <code>refunds</code>.</li><li><b>Safety.</b> A closed set limits what an attacker can make the model output in a prompt injection case.</li></ul><p>The cost is that the set must be designed. I include an <code>other</code> value and log it, so the set can grow when real data shows a new category.</p>",
+  "followups": [
+   "What do you do with an <code>other</code> value?",
+   "How do you add a new category without breaking old records?"
+  ],
+  "mistakes": [
+   "Using a free-text field for a value your code switches on",
+   "Making the enum so large that the model picks at random"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-07",
+  "q": "How do you handle a refusal inside a structured pipeline?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "A refusal is a valid outcome, not a crash. I check the refusal signal the provider returns, record it, and return a clean error or a fallback path to the caller. The pipeline never sends refusal text to the parser.",
+  "long": "<p>A refusal means the model declined to produce the object. In a structured pipeline it shows up as missing or unusual output rather than as a clear failure.</p><ol><li><b>Detect it.</b> Check the provider's refusal field or stop reason before parsing. If the object is missing, treat that as a refusal, not as invalid JSON.</li><li><b>Record it.</b> Log the request type and the reason, not the personal content, so you can see whether a prompt or a document type keeps triggering refusals.</li><li><b>Fall back.</b> For a chatbot, show a safe message. For an extraction job, route the item to a human review queue.</li><li><b>Do not retry blindly.</b> Retrying the same content usually gives the same refusal.</li></ol>",
+  "followups": [
+   "How do you tell a refusal from a model bug?",
+   "Should a refusal count against the retry limit?"
+  ],
+  "mistakes": [
+   "Passing the refusal text to the JSON parser",
+   "Retrying the same request many times"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-08",
+  "q": "Write a function that gets a typed object from a model, validates it, and retries with the error.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Loop over a small number of attempts. Call the model, parse with a Pydantic model, and on a validation error append the error to the prompt and try again. Raise a clear exception after the last attempt.",
+  "long": "<p>The core is a loop with a validator and a clear exit. A minimal version:</p><pre><code class=\"py\">def extract(prompt, model_cls, call, max_tries=3):\n    feedback = \"\"\n    for _ in range(max_tries):\n        raw = call(prompt + feedback)\n        try:\n            return model_cls.model_validate_json(raw)\n        except ValidationError as err:\n            feedback = \"\\nFix these errors: \" + str(err)\n    raise RuntimeError(\"invalid output after retries\")</code></pre><p>I would point out three things: the validator is the only gate; the retry adds the error, not a generic \"try again\"; and the exit is an exception the caller can handle. In a real service I would also log each failure, cap the total cost, and make the call function injectable so tests can fake the model.</p>",
+  "followups": [
+   "How would you test this without calling a real model?",
+   "What changes if the call is async?"
+  ],
+  "mistakes": [
+   "Retrying forever",
+   "Swallowing the error and returning None"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-09",
+  "q": "When would you use a forced tool call instead of schema mode?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "When the output is an action, such as create a ticket or call a function, or when the provider has no schema flag. I define a tool whose input schema is my type and force the model to call it. Schema mode suits pure data extraction.",
+  "long": "<p>Both approaches produce a JSON object that follows a schema. The difference is what the object means.</p><ul><li><b>Schema mode</b> returns data to your code. Use it for extraction, classification and summaries that you store or display.</li><li><b>A forced tool call</b> says: this object is the arguments to a function I will run. Use it when the model should act, and when the provider has no schema flag. The tool's input schema does the shaping.</li></ul><p>There is a trade-off. A tool call is a request your code must run, so you need idempotency, permissions and logging around it. Forcing the choice of tool also removes the model's freedom to answer in prose, which is what you want for a fixed step and not for an open conversation.</p>",
+  "followups": [
+   "What is idempotency and why does it matter for a tool call?",
+   "How does parallel tool calling change this?"
+  ],
+  "mistakes": [
+   "Using a tool call for data that never leaves the server",
+   "Forcing a tool on a turn where the model should reply in text"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-10",
+  "q": "The shape is always right, so how do you know the extraction is good?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Shape is a low bar. I measure correctness: build a labelled sample, score accuracy per field, track it over time, and review a random sample of accepted outputs each week. I watch for drift after a model or prompt change.",
+  "long": "<p>A correct shape is a precondition, not a quality measure. Every field can be well formed and still wrong.</p><ol><li><b>Label a sample.</b> Around 100 real inputs with the right answers. Keep a held-out set that you never tune on.</li><li><b>Score per field.</b> Exact match for enums and IDs; a normalised match for names and dates; a human rating for free text.</li><li><b>Track over time.</b> Run the set on every prompt or model change and compare.</li><li><b>Sample in production.</b> Review a random set of accepted results each week; this catches what the labelled set misses.</li><li><b>Watch for drift.</b> A rise in null fields or in the <code>other</code> category often means the inputs changed.</li></ol>",
+  "followups": [
+   "How big should the labelled set be?",
+   "How do you score a summary field?"
+  ],
+  "mistakes": [
+   "Reporting only the parse success rate",
+   "Tuning the prompt on the same set you report on"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-11",
+  "q": "What does strict structured-output mode require of your JSON Schema?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Each object sets additionalProperties to false, every property is listed in required, and optional values are written as a union with null. Some keywords are not supported, so I check the provider's current list before relying on one.",
+  "long": "<p>Strict mode narrows JSON Schema to a subset the provider can enforce while decoding.</p><ul><li><b>No extra keys.</b> <code>additionalProperties: false</code> on every object, so the model cannot add fields you did not ask for.</li><li><b>Everything required.</b> Each property appears in <code>required</code>. Optionality is expressed as <code>[\"string\", \"null\"]</code>.</li><li><b>Limited keywords.</b> Some validation keywords are unsupported. Enforce those in your own validator.</li></ul><p>The failure is usually at request time, not in production data, so I test the schema once when I add it.</p>",
+  "followups": [
+   "Why is every field required instead of optional?",
+   "How would you generate the schema from code?"
+  ],
+  "mistakes": [
+   "Assuming a Python library's generated schema is strict-ready",
+   "Leaving an optional field out of required"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "structured-output-12",
+  "q": "How do you change a schema without breaking the app?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 5,
+  "short": "Version the schema, add new fields as optional first, migrate consumers, then make them required. Store the schema version with each result so old records can still be read, and run the labelled test set on both versions during the change.",
+  "long": "<p>A schema is an API between the model and your code, so it changes like an API.</p><ol><li><b>Version it.</b> Keep a version number next to the type and store it with each result.</li><li><b>Add, do not rename.</b> Add the new field as optional, and keep the old one until consumers have moved.</li><li><b>Update the prompt and the test set together.</b> A new field needs examples and labelled cases.</li><li><b>Dual-run.</b> Run the old and new schema on the same sample and compare before you switch.</li><li><b>Migrate old data.</b> Re-extract only what matters, and mark the rest as the old version.</li></ol>",
+  "followups": [
+   "How do you roll back a bad schema change?",
+   "What happens to records stored under the old version?"
+  ],
+  "mistakes": [
+   "Renaming a field in place, which breaks stored data and consumers",
+   "Changing the schema with no labelled test set"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

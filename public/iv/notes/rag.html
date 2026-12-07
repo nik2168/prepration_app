@@ -1,9 +1,242 @@
+<p class="key">Interviewers check three things: that you can name the two halves of RAG (retrieve, then generate) and walk one question through them, that you know why answers go wrong (the right chunk was never retrieved, or the model ignored it), and that you can say how you would measure and improve it. Expect a 10-minute concept question ("what is RAG and why use it?"), then a design round on a document question-answering system.</p>
+
 <h2>In one minute</h2>
-<p>Retrieval collects supporting passages. Generation uses them to answer. Evaluate retrieval and answer quality separately so failures point to the right layer.</p>
-<div class="ex"><b>Example</b> For policy Q&amp;A, split by heading, retain document IDs, retrieve candidates, rerank, and let the answer cite the policy section or say evidence is missing.</div>
-<figure class="dg" data-type="flow"><pre>Source documents
-Source documents -&gt; Chunks and metadata -&gt; Embeddings in a search index
-Retrieve from index
-Retrieve from index -&gt; Rerank candidates -&gt; Answer with evidence or abstain</pre><figcaption>Offline indexing and online retrieval</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Increasing top-k without checking added noise, latency, or context budget.</div>
+<div class="easy"><b>In simple words</b> A new clerk who has read the whole office manual but not your file. When a customer asks something, the clerk first finds the right pages of the manual and puts them on the desk, then answers from those pages and points to the page number. That is RAG: retrieval-augmented generation. The model does not need to remember your documents, because you hand it the relevant ones each time.</div>
+<div class="def"><b>Definition</b> Retrieval-augmented generation (RAG) is a pattern where a system searches an external store for passages relevant to a question, puts those passages into the prompt, and asks a language model to answer using only that context, usually with citations.</div>
+<ul>
+<li><b>Why:</b> the model cannot know your private, recent or changing documents, and fine-tuning them in is slow and hard to update. RAG keeps the knowledge outside the model and lets you update it by re-indexing.</li>
+<li><b>Two halves:</b> <b>retrieve</b> (find the top few passages) and <b>generate</b> (answer from them). Most failures are in the retrieve half.</li>
+<li><b>Basic pipeline:</b> ingest (parse, chunk, embed, index), then query (embed the question, search, build the prompt, generate, cite).</li>
+<li><b>What to measure:</b> did the right passage come back (retrieval recall), and is the answer supported by it (faithfulness).</li>
+<li><b>Where it breaks:</b> bad chunks, a wrong embedding model, no filter for who may see a document, and a prompt that lets the model answer from its own memory.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Embeddings</h3><p>An <b>embedding</b> is a list of numbers (a vector) that represents the meaning of a text. Texts with similar meaning have vectors that point in similar directions. The same model must embed both the documents and the question.</p></div>
+<div><h3>Vector search</h3><p>A <b>vector database</b> stores the chunk vectors and returns the nearest ones to a query vector, usually by cosine similarity. Exact search is accurate but slow on big sets, so systems use an <b>approximate</b> index such as HNSW.</p></div>
+<div><h3>Keyword search (BM25)</h3><p><b>BM25</b> scores documents by the words they share with the query, weighted by how rare each word is. It finds exact terms such as a product code or a section number, which embeddings can miss.</p></div>
+<div><h3>Hybrid search and reranking</h3><p><b>Hybrid search</b> runs keyword and vector search and merges the two lists, often with reciprocal rank fusion. A <b>reranker</b> (a cross-encoder model) then rescores the top 20 to 50 candidates more carefully and keeps the best few.</p></div>
+<div><h3>Grounded generation</h3><p>The prompt gives the model the retrieved passages with numbers, tells it to answer only from them, and to say when they do not contain the answer. The answer cites the passage numbers so a reader can check.</p></div>
+<div><h3>Evaluation</h3><p>Test retrieval and answers apart. <b>Context recall</b> asks whether the right chunk was retrieved. <b>Faithfulness</b> asks whether the answer follows from the chunks. <b>Answer relevance</b> asks whether it answers the question.</p></div>
+</div>
+
+<figure class="dg" data-type="flow"><pre>
+Ingest: Documents -> Chunker: split and label
+Chunker -> Embedding model: vectors
+Embedding model -> Vector index: store with metadata
+User question -> Embedding model: same model
+Embedding model -> Vector index: top 20 candidates
+Vector index -> Reranker: rescore
+Reranker -> Prompt builder: top 4 chunks
+Prompt builder -> LLM: answer with citations
+Document store = original text and page numbers
+@hi Vector index
+</pre><figcaption>Figure. Ingest runs ahead of time; the query path runs for every question, and retrieval decides the quality of the answer.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Load and parse.</b> Read PDFs, HTML, Word files or database rows into clean text. Keep the source name, page number and section title, because you will cite them.</li>
+<li><b>Chunk.</b> Split each document into passages of a few hundred tokens with a small overlap. See the chunking page for the options.</li>
+<li><b>Embed.</b> Turn every chunk into a vector with one embedding model. Store the model name with the index, so you know when to rebuild it.</li>
+<li><b>Index.</b> Write the vectors, the chunk text and the metadata (tenant, document version, date, access list) to the vector store. Build an approximate index such as HNSW.</li>
+<li><b>Embed the question.</b> Use the same model. Apply metadata filters first, such as the user's tenant, so no one retrieves another customer's documents.</li>
+<li><b>Retrieve and rerank.</b> Take the top 20 to 50 candidates by vector (and keyword) search, rescore them, keep the best 3 to 5.</li>
+<li><b>Generate.</b> Put the passages in the prompt with numbers, instruct the model to answer only from them, and ask for the source numbers. Check that every cited number exists.</li>
+</ol>
+<div class="viz" data-viz="rag"></div>
+
+<h2>Hands-on</h2>
+<p>A toy retriever in pure Python. It uses word overlap (cosine over word counts) instead of an embedding model, so it runs with no dependencies, but the shape is the same as a real pipeline: score, sort, keep the top k, build the prompt.</p>
+<pre><code class="py">import math, re
+from collections import Counter
+
+chunks = [
+    "Employees get 12 casual leaves each calendar year.",
+    "Unused casual leaves do not carry over to the next year.",
+    "Sick leave needs a doctor note after 3 days.",
+    "The canteen is open from 9 am to 6 pm on weekdays.",
+]
+
+def vec(text: str) -> Counter:
+    return Counter(re.findall(r"[a-z0-9]+", text.lower()))
+
+def cosine(a: Counter, b: Counter) -> float:
+    dot = sum(a[w] * b[w] for w in a)
+    norm = math.sqrt(sum(v * v for v in a.values())) * math.sqrt(sum(v * v for v in b.values()))
+    return dot / norm if norm else 0.0
+
+def retrieve(query: str, k: int = 2) -> list[tuple[float, str]]:
+    q = vec(query)
+    scored = [(cosine(q, vec(c)), c) for c in chunks]
+    return sorted(scored, reverse=True)[:k]
+
+question = "How many casual leaves do I get?"
+hits = retrieve(question)
+context = "\n".join(f"[{i + 1}] {text}" for i, (_, text) in enumerate(hits))
+prompt = (f"Answer only from the context. Cite the source number.\n"
+          f"Context:\n{context}\n\nQuestion: {question}")
+
+for score, text in hits:
+    print(f"{score:.2f}  {text}")
+print()
+print(prompt)</code></pre>
+<p>Output:</p>
+<pre><code class="txt">0.40  Employees get 12 casual leaves each calendar year.
+0.34  Unused casual leaves do not carry over to the next year.
+
+Answer only from the context. Cite the source number.
+Context:
+[1] Employees get 12 casual leaves each calendar year.
+[2] Unused casual leaves do not carry over to the next year.
+
+Question: How many casual leaves do I get?</code></pre>
+<p>The canteen chunk scores zero and is left out, which is the point of retrieval. In a real system, replace <code>vec</code> with a call to your embedding model and <code>chunks</code> with a vector-index query.</p>
+<p>Commands people type for a Postgres vector store:</p>
+<pre><code class="sql">CREATE EXTENSION IF NOT EXISTS vector;
+CREATE TABLE chunk (
+  id bigserial PRIMARY KEY,
+  doc_id text NOT NULL,
+  tenant_id text NOT NULL,
+  body text NOT NULL,
+  embedding vector(1536)
+);
+CREATE INDEX ON chunk USING hnsw (embedding vector_cosine_ops);
+SELECT id, body FROM chunk
+WHERE tenant_id = 'acme'
+ORDER BY embedding &lt;=&gt; $1
+LIMIT 20;</code></pre>
+<p>The <code>&lt;=&gt;</code> operator is cosine distance in pgvector, and <code>$1</code> is the query vector. Filter on tenant first, so the index never returns another tenant's rows.</p>
+
+<h2>In a real system</h2>
+<p>RAG is a service with an ingest path that runs ahead of time and a query path that runs for each request. The model call is usually the slowest step, but the retrieval step decides whether the answer is right.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, WhatsApp, Voice bot
+tier Service: Query API, Ingest worker
+tier Models: Embedding API, LLM API, Reranker
+tier Data: Vector index (Postgres), Object store (PDFs), Metadata table
+Web app -> Query API: question
+WhatsApp -> Query API: question
+Voice bot -> Query API: question
+Query API -> Embedding API: embed question
+Query API -> Vector index (Postgres): top k with filter
+Query API -> Reranker: rescore
+Query API -> LLM API: prompt with chunks
+Ingest worker -> Object store (PDFs): read new files
+Ingest worker -> Vector index (Postgres): upsert chunks
+@hi Query API
+</pre><figcaption>Figure. Simplified. Ingest and query share the index, and the filter on tenant runs inside the database.</figcaption></figure>
+<ul>
+<li><b>Latency:</b> embedding and vector search take tens of milliseconds, reranking adds some, and the LLM call usually dominates. Cache embeddings of frequent questions and stream the answer.</li>
+<li><b>Freshness:</b> hash each document and re-embed only what changed. Keep a document version in the metadata, and delete old chunks when a document is replaced, or you will answer from stale text.</li>
+<li><b>Failures:</b> if the embedding API is down, the query fails. Decide up front whether to answer with no context (risky) or return a clear "search unavailable" message. Log which chunks were retrieved for each answer, so you can replay a bad one.</li>
+<li><b>Monitoring:</b> track empty retrievals, the average top score, the share of answers with a valid citation, and thumbs-down feedback by document set.</li>
+<li><b>Security:</b> apply the user's access rules as a filter in the same query. Filtering after the model has seen the text is too late.</li>
+</ul>
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Item</th><th>Typical value</th></tr></thead>
+<tbody>
+<tr><td>Chunk size</td><td>a few hundred tokens, tuned per corpus</td></tr>
+<tr><td>Candidates before rerank</td><td>20 to 50</td></tr>
+<tr><td>Chunks in the prompt</td><td>3 to 5</td></tr>
+<tr><td>Embedding size (OpenAI text-embedding-3-small)</td><td>1536 dimensions by default</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> Which documents went into the index, what chunk size and overlap did you use, and how did you measure that the right chunk was retrieved? Have one before and one after number ready, from your own test set.</div>
+<div class="mine"><b>From my projects: PGRS</b> The WhatsApp intake pipeline on the grievance platform used RAG to route grievances to the right departments, and it generated PDF complaints. It routes 40,000+ grievances a month. In an interview, say that routing is a retrieval problem first: a wrong department usually means the retrieved context was wrong, not the model. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Design it</h2>
+<p>The LLD view of the query side. The retriever and the generator are interfaces, so you can swap the vector store or the model and test each part alone.</p>
+<figure class="dg" data-type="class"><pre>
+interface Retriever
+  + search(query, filters, k): list
+class HybridRetriever
+  - vector: VectorIndex
+  - keyword: KeywordIndex
+  + search(query, filters, k): list
+interface Reranker
+  + rescore(query, chunks): list
+class Answerer
+  - retriever: Retriever
+  - reranker: Reranker
+  - llm: ChatModel
+  + answer(question, user): Answer
+class Answer
+  + text: str
+  + citations: list
+Retriever &lt;|.. HybridRetriever
+Answerer --> Retriever : uses
+Answerer --> Reranker : uses
+Answerer ..> Answer : returns
+</pre><figcaption>Figure. The answerer depends on interfaces, so the store and the model can change without touching the flow.</figcaption></figure>
+<pre><code class="py">class Answerer:
+    def __init__(self, retriever, reranker, llm):
+        self.retriever, self.reranker, self.llm = retriever, reranker, llm
+
+    def answer(self, question: str, user) -> dict:
+        filters = {"tenant_id": user.tenant_id}
+        candidates = self.retriever.search(question, filters, k=20)
+        top = self.reranker.rescore(question, candidates)[:4]
+        if not top:
+            return {"text": "I could not find this in the documents.", "citations": []}
+        context = "\n".join(f"[{i + 1}] {c.text}" for i, c in enumerate(top))
+        text = self.llm.complete(
+            f"Answer only from the context. Cite like [1].\n{context}\n\nQ: {question}")
+        return {"text": text, "citations": [c.doc_id for c in top]}</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Long context only (no retrieval)</td><td>a small, static document set that fits the window</td><td>cost and latency per call; no update path</td></tr>
+<tr><td>RAG</td><td>large, changing or private documents</td><td>chunking and retrieval quality to tune; more moving parts</td></tr>
+<tr><td>Fine-tuning</td><td>a fixed style, format or skill</td><td>slow to update facts; a training run for each change</td></tr>
+</tbody>
+</table>
+<p>Start with RAG when the answer must come from documents that change. Use a very long context when the corpus is small and fixed, because it has fewer parts to break. Fine-tune for behaviour, not for facts: a fine-tuned model still cannot cite a page. Many production systems combine the two.</p>
+
+<h3>Going deeper</h3>
+<p><b>Approximate search.</b> Exact nearest-neighbour search compares the query with every vector. That is exact and slow at scale. HNSW builds a layered graph of links between vectors and walks it to find near neighbours. It is fast and needs extra memory for the links. IVF splits vectors into clusters and searches only the nearest clusters. It uses less memory and recall depends on how many clusters it searches. Both trade a little recall for a large speed gain, so measure recall after you tune them.</p>
+<p><b>Filters and the index.</b> A filter that keeps only a small share of rows can make an approximate index return too few results, because the index walks past the rows the filter removes. Check that the query still returns the number you asked for, and use a partial index or a partition per tenant when one tenant is large.</p>
+<p><b>Contextual chunks.</b> A chunk that says "the fee is 2 percent" loses the product it belongs to. Prepending a short description of the document and section to each chunk before embedding (Anthropic's contextual retrieval) helps retrieval, and Anthropic reported large drops in failed retrievals on its tests. Check the exact figures in the source before quoting them.</p>
+<p><b>Late chunking.</b> Embed the whole document with a long-context model first, then pool the token vectors for each chunk. Each chunk vector then carries context from the rest of the document. It needs a model that accepts long inputs.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: the right answer is not in the top results.</b> The question and the passage use different words, or the chunk is split in the middle of the fact. Fix: hybrid search, a reranker, and chunks that keep their heading.</div>
+<div class="trap"><b>Pitfall: different embedding models for ingest and query.</b> The scores look fine and the results are random. Fix: store the model name with the index, and rebuild the whole index when the model changes.</div>
+<div class="trap"><b>Pitfall: the model answers from memory.</b> The prompt does not say to use only the context, so the model fills gaps with plausible text. Fix: instruct it to say "not found", require citations, and check that cited numbers exist.</div>
+<div class="trap"><b>Pitfall: filtering after retrieval.</b> You fetch the top 5 and then drop the ones the user may not see, which can leave nothing. Fix: filter inside the search, and fetch more candidates than you keep.</div>
+<div class="trap"><b>Pitfall: stale chunks.</b> The old version of a policy is still indexed, so the answer quotes last year's rule. Fix: version the documents, delete replaced chunks, and show the document date with each citation.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>RAG retrieves passages for a question and asks the model to answer from them, with citations.</li>
+<li>It keeps knowledge outside the model, so updates mean re-indexing, not retraining.</li>
+<li>Ingest: parse, chunk, embed, index with metadata. Query: embed, filter, retrieve, rerank, generate.</li>
+<li>Use the same embedding model for documents and questions, and store the model name.</li>
+<li>Hybrid search (keyword plus vector) and a reranker fix most retrieval misses.</li>
+<li>Filter by access rules inside the search, not after the model has seen the text.</li>
+<li>Measure retrieval recall and faithfulness separately; most bad answers are retrieval failures.</li>
+</ul></div>
+
+<details class="quiz"><summary>What is RAG?</summary><p>Retrieval-augmented generation: a system retrieves relevant passages for a question, puts them into the prompt, and asks a model to answer from them, usually with citations.</p></details>
+<details class="quiz"><summary>Why use RAG instead of putting the documents in fine-tuning?</summary><p>RAG keeps the knowledge in an index you can update by re-indexing. Fine-tuning bakes facts into the weights, which is slow to repeat and cannot easily cite a source.</p></details>
+<details class="quiz"><summary>What are the two halves of a RAG system?</summary><p>Retrieve, which finds the passages, and generate, which writes the answer from them. Most failures are in retrieval.</p></details>
+<details class="quiz"><summary>What is an embedding?</summary><p>A vector of numbers that represents the meaning of a text. Texts with similar meaning have vectors that are close, which is what vector search uses.</p></details>
+<details class="quiz"><summary>Why must the query use the same embedding model as the documents?</summary><p>Vectors from different models live in different spaces, so distances between them mean nothing. Rebuild the index when the model changes.</p></details>
+<details class="quiz"><summary>What does hybrid search add?</summary><p>Keyword search (BM25) finds exact terms such as codes and names that embeddings can miss. Merging it with vector search catches both kinds of match.</p></details>
+<details class="quiz"><summary>What does a reranker do?</summary><p>It takes the candidates from the first search, often 20 to 50, and rescores each with a more accurate model, usually a cross-encoder, so the best few go into the prompt.</p></details>
+<details class="quiz"><summary>How do you stop a user from retrieving another tenant's documents?</summary><p>Apply the tenant or access filter inside the vector query, before the top results are chosen. Filtering the results afterwards can leak data into logs or the model prompt.</p></details>
+<details class="quiz"><summary>What is faithfulness?</summary><p>Whether the answer is supported by the retrieved context. An answer can be relevant and still unfaithful if the model added facts that are not in the passages.</p></details>
+<details class="quiz"><summary>What should the system do when no passage is relevant?</summary><p>Say that the documents do not contain the answer, instead of letting the model answer from its own memory. Set a score threshold and check the empty-result rate.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/2005.11401">Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a>, Lewis et al., 2020</li>
+<li><a href="https://www.anthropic.com/news/contextual-retrieval">Introducing Contextual Retrieval</a>, Anthropic, 2024</li>
+<li><a href="https://github.com/pgvector/pgvector">pgvector: open-source vector similarity search for Postgres</a>, pgvector project</li>
+<li><a href="https://platform.openai.com/docs/guides/embeddings">Embeddings guide</a>, OpenAI docs</li>
+<li><a href="https://docs.ragas.io/">Ragas documentation: RAG evaluation metrics</a>, Ragas project</li>
+<li><a href="https://dl.acm.org/doi/10.1145/1571941.1572114">Reciprocal rank fusion outperforms Condorcet and individual rank learning methods</a>, Cormack, Clarke and Büttcher, SIGIR 2009</li>
+</ul>

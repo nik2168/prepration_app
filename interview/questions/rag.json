@@ -1,0 +1,383 @@
+[
+ {
+  "id": "rag-01",
+  "q": "Explain the main parts of a RAG system and how they work.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Ingestion turns documents into chunks with embeddings in a vector index. At query time the question is embedded, the closest chunks are retrieved, and the model answers from them. The retriever decides what the model can see, and the generator decides how it says it.",
+  "long": "<p><b>Ingestion.</b> Parse the files, split them into chunks, embed each chunk and store the vector with its text and metadata.</p><p><b>Retrieval.</b> Embed the question with the same model, search the index, optionally filter by metadata and rerank.</p><p><b>Generation.</b> Build a prompt with the chunks, instruct the model to answer only from them and to cite them, then return the answer.</p><p><b>Evaluation.</b> Test retrieval and generation separately, because the two fail differently.</p>",
+  "followups": [
+   "Where does a reranker fit?",
+   "What metadata do you store?"
+  ],
+  "mistakes": [
+   "Describing only the model call and skipping ingestion"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-02",
+  "q": "What are the main benefits of RAG instead of relying on the LLM's internal knowledge?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "RAG lets the model use documents it was never trained on, including private and recent ones. The knowledge is in an index you can update, and each answer can cite its source.",
+  "long": "<p><b>Freshness.</b> Re-index a changed document and the next answer uses it. A trained model needs retraining to learn a change.</p><p><b>Private data.</b> The documents stay in your store and are sent only as needed for each question.</p><p><b>Traceability.</b> The answer can point to the passage, which makes checking and auditing possible.</p><p><b>Lower hallucination risk on facts in the corpus.</b> The model is asked to answer from text in front of it. It is not a guarantee, so keep the instruction and evaluate.</p>",
+  "followups": [
+   "What does RAG not fix?",
+   "When would the model's own knowledge be enough?"
+  ],
+  "mistakes": [
+   "Claiming RAG removes hallucinations completely"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-03",
+  "q": "How does RAG work?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "The system finds relevant text for the question, adds it to the prompt, and the model writes the answer from it. The model does not need to remember the documents.",
+  "long": "<p>Walk one question through the steps: embed the question, search the index for the nearest chunks, keep the best few, put them in the prompt with numbers, call the model, and return the answer with the numbers it used. Then say what each step can get wrong: the search can miss the right chunk, and the model can ignore the context.</p>",
+  "followups": [
+   "What is the first thing you check if answers are wrong?"
+  ],
+  "mistakes": [
+   "Describing RAG as training the model on your files"
+  ],
+  "sources": [
+   {
+    "label": "LLM interview questions (SimranAnand1 on GitHub)",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-04",
+  "q": "How does the retriever work in a RAG system? What are the common retrieval methods?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "The retriever scores stored chunks against the query and returns the top few. Common methods are keyword search (BM25), dense vector search with embeddings, and hybrid search that combines the two.",
+  "long": "<p><b>Keyword (BM25).</b> Scores by shared, rare terms. Good for codes, names and exact phrases.</p><p><b>Dense (vector).</b> Compares embeddings by cosine similarity or dot product. Good for paraphrases and meaning. Uses an approximate index such as HNSW at scale.</p><p><b>Hybrid.</b> Runs both and merges the ranked lists, often with reciprocal rank fusion, then a reranker rescores the top candidates.</p>",
+  "followups": [
+   "Why can vector search miss an exact code?",
+   "What is reciprocal rank fusion?"
+  ],
+  "mistakes": [
+   "Naming only one method when the question asks for common methods"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-05",
+  "q": "What is the role of a vector database in RAG? Do you need one?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "A vector database stores embeddings and returns the nearest ones quickly. You do not strictly need a dedicated one: a small corpus can be searched with brute force, and Postgres with pgvector is enough for many products.",
+  "long": "<p>The database must support approximate nearest-neighbour search (HNSW or IVF indexes), metadata filters applied during search, and updates when documents change. For a few thousand chunks, a numpy array works. For millions, with filters and high write rates, a database with a real index is worth it. The choice is about operations and filters, not the RAG idea itself.</p>",
+  "followups": [
+   "When would you choose a dedicated vector database?",
+   "How do filters interact with the approximate index?"
+  ],
+  "mistakes": [
+   "Saying the vector database is the same as the knowledge base"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-06",
+  "q": "How can you ensure that the retrieved information is relevant and accurate?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Improve the chunks, use hybrid search and a reranker, set a score threshold, and measure context recall on a labelled test set. Relevance is a measured property, not a hope.",
+  "long": "<p><b>Build a test set.</b> Fifty to a few hundred real questions, each with the passage that should answer it.</p><p><b>Measure.</b> Recall at k: does the right chunk appear in the top k? Track it on every index change.</p><p><b>Improve in order.</b> Fix chunking first (a chunk that splits a fact is a miss), then add hybrid search, then a reranker.</p><p><b>Guard.</b> If the best score is below a threshold, say the documents do not cover it.</p>",
+  "followups": [
+   "How do you build the test set?",
+   "What is the difference between precision and recall here?"
+  ],
+  "mistakes": [
+   "Judging quality only by reading a few answers"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-07",
+  "q": "How do you reduce hallucinations in a RAG application?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Retrieve the right passages, tell the model to answer only from them and to say when they do not contain the answer, require citations, and check the citations in code. Measure faithfulness on a test set.",
+  "long": "<p><b>Retrieve better.</b> Most hallucinations come from missing context, so the model fills the gap.</p><p><b>Constrain the prompt.</b> Say what to do when the context is empty or partial. Ask for quotes or citation numbers.</p><p><b>Verify.</b> Check that every cited number exists and that the answer's claims appear in the cited text. A second model call can judge faithfulness, but measure its accuracy first.</p><p><b>Route.</b> For high-risk answers, send the draft to a person.</p>",
+  "followups": [
+   "How would you measure faithfulness?",
+   "Can a lower temperature help?"
+  ],
+  "mistakes": [
+   "Relying on a warning in the prompt and no check in code"
+  ],
+  "sources": [
+   {
+    "label": "LangChain interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/langchain-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-08",
+  "q": "How would you evaluate and improve the performance of a RAG system in production?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Score retrieval and answers separately on a fixed test set, watch live signals (empty results, thumbs-down, citation validity), and change one thing at a time with a before and after measurement.",
+  "long": "<p><b>Offline.</b> A labelled test set with recall at k for retrieval, and faithfulness, answer relevance and correctness for answers. Ragas and similar tools compute these metrics.</p><p><b>Online.</b> Log the question, the retrieved chunks and the answer for each request. Track empty-retrieval rate and user feedback by document set.</p><p><b>Improve.</b> Change one part (chunking, embedding model, reranker, prompt), rerun the test set, and keep the change only if the numbers improve without a cost or latency jump.</p>",
+  "followups": [
+   "How big should the test set be?",
+   "How do you catch a regression after a model update?"
+  ],
+  "mistakes": [
+   "Changing four things at once and not knowing which helped"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-09",
+  "q": "How would you reduce latency in a real-time RAG system without sacrificing accuracy?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Cache embeddings for repeated questions, run retrieval with a fast index and a small candidate set, stream the model's answer, and keep the reranker on a small list. Measure the time of each step before you change anything.",
+  "long": "<p><b>Measure.</b> Time each step: embedding, search, reranking, generation. The model call is usually the largest.</p><p><b>Cut the wait.</b> Cache answers and embeddings for repeat questions. Stream tokens so the user sees the answer start early. Keep the reranker input to 20 to 50 candidates.</p><p><b>Keep accuracy.</b> Run the test set after each change. Do not drop the reranker without measuring recall.</p>",
+  "followups": [
+   "When would you use a smaller model?",
+   "How do you handle a slow vector search?"
+  ],
+  "mistakes": [
+   "Cutting the candidate count until recall drops without noticing"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-10",
+  "q": "How do you handle out-of-date or irrelevant information in a RAG system in a fast-changing domain?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Re-index changed documents on a schedule or on change events, delete chunks from replaced versions, store the document date in the metadata, and prefer the newest version in the filter or the ranking.",
+  "long": "<p><b>Freshness pipeline.</b> Hash each document; re-embed only the changed ones. Delete old chunks in the same transaction as the new ones, so a query never sees both.</p><p><b>Versions.</b> Keep a version and an effective date in the metadata. Filter to the current version by default.</p><p><b>Answer.</b> Show the date with each citation, so the reader can see how old the source is.</p>",
+  "followups": [
+   "How do you handle a rule that changed in the middle of a year?",
+   "What if the source is not updated at all?"
+  ],
+  "mistakes": [
+   "Keeping old and new chunks side by side with no version"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-11",
+  "q": "How do you ensure data privacy and security in a RAG system, especially with sensitive information?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Apply the user's access rules as a filter in the retrieval query, keep tenants separated in the index, redact personal data before it is embedded or logged, and check what goes to external model APIs.",
+  "long": "<p><b>Access.</b> Store the access list with each chunk and filter on it inside the search. Filtering after retrieval can leak through logs and prompts.</p><p><b>Separation.</b> One tenant's documents must never be in another's search results, even by accident in a shared index.</p><p><b>Data flow.</b> Know which third-party APIs see the text, and whether they keep it. Redact or mask fields you do not need.</p><p><b>Logs.</b> Store the question and chunk ids, not whole sensitive documents.</p>",
+  "followups": [
+   "How do you test for leaks across tenants?",
+   "What about a document that is public but its metadata is not?"
+  ],
+  "mistakes": [
+   "Relying on the model to refuse to show restricted text"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-12",
+  "q": "What is CAG, and how does it differ from traditional RAG? When would you prefer CAG?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "CAG, or cache-augmented generation, loads the whole small, stable document set into the model's context once and reuses it, instead of retrieving chunks for each question. Prefer it when the corpus fits the context window and changes rarely.",
+  "long": "<p><b>RAG</b> selects a few chunks per question, so the context stays small, but retrieval can miss. <b>CAG</b> puts everything in context, so nothing is missed by retrieval, but each call costs more tokens unless the prefix is cached, and the whole corpus must fit.</p><p><b>Choose CAG</b> for a small, stable knowledge base such as a product manual or a policy set. <b>Choose RAG</b> for large or frequently changing corpora.</p>",
+  "followups": [
+   "What does prompt caching change here?",
+   "What happens when the corpus grows past the window?"
+  ],
+  "mistakes": [
+   "Calling CAG a replacement for all retrieval"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-13",
+  "q": "How would you design a RAG system for a specific task such as question answering or summarization?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "For question answering, retrieve small chunks and answer with citations. For summarization, retrieve or select whole sections, because the task needs coverage rather than one fact. Build the index and the prompt for the task, and test each separately.",
+  "long": "<p><b>Clarify.</b> Who asks, how many documents, how fresh, what must be cited, and how wrong an answer may be.</p><p><b>Question answering.</b> Small chunks with headings, hybrid search, a reranker, and a prompt that demands citations.</p><p><b>Summarization.</b> Larger units, a map-reduce pass over sections, and a check that each section is covered. Retrieval is about coverage, so measure which sections are included.</p><p><b>Both.</b> Access control, re-indexing, logs and an evaluation set.</p>",
+  "followups": [
+   "How would you chunk for each task?",
+   "How do you evaluate a summary?"
+  ],
+  "mistakes": [
+   "Using one chunk size for every document type"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-14",
+  "q": "A RAG system gives inaccurate results. You find that retrieval is the weak part. What steps would you take?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Look at the failing questions first and check whether the right chunk was retrieved. Then fix chunking, add hybrid search and a reranker, and tune the number of chunks, measuring recall after each change.",
+  "long": "<p><b>Step 1, collect failures.</b> Take twenty real bad answers and record the retrieved chunks for each.</p><p><b>Step 2, classify.</b> Right chunk missing (retrieval problem), right chunk present but ignored (generation problem), or no right chunk exists (content problem).</p><p><b>Step 3, fix retrieval.</b> Check the chunk boundaries, add keyword search for exact terms, add a reranker, and check the metadata filters.</p><p><b>Step 4, verify.</b> Rerun the labelled test set and compare recall before and after.</p>",
+  "followups": [
+   "What if the right chunk is present but ignored?",
+   "How long would this take?"
+  ],
+  "mistakes": [
+   "Changing the prompt before checking retrieval"
+  ],
+  "sources": [
+   {
+    "label": "LLM interview questions (SimranAnand1 on GitHub)",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-15",
+  "q": "What is hybrid search, and why would you use it in RAG?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Hybrid search combines keyword search and vector search, then merges the two rankings. It catches exact terms that embeddings can blur, and meaning matches that keywords miss.",
+  "long": "<p>Keyword search (BM25) is strong for codes, names and rare words. Vector search is strong for paraphrase. Running both and merging the results with a method such as reciprocal rank fusion, which uses rank positions rather than raw scores, avoids having to make the two score scales comparable. A reranker can then sort the merged list.</p>",
+  "followups": [
+   "Why use ranks instead of scores when merging?",
+   "When would you skip it?"
+  ],
+  "mistakes": [
+   "Adding hybrid search without measuring that it helps"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

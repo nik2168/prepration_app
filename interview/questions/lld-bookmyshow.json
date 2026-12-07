@@ -1,0 +1,229 @@
+[
+ {
+  "id": "lld-bookmyshow-01",
+  "q": "Design a movie ticket booking system like BookMyShow. How do you stop two users booking the same seat?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Store the status per show and seat. A user first holds seats for a short expiring time, then confirms after payment. Holds are all or nothing, and confirm checks the hold is still theirs. Across servers, a unique key on show and seat plus a conditional update is the final guarantee.",
+  "long": "<p>Start with the entities: a show (movie, screen, time), a seat per show with a status (available, held, booked), and a booking. The seat layout is shared, but the status is per show, so the 7:30 and the 10:00 are independent.</p><p>The flow has two steps. <b>Hold</b> marks the requested seats as held by this user until a time limit (about 10 minutes), and fails if any of them is not available. <b>Confirm</b> checks that the holds are still this user's, charges the payment, and marks the seats booked. If the payment fails or the hold has lapsed, the seats go back on sale.</p><p>Then the concurrency: in one process, a lock makes each step atomic. Across servers, the database enforces it: a unique key on (show, seat) and a conditional update that changes a row only if it is available. Never hold a lock while the payment call runs.</p>",
+  "followups": [
+   "Why hold before payment?",
+   "What if the payment succeeds after the hold expired?"
+  ],
+  "mistakes": [
+   "Storing the seat status on the screen, so shows clash",
+   "Locking seats during the payment call"
+  ],
+  "sources": [
+   {
+    "label": "Movie ticket booking (DesignGurus)",
+    "url": "https://www.designgurus.io/blog/low-level-design-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Design Movie Ticket Booking System (dev.to)",
+    "url": "https://dev.to/the_lazy_coder/most-frequently-asked-low-level-design-interview-questions-for-software-engineers-3p40",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Design BookMyShow (gitbook)",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 4
+ },
+ {
+  "id": "lld-bookmyshow-02",
+  "q": "Why is a seat held before it is booked?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Payment is slow and can fail. A hold is cheap, reversible and decides who may pay. If you charged first, two users could pay for one seat, and someone would need a refund later.",
+  "long": "<p>The hold is a short lease on a seat. It is cheap: one status change. The payment is expensive: a network call that can take seconds, time out, or fail. Ordering the two steps puts the cheap, safe one first.</p><p>If the order were reversed, two users could each pay for seat A4 while the system had no record of who got it. One refund would then be needed, with a customer-facing error. The hold avoids that: only the holder can pay for a held seat, and the seat is reserved while they do.</p><p>The hold also has a lease: it expires, so a user who leaves does not block the seat.</p>",
+  "followups": [
+   "How long should a hold last?"
+  ],
+  "mistakes": [
+   "Charging first and then checking seats"
+  ],
+  "sources": [
+   {
+    "label": "Redis SET",
+    "url": "https://redis.io/docs/latest/commands/set/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-bookmyshow-03",
+  "q": "How do you hold several seats at once without a half-booked group?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Check all the seats first. If any is not available, raise and change nothing. Otherwise mark them all held in one locked step. In a database, do the same in one transaction.",
+  "long": "<p>The rule is all or nothing. In the code, the <code>hold()</code> method reads every requested seat under the lock. If one is not available, it raises before changing anything. Only when all are available does it set the status of each to held, with the same user and the same expiry time.</p><p>The point is that the check and the write happen under one lock. Checking, releasing the lock and then writing would let another user take a seat in between. In a database, the same effect is a transaction: update each row with a condition, and roll back if any update changed zero rows.</p>",
+  "followups": [
+   "What if the database deadlocks on two holds?"
+  ],
+  "mistakes": [
+   "Holding seats one by one and leaving a partial hold on failure"
+  ],
+  "sources": [
+   {
+    "label": "threading",
+    "url": "https://docs.python.org/3/library/threading.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-bookmyshow-04",
+  "q": "Two servers try to book the same seat at the same moment. What happens?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 5,
+  "short": "A Python lock does not help across servers. The database must enforce it: a unique key on show and seat, or a conditional update that only changes an available row. Exactly one request succeeds and the other gets an error.",
+  "long": "<p>Each server has its own in-memory lock, so both can read the seat as available and both can write it. The fix is to make the database the single decider. A conditional update with <code>WHERE status = 'AVAILABLE'</code> changes one row for the first request and zero rows for the second. The second request sees zero changed rows and reports that the seat is gone.</p><p>As a second line of defence, a unique key on (show, seat) in the bookings table turns any slip into a constraint error. Mention that the application must treat that error as a normal business failure, not a crash.</p>",
+  "followups": [
+   "Would Redis work as the lock?",
+   "What isolation level do you need?"
+  ],
+  "mistakes": [
+   "Relying on an application-level lock across several servers"
+  ],
+  "sources": [
+   {
+    "label": "Explicit locking",
+    "url": "https://www.postgresql.org/docs/current/explicit-locking.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-bookmyshow-05",
+  "q": "A user's hold expires while they are paying. What do you do?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "Confirm checks again, after the payment, that the hold is still theirs. If it lapsed, release the seats and refund the payment, then tell the user. Never keep a seat the user did not hold.",
+  "long": "<p>The payment call happens outside the lock, so the hold can expire during it. After the charge succeeds, the service takes the lock again, expires old holds, and checks that every seat is still held by this user. If not, it refunds the amount and returns an error.</p><p>The refund is the cost of not holding the lock during payment. Say it plainly in the interview: the alternative, holding a lock through payment, is worse. Also show the user a visible countdown and extend the hold only when a payment is actually in progress.</p>",
+  "followups": [
+   "How would you extend a hold safely?"
+  ],
+  "mistakes": [
+   "Booking the seat without checking the hold again"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-bookmyshow-06",
+  "q": "How would you design the seat status data model?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "A seats table for the fixed screen layout. A show_seats table with one row per show and seat, holding status, held_by and hold_until. A bookings table for confirmed purchases. The unique key is (show_id, seat_id).",
+  "long": "<p>Separate what is fixed from what changes. The screen layout (rows and numbers) is fixed, so it lives in a seats table. The status changes for every show, so it lives in show_seats, one row per show and seat. Confirmed purchases go to bookings, with the user, the show, the amount and a status.</p><p>Index show_seats on (show_id, status), because the seat map is built from it. Put the unique key on (show_id, seat_id), which is the guarantee against double booking. Store amounts in paise.</p>",
+  "followups": [
+   "How do you show the seat map quickly for a popular show?"
+  ],
+  "mistakes": [
+   "One table with the seat layout and the status mixed together"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-bookmyshow-07",
+  "q": "How would you handle a very popular show that gets a flood of requests?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "A waiting room: admit a limited number of users at a time into the seat map, and cache the seat map briefly. Keep the hold path uncached and rely on the database constraint for correctness.",
+  "long": "<p>The database can handle many small transactions, but not a stampede where thousands of people refresh the same seat map. A queue lets a fixed number of users in at a time. Those users see the map, hold seats, and pay, and the rest wait.</p><p>Cache the seat map for a second or two, since a slightly old map is acceptable for browsing. Never trust the cache for the hold: the hold is an atomic write to the database, and a stale map just means a failed hold, which the user can retry.</p>",
+  "followups": [
+   "How do you fairly order the queue?"
+  ],
+  "mistakes": [
+   "Caching the seat status as if it were authoritative"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-bookmyshow-08",
+  "q": "How would you find four adjacent free seats for a group?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 6,
+  "short": "Scan each row in seat order, keep a run of available seats, and return the first run of length four. Then hold those seats with the normal all-or-nothing hold.",
+  "long": "<p>For each row, walk the seats in number order and count consecutive available seats. When the count reaches the group size, return that run. A held or booked seat resets the count. This is a linear scan of one row, which is quick for a 300-seat screen.</p><p>The search result is only a suggestion. Between the search and the hold, another user can take a seat, so the hold must be the final check and must fail cleanly. Say that the search can be cached for a short time for the same reason.</p>",
+  "followups": [
+   "How do you prefer seats near the middle of the row?"
+  ],
+  "mistakes": [
+   "Treating the search result as a reservation"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-bookmyshow-09",
+  "q": "How would you add cancellations and refunds?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Cancel changes the booking status, sets the seats back to available, and calls refund. The refund rule (time before the show, fee) is a strategy, so the rule can change without touching the booking code.",
+  "long": "<p>A cancellation is a state change on the booking and on each seat. Mark the booking cancelled, set the seats available, and record the refund amount. The refund amount comes from a policy object: full refund more than a day before the show, partial refund closer to it.</p><p>Do the seat release and the booking status change in one transaction, so a crash cannot leave a cancelled booking with booked seats. Then call the payment provider's refund, and retry it if it fails, using an idempotency key.</p>",
+  "followups": [
+   "What if the refund call fails after the seats are released?"
+  ],
+  "mistakes": [
+   "Releasing seats before the booking status is saved"
+  ],
+  "sources": [
+   {
+    "label": "Strategy",
+    "url": "https://refactoring.guru/design-patterns/strategy",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-bookmyshow-10",
+  "q": "What do you need for payments: a webhook, a callback or a polling loop?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 6,
+  "short": "The provider confirms the payment later by a webhook. Treat the webhook as the source of truth, verify its signature, make the handler idempotent, and keep the hold alive until the result arrives.",
+  "long": "<p>Some payments finish after the user's request returns. The provider sends a webhook, a request to an endpoint you expose, with the result. The handler must verify the signature so a forged request cannot book seats, and it must be idempotent, because providers retry webhooks.</p><p>Until the webhook arrives, the seats are in a pending state. Either extend the hold for a short window, or move them to a pending-payment state that a sweeper resolves: booked on success, released on failure or timeout.</p>",
+  "followups": [
+   "What if the webhook never arrives?"
+  ],
+  "mistakes": [
+   "Trusting the webhook body without verifying its signature"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

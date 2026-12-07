@@ -1,0 +1,238 @@
+[
+ {
+  "id": "hld-ride-hailing-01",
+  "q": "How would you design a ride-sharing app backend like Uber or Lyft?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Separate the location stream from the trip. Drivers ping every few seconds into a sharded in-memory index by grid cell. A rider's request enters a matcher that reads the pickup cell and its neighbours, offers to one driver at a time, and the ride's conditional update decides the winner. Trip state is durable, with events. Push live position to the rider over a WebSocket.",
+  "long": "<p><b>Requirements.</b> Request a ride, match a nearby driver, track the trip, cancel. Out of scope: payments, pricing, ratings, and the routing engine.</p>\n<p><b>Estimates.</b> 1 million drivers sending a position every 4 seconds is 250,000 writes a second. The positions fit in memory on a few machines; the write rate is the constraint. Rides are about 350 requests a second at peak.</p>\n<p><b>Components.</b> A location ingest service updates the cell index. A ride service owns trip state in a durable database. A matcher reads candidates, ranks them by ETA, and sends offers with a timeout. A push gateway streams driver position and state to the rider.</p>\n<p><b>Correctness.</b> One driver per ride is enforced by a conditional UPDATE on the ride row. Trip transitions are validated against a state machine and written as events.</p>",
+  "followups": [
+   "How do you find nearby drivers quickly?",
+   "How do you stop two riders getting one driver?"
+  ],
+  "mistakes": [
+   "One database row per driver updated every ping",
+   "Matching by straight-line distance only"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh system design questions",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Top 30 system design interview questions 2026",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "hld-ride-hailing-02",
+  "q": "Design architecture for a real-time ride-sharing system.",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 5,
+  "short": "Three real-time paths: location ingest into a cell index, a matcher that makes offers, and a push channel that shows the rider the driver moving. Keep trip state in a durable store with events, and the location index in memory and sharded by region. Make each path fail without taking the others down.",
+  "long": "<p><b>Real-time means three things.</b> Location every few seconds from each driver, low-latency offers to drivers, and live position pushed to riders.</p>\n<p><b>Architecture.</b> A gateway accepts driver pings and ride requests. Ingest writes positions to a regional in-memory cell index. The matcher reads the index and ETA service, then offers. Riders hold a WebSocket to a push gateway that receives state events from a bus.</p>\n<p><b>Isolation.</b> If the push gateway fails, trips still run and the rider app reconnects and re-reads state. If ingest lags, positions are stale but matching uses a freshness filter. If matching is slow, requests queue rather than fail.</p>\n<p><b>Regions.</b> Shard by city. Each city's index, matcher and trips live in one region, so most requests never cross regions.</p>",
+  "followups": [
+   "What do you put in memory and what in the database?",
+   "How does a rider see the driver move?"
+  ],
+  "mistakes": [
+   "Putting all real-time traffic through one service"
+  ],
+  "sources": [
+   {
+    "label": "Design architecture for real-time ride-sharing system",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-ride-hailing-03",
+  "q": "Design a ride scheduler.",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 9,
+  "short": "Store a scheduled ride with its future pickup time as a job. Shortly before pickup, a worker wakes it, runs matching, and assigns a driver, so driver supply is not held for hours. Handle reschedules and cancellations by updating the job, and make the wake-up idempotent so a restarted worker does not double-book.",
+  "long": "<p><b>Model.</b> A scheduled ride is a record with pickup time, locations and state SCHEDULED. A scheduler scans or receives jobs whose wake time is near.</p>\n<p><b>Timing.</b> Run matching a few minutes before pickup, not at booking time. Booking early would hold a driver for hours.</p>\n<p><b>Idempotency.</b> The wake-up checks the state is still SCHEDULED and moves it to MATCHING with a conditional update, the same pattern as normal matching. A restarted worker that finds the ride already matching does nothing.</p>\n<p><b>Changes.</b> Reschedule and cancel update the record and the job's wake time. Cancelled jobs are skipped on wake-up.</p>",
+  "followups": [
+   "What if no driver is free at the wake-up time?",
+   "How do you scale the scheduler?"
+  ],
+  "mistakes": [
+   "Matching at booking time, which ties up drivers"
+  ],
+  "sources": [
+   {
+    "label": "Design a Ride Scheduler",
+    "url": "https://prachub.com/interview-questions/design-a-ride-scheduler",
+    "company": "Waymo",
+    "year": null,
+    "reported": true
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-ride-hailing-04",
+  "q": "How do you make sure two riders are never matched to the same driver?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Make the assignment a single conditional write on the ride: set the driver only if the ride is still matching. Exactly one of two competing accepts updates a row. Offer to one driver at a time, and keep a short driver lock so a busy driver gets no second offer. The database decides, not the timing of the requests.",
+  "long": "<p><b>The race.</b> Two matchers pick the same driver for two rides. Or the same ride is accepted twice after a retry.</p>\n<p><b>Atomic step.</b> UPDATE rides SET driver_id = ?, state = 'ASSIGNED' WHERE ride_id = ? AND state = 'MATCHING'. The row count tells you if you won. Read-then-write races.</p>\n<p><b>Driver lock.</b> A key with a TTL in a fast store prevents offering a driver who is already holding an offer. It is an optimisation; the ride write is the guarantee.</p>\n<p><b>Retries.</b> An idempotency key on the accept call returns the same answer to a retried request.</p>",
+  "followups": [
+   "What if the database is partitioned?",
+   "Why not lock the driver row instead?"
+  ],
+  "mistakes": [
+   "Checking availability in application code, then writing"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-ride-hailing-05",
+  "q": "A million drivers send their location every four seconds. How do you store and query that?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 6,
+  "short": "That is about 250,000 writes a second, but the data is small: about 100 MB. Keep positions in memory, indexed by grid cell (S2 or H3), sharded by city. Query the pickup cell and its neighbours, filter by last-seen time, and let a missed ping heal on the next one. Do not write each ping to a durable database.",
+  "long": "<p><b>Size versus rate.</b> A million drivers at 100 bytes is 100 MB, which fits in memory. The pain is the write rate, so the design goal is to make each update a cheap in-memory move.</p>\n<p><b>Cell index.</b> Each ping computes a cell ID and moves the driver from the old cell to the new one. A query reads a cell and its neighbours.</p>\n<p><b>Freshness.</b> Store the last-seen time. Drivers with no ping for about 30 seconds are filtered out.</p>\n<p><b>Sharding.</b> Shard by city so each shard holds a bounded number of drivers.</p>\n<p><b>Durability.</b> Positions are not durable, by design. A node loss costs a few seconds until the next ping. Trip state is durable.</p>",
+  "followups": [
+   "S2 or H3: which would you use?",
+   "What if one node fails?"
+  ],
+  "mistakes": [
+   "Writing every ping to a relational table",
+   "Treating a stale position as a fact"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-ride-hailing-06",
+  "q": "How does a rider see the driver's car moving on the map?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 5,
+  "short": "The rider app keeps a WebSocket open to a push gateway. The driver's position is sent to the gateway while a trip is active, at a set rate, and the gateway forwards it to the right rider. If the connection drops, the app reconnects and reads the latest state. Polling every few seconds is a simpler fallback.",
+  "long": "<p><b>Channel.</b> A persistent connection (WebSocket, RFC 6455) allows the server to push without the rider polling. It suits a stream of small updates.</p>\n<p><b>Routing.</b> A trip record says which rider is watching which driver. The gateway subscribes the rider's connection to the trip's events and forwards location and state.</p>\n<p><b>Rate.</b> Send the position every few seconds, not every ping, and smooth it on the client. Sending more is wasted battery and bandwidth.</p>\n<p><b>Failure.</b> On disconnect, the app reconnects and re-reads trip state, so the rider never sees a stale view for longer than the reconnect takes.</p>\n<p><b>Fallback.</b> Polling a read endpoint every few seconds is simpler to build and works behind strict networks.</p>",
+  "followups": [
+   "WebSocket or server-sent events?",
+   "How many connections can one gateway hold?"
+  ],
+  "mistakes": [
+   "Forwarding every raw ping to every rider"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-ride-hailing-07",
+  "q": "Why not keep one SQL row per driver and update it every ping?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 8,
+  "short": "At a quarter of a million updates a second, the row locks, index updates and write-ahead logging of a relational database become the bottleneck, and most of that work is for data that goes stale in seconds. Keep positions in a memory index. Use SQL for trips, where durability and transactions matter.",
+  "long": "<p><b>Rate.</b> 250,000 writes a second is far above what one relational primary sustains for row updates with indexes. Sharding helps but adds complexity for data you do not need to keep.</p>\n<p><b>Value.</b> A position older than a few seconds is wrong. Paying for durable, replicated writes on it is waste.</p>\n<p><b>Where SQL still fits.</b> Trips, payments and audit events: durable, transactional, queryable. The design separates them on purpose.</p>\n<p><b>Middle option.</b> A key-value or geo store like Redis GEO gives radius search with fast writes, and suits a mid-sized system.</p>",
+  "followups": [
+   "When would a SQL table be enough?",
+   "What about Redis GEO?"
+  ],
+  "mistakes": [
+   "Choosing the database by familiarity instead of the write pattern"
+  ],
+  "sources": [
+   {
+    "label": "Redis GEOADD command reference",
+    "url": "https://redis.io/docs/latest/commands/geoadd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-ride-hailing-08",
+  "q": "A driver's phone loses signal in the middle of a trip. What does the system do?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "The trip stays in progress with its last known position. Nothing is cancelled automatically. The rider sees the position's age, not a fake live dot. When the driver's app reconnects, it resumes and sends the current state. Only a long gap triggers a review or support action.",
+  "long": "<p><b>State is server-side.</b> The trip is a durable record with events. A dropped phone does not change it.</p>\n<p><b>Position.</b> The last known position is kept with its timestamp. The rider app shows \"last updated 40 seconds ago\" rather than a moving car that is not moving.</p>\n<p><b>Driver app.</b> It queues pending state changes (arrived, started) and sends them on reconnect. The server validates each transition, so a late message cannot move the trip backwards.</p>\n<p><b>When to act.</b> A long silence during an active trip raises an alert for support, but the trip is not cancelled automatically. Automatic cancel would hurt a rider who is in the car.</p>\n<p><b>What to log.</b> Gaps in pings, reconnect time and state transitions, so disputes can be answered.</p>",
+  "followups": [
+   "When would you cancel the trip?",
+   "How do you pay the driver if the trip record is incomplete?"
+  ],
+  "mistakes": [
+   "Auto-cancelling a trip in progress on a short gap"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-ride-hailing-09",
+  "q": "How would you add surge pricing to a ride-hailing system?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 9,
+  "short": "Count riders requesting and available drivers in each cell over a short window. Where demand exceeds supply, raise a multiplier for that cell, smoothed over time so it does not jump. Show the multiplier to the rider before they confirm, and lock the price at confirmation.",
+  "long": "<p><b>Signals.</b> Demand is requests per cell in the last few minutes. Supply is available drivers per cell. The ratio drives the multiplier.</p>\n<p><b>Computation.</b> A stream job or a periodic task reads the counts per cell and writes a multiplier to a cache keyed by cell. The price service reads it at quote time.</p>\n<p><b>Smoothing.</b> Cap the rate of change and set a maximum multiplier, so prices do not swing and riders trust the quote.</p>\n<p><b>Lock.</b> The quote carries an ID with its price and an expiry. Confirmation uses that price, so a rider is not charged more between seeing the quote and booking.</p>\n<p><b>Rules.</b> Regulators and product teams set caps. Say so; the algorithm is the easy part.</p>",
+  "followups": [
+   "How do you handle a zone boundary?",
+   "What if the counts are stale?"
+  ],
+  "mistakes": [
+   "Changing the price on the rider after they confirm"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-ride-hailing-10",
+  "q": "Straight-line distance or road ETA for choosing a driver? And geohash, H3 or quadtree for the index?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use straight-line distance as a cheap first filter, then rank the best few candidates by road ETA from a routing service, since rivers and one-way roads change the real drive. For the index, geohash, S2 and H3 all give cell IDs; H3 hexagons have equal-distance neighbours, which simplifies the neighbour search.",
+  "long": "<p><b>Distance versus ETA.</b> Two drivers 1 km away in a straight line can be 1 km and 6 km by road. Matching on straight-line alone picks the wrong driver often.</p>\n<p><b>Two stages.</b> Stage one: cell lookup and straight-line filter to a few dozen candidates. Stage two: ETA for the top candidates, which costs a routing call each, so keep the list short.</p>\n<p><b>Index choices.</b> Geohash gives rectangular cells with a prefix property. S2 cuts the sphere into a hierarchy of squares. H3 uses hexagons, whose neighbours are all at the same distance, so a ring of neighbours is more even.</p>\n<p><b>Quadtree.</b> A tree that splits dense areas more finely; good when density varies a lot, at the cost of a more complex index.</p>\n<p><b>Say it.</b> Pick one, state the resolution you need for dense cities, and move on.</p>",
+  "followups": [
+   "Why do hexagons help the neighbour search?",
+   "How do you cache ETAs?"
+  ],
+  "mistakes": [
+   "Calling the routing service for every driver in the city"
+  ],
+  "sources": [
+   {
+    "label": "H3: Uber's Hexagonal Hierarchical Spatial Index",
+    "url": "https://www.uber.com/blog/h3/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "S2 Geometry Library",
+    "url": "https://s2geometry.io/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ }
+]

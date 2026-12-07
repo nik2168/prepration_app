@@ -1,0 +1,228 @@
+[
+ {
+  "id": "os-processes-01",
+  "q": "What is the difference between a process and a thread?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 0,
+  "short": "A process is an isolated program instance with its own address space and resources. A thread is a unit of execution inside a process; threads share the process's memory but have their own stack and registers.",
+  "long": "<p>A <b>process</b> is a running program with its own virtual address space, file descriptors and PID. The OS keeps processes apart, so a crash or bad pointer in one does not corrupt another.</p><p>A <b>thread</b> is one flow of execution inside a process. Threads of the same process share heap memory, global variables and open files. Each thread has a private stack and its own saved registers and program counter.</p><p>The consequences matter in an interview. Sharing is cheap but risky: two threads can race on the same object, which needs locks. Processes are safer and cost more to create, and they talk through IPC (pipes, sockets, shared memory). On Linux a thread is created with <code>clone()</code> and shares the address space, so the kernel schedules threads and processes with the same machinery.</p>",
+  "followups": [
+   "Which one would you use for a crash-prone plugin?",
+   "Can two threads of one process see the same variable?"
+  ],
+  "mistakes": [
+   "Saying threads are lighter processes without mentioning shared memory",
+   "Forgetting that each thread has its own stack"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-processes-02",
+  "q": "What is a context switch, and why does it cost performance?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "The OS saves the registers and program counter of the running thread and loads another's. The direct cost is about microseconds, but caches and TLB entries go cold, so the real cost is higher under frequent switching.",
+  "long": "<p>A <b>context switch</b> happens when the kernel stops one thread on a core and starts another. It has four steps: a trigger (timer interrupt, a blocking call, or a higher-priority thread becoming ready), saving the running thread's registers and program counter into its kernel record, choosing the next thread, and loading that thread's saved state.</p><p>The direct work is small, roughly 1 to 10 microseconds on modern hardware, and varies with the CPU and load. The indirect cost is bigger. The new thread finds its data out of the CPU cache, and switching between processes also changes the address space, so TLB entries may need flushing or refilling. Those misses slow the next few hundred microseconds of work.</p><p>In practice, many threads that wake up constantly, or a thread-per-request design under load, show high context switch rates (the <code>cs</code> column in <code>vmstat</code>). Fix it with fewer, busier threads, a bounded pool, or async I/O.</p>",
+  "followups": [
+   "What triggers a context switch?",
+   "Is a thread switch cheaper than a process switch?"
+  ],
+  "mistakes": [
+   "Quoting a single exact number as universal",
+   "Ignoring the cache cost"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-processes-03",
+  "q": "What is multithreading and multiprocessing in Python?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Multithreading runs several threads in one process; multiprocessing runs several processes, each with its own interpreter. Because of the GIL, threads do not run Python code in parallel, so CPU-heavy work uses processes.",
+  "long": "<p><b>Multithreading</b> (<code>threading</code>) starts several threads in one interpreter. They share memory, which is quick but needs locks. Threads are good when most of the time is spent waiting: network calls, disk reads or database queries.</p><p><b>Multiprocessing</b> (<code>multiprocessing</code>) starts separate processes. Each has its own interpreter and memory, so they can run on different cores at the same time. The cost is startup time and the data you must pass between them (pickled objects through pipes or queues).</p><p>The key point is the global interpreter lock (GIL) in standard CPython: only one thread runs Python bytecode at a time. So four threads doing arithmetic take about as long as one. Python 3.13 added an experimental free-threaded build that removes the GIL, but it is opt-in.</p>",
+  "followups": [
+   "Why does multiprocessing not share a list the way threads do?",
+   "What is the GIL, and when is it released?"
+  ],
+  "mistakes": [
+   "Saying Python threads never run concurrently (they do interleave for I/O)",
+   "Recommending threads for CPU-bound work"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "os-processes-04",
+  "q": "When would you use asyncio vs threading vs multiprocessing?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use asyncio for many I/O waits on one thread, threads for blocking I/O libraries, and multiprocessing for CPU-bound work that must use several cores. Pick by whether the work waits or computes.",
+  "long": "<p>Start with the question: is the work <b>waiting</b> or <b>computing</b>?</p><ul><li><b>Waiting on network or disk</b> with thousands of connections: <code>asyncio</code>. One thread runs many coroutines that yield at each await. Library support must be async (httpx, asyncpg, aiokafka).</li><li><b>Waiting with a blocking library</b> (an old database driver, a file read): <code>threading</code> or <code>ThreadPoolExecutor</code>. Threads release the GIL while waiting.</li><li><b>Computing</b> (image resizing, parsing, model inference on CPU): <code>multiprocessing</code> or <code>ProcessPoolExecutor</code>. Each process gets its own GIL, so cores work in parallel.</li></ul><p>A real service often mixes them: an async web server hands CPU work to a process pool and blocking calls to a thread pool. Mention the cost of each: async needs non-blocking code all the way down (one blocking call stalls every task); threads need locks; processes need serialisation and more memory.</p>",
+  "followups": [
+   "What happens to asyncio if one task calls time.sleep?",
+   "How do you share data between processes?"
+  ],
+  "mistakes": [
+   "Using asyncio for CPU work, which blocks the whole loop",
+   "Starting one thread per request"
+  ],
+  "sources": [
+   {
+    "label": "techinterview.org: Python interview questions 2025",
+    "url": "https://www.techinterview.org/post/3233474450/python-interview-questions-2025-generators-decorators-async-await-type-hints-dataclasses-concurrency-gil-memory-management/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "os-processes-05",
+  "q": "My CPU-bound Python script uses 4 threads and is no faster than 1. Why?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "The global interpreter lock lets only one thread run Python bytecode at a time on standard CPython. Use a process pool so each worker has its own interpreter and core, or move the hot loop into a C extension that releases the GIL.",
+  "long": "<p>Check first that the work really is CPU-bound: look at CPU usage in <code>top -H</code>. If each thread shows well under 100 percent and the process total stays near 100 percent of one core, the GIL is the limit.</p><p>Fix options, in order of effort:</p><ol><li>Switch to <code>concurrent.futures.ProcessPoolExecutor</code>. The arguments are pickled, so keep them small.</li><li>Move the hot loop into NumPy or another extension that releases the GIL during heavy work.</li><li>Use a free-threaded CPython build (3.13 or newer, opt-in), after testing your libraries.</li></ol><pre><code class=\"py\">from concurrent.futures import ProcessPoolExecutor\n\ndef score(n):\n    return sum(i * i for i in range(n))\n\nif __name__ == \"__main__\":\n    with ProcessPoolExecutor(max_workers=4) as pool:\n        print(list(pool.map(score, [10**6] * 4))[0])\n</code></pre><p>Also check: does each thread do a little work and wait on a lock? Lock contention can make threads slower than one.</p>",
+  "followups": [
+   "How do you measure whether the GIL is the bottleneck?",
+   "What is the cost of passing big objects to a process pool?"
+  ],
+  "mistakes": [
+   "Adding more threads as the fix",
+   "Not measuring CPU per thread before changing code"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-processes-06",
+  "q": "Design a worker pool that resizes uploaded images. How many workers, and of which kind?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Use a bounded process pool sized near the core count, fed by a queue, because resizing is CPU work. Add a separate queue for backpressure and retries, and watch queue depth and worker utilisation to tune the size.",
+  "long": "<p><b>Requirements.</b> Uploads arrive at some rate; each resize takes some CPU time; the API must not block while resizing; a burst must not crash the box.</p><p><b>Design.</b> The API accepts the upload, stores the original in object storage and pushes a job onto a queue. A pool of worker processes takes jobs off the queue, resizes, and writes results back. Processes, not threads, because resizing is CPU-bound and the GIL would serialise the work.</p><p><b>Sizing.</b> Start with workers equal to the number of cores on the worker machine, leaving one core for the OS. Scale out by adding machines, not by adding processes past the core count, which only adds context switching.</p><p><b>Bounds.</b> The queue has a maximum length. When it is full, the API returns 503 or slows the client, so memory cannot grow without limit. Each job has a timeout so one bad image cannot hold a worker forever.</p><p><b>Operations.</b> Track queue depth, job latency (p50 and p99), and failures. A worker that dies is restarted by the supervisor, and the job is retried with a limit.</p>",
+  "followups": [
+   "What if one huge image blocks a worker for minutes?",
+   "How would you scale this across 20 machines?"
+  ],
+  "mistakes": [
+   "Unbounded queue that hides an outage",
+   "Threads for CPU work",
+   "No timeout per job"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-processes-07",
+  "q": "Write a parallel sum of a large list using all cores.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Split the list into chunks, give one chunk per process with ProcessPoolExecutor, and add the partial sums. Guard the entry point with if __name__ == '__main__' so child processes do not re-run it.",
+  "long": "<p>Split the input into roughly equal chunks, one per worker. Each process sums its chunk and returns one number, so the data sent back is tiny. The <code>if __name__</code> guard is required on Windows and macOS, where workers start with the <code>spawn</code> method and re-import the module.</p><pre><code class=\"py\">from concurrent.futures import ProcessPoolExecutor\nimport os\n\ndef chunk_sum(chunk):\n    return sum(chunk)\n\ndef parallel_sum(nums, workers=None):\n    workers = workers or os.cpu_count()\n    size = max(1, len(nums) // workers)\n    chunks = [nums[i:i + size] for i in range(0, len(nums), size)]\n    with ProcessPoolExecutor(max_workers=workers) as pool:\n        return sum(pool.map(chunk_sum, chunks))\n\nif __name__ == \"__main__\":\n    print(parallel_sum(list(range(1_000_000))))\n</code></pre><p>Output: <code>499999500000</code>. Mention the trade-off: for small lists, the process startup costs more than the sum saves. Measure before you claim a speed-up.</p>",
+  "followups": [
+   "Why return one number per chunk instead of the whole list?",
+   "What changes if you use threads here?"
+  ],
+  "mistakes": [
+   "Forgetting the __main__ guard",
+   "Sending the whole list to each process"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-processes-08",
+  "q": "A server with 200 threads is slow while the CPU is only 30 percent busy. What do you check?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Check where threads wait: lock contention, a slow database or downstream call, or a pool that is too small. Look at thread states, context switch rate and connection pool wait times before adding CPU.",
+  "long": "<p>Low CPU with slow requests means the threads are <b>waiting</b>, not computing. Work through the list:</p><ol><li><b>Thread states.</b> Dump the stacks (<code>py-spy dump</code> for Python, <code>jstack</code> for Java). Many threads blocked on the same lock point to contention. Many threads blocked on a socket read point to a slow downstream.</li><li><b>Pools.</b> A database connection pool with 10 connections and 200 threads means 190 threads queue for a connection. The fix is a bigger pool only if the database can take it.</li><li><b>Context switches.</b> Check <code>vmstat</code> (<code>cs</code> column). A very high rate with low CPU suggests too many threads thrashing on locks.</li><li><b>Memory.</b> 200 thread stacks reserve address space, and a leak in one thread shows as growing RSS.</li></ol><p>Fix by shrinking the thread count, adding a timeout on the downstream call, using async I/O for the waiting part, or fixing the slow query. Adding threads usually makes it worse.</p>",
+  "followups": [
+   "How would you confirm it is the database and not the lock?",
+   "When would a bigger thread pool help?"
+  ],
+  "mistakes": [
+   "Adding more threads to fix a waiting problem",
+   "Looking only at CPU graphs"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-processes-09",
+  "q": "Why does a change made in a child process not show up in the parent?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "A child process has its own address space. After fork or spawn, it gets a copy of the data, so its writes stay in its own memory. Share data on purpose with pipes, queues or shared memory.",
+  "long": "<p>Each process has its own virtual address space. When a child starts, it gets its own copy of the parent's variables. On Linux, <code>fork</code> copies page tables and shares the physical pages until one side writes (copy-on-write). The write creates a private copy, so the parent does not see it. On macOS and Windows, the default start method is <code>spawn</code>, which starts a fresh interpreter and re-imports the module, so the child begins with the module's initial values.</p><p>Threads behave differently because they share the process's address space. To send results from a child, return them through a <code>Queue</code>, a <code>Pipe</code>, or a <code>multiprocessing.Value</code> or shared memory block when you really need a shared counter. Each option has a cost in copying or locking.</p>",
+  "followups": [
+   "What is copy-on-write?",
+   "How do you share a large NumPy array between processes cheaply?"
+  ],
+  "mistakes": [
+   "Expecting a global list to change across processes",
+   "Assuming spawn and fork behave the same"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-processes-10",
+  "q": "Why can forking a process that already has threads cause a deadlock?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 7,
+  "short": "fork copies only the calling thread into the child. If another thread held a lock at that moment, the child has the lock marked as held but no thread to release it. The fix is to fork before starting threads, or use spawn or forkserver.",
+  "long": "<p><code>fork()</code> duplicates the process memory, including every lock's state, but only the thread that called fork exists in the child. If thread B holds a lock (for example, the malloc lock or a logging lock) when thread A calls fork, the child gets a copy where that lock is held. Nobody in the child will ever release it, so the first code that needs the lock hangs.</p><p>This is why the POSIX rules say that only async-signal-safe functions are safe between fork and exec, and why Python 3.12 and later warn when you fork a process that has threads. The fixes:</p><ul><li>Start worker processes before you start threads.</li><li>Use <code>multiprocessing</code> with the <code>spawn</code> or <code>forkserver</code> method, which start a clean interpreter.</li><li>Call <code>exec</code> right after fork, when that is all you need.</li></ul>",
+  "followups": [
+   "What is the difference between fork and exec?",
+   "Why does spawn avoid this problem?"
+  ],
+  "mistakes": [
+   "Calling fork inside a library that starts its own threads",
+   "Assuming the child sees a consistent memory state"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "os-processes-11",
+  "q": "What is round-robin scheduling, and what does the time slice do to waiting time?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Round-robin gives each runnable thread a fixed time slice and then moves it to the back of the queue. It is fair and responsive, but a small slice means more context switches, and a long slice makes it behave like first-come-first-served.",
+  "long": "<p>Round-robin (RR) keeps the runnable threads in a queue. The scheduler runs the head of the queue for one quantum, then moves it to the back if it is unfinished. Every thread gets a turn, so no thread starves.</p><p>The quantum is the trade-off. A small quantum (say 1 ms) gives short jobs fast responses, but the number of context switches grows and the overhead rises. A very large quantum makes RR behave like first-come-first-served, where a long job blocks short ones. Modern general-purpose schedulers (Linux CFS, then EEVDF) use fairness based on CPU time used rather than a fixed slice, and they give waking threads a quick turn.</p><p>In a worked example with a 2 ms quantum, three jobs of 5, 3 and 8 ms arriving at 0, 1 and 2 ms finish at 12, 9 and 16 ms, with an average wait of 6 ms. Expect the interviewer to ask you to draw the queue at each step.</p>",
+  "followups": [
+   "What is the average wait with shortest-job-first?",
+   "How does Linux decide which thread to run next?"
+  ],
+  "mistakes": [
+   "Saying round-robin minimises average wait (it does not)",
+   "Forgetting the context switch cost of small slices"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

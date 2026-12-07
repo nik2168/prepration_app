@@ -1,0 +1,269 @@
+<p class="key">Interviewers check that you understand how a FastAPI request moves from type hints to validated input, to a dependency, to your code, and back out as validated JSON. Expect questions on Pydantic models, <b>Depends</b> for dependency injection, status codes and errors, and why a sync or async endpoint behaves differently. Production questions are on the next page, FastAPI in production.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a hotel front desk with a checklist. Before a guest reaches a room, the clerk checks the booking form, makes sure the ID is valid, and fetches the key card the guest needs. FastAPI does the same for each HTTP request: it reads your type hints, checks the incoming data, prepares the dependencies your endpoint needs, runs your function, and turns the result into JSON. You write the room; FastAPI runs the desk.</div>
+<div class="def"><b>Definition</b> FastAPI is a Python web framework for building APIs. It uses standard type hints to declare request parameters and bodies, uses Pydantic to validate them, uses dependency injection to provide shared resources, and generates OpenAPI docs automatically. It runs on Starlette (routing and ASGI) and is served by an ASGI server such as Uvicorn.</div>
+<ul>
+<li><b>Type hints are the contract.</b> <code>item_id: int</code> in a path means FastAPI converts the value to int and returns 422 if it cannot.</li>
+<li><b>Pydantic models validate bodies.</b> A class with typed fields and constraints (min_length, gt) rejects bad input before your code runs.</li>
+<li><b>Depends() injects shared things</b> such as a database session, the current user or settings, and reuses them within a request.</li>
+<li><b>Errors are JSON.</b> Validation failures return 422 with a list of problems. Your own errors use HTTPException.</li>
+<li><b>Docs come free.</b> The app serves interactive docs at <b>/docs</b> and the OpenAPI schema at <b>/openapi.json</b>.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Path and query parameters</h3><p>Names in the URL path (<b>/items/{id}</b>) and in the query string (<b>?limit=10</b>). Any function argument that is not a body model is read from the path or query, depending on whether the name appears in the path.</p></div>
+<div><h3>Request body</h3><p>A parameter typed with a Pydantic model. FastAPI reads the JSON body, validates it, and hands you a model instance with real Python types.</p></div>
+<div><h3>Response model</h3><p>A declared output shape (<b>response_model</b>). FastAPI filters fields you did not declare, so an internal field such as a password hash never leaks.</p></div>
+<div><h3>Dependency</h3><p>A function you pass to <b>Depends()</b>. FastAPI calls it, passes its result to your endpoint, and caches the result for the rest of the request.</p></div>
+<div><h3>Status codes and errors</h3><p>Set the success code with <b>status_code=201</b>. Raise <b>HTTPException(404)</b> for your own errors. Validation problems are always 422.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Request -> Router: match path and method
+Router -> Validation: parse params and body
+Validation -> Dependencies: run Depends() functions
+Dependencies -> Endpoint: call your function
+Endpoint -> Response model: filter and serialise
+Response model -> Client: JSON + status code
+Validation --> Client: 422 on bad input
+@hi Validation
+</pre><figcaption>Figure. Validation happens before your code. A bad request never reaches the endpoint.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Routing.</b> The decorator <code>@app.post("/items")</code> registers the function for one method and path. Starlette matches the request to it.</li>
+<li><b>Parameter extraction.</b> FastAPI reads each parameter: path, query, header, cookie, or body. Each one is converted to the hinted type.</li>
+<li><b>Validation.</b> Pydantic checks the body model and the scalar parameters. If anything fails, FastAPI returns 422 with a list of errors (location, message, type). Your code does not run.</li>
+<li><b>Dependencies.</b> Each <code>Depends()</code> function runs, from the inside out. Its result is cached for this request, so a database session used by three dependencies is created once.</li>
+<li><b>Your function runs.</b> It returns a Python object, a dict or a Pydantic model.</li>
+<li><b>Serialisation.</b> If <code>response_model</code> is set, FastAPI validates and filters the output to that shape, then encodes it as JSON with the status code you chose.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, FastAPI, Dependency, Endpoint
+Client -> FastAPI: POST /items (JSON)
+FastAPI -> FastAPI: validate body with Pydantic
+FastAPI -> Dependency: get_db()
+Dependency --> FastAPI: session
+FastAPI -> Endpoint: create_item(body, db)
+Endpoint --> FastAPI: ItemOut
+FastAPI --> Client: 201 + JSON
+</pre><figcaption>Figure. One request, from validation through the dependency to the response.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>Parameters with Annotated.</b> Current FastAPI style puts the metadata in <code>Annotated</code>, so the same type can be reused: <code>limit: Annotated[int, Query(ge=1, le=100)] = 20</code>. The older style, <code>limit: int = Query(20)</code>, still works, but the Annotated form is clearer and keeps the type hint clean.</p>
+<p><b>Startup and shutdown with lifespan.</b> Work that should happen once per process (creating a connection pool, loading a model) goes in a lifespan function. It replaces the older on_startup and on_shutdown hooks.</p>
+<pre><code class="py">from contextlib import asynccontextmanager
+from fastapi import FastAPI
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.pool = await make_pool()   # once per process, at startup
+    yield                                # the app serves requests here
+    await app.state.pool.close()         # once per process, at shutdown
+
+app = FastAPI(lifespan=lifespan)</code></pre>
+<p>Each worker process runs its own lifespan. With four workers you get four pools, which matters when you size database connections.</p>
+<p><b>Where each value comes from.</b> FastAPI picks the source from the name and type, unless you say otherwise.</p>
+<table>
+<thead><tr><th>Source</th><th>How it is declared</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Path</td><td>Name appears in the route</td><td><code>/items/{item_id}</code></td></tr>
+<tr><td>Query</td><td>Scalar, not in the path</td><td><code>?limit=10</code></td></tr>
+<tr><td>Body</td><td>Pydantic model</td><td>JSON object</td></tr>
+<tr><td>Header or cookie</td><td>Explicit Header() or Cookie()</td><td><code>X-Request-ID</code></td></tr>
+</tbody>
+</table>
+
+<h2>Hands-on</h2>
+<p>A small items API with a Pydantic input model, an output model, a dependency and a 404. The dictionary stands in for a database.</p>
+<pre><code class="py">from fastapi import Depends, FastAPI, HTTPException, status
+from pydantic import BaseModel, Field
+
+app = FastAPI()
+
+class ItemIn(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    price_paise: int = Field(gt=0)
+
+class ItemOut(BaseModel):
+    id: int
+    name: str
+    price_paise: int
+
+DB: dict[int, ItemOut] = {}   # in-memory stand-in for a database
+
+def get_db() -> dict[int, ItemOut]:
+    return DB
+
+@app.post("/items", status_code=status.HTTP_201_CREATED,
+          response_model=ItemOut)
+def create_item(body: ItemIn,
+                db: dict[int, ItemOut] = Depends(get_db)) -&gt; ItemOut:
+    item = ItemOut(id=len(db) + 1, **body.model_dump())
+    db[item.id] = item
+    return item
+
+@app.get("/items/{item_id}", response_model=ItemOut)
+def read_item(item_id: int,
+              db: dict[int, ItemOut] = Depends(get_db)) -&gt; ItemOut:
+    if item_id not in db:
+        raise HTTPException(status_code=404, detail="item not found")
+    return db[item_id]</code></pre>
+<p>Run it, then try it from the terminal:</p>
+<pre><code class="sh">fastapi dev main.py          # development server with reload
+
+curl -s -X POST localhost:8000/items \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Dosa","price_paise":4900}'
+# {"id":1,"name":"Dosa","price_paise":4900}
+
+curl -s localhost:8000/items/9
+# {"detail":"item not found"}      (HTTP 404)
+
+curl -s -X POST localhost:8000/items \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price_paise":0}'
+# {"detail":[{"type":"string_too_short", "loc":["body","name"], ...},
+#             {"type":"greater_than", "loc":["body","price_paise"], ...}]}
+#                                                 (HTTP 422)</code></pre>
+<p>A test with the built-in test client (it needs the httpx package). Dependencies can be replaced in tests with <code>app.dependency_overrides</code>; here the test simply resets the store.</p>
+<pre><code class="py">from fastapi.testclient import TestClient
+from main import app, DB
+
+client = TestClient(app)
+
+def test_create_then_read():
+    DB.clear()
+    r = client.post("/items", json={"name": "Chai", "price_paise": 1500})
+    assert r.status_code == 201
+    item_id = r.json()["id"]
+    got = client.get(f"/items/{item_id}")
+    assert got.json()["name"] == "Chai"</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app
+tier Edge: Load balancer, API gateway
+tier Services: FastAPI app, Background worker
+tier Data: PostgreSQL, Redis
+Web app -> Load balancer: HTTPS
+Mobile app -> Load balancer: HTTPS
+Load balancer -> FastAPI app: HTTP
+FastAPI app -> PostgreSQL: SQL via pool
+FastAPI app -> Redis: cache
+FastAPI app -> Background worker: enqueue job
+</pre><figcaption>Figure. FastAPI sits behind a load balancer; it talks to the database and the cache, and hands slow work to a worker.</figcaption></figure>
+
+<p><b>How it scales.</b> Run several worker processes, each with its own event loop, behind a load balancer. The app itself is stateless: keep sessions and caches in PostgreSQL or Redis, not in a Python global, so any worker can serve any request.</p>
+<p><b>How it fails.</b></p>
+<ul>
+<li>A slow database query holds a request open. Set statement and client timeouts.</li>
+<li>A <code>def</code> endpoint runs in a thread pool. If the pool fills, requests queue behind it.</li>
+<li>Each worker opens its own connection pool. Ten workers with a pool of 20 means 200 database connections.</li>
+<li>A deploy restarts workers mid-request. Use graceful shutdown with a timeout.</li>
+</ul>
+<p><b>How you monitor it.</b> Count requests and errors per route and status code, measure p95 and p99 latency, log each request with a request ID, and watch the database pool wait time and the 5xx rate after each deploy.</p>
+
+<p class="eq"><span>422</span> = validation failed, the endpoint never ran</p>
+<p class="eq"><span>201</span> = created, use it for POST that makes a resource</p>
+<p class="eq"><span>Pydantic v2</span> = the version FastAPI uses since 0.100.0</p>
+<p><span class="fx">Validation runs before your endpoint. Dependencies are cached per request.</span></p>
+
+<h2>Design it</h2>
+<p>Keep the HTTP layer thin. Routers parse and return; a service holds the rules; a repository talks to the database. Dependencies connect the layers, so tests can swap the database.</p>
+<figure class="dg" data-type="class"><pre>
+class ItemRouter
+  + create(body: ItemIn): ItemOut
+  + read(item_id: int): ItemOut
+class ItemService
+  + create(data: ItemIn): ItemOut
+  + get(item_id: int): ItemOut
+interface ItemRepo
+  + add(item: ItemOut)
+  + get(item_id: int): ItemOut
+ItemRouter ..> ItemService : uses
+ItemService o-- ItemRepo : persists via
+</pre><figcaption>Figure. Routes depend on a service; the service depends on a repository interface.</figcaption></figure>
+<pre><code class="py">from typing import Annotated
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
+
+class ItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)   # read ORM objects
+    id: int
+    name: str
+    price_paise: int
+
+def get_service() -&gt; "ItemService":
+    return ItemService(ItemRepo())   # wired once; replaced in tests
+
+router = APIRouter(prefix="/items", tags=["items"])
+
+@router.get("/{item_id}", response_model=ItemOut)
+def read(item_id: int,
+         svc: Annotated["ItemService", Depends(get_service)]):
+    item = svc.get(item_id)
+    if item is None:
+        raise HTTPException(404, "item not found")
+    return item</code></pre>
+
+<h3>Going deeper</h3>
+<p><b>Reusable type aliases.</b> Teams often name the dependency once, for example <code>ItemSvc = Annotated[ItemService, Depends(get_service)]</code>, then write <code>svc: ItemSvc</code> in every route. The wiring lives in one line, and the route signature stays short.</p>
+<p><b>Dependencies can depend on dependencies.</b> A <code>get_current_user</code> dependency can take <code>db</code> as its own dependency. FastAPI runs <code>get_db</code> once per request and shares the session with both the user lookup and the endpoint, so you do not pass sessions around by hand.</p>
+<p><b>Validation beyond fields.</b> When a rule spans fields (end date after start date), put it in a Pydantic model validator, not in the endpoint. The model is then checked everywhere it is used, and the 422 error names the problem in the same format as the others.</p>
+<p><b>Sync and async dependencies.</b> A dependency follows the same rule as an endpoint. An <code>async def</code> dependency runs on the loop, so it must await its I/O. A plain <code>def</code> dependency runs in the thread pool. Mixing them is fine, but a blocking call hidden in an async dependency stalls the request just as it would in the endpoint.</p>
+<p><b>Error responses in the docs.</b> Declare other status codes with <code>responses={404: {"description": "item not found"}}</code> on the route. The OpenAPI schema then shows the error case, which helps frontend teams.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td><code>async def</code> endpoint</td><td>You await async I/O: async DB driver, async HTTP client</td><td>One blocking call stalls the loop</td></tr>
+<tr><td><code>def</code> endpoint</td><td>Blocking libraries, or simple code with no awaits</td><td>Runs in a bounded thread pool</td></tr>
+<tr><td>Dependency with <code>yield</code></td><td>Resource that needs setup and cleanup, like a session</td><td>Cleanup timing differs by version; check the docs</td></tr>
+</tbody>
+</table>
+<p>To pick, match the endpoint to the libraries you use. If every I/O call is async, write <code>async def</code>. If any call is blocking and you cannot replace it, a plain <code>def</code> is safer than an async endpoint that blocks the loop. Do not mix the two for the same library without measuring.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: returning an ORM object without from_attributes.</b> Pydantic v2 cannot read attributes from an ORM object unless the response model sets <code>from_attributes=True</code>. Fix: add the config, or return a dict.</div>
+<div class="trap"><b>Pitfall: returning the wrong model.</b> Returning the database row with a password hash and no response_model leaks the hash. Fix: a separate output model with only the public fields, set as response_model.</div>
+<div class="trap"><b>Pitfall: 200 with an error body.</b> Returning <code>{"error": "not found"}</code> with status 200 breaks clients that check the status code. Fix: raise HTTPException with the right status.</div>
+<div class="trap"><b>Pitfall: a blocking call in async def.</b> A sync HTTP client or time.sleep inside an async endpoint stalls every request on that worker. Fix: use an async client, or make the endpoint a plain def. The loop itself is explained in <a data-topic="python-async">asyncio</a>.</div>
+<div class="trap"><b>Pitfall: a session that never closes.</b> Creating a DB session in a dependency without a <code>yield</code> cleanup leaks connections under load. Fix: yield the session and close it in the finally block after the response.</div>
+<div class="mine"><b>From my projects: PGRS</b> PGRS was built on FastAPI with PostgreSQL. Dashboard API response times fell from 90s to 4s on a dataset of over 14M records, through database indexing and caching. In an interview, lead with the numbers, then say which layer made the change. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>FastAPI reads type hints to parse path, query and body, and validates them with Pydantic before your code runs.</li>
+<li>Invalid input returns 422 with a list of errors; your own errors use HTTPException.</li>
+<li><b>Depends()</b> injects shared resources. Results are cached per request.</li>
+<li><b>response_model</b> filters output and documents the shape in the OpenAPI schema.</li>
+<li>Use separate input and output models so internal fields never leak.</li>
+<li>Pick <code>async def</code> only when every I/O call inside is async.</li>
+<li>Keep routes thin: put rules in a service and data access in a repository.</li>
+<li>Test with TestClient and dependency overrides.</li>
+</ul></div>
+<details class="quiz"><summary>What does FastAPI do with a type hint like item_id: int?</summary><p>It converts the path or query value to an integer before your function runs. If the value cannot be converted, FastAPI returns 422 without calling the endpoint.</p></details>
+<details class="quiz"><summary>What is Pydantic's role in FastAPI?</summary><p>Pydantic defines the models for bodies and responses. It validates input, converts types, and serialises output. FastAPI uses Pydantic v2 from version 0.100.0 onward.</p></details>
+<details class="quiz"><summary>What status code does FastAPI return for a failed validation?</summary><p>422 Unprocessable Content (formerly Unprocessable Entity). The body lists each error with its location, message and type.</p></details>
+<details class="quiz"><summary>How does dependency injection work in FastAPI?</summary><p>You declare a parameter with Depends(function). FastAPI calls the function, passes the result to your endpoint, and caches it for the rest of that request.</p></details>
+<details class="quiz"><summary>Why set response_model?</summary><p>It filters the returned data to the declared fields, validates the output, and documents the shape. It stops internal fields such as password hashes from leaking.</p></details>
+<details class="quiz"><summary>What is the difference between a def and an async def endpoint?</summary><p>An async def endpoint runs on the event loop and must not block. A def endpoint runs in a thread pool, so blocking code is acceptable there but the pool is bounded.</p></details>
+<details class="quiz"><summary>How do you return 201 Created from a POST?</summary><p>Set status_code=status.HTTP_201_CREATED in the route decorator. It is a decorator setting, not a value returned by the function.</p></details>
+<details class="quiz"><summary>How do you raise a 404 in FastAPI?</summary><p>Raise HTTPException(status_code=404, detail="...") from the endpoint or a dependency. FastAPI turns it into a JSON error response.</p></details>
+<details class="quiz"><summary>How do you read an ORM object into a response model?</summary><p>In Pydantic v2, set model_config = ConfigDict(from_attributes=True) on the response model so it reads attributes instead of expecting a dict.</p></details>
+<details class="quiz"><summary>How do you test an endpoint that uses a database dependency?</summary><p>Use TestClient and replace the dependency with app.dependency_overrides[get_db] = fake_db. The endpoint code does not change.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://fastapi.tiangolo.com/tutorial/">First Steps and Tutorial, path, query and body</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/tutorial/dependencies/">Dependencies</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/tutorial/response-model/">Response Model</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/tutorial/handling-errors/">Handling Errors</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/tutorial/testing/">Testing</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/async/">Concurrency and async / await</a>, FastAPI documentation</li>
+<li><a href="https://docs.pydantic.dev/latest/">Pydantic documentation, v2</a>, Pydantic</li>
+<li><a href="https://starlette.dev/">Starlette documentation</a>, Starlette</li>
+</ul>

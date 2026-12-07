@@ -1,0 +1,343 @@
+[
+ {
+  "id": "python-oop-01",
+  "q": "What types of inheritance does Python support, and how do they differ?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 3,
+  "short": "Python supports single inheritance (one parent), multiple inheritance (several parents), multilevel inheritance (a chain of parents) and hierarchical inheritance (several children of one parent). Multiple inheritance is resolved with the MRO.",
+  "long": "<p>The four shapes:</p>\n<ul>\n<li><b>Single:</b> <code>class B(A)</code>.</li>\n<li><b>Multilevel:</b> <code>class C(B)</code>, where B already extends A.</li>\n<li><b>Hierarchical:</b> <code>class B(A)</code> and <code>class C(A)</code>, two children of one parent.</li>\n<li><b>Multiple:</b> <code>class D(B, C)</code>, with more than one direct parent.</li>\n</ul>\n<p>Multiple inheritance is where the design needs care. Python does not guess which parent's method wins. It uses the C3 linearisation, visible as <code>D.__mro__</code>. Say that, and show the MRO if you have time.</p>",
+  "followups": [
+   "How does the MRO decide between two parents?"
+  ],
+  "mistakes": [
+   "Assuming the first parent always wins without checking the MRO"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "python-oop-02",
+  "q": "Explain the diamond problem in multiple inheritance and how Python resolves it.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "In a diamond, D inherits from B and C, which both inherit from A. The risk is that A's method runs twice or in the wrong order. Python's C3 MRO lists each class once, with A last, and super() walks that list.",
+  "long": "<pre><code class=\"py\">class A:\n    def hi(self): return \"A\"\nclass B(A):\n    def hi(self): return \"B&gt;\" + super().hi()\nclass C(A):\n    def hi(self): return \"C&gt;\" + super().hi()\nclass D(B, C): pass\nprint(D().hi())   # B&gt;C&gt;A  A runs once, last</code></pre>\n<p>Without a clear rule, A could run twice, or run before B and C. Python's C3 rule makes the order predictable: a class always comes before its parents, and a parent that appears in two branches appears only once, after both.</p>\n<p><b>How to answer.</b> Draw the diamond, state the risk, name C3, and say that every class in the chain must call <code>super()</code> for the chain to work.</p>",
+  "followups": [
+   "What happens if B does not call super()?"
+  ],
+  "mistakes": [
+   "Calling A.hi(self) directly from B, which skips C"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-03",
+  "q": "What is the role of super(), and how does it support cooperative multiple inheritance?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 3,
+  "short": "super() returns a proxy that calls the next class after the current one in the instance's MRO, not necessarily the parent. If every class in the chain calls super() with compatible arguments, each method runs once in a predictable order.",
+  "long": "<p>Inside <code>B.hi</code>, <code>super().hi()</code> looks up the MRO of <code>type(self)</code>, not of <code>B</code>. For <code>D(B, C)</code> that means B's <code>super()</code> reaches C. That is the point: a mixin can be placed into a chain it knows nothing about.</p>\n<p><b>The contract:</b> each class in the chain accepts the arguments meant for the others and passes the rest on, usually with <code>**kwargs</code>. A class that calls its parent by name, such as <code>A.__init__(self)</code>, breaks the chain.</p>\n<p><b>How to answer.</b> Give the MRO-based definition first, then the rule about passing arguments. Mention that <code>super()</code> with no arguments works since Python 3 (PEP 3135).</p>",
+  "followups": [
+   "Why is calling Parent.method(self) inside a diamond a mistake?"
+  ],
+  "mistakes": [
+   "Assuming super() means the direct parent"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-04",
+  "q": "What is the purpose of the __new__ method, and how does it differ from __init__?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "__new__ is a static method that creates and returns the instance, so it runs before the object exists. __init__ receives the already-created instance and sets it up, returning None. Override __new__ for immutable types or singletons.",
+  "long": "<pre><code class=\"py\">class Config:\n    def __new__(cls, *args, **kwargs):\n        print(\"new called\")\n        return super().__new__(cls)\n\n    def __init__(self, name):\n        print(\"init called with\", name)\n        self.name = name\n\nc = Config(\"prod\")\n# new called\n# init called with prod</code></pre>\n<p>If <code>__new__</code> returns something that is not an instance of the class, <code>__init__</code> is skipped. That is how a factory or a cached singleton can return an existing object. For ordinary classes, <code>__init__</code> is enough.</p>",
+  "followups": [
+   "Why would you override __new__ for a tuple subclass?"
+  ],
+  "mistakes": [
+   "Putting setup in __new__ when __init__ is the right place"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-05",
+  "q": "What are Python's magic or dunder methods?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Dunder methods have names with double underscores on both sides, such as __init__, __repr__, __eq__, __len__ and __iter__. Python calls them for operators and built-in functions, so defining them makes your objects behave like built-in types.",
+  "long": "<ul>\n<li><b>Lifecycle:</b> <code>__new__</code>, <code>__init__</code>, <code>__del__</code>.</li>\n<li><b>Display:</b> <code>__repr__</code> (for developers, used by the REPL and logs), <code>__str__</code> (for users, used by print).</li>\n<li><b>Comparison and hashing:</b> <code>__eq__</code>, <code>__lt__</code>, <code>__hash__</code>.</li>\n<li><b>Operators:</b> <code>__add__</code> for <code>+</code>, <code>__getitem__</code> for <code>x[i]</code>.</li>\n<li><b>Containers:</b> <code>__len__</code>, <code>__contains__</code> for <code>in</code>, <code>__iter__</code> for <code>for</code>.</li>\n<li><b>Context managers:</b> <code>__enter__</code> and <code>__exit__</code> for <code>with</code>.</li>\n</ul>\n<p>Say that <code>len(x)</code> calls <code>x.__len__()</code>, not the method directly. The rule is a convention for built-ins, which is why dunders are called the data model hooks.</p>",
+  "followups": [
+   "What is the difference between __repr__ and __str__?"
+  ],
+  "mistakes": [
+   "Defining __eq__ and forgetting __hash__"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-06",
+  "q": "When is composition preferred over inheritance?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Prefer composition when behaviour varies independently or the parts can be swapped: a class holds a collaborator and delegates to it. Use inheritance for a true specialisation that shares most of the parent's behaviour.",
+  "long": "<p>Inheritance couples a subclass to the parent's internals: change the parent and the children may break. Composition couples only through a small interface.</p>\n<pre><code class=\"py\">class Logger:\n    def info(self, msg): print(\"INFO\", msg)\n\nclass Checkout:\n    def __init__(self, logger):   # composition: a collaborator\n        self.logger = logger\n\n    def run(self):\n        self.logger.info(\"checkout started\")\n\nCheckout(Logger()).run()</code></pre>\n<p>A \"has a\" relationship, such as a checkout that has a logger or a gateway, is usually composition. An \"is a\" relationship with shared code is inheritance. In an interview, a good answer says which one you chose and what it lets you swap in tests.</p>",
+  "followups": [
+   "Give an example where inheritance is still the right choice."
+  ],
+  "mistakes": [
+   "Building a deep chain of base classes to reuse a few methods"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "python-oop-07",
+  "q": "What is duck typing, and how does it relate to OOP principles?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Duck typing means code uses an object because it has the methods it needs, not because it is an instance of a particular class. It supports polymorphism without a shared base class. typing.Protocol gives the same idea a name for type checkers.",
+  "long": "<p>If an object has <code>send(to, text)</code>, a function can call it, whatever the class is. That is polymorphism without inheritance. The Hands-on section shows a <code>Protocol</code> that an unrelated <code>SmsSender</code> satisfies.</p>\n<p><b>Trade-off.</b> Duck typing is flexible but fails late: a missing method raises <code>AttributeError</code> at runtime. A Protocol with a type checker moves that check earlier, without forcing inheritance.</p>",
+  "followups": [
+   "How is a Protocol different from an abstract base class?"
+  ],
+  "mistakes": [
+   "Thinking duck typing means no checks at all"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-08",
+  "q": "What is the difference between isinstance() and issubclass()?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": null,
+  "short": "isinstance(obj, C) checks whether an object is an instance of C or a subclass of it. issubclass(D, C) checks whether the class D is C or inherits from it. One takes an object, the other takes classes.",
+  "long": "<pre><code class=\"py\">class Base: pass\nclass Child(Base): pass\n\nc = Child()\nprint(isinstance(c, Base))      # True: c is an instance of Child, which is a Base\nprint(issubclass(Child, Base))  # True: the class Child inherits from Base\nprint(isinstance(Child, type))  # True: a class is an instance of type</code></pre>\n<p>Both respect subclasses. Use <code>isinstance</code> for behaviour checks in one place, and avoid <code>type(x) is C</code>, which ignores subclasses.</p>",
+  "followups": [
+   "Does isinstance work with abc classes?"
+  ],
+  "mistakes": [
+   "Using type(x) == C when a subclass should pass"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-09",
+  "q": "What is a metaclass in Python, and how can you use one to control class creation?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "A metaclass is the class of a class: type is the default. When Python executes a class statement, the metaclass builds the class object, so a custom metaclass can change or check the class at creation time.",
+  "long": "<pre><code class=\"py\">class Registry(type):\n    registry = {}\n    def __new__(mcls, name, bases, ns):\n        cls = super().__new__(mcls, name, bases, ns)\n        if bases:                       # skip the base itself\n            Registry.registry[name] = cls\n        return cls\n\nclass Plugin(metaclass=Registry): pass\nclass Email(Plugin): pass\nprint(sorted(Registry.registry))   # ['Email']</code></pre>\n<p>Say the usual advice: most of this is simpler with <code>__init_subclass__</code>, which runs at subclass creation without a metaclass. Reach for a metaclass when you must change how the class object itself is built, such as adding attributes to the namespace before the class exists.</p>",
+  "followups": [
+   "How would you do the same with __init_subclass__?"
+  ],
+  "mistakes": [
+   "Using a metaclass where a decorator or __init_subclass__ would do"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-10",
+  "q": "How would you implement a custom metaclass that automatically registers all subclasses in a central registry?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 3,
+  "short": "Use a metaclass whose __new__ or __init__ records each new class in a registry, skipping the base class. Or, more simply, define __init_subclass__ on the base class to do the same registration.",
+  "long": "<p>Two designs, and an interview answer names both:</p>\n<pre><code class=\"py\">class Base:\n    registry = {}\n    def __init_subclass__(cls, **kw):\n        super().__init_subclass__(**kw)\n        Base.registry[cls.__name__] = cls   # runs for every subclass\n\nclass Sms(Base): pass\nclass Push(Base): pass\nprint(sorted(Base.registry))   # ['Push', 'Sms']</code></pre>\n<p><b>Why this is better here.</b> The class needs no metaclass, works with other metaclasses, and is easy to read. The metaclass version is needed only when you must run code before the class body executes, or change how instances are created for every subclass.</p>",
+  "followups": [
+   "Where would a metaclass version conflict with another library's metaclass?"
+  ],
+  "mistakes": [
+   "Registering the base class itself"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-11",
+  "q": "How would you implement a thread-safe singleton pattern in Python?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 3,
+  "short": "Use a module-level instance, which Python creates once at import time under an import lock. If you need a class, guard the check-and-create with threading.Lock, so two threads cannot both create the instance.",
+  "long": "<pre><code class=\"py\">import threading\n\nclass Config:\n    _instance = None\n    _lock = threading.Lock()\n\n    def __new__(cls):\n        if cls._instance is None:            # fast path, no lock\n            with cls._lock:\n                if cls._instance is None:    # check again inside the lock\n                    cls._instance = super().__new__(cls)\n        return cls._instance\n\nprint(Config() is Config())   # True</code></pre>\n<p>The double check avoids taking the lock on every call. Most Python code does not need a class singleton: a module with module-level state is simpler and already thread-safe for creation. Mention testability: a global singleton is hard to replace in tests, so inject it instead where you can.</p>",
+  "followups": [
+   "Why check the condition twice?"
+  ],
+  "mistakes": [
+   "Creating the instance without a lock, so two threads can both succeed"
+  ],
+  "sources": [
+   {
+    "label": "Adaface: Python OOP interview questions",
+    "url": "https://www.adaface.com/blog/python-oops-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-12",
+  "q": "What does a dict subclass's __missing__ do, and why might a debug question on it trip you up?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": null,
+  "short": "dict.__getitem__ calls __missing__ on a subclass when the key is absent, instead of raising KeyError. If __missing__ returns a value without storing it, the dict is unchanged, so checks like 'key in d' still return False.",
+  "long": "<pre><code class=\"py\">class Counter(dict):\n    def __missing__(self, key):\n        self[key] = 0          # store the default, then return it\n        return 0\n\nc = Counter()\nprint(c[\"a\"], \"a\" in c)        # 0 True\nd = dict()\ntry:\n    d[\"b\"]\nexcept KeyError:\n    print(\"KeyError\")          # a plain dict raises instead</code></pre>\n<p>The subtle point: <code>__missing__</code> runs for <code>d[key]</code> but not for <code>d.get(key)</code> or <code>key in d</code>. If a debug snippet reads a missing key and then expects it absent, the answer depends on whether the method stores the value.</p>",
+  "followups": [
+   "What does defaultdict do differently?"
+  ],
+  "mistakes": [
+   "Expecting __missing__ to run for get() or in"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-oop-13",
+  "q": "Why does a class attribute holding a list break when instances modify it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "A class attribute belongs to the class and is shared by every instance. Appending through self.items changes the one list that all instances see. Create mutable state in __init__ with self.items = [].",
+  "long": "<pre><code class=\"py\">class Cart:\n    items = []                 # one list, shared by the class\n\na, b = Cart(), Cart()\na.items.append(\"shoe\")\nprint(b.items)                 # ['shoe'] - b sees a's item\n\nclass Cart2:\n    def __init__(self):\n        self.items = []        # one list per instance\na, b = Cart2(), Cart2()\na.items.append(\"shoe\")\nprint(b.items)                 # []</code></pre>\n<p>The same bug appears with a default argument, and the fix is the same idea: create the mutable object for each owner.</p>",
+  "followups": [
+   "What about a class attribute that is an int?"
+  ],
+  "mistakes": [
+   "Assuming instance assignment and append behave the same"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "python-oop-14",
+  "q": "Why does defining __eq__ make instances unhashable?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Python sets __hash__ to None in a class that defines __eq__ but not __hash__, to protect the rule that equal objects must hash the same. Define __hash__ on fields that never change, or make the class a frozen dataclass.",
+  "long": "<pre><code class=\"py\">class Point:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n    def __eq__(self, other):\n        return (self.x, self.y) == (other.x, other.y)\n\nprint(Point.__hash__)   # None\n# {Point(1, 2)} raises TypeError: unhashable type\n\nclass Hashable(Point):\n    def __hash__(self):\n        return hash((self.x, self.y))</code></pre>\n<p>A value object that is used as a key should be immutable; if its fields change after it is hashed, lookups break silently.</p>",
+  "followups": [
+   "When would you define __hash__ as None on purpose?"
+  ],
+  "mistakes": [
+   "Mutating fields that feed __hash__ after the object is stored in a set"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

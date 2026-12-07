@@ -1,0 +1,182 @@
+<p class="key">These are ready STAR stories, one for each project on your CV, built only from facts in your experience record. Each one shows a skill the interviewer will ask about: impact, failure and recovery, ownership, or a new area learned fast. Where a detail is not in the record, such as the conflict, the team size or the exact method, there is a Prepare box for you to fill from memory before the interview.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> You already have the stories. What you need is a short, true version of each one, with the numbers you can defend. Pick the story that matches the question, say the result, and be ready for one follow-up on the method.</div>
+<div class="def"><b>Definition</b> A ready story is a STAR answer (Situation, Task, Action, Result) written in advance for one real project. You reuse it for many questions by stressing a different part each time.</div>
+<ul>
+<li><b>Impact:</b> PGRS (dashboard response time) and Codespark (page load time).</li>
+<li><b>Failure and recovery:</b> HomeKeyy (duplicate and incorrect bills) and VoiceLens (call reliability).</li>
+<li><b>Ownership:</b> the toolkits monorepo and Vision Intelligence (backend and console).</li>
+<li><b>Learning fast:</b> Brihat Infotech (multi-tenant authorisation) and the NoxCart hackathon.</li>
+<li><b>Only use numbers you can explain.</b> If an interviewer asks how you measured it, you need the method.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Impact</h3><p>A before and after with a number and a user effect. PGRS and Codespark have the clearest numbers in your record.</p></div>
+<div><h3>Failure</h3><p>A real problem you owned and fixed. Interviewers trust these more than perfect stories. HomeKeyy's billing fixes and VoiceLens's call fixes are the best examples.</p></div>
+<div><h3>Ownership</h3><p>Work that was yours to design or build, including shared infrastructure. The toolkits monorepo and the Vision Intelligence backend show this.</p></div>
+<div><h3>Conflict</h3><p>Your record does not describe a specific disagreement. Use the Prepare box to bring one real example from memory, and keep the other side fair.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+My stories
+  Impact
+    PGRS: 90 s to 4 s
+    Codespark: pages 60 % faster
+  Failure and recovery
+    HomeKeyy: duplicate bills fixed
+    VoiceLens: call reliability
+  Ownership
+    Toolkits: monorepo and sentiment
+    Vision Intelligence: backend and console
+  Learning fast
+    Brihat: multi-tenant auth
+    NoxCart: hackathon first place
+</pre><figcaption>Figure. Each theme has at least two stories, so you can answer a question without reaching for the same one twice.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Match the question to a theme.</b> "Tell me about a time something failed" goes to the failure stories. "Tell me about a performance win" goes to PGRS.</li>
+<li><b>Open with the result, then the setting.</b> In a short answer, the interviewer wants to hear what changed. Give the context in one sentence after the result, or only if asked.</li>
+<li><b>Fill every Prepare box before the interview.</b> Write the answer from memory, then check it against your CV and your notes. Do not guess a team size or a date.</li>
+<li><b>Say your part.</b> Use "I" for what you built or decided. Name the team only to show how you worked with it.</li>
+<li><b>Prepare one follow-up for each story.</b> The usual ones are "How did you measure it?", "What would you change?" and "What did you do when it went wrong?"</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>Each story uses the STAR parts. Text in square brackets is for you to replace. Prepare boxes list the details to fill from memory.</p>
+
+<h3>Impact: PGRS dashboard response time</h3>
+<pre><code class="txt">Situation: The grievance portal for the Andhra Pradesh government serves
+          100k+ users a month and 2,000+ officers. Its dashboards were
+          very slow on a dataset of 14M+ records that changes constantly.
+Task:     Bring the dashboard API response time down.
+Action:   I worked through database indexing and caching at three
+          levels: the API, the LLM responses and the frontend.
+Result:   Response time fell from 90 seconds to 4 seconds.</code></pre>
+<div class="ex"><b>Prepare</b> Which queries were slowest, which indexes fixed them, and the before and after EXPLAIN plans. How did you measure 90 seconds and 4 seconds? Which cache lives how long, and how did you handle stale data on a constantly updating dataset?</div>
+<div class="mine"><b>From my projects: PGRS</b> Say the result first: 90 seconds to 4 seconds, for a live state portal. Then the method. <a data-proj="pgrs">Read the project</a></div>
+
+<h3>Failure: HomeKeyy duplicate and incorrect bills</h3>
+<pre><code class="txt">Situation: HomeKeyy is live on the Play Store with thousands of daily
+          users across 10+ cities. Its billing runs from a cron job that
+          creates rent, electricity and water bills each month.
+Task:     Fix duplicate and incorrect bills that reached production.
+Action:   [Prepare: the root cause in the cron-based bill generation,
+          and the fix you made.]
+Result:   Duplicate and incorrect bills were fixed in production.</code></pre>
+<div class="ex"><b>Prepare</b> How did users or the team find the problem? How many bills were affected, and how did you correct the ones already sent? What was the root cause, and what guard did you add so a retry or re-run cannot create a second bill? None of these details is in the record, so fill them in from memory.</div>
+<div class="mine"><b>From my projects: HomeKeyy</b> This is a good failure story because it shows ownership of a billing bug that real tenants saw. <a data-proj="homekeyy">Read the project</a></div>
+
+<h3>Failure and recovery: VoiceLens call reliability</h3>
+<pre><code class="txt">Situation: VoiceLens places outbound AI calls for businesses. Early
+          testing showed calls hanging up early, sockets dropping, and
+          some numbers being dialled twice.
+Task:     Make the call flow reliable enough for live use.
+Action:   I worked through the failures: the early hang-ups, the dropped
+          sockets and the duplicate dials. [Prepare: how you found and
+          fixed each one.]
+Result:   The call reliability issues were fixed, and live handoff to a
+          person and voicemail detection were added on the same call
+          flow.</code></pre>
+<div class="ex"><b>Prepare</b> Which failure did you find first, and how did you reproduce it? What was the cause of the duplicate dials? How did you know the fix worked: a test, a log, or a call count? Keep the result to what you can show.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> A call-reliability story shows how you debug a live system with real phone traffic. <a data-proj="voicelens">Read the project</a></div>
+
+<h3>Ownership: the shared toolkits monorepo</h3>
+<pre><code class="txt">Situation: Several voice and grievance projects needed the same Python
+          code, and it was being copied between them.
+Task:     Set up one shared place for it.
+Action:   I set up the Python toolkits monorepo with 8 versioned
+          packages, moved the IVR service onto it, and built the
+          multilingual sentiment toolkit that the voice projects use.
+Result:   One shared source for the toolkits across the voice projects.</code></pre>
+<div class="ex"><b>Prepare</b> Why was code being copied, and what did copying cost the team? How did you decide the package boundaries and versioning? Who else had to change their code, and how did you help them move?</div>
+<div class="mine"><b>From my projects: Toolkits</b> Ownership of shared infrastructure is an underrated story; interviewers ask how you decided what to share. <a data-proj="toolkits">Read the project</a></div>
+
+<h3>Ownership: Vision Intelligence backend and console</h3>
+<pre><code class="txt">Situation: The AP government CCTV retrofit needed video analytics, with
+          10+ detection use cases such as fire and smoke, falls, and
+          wrong-way driving.
+Task:     Build the FastAPI backend and the Next.js console that the
+          detections feed into.
+Action:   I built the backend and console, added response priority
+          levels and WhatsApp alerts, and an option to run all models
+          at once.
+Result:   The detection use cases were delivered through one console,
+          with alerts to the people who needed them.</code></pre>
+<div class="ex"><b>Prepare</b> How did you choose the priority levels, and who set them? How did you combine 10+ models in one console? What was the hardest integration, and how did you test an alert before it went live?</div>
+<div class="mine"><b>From my projects: Vision Intelligence</b> Ownership of a whole backend and console, not one model. <a data-proj="vision-intel">Read the project</a></div>
+
+<h3>Impact: Codespark page load time</h3>
+<pre><code class="txt">Situation: At Codespark Labs, a React app had circular dependencies
+          between components, and pages loaded slowly.
+Task:     Fix the dependency problem and bring page load times down.
+Action:   I resolved the circular dependencies, then cut load times with
+          memoisation, lazy loading and asset optimisation.
+Result:   Page load times fell by 60 percent.</code></pre>
+<div class="ex"><b>Prepare</b> How did you find the circular dependencies, and what broke when you first changed them? Which pages were slowest before, and how did you measure the 60 percent? Note this was a contract role from January to May 2025.</div>
+<div class="mine"><b>From my projects: Codespark</b> A clear before and after with a percentage. Know the method. <a data-proj="codespark">Read the project</a></div>
+
+<h3>Learning fast: Brihat Infotech authorisation</h3>
+<pre><code class="txt">Situation: During a four-month internship on a live session management
+          platform built with the MERN stack and Socket.IO, I worked on
+          the backend.
+Task:     Work on the backend, including authentication and access rules.
+Action:   I developed authentication and multi-tenant, role-based
+          authorisation, and worked on REST APIs and Socket.IO events
+          for live sessions on a Node.js backend.
+Result:   [Prepare: the outcome you can state. The record names the
+          work but no measured result.]</code></pre>
+<div class="ex"><b>Prepare</b> How did you learn the codebase in the first weeks? How did you design the tenant and role checks so one tenant could not see another's data? Who reviewed your work?</div>
+<div class="mine"><b>From my projects: Brihat Infotech</b> A learning story: a new codebase, a live product, and a security-sensitive area. <a data-proj="brihat">Read the project</a></div>
+
+<h3>Learning fast and recognition: NoxCart hackathon</h3>
+<pre><code class="txt">Situation: NoxCart is an e-commerce app with a TensorFlow.js
+          recommendation engine. In December 2025 I took part in an
+          inter-company hackathon with 106 teams.
+Task:     [Prepare: the problem you chose and your part in it.]
+Action:   [Prepare: what you built in the hackathon, and your part.]
+Result:   First place among 106 teams.</code></pre>
+<div class="ex"><b>Prepare</b> Your team size and roles, what the problem was, what you built in the time available, and what you would change. The record gives the result only, so fill the Action in from memory. The Genesis Award at MindCres (February 2026) is another recognition you can mention if asked.</div>
+<div class="mine"><b>From my projects: NoxCart</b> A personal product plus an award gives you a recognition story. <a data-proj="noxcart">Read the project</a></div>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Question type</th><th>Best story</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Biggest impact</td><td>PGRS dashboard</td><td>Clearest before and after</td></tr>
+<tr><td>A failure</td><td>HomeKeyy billing</td><td>Real production bug you owned</td></tr>
+<tr><td>Ownership</td><td>Toolkits or Vision Intelligence</td><td>Shows design and shared work</td></tr>
+<tr><td>Learning</td><td>Brihat or NoxCart</td><td>Shows how fast you ramp up</td></tr>
+</tbody>
+</table>
+<p>How to pick: choose the story whose theme matches the question, not the most impressive one. A smaller story that you can explain deeply beats a bigger one you can only summarise. Keep two stories per theme, so a follow-up does not force you to reuse the same one.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Inventing the conflict.</b> Your record has no conflict in it. Making one up is easy to catch with one follow-up. <b>Fix:</b> use the Prepare box to bring one real disagreement from memory, and keep the other side fair.</div>
+<div class="trap"><b>Pitfall: Quoting numbers you cannot explain.</b> The 90 seconds to 4 seconds and the 60 percent both need a method. <b>Fix:</b> know which tool you used to measure and what you changed first.</div>
+<div class="trap"><b>Pitfall: Taking credit for the team.</b> Several of these projects were team work. <b>Fix:</b> say "I built" for your part, and name the shared work in one phrase.</div>
+<div class="trap"><b>Pitfall: Mixing dates and roles.</b> Codespark was a contract role (January to May 2025), Brihat an internship (August to November 2024). <b>Fix:</b> check each date against your CV before you say it.</div>
+<div class="trap"><b>Pitfall: Telling a story as a list.</b> "I did A, B, C, D." <b>Fix:</b> pick the one decision that mattered and explain why you made it.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Each project on your CV has a ready STAR story built from your record.</li>
+<li>Impact stories: PGRS (90 seconds to 4 seconds) and Codespark (60 percent faster pages).</li>
+<li>Failure stories: HomeKeyy duplicate bills and VoiceLens call reliability.</li>
+<li>Ownership stories: the toolkits monorepo and the Vision Intelligence backend and console.</li>
+<li>Learning stories: Brihat's authorisation work and the NoxCart hackathon.</li>
+<li>The conflict story is not in your record. Fill the Prepare box with a real example.</li>
+<li>Fill every Prepare box from memory, and check dates against your CV.</li>
+<li>Say "I" for your part, and know the method behind every number.</li>
+</ul></div>
+<details class="quiz"><summary>Which story would you use for "a time you improved performance"?</summary><p>PGRS: dashboard response time from 90 seconds to 4 seconds, with indexing and caching, on a 14M+ record dataset.</p></details>
+<details class="quiz"><summary>Which story suits "a time you made a serious mistake"?</summary><p>HomeKeyy: fixing duplicate and incorrect bills that reached production, which is a real production failure you owned.</p></details>
+<details class="quiz"><summary>What does the VoiceLens failure story show?</summary><p>How you debug a live system with real phone traffic: early hang-ups, dropped sockets and duplicate dials, each fixed at its cause.</p></details>
+<details class="quiz"><summary>What ownership story would you tell about shared code?</summary><p>The Python toolkits monorepo with 8 versioned packages, which you set up, moved the IVR service onto, and used to build the multilingual sentiment toolkit.</p></details>
+<details class="quiz"><summary>Why is the conflict story different from the others?</summary><p>Your record does not describe a specific conflict, so you must bring a real one from memory. Do not invent one.</p></details>
+<details class="quiz"><summary>What is the Codespark result?</summary><p>Page load times fell by 60 percent through resolving circular dependencies between React components, memoisation, lazy loading and asset optimisation.</p></details>
+<details class="quiz"><summary>What is a good learning story from your record?</summary><p>Brihat Infotech: a four-month internship on a live MERN and Socket.IO platform, where you built multi-tenant, role-based authorisation.</p></details>
+<details class="quiz"><summary>What should you do before using any number in a story?</summary><p>Know the method: how you measured it, what you changed first, and what the before and after were.</p></details>
+<details class="quiz"><summary>How many stories should you keep per theme?</summary><p>At least two, so a follow-up does not force you to reuse the same story for the same question.</p></details>
+<details class="quiz"><summary>Why say "I" in these stories?</summary><p>The interviewer is assessing your part. Name the team only to show how you worked with it.</p></details>

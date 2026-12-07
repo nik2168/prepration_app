@@ -1,10 +1,213 @@
+<p class="key">Interviewers check three things: that you know a topic is an ordered log split into partitions, that you can explain what a consumer group does with those partitions, and that you can say exactly what delivery guarantee you get and what it costs. Expect "design an event pipeline" and "why are my consumers rebalancing" questions, and a follow-up on exactly-once that tests whether you know where the guarantee stops.</p>
+
 <h2>In one minute</h2>
-<p>Kafka stores records in partition logs. Consumers track offsets and use groups to divide work. Ordering applies within a partition.</p>
-<div class="ex"><b>Example</b> Key order events by order ID. Different orders can run in parallel while events for one order share a partition. A consumer commits after handling an event safely.</div>
-<figure class="dg" data-type="flow"><pre>Publish order event -&gt; Choose partition from order key
-Choose partition from order key -&gt; Consumer A reads in order: Partition 0 log
-Consumer A reads in order -&gt; Store outcome before committing offset
-Choose partition from order key -&gt; Consumer B reads in order: Partition 1 log
-Consumer B reads in order -&gt; Store outcome before committing offset</pre><figcaption>Keyed events and parallel consumers</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Assuming more consumers than partitions increases work for one group.</div>
+<div class="easy"><b>In simple words</b> Think of a large notebook where every new entry goes on the next line and no line is ever erased. Many people can read it, each keeps their own bookmark, and you can read it again tomorrow. Kafka is that notebook for events such as "order placed" or "payment captured". Producers write lines, consumers read them with bookmarks, and the lines stay for days, so a new service can start reading from the beginning.</div>
+<div class="def"><b>Definition</b> Apache Kafka is a distributed, replicated commit log. A <b>topic</b> is split into numbered <b>partitions</b>; each partition is an ordered, append-only sequence of records, identified by an <b>offset</b>. Producers append records, and consumers in a <b>consumer group</b> read partitions and track their own offsets.</div>
+<ul>
+<li><b>Ordering:</b> Kafka keeps order <i>within one partition</i> only. Records with the same key always go to the same partition, so one customer's events stay in order.</li>
+<li><b>Scale:</b> more partitions let more consumers in a group work in parallel. One partition is read by at most one consumer per group at a time.</li>
+<li><b>Durability:</b> each partition has a leader and followers on other brokers. With <code>acks=all</code> the producer waits until enough replicas have the record.</li>
+<li><b>Retention:</b> records stay for a time or size limit (by default 7 days), not until read. Many consumers can read the same data, each at its own pace.</li>
+<li><b>Delivery:</b> at-most-once, at-least-once or exactly-once, set by how you commit offsets and retry. Most systems run at-least-once with idempotent consumers.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The log</h3><p>Records are appended to the end of a partition and never changed. A record's <b>offset</b> is its position, a number that only goes up. Reading is cheap because it is a sequential read from disk, and the OS page cache often serves it from memory.</p></div>
+<div><h3>Partitions and keys</h3><p>A record's <b>key</b> decides its partition (by a hash of the key by default). Same key, same partition, so order holds for that key. No key means the producer spreads records across partitions. Pick a key that matches the order you need, such as the order ID or customer ID.</p></div>
+<div><h3>Consumer groups</h3><p>Consumers that share a <b>group.id</b> split the partitions between them. Each partition goes to exactly one consumer in the group. A second group gets its own full copy of the stream. This is how one topic feeds billing, email and analytics without them slowing each other down.</p></div>
+<div><h3>Offsets</h3><p>A consumer <b>commits</b> the offset of the last record it finished. After a crash, it restarts from the committed offset. Commit after processing, not before, or a crash loses that work.</p></div>
+<div><h3>Replication and acks</h3><p>Replication factor 3 means three copies of each partition. <b>acks=all</b> plus <b>min.insync.replicas=2</b> means a write succeeds only when at least two copies have it, so one broker can fail without losing acknowledged data.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Producers: Order service, Payment service
+tier Cluster: Broker 1, Broker 2, Broker 3
+tier Consumers: Email worker, Analytics
+tier Data: Postgres, Data lake
+Order service -> Broker 1: orders topic
+Payment service -> Broker 2: payments
+Broker 1 &lt;-&gt; Broker 2
+Broker 2 &lt;-&gt; Broker 3
+Broker 1 -> Email worker: group email
+Broker 3 -> Analytics: group analytics
+Analytics -> Data lake
+Email worker --> Postgres: send log
+</pre><figcaption>Figure. Producers write to a cluster of brokers that replicate partitions; two consumer groups read the same topic independently.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is one record's life, from producer to consumer, step by step.</p>
+<ol class="steps">
+<li><b>Pick a partition.</b> The producer hashes the key (or round-robins if there is none) and chooses the partition. The partition's <b>leader</b> broker is found from cluster metadata.</li>
+<li><b>Append and replicate.</b> The leader appends the record to its log. Follower brokers copy it. Followers that keep up form the <b>ISR</b> (in-sync replica set).</li>
+<li><b>Acknowledge.</b> With <code>acks=all</code>, the leader replies only after every replica in the ISR has the record (and at least <code>min.insync.replicas</code> exist). With <code>acks=0</code> or <code>acks=1</code> the reply comes earlier and a crash can lose data.</li>
+<li><b>Consumer polls.</b> A consumer in the group asks for records from its partitions, starting at the committed offset. It gets a batch, processes it, and then commits the new offset to the broker (stored in the internal topic <code>__consumer_offsets</code>).</li>
+<li><b>Rebalance when membership changes.</b> When a consumer joins, leaves or stops sending heartbeats, the group reassigns partitions. Older versions stop the whole group (eager rebalance). Since Kafka 2.4 the cooperative protocol moves only the partitions that must move.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Producer, Broker, Consumer
+Producer -> Broker: produce(key, value)
+Broker -> Broker: append to partition log
+Broker --> Producer: ack (acks=all)
+Consumer -> Broker: poll()
+Broker --> Consumer: records from offset 41
+Consumer -> Consumer: process records
+Consumer -> Broker: commit offset 43
+</pre><figcaption>Figure. The ack waits for replicas, and the consumer's commit, not the read, is what moves its bookmark.</figcaption></figure>
+<div class="viz" data-viz="kafka"></div>
+
+<h2>Hands-on</h2>
+<p>First, a small simulation you can run with the standard library. It shows the two rules that drive most Kafka questions: the same key always lands on the same partition, and a group with more consumers than partitions leaves some idle. Real Kafka hashes keys with murmur2; <code>crc32</code> keeps the demo short.</p>
+<pre><code class="py">import zlib
+
+def partition_for(key: str, num_partitions: int) -&gt; int:
+    # Kafka's default partitioner uses murmur2; crc32 keeps this demo short.
+    return zlib.crc32(key.encode()) % num_partitions
+
+for i, key in enumerate(["cust-1", "cust-2", "cust-1", "cust-3", "cust-1"]):
+    print(f"msg {i} key={key} -&gt; partition {partition_for(key, 3)}")
+
+def assign(partitions, consumers):
+    groups = {c: [] for c in consumers}
+    for p in partitions:
+        groups[consumers[p % len(consumers)]].append(p)
+    return groups
+
+groups = assign(range(12), ["C%d" % i for i in range(15)])
+idle = [c for c, ps in groups.items() if not ps]
+print("15 consumers, 12 partitions -&gt; idle:", len(idle), idle)</code></pre>
+<p>Output:</p>
+<pre><code>msg 0 key=cust-1 -&gt; partition 1
+msg 1 key=cust-2 -&gt; partition 1
+msg 2 key=cust-1 -&gt; partition 1
+msg 3 key=cust-3 -&gt; partition 2
+msg 4 key=cust-1 -&gt; partition 1
+15 consumers, 12 partitions -&gt; idle: 3 ['C12', 'C13', 'C14']
+</code></pre>
+<p>The commands you actually type with the Kafka CLI (the broker address is an example):</p>
+<pre><code class="sh"># create a topic: 12 partitions, each copied to 3 brokers
+kafka-topics.sh --bootstrap-server localhost:9092 --create \
+  --topic orders --partitions 12 --replication-factor 3
+
+# see each group's position and lag per partition
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --describe --group billing
+
+# read from the start, as a new consumer would
+kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+  --topic orders --from-beginning</code></pre>
+<p>Producer settings that people ask about, in a <code>.properties</code> file:</p>
+<pre><code class="yaml">acks: all                    # wait for the in-sync replicas
+enable.idempotence: true     # no duplicates from producer retries (default since 3.0)
+min.insync.replicas: 2       # set on the topic or broker, with replication factor 3
+compression.type: lz4        # smaller batches, less network</code></pre>
+
+<h2>In a real system</h2>
+<p>Kafka usually sits between services that write events and services that react to them. The order service publishes "order placed" once; email, analytics and fraud each consume it at their own speed. It removes direct calls between services, so a slow email provider does not slow checkout.</p>
+<p><b>How it scales.</b> Add partitions to a topic to raise parallelism, then add consumers up to the partition count. You cannot add a partition without changing key-to-partition mapping, so plan the count early (a common start is a few times the number of consumers you expect). Add brokers and move partitions to them with a reassignment tool.</p>
+<p><b>How it fails.</b> A broker dies: leaders on it move to in-sync followers, and producers see a short pause. A consumer dies: its partitions move to the others after the session times out, and records after the last commit are read again. A slow consumer: its lag grows and nothing else breaks, until retention deletes records it has not read yet. That is the real limit.</p>
+<p><b>How you monitor it.</b> Consumer lag per group and partition (the gap between the log end offset and the committed offset) is the first number to alert on. Also watch under-replicated partitions, offline partitions, ISR shrink rate, request latency, and rebalance count.</p>
+<div class="cards">
+<div><h3>Retention</h3><p>7 days by default (<code>log.retention.hours=168</code>), or a size limit. Long enough to replay after a bug fix.</p></div>
+<div><h3>Session timeout</h3><p>45 seconds by default since Kafka 3.0 (<code>session.timeout.ms</code>). Heartbeats every 3 seconds.</p></div>
+<div><h3>Poll interval</h3><p><code>max.poll.interval.ms</code> defaults to 5 minutes. A batch that takes longer makes the consumer leave the group.</p></div>
+<div><h3>Message size</h3><p>About 1 MB by default (<code>message.max.bytes</code>). Store big payloads in object storage and send a pointer.</p></div>
+</div>
+<p class="eq"><span>replication factor 3</span> with <span>min.insync.replicas 2</span> and <span>acks=all</span> = <b>one broker can fail with no acknowledged data lost</b></p>
+<p class="eq"><span>12 partitions</span> means <span>at most 12</span> consumers in one group are busy at once</p>
+
+<h2>Design it</h2>
+<p>The low-level view is four types and their relations. A topic owns its partitions; a group owns consumers; consumers read partitions and record their own offsets.</p>
+<figure class="dg" data-type="class"><pre>
+class Topic
+  - name: String
+  - replicationFactor: int
+class Partition
+  - leader: Broker
+  - log: append-only
+  - isr: Broker[]
+class ConsumerGroup
+  - groupId: String
+  - committed: Map of partition to offset
+class Consumer
+  + poll(): Record[]
+  + commit(offset)
+Topic *-- Partition : owns
+ConsumerGroup o-- Consumer : has
+Consumer ..&gt; Partition : reads
+</pre><figcaption>Figure. A topic owns partitions, a group holds consumers, and each consumer reads partitions and commits offsets.</figcaption></figure>
+<p><b>Record model.</b> Key (bytes, optional, drives the partition), value (bytes, usually JSON or Avro/Protobuf with a schema registry), headers (small key-value metadata such as a trace ID), timestamp, and the partition and offset assigned by the broker.</p>
+<p><b>API.</b> Producers call <code>produce(topic, key, value)</code>. Consumers call <code>subscribe(topics)</code>, then <code>poll()</code> in a loop and <code>commit()</code>. Admin calls create topics and describe groups.</p>
+<pre><code class="py">from confluent_kafka import Producer, Consumer
+
+producer = Producer({"bootstrap.servers": "localhost:9092",
+                     "enable.idempotence": True, "acks": "all"})
+producer.produce("orders", key="order-42", value=b'{"status":"placed"}')
+producer.flush()
+
+consumer = Consumer({"bootstrap.servers": "localhost:9092",
+                     "group.id": "email", "enable.auto.commit": False,
+                     "auto.offset.reset": "earliest"})
+consumer.subscribe(["orders"])
+while True:
+    msg = consumer.poll(1.0)
+    if msg is None or msg.error():
+        continue
+    send_email(msg.value())          # must be idempotent: may repeat
+    consumer.commit(message=msg)     # commit after the work is done</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost and limit</th></tr></thead>
+<tbody>
+<tr><td>Kafka</td><td>Many consumers need the same event stream, replay matters, high throughput</td><td>Operations work (or managed service fees); partitions fixed per topic; not a task queue</td></tr>
+<tr><td>RabbitMQ or SQS</td><td>Work queues: each job done once by one worker, routing rules, per-message ack</td><td>No long replay; ordering and throughput limits differ; see Queues and workers</td></tr>
+<tr><td>Redis Streams</td><td>Small to medium streams in an app that already runs Redis</td><td>Memory-bound retention; weaker durability story than a replicated log</td></tr>
+</tbody>
+</table>
+<p>To pick, ask three questions: do several teams read the same events, do you need to replay history, and is order per key important? If yes to two or more, Kafka (or a managed Kafka such as Amazon MSK or Confluent Cloud) is a good fit. If the answer is one worker pool doing jobs, a queue is simpler.</p>
+
+<h3>Going deeper</h3>
+<p><b>Exactly-once.</b> Kafka offers exactly-once <i>inside Kafka</i>: the idempotent producer removes duplicates caused by producer retries (per partition, per producer session), and transactions let a consume-transform-produce loop commit its output and its input offsets together. Transactions use a <code>transactional.id</code> and a transaction coordinator. The guarantee stops at the edge: if your consumer sends an email, Kafka cannot undo it. In practice, teams run at-least-once and make the side effect idempotent.</p>
+<p><b>KRaft.</b> Kafka used ZooKeeper to store cluster metadata. Kafka 3.3 declared KRaft (Kafka Raft metadata mode) production-ready, and Kafka 4.0 removed ZooKeeper, so new clusters run KRaft only. In an interview, say "KRaft replaced ZooKeeper", and do not describe ZooKeeper as current.</p>
+<p><b>Log compaction.</b> A compacted topic keeps only the latest record per key, so it can hold the current state of every customer. Good for changelogs and cache rebuilds.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: more consumers than partitions.</b> Consumers beyond the partition count sit idle, as the simulation shows. Fix: raise the partition count, or accept the idle capacity and reduce the consumer count.</div>
+<div class="trap"><b>Pitfall: committing before processing.</b> Committing the offset and then crashing loses that batch for good. Fix: commit after the work is safe, and make the work idempotent so a replay is harmless.</div>
+<div class="trap"><b>Pitfall: a slow handler causes rebalances.</b> If processing a batch takes longer than <code>max.poll.interval.ms</code>, the consumer is removed from the group, its partitions move, and the same records run again. Fix: smaller batches (<code>max.poll.records</code>), faster handlers, or hand slow work to another queue.</div>
+<div class="trap"><b>Pitfall: a random key on hot data.</b> Choosing a key with one dominant value (for example a single tenant) puts all its traffic on one partition. Fix: a key with more spread, or a composite key.</div>
+<div class="trap"><b>Pitfall: acks=1 for money.</b> If the leader acknowledges and then crashes before followers copy the record, the write is lost while the producer thinks it succeeded. Fix: <code>acks=all</code> with <code>min.insync.replicas=2</code>.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> I built a rule engine in VoiceLens that queues calls from contact data, with calling windows, per-number daily caps and minimum gaps. That is a work queue, not a Kafka log, so I would say that plainly: calls are jobs to run once, and I would use a queue or a scheduler for them, and Kafka only if several services had to read the same "call finished" events. <a data-proj="voicelens">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Kafka is a replicated, append-only log; topics are split into partitions.</li>
+<li>Order holds only within a partition; the key picks the partition.</li>
+<li>Each partition goes to one consumer per group; extra consumers sit idle.</li>
+<li>Consumers track their own offsets and commit after the work is done.</li>
+<li>Replication factor 3, <code>acks=all</code> and <code>min.insync.replicas=2</code> protect acknowledged writes.</li>
+<li>Records are kept for a retention period (7 days by default), so many groups can replay them.</li>
+<li>Exactly-once is real inside Kafka; across a side effect you still need idempotent consumers.</li>
+<li>KRaft replaced ZooKeeper; Kafka 4.0 runs without it.</li>
+</ul></div>
+<details class="quiz"><summary>What does a partition guarantee, and what does it not?</summary><p>It guarantees order of records within that partition. It does not guarantee order across partitions of the same topic.</p></details>
+<details class="quiz"><summary>How do records with the same key end up together?</summary><p>The producer hashes the key and maps the hash to a partition, so the same key always goes to the same partition (as long as the partition count does not change).</p></details>
+<details class="quiz"><summary>Why would a consumer group have idle consumers?</summary><p>Each partition is read by at most one consumer in a group. If the group has more consumers than partitions, the extra consumers get no partitions.</p></details>
+<details class="quiz"><summary>What is consumer lag?</summary><p>The distance between the end of the partition (the newest offset) and the group's committed offset. Growing lag means consumers are falling behind.</p></details>
+<details class="quiz"><summary>What does acks=all mean?</summary><p>The leader waits until all in-sync replicas have the record before acknowledging. With min.insync.replicas=2, the write needs at least two copies.</p></details>
+<details class="quiz"><summary>What is the idempotent producer?</summary><p>A producer mode in which the broker detects and drops duplicate records caused by retries, using a producer ID and sequence numbers per partition. It is on by default since Kafka 3.0.</p></details>
+<details class="quiz"><summary>Why is "exactly-once" hard to claim end to end?</summary><p>Kafka's exactly-once covers reads and writes inside Kafka. A side effect outside it, such as sending an email or charging a card, can still repeat after a retry, so the consumer must be idempotent.</p></details>
+<details class="quiz"><summary>What is log compaction?</summary><p>A cleanup mode that keeps only the newest record for each key, so the topic holds the latest state per key instead of the full history.</p></details>
+<details class="quiz"><summary>What happens when a consumer dies?</summary><p>After its session times out, the group rebalances and its partitions move to live consumers. They restart from the last committed offset, so some records may be processed twice.</p></details>
+<details class="quiz"><summary>When would you not use Kafka?</summary><p>For a plain job queue where each task runs once on any free worker, with per-message acks and routing. A queue such as RabbitMQ or SQS fits that better.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a>, Apache Software Foundation</li>
+<li><a href="https://kafka.apache.org/documentation/#design_partitionscaling">Design: partitioning and scaling</a>, Apache Kafka docs</li>
+<li><a href="https://kafka.apache.org/documentation/#producerconfigs">Producer configs (acks, idempotence)</a>, Apache Kafka docs</li>
+<li><a href="https://kafka.apache.org/documentation/#consumerconfigs">Consumer configs (session timeout, poll interval)</a>, Apache Kafka docs</li>
+<li><a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum">KIP-500: Replace ZooKeeper with a self-managed metadata quorum</a>, Apache Kafka wiki</li>
+<li><a href="https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/">Exactly-once semantics are possible: here's how Apache Kafka does it</a>, Confluent blog</li>
+<li><a href="https://kafka.apache.org/documentation/#kraft">KRaft: Apache Kafka without ZooKeeper</a>, Apache Kafka docs</li>
+</ul>

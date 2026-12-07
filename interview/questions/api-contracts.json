@@ -1,0 +1,382 @@
+[
+ {
+  "id": "api-contracts-01",
+  "q": "What is REST, and what are its constraints?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "REST is an architectural style for web APIs: resources identified by URLs, manipulated through a uniform set of HTTP methods, with stateless requests, cacheable responses and layers in between. In practice most APIs call themselves REST when they use resources, HTTP methods and status codes.",
+  "long": "<p>Roy Fielding described REST in his 2000 dissertation as a set of constraints: client-server separation, statelessness (each request carries what the server needs), cacheability, a uniform interface (resources, representations, self-descriptive messages), layered systems and optional code on demand.</p><p>In a working API, the visible parts are resources named by URL (<code>/orders/42</code>), methods that mean what they mean in HTTP (GET reads, POST creates), status codes that say what happened, and JSON bodies. Hypermedia links (HATEOAS) are the constraint most APIs skip.</p><p>Compare with SOAP (a messaging protocol with a strict XML contract) and gRPC (binary RPC over HTTP/2 with generated stubs). REST suits public, browser-facing and cacheable APIs.</p>",
+  "followups": [
+   "What does stateless mean in REST?",
+   "When would you choose gRPC over REST?"
+  ],
+  "mistakes": [
+   "Saying REST means JSON over HTTP, with no mention of resources",
+   "Claiming every REST API must support HATEOAS"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "API design interview questions (dev.to)",
+    "url": "https://dev.to/postman/api-design-interview-questions-4kob",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "api-contracts-02",
+  "q": "What are the basic HTTP status codes you should know?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "200 OK, 201 Created with a Location header, 204 No Content, 400 malformed request, 401 not authenticated, 403 not allowed, 404 not found, 409 conflict, 422 invalid content, 429 too many requests, and 500 or 503 for server failures. Group them: 2xx worked, 4xx fix the request, 5xx the server failed.",
+  "long": "<p>The first digit is the class. 2xx means success. 4xx means the client should change the request. 5xx means the server failed and a retry may help.</p><p>Common picks: 201 after creating a resource (with its URL in Location); 204 for a delete with no body; 400 for malformed JSON; 422 (named Unprocessable Content in RFC 9110) for a well-formed body that fails validation; 401 when no valid credentials are sent; 403 when the caller is known but not allowed; 404 for a missing resource, which is also what you return for another user's private resource; 409 when the request clashes with state; 429 with Retry-After for rate limits; 503 when the service is temporarily unavailable.</p>",
+  "followups": [
+   "What is the difference between 400 and 422?",
+   "Which code should a rate limiter return?"
+  ],
+  "mistakes": [
+   "Returning 200 for every outcome",
+   "Using 500 for a validation error"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "API design interview questions (dev.to)",
+    "url": "https://dev.to/postman/api-design-interview-questions-4kob",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "api-contracts-03",
+  "q": "What is the difference between 401 and 403, and between 400 and 422?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "401 means not authenticated: no valid credentials. 403 means authenticated but not allowed for this action. 400 means the request is malformed (bad JSON, wrong type); 422 means the request is well-formed but its content fails validation, such as an amount of zero.",
+  "long": "<p>The 401 name is misleading: it means unauthenticated. Send valid credentials (and a WWW-Authenticate header in the response) to fix it. 403 means the server knows who you are and refuses; asking again with the same user will not help.</p><p>400 is for requests the server cannot parse at all: broken JSON, a missing required header, a number sent as a string where a number is needed. 422 is for a parsed body whose values break the rules: an amount below zero, an end date before the start date. Many frameworks, including FastAPI, return 422 for both schema and value errors, so state your convention.</p>",
+  "followups": [
+   "Should a missing resource return 403 or 404 when the user is not allowed to see it?",
+   "How do you return field-level validation errors?"
+  ],
+  "mistakes": [
+   "Using 401 for a forbidden action",
+   "Returning 400 for every validation problem"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "api-contracts-04",
+  "q": "Which HTTP methods are safe and which are idempotent?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Safe methods change nothing: GET, HEAD and OPTIONS. Idempotent methods can change state, but repeating them has the same effect: GET, PUT, DELETE, and the safe ones. POST is neither. PATCH is not guaranteed idempotent, because it depends on the patch.",
+  "long": "<p>RFC 9110 defines both properties. A safe method is read-only from the client's point of view. An idempotent method means that sending the same request n times has the same effect as sending it once. The server state after two identical PUTs equals the state after one.</p><p>That is why retries are safe for GET and PUT and DELETE, and risky for POST. A POST that creates an order, sent twice after a timeout, creates two orders unless the server uses an idempotency key. PATCH sits in between: setting a field to a value is idempotent; adding to it is not.</p><p>A DELETE is idempotent in effect (the resource is gone after the first call), even if the second call returns 404 instead of 204.</p>",
+  "followups": [
+   "How does an idempotency key make POST safe to retry?",
+   "Is DELETE idempotent if the second call returns 404?"
+  ],
+  "mistakes": [
+   "Saying idempotent means the response is always identical",
+   "Thinking PATCH is always idempotent"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "RFC 9110: HTTP Semantics",
+    "url": "https://www.rfc-editor.org/rfc/rfc9110",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "api-contracts-05",
+  "q": "What is the difference between PUT, PATCH and POST?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "POST creates a new resource or runs an action (not idempotent). PUT replaces a whole resource at a known URL (idempotent). PATCH changes only the fields it names, so it can be partial. Use PUT when the client sends the full object, and PATCH when it sends a change.",
+  "long": "<p>POST to a collection (<code>/orders</code>) asks the server to create something and returns its new URL. Repeating it creates another one, so it needs care on retries.</p><p>PUT to an item URL (<code>/orders/42/address</code>) says: make this resource look like the body I sent. Missing fields are cleared, so a client must send the whole thing. Repeating the request gives the same result.</p><p>PATCH sends only the changes, for example <code>{\"quantity\": 3}</code>. It is convenient for large objects, but the semantics depend on the patch format. JSON Merge Patch and JSON Patch are the two common formats, and they behave differently for null and arrays.</p>",
+  "followups": [
+   "What is JSON Merge Patch?",
+   "Why might a client prefer PUT even for a small change?"
+  ],
+  "mistakes": [
+   "Using PUT to create at a server-chosen URL",
+   "Forgetting that PUT clears omitted fields"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "api-contracts-06",
+  "q": "How do you make a payment endpoint safe to retry?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "The client sends an Idempotency-Key header that it generates once per logical payment. The server stores the key with the request and the response, and returns the stored response for a repeat. The check and the store are atomic, the key is scoped per user, and reusing a key with different data is rejected.",
+  "long": "<p>The problem: the client sends a payment, the network drops, and the client does not know if the money moved. A retry must not charge twice.</p><p>The solution: a key the client chooses (a UUID per payment attempt). First request: the server checks the key store; none found; it charges, saves the response under the key and returns it. Repeat with the same key: the server finds the stored response and returns it, with no new charge.</p><p>Details an interviewer will probe: insert the key atomically (a unique constraint), so two parallel requests cannot both pass the check. Store a hash of the request body, so the same key with different data gets an error. Scope keys per user. While the first request is still running, a repeat should get 409. Keep keys for at least 24 hours. The IETF draft standardises the header; Stripe documents its behaviour.</p>",
+  "followups": [
+   "What if the server crashes after charging but before saving the key?",
+   "Who generates the key, and when?"
+  ],
+  "mistakes": [
+   "Checking for the key without an atomic insert",
+   "Generating a new key on each retry"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "api-contracts-07",
+  "q": "How do you paginate a large list in an API?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Return a page of items with a next cursor, not the whole list. Prefer cursor (keyset) pagination: the client sends the last item it saw, and the server returns rows after it using an indexed sort. Offset paging is simpler but slows on deep pages and skips or repeats items when data changes.",
+  "long": "<p>Never return an unbounded list. Set a default page size (20 is common) and a maximum (100 is a common cap), and document both.</p><p>Offset pagination (<code>?offset=980&amp;limit=20</code>) is easy to build and easy to explain. The cost: the database reads and discards 980 rows, so deep pages get slower, and if a new row is inserted at the top, the next page repeats an item.</p><p>Cursor pagination (<code>?cursor=...&amp;limit=20</code>) asks for rows after the last one seen, using an index on the sort key plus a tie-breaker id. Each page is a short range scan, and the result is stable under inserts. The cursor is opaque to the client, so you can change the encoding later. You lose random page jumps, which feeds rarely need.</p><p>Ask for one extra row to learn whether a next page exists.</p>",
+  "followups": [
+   "How do you sort on a field that is not unique?",
+   "When is offset pagination acceptable?"
+  ],
+  "mistakes": [
+   "Sorting by a non-unique column with no tie-breaker",
+   "Forgetting the index that matches the sort"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "API design interview questions (dev.to)",
+    "url": "https://dev.to/postman/api-design-interview-questions-4kob",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "api-contracts-08",
+  "q": "What are the common API versioning strategies, and how do you migrate from v1 to v2 without breaking clients?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Version in the URL (/v1/), in a header or media type, or by date. Migrate by adding the new fields alongside the old ones, keeping v1 running for a deprecation window, announcing the end date, and tracking which clients still call v1 before you remove anything.",
+  "long": "<p>Versioning is needed only for breaking changes. Adding an optional field is non-breaking; renaming, removing or changing the meaning of a field is breaking.</p><p>Three strategies: a version in the path (simple, visible, easy to route); a version in a header or media type (clean URLs, harder to test by hand); a date-based version pinned per client (many small changes, the server keeps old behaviour for each pinned date).</p><p>Migration plan: ship v2 beside v1. Log which clients call v1. Give a deprecation date with notice. Keep v1 working until usage falls to an agreed level, then turn it off. Within a version, prefer additive changes so most consumers never need v2.</p>",
+  "followups": [
+   "How do you handle a breaking change for a single large client?",
+   "How do you communicate a deprecation?"
+  ],
+  "mistakes": [
+   "Creating v2 and forgetting to deprecate v1",
+   "Versioning for every small change"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "API design interview questions (dev.to)",
+    "url": "https://dev.to/postman/api-design-interview-questions-4kob",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "api-contracts-09",
+  "q": "What makes a change to an API breaking?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Removing or renaming a field, changing a field's type or meaning, making an optional field required, changing an error code clients depend on, or changing default behaviour. Adding an optional field or a new endpoint is usually safe for existing clients.",
+  "long": "<p>A breaking change is one that makes a correct existing client fail or behave wrongly. Clients are often not under your control: mobile apps stay installed for years, and partners integrate once.</p><p>Breaking examples: renaming <code>amount</code> to <code>amount_paise</code>; changing a number to a string; turning an optional field into a required one; changing the unit from rupees to paise; returning a 200 where a 404 was returned before.</p><p>Usually safe: a new optional field (clients must ignore unknown fields, so say that in the contract); a new endpoint; a new optional query parameter with a default that keeps the old behaviour.</p><p>When in doubt, make the change additive, and if you cannot, version it and deprecate the old one.</p>",
+  "followups": [
+   "Should clients ignore unknown fields?",
+   "How do you test for breaking changes in CI?"
+  ],
+  "mistakes": [
+   "Calling a field rename a small change",
+   "Forgetting that changing a default is breaking"
+  ],
+  "sources": [
+   {
+    "label": "API design interview questions (dev.to)",
+    "url": "https://dev.to/postman/api-design-interview-questions-4kob",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "api-contracts-10",
+  "q": "How do you handle errors consistently across an API?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 1,
+  "short": "Use one error shape for every endpoint: a stable machine-readable type, a short title, the HTTP status, a detail for humans, and an instance. RFC 9457 Problem Details defines this format. Clients branch on the type and status, never on the English text.",
+  "long": "<p>Without a shared shape, each endpoint returns its own error: a string here, a list there, a nested object somewhere else. Clients then write special cases for every endpoint.</p><p>RFC 9457 defines a standard body with the media type application/problem+json. The fields are type (a URI naming the problem), title (a short summary that does not change per instance), status (the HTTP code repeated), detail (a human explanation that may change) and instance (which occurrence). Add extension fields such as a list of field errors for validation.</p><p>Map exceptions to errors in one place (a global handler), so the same domain error always gives the same status and type. Never leak stack traces or database messages.</p>",
+  "followups": [
+   "How do you return errors for several invalid fields at once?",
+   "Why should the detail text not be used for logic?"
+  ],
+  "mistakes": [
+   "Returning a different error shape per endpoint",
+   "Leaking internal messages to the client"
+  ],
+  "sources": [
+   {
+    "label": "RFC 9457: Problem Details for HTTP APIs",
+    "url": "https://www.rfc-editor.org/rfc/rfc9457",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "API design interview questions (dev.to)",
+    "url": "https://dev.to/postman/api-design-interview-questions-4kob",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "api-contracts-11",
+  "q": "How would you design an API for a long-running operation, such as exporting a report?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Accept the request with 202 Accepted, create a job resource, and return its URL in a Location header. The client polls GET /jobs/{id} for status (queued, running, done, failed) and fetches the result when done. Or send a webhook or an event when the job completes.",
+  "long": "<p>A report can take minutes, longer than a client should hold a connection. Holding the request open risks timeouts and retries that start the job twice.</p><p>Return 202 Accepted immediately with the job's URL. The job resource holds the status, progress, an error if it failed, and a link to the result. The client polls at a sensible interval, or subscribes to a webhook. Make the initial POST idempotent with a key, so a retried request does not start a second job.</p><p>When done, the result is a resource (a file URL or a signed link with an expiry). Give a Retry-After hint on polling responses so clients do not hammer the endpoint.</p>",
+  "followups": [
+   "How do you cancel a job?",
+   "How do you make the webhook secure?"
+  ],
+  "mistakes": [
+   "Returning 200 for work that is not done",
+   "Keeping the HTTP connection open for minutes"
+  ],
+  "sources": [
+   {
+    "label": "API design interview questions (dev.to)",
+    "url": "https://dev.to/postman/api-design-interview-questions-4kob",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "api-contracts-12",
+  "q": "How do you design the authentication and ownership checks for a REST API?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Authenticate every request with a token (a session, or a JWT validated on each call), authorise each action against the resource's owner or role, and return 404 for resources the caller may not see. Never trust an ID from the URL without checking ownership.",
+  "long": "<p>Separate the two steps. Authentication answers who is calling: a session cookie or a bearer token, validated on every request. Authorisation answers whether this caller may do this action on this resource.</p><p>Ownership is the common gap. <code>GET /v1/orders/1001</code> must check that order 1001 belongs to the caller, not only that the caller is logged in. A missing check lets any user read any order by counting IDs.</p><p>For resources the caller may not know exist, return 404 instead of 403, so the response does not reveal that the ID exists. Use unguessable IDs (UUIDs) for public resources as a second layer, not as the only protection.</p><p>JWTs carry claims that the server can verify without a database lookup, but revocation is harder. Keep the lifetime short and plan how you revoke a leaked token.</p>",
+  "followups": [
+   "When would you use a JWT over a session?",
+   "How do you rate-limit login attempts?"
+  ],
+  "mistakes": [
+   "Checking login but not ownership",
+   "Putting sensitive data in a JWT payload, which is readable"
+  ],
+  "sources": [
+   {
+    "label": "REST API interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rest-api-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "API design interview questions (dev.to)",
+    "url": "https://dev.to/postman/api-design-interview-questions-4kob",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ }
+]

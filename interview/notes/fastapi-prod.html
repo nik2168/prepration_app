@@ -1,0 +1,239 @@
+<p class="key">Interviewers check that you can take a FastAPI app from a laptop to production: authentication that holds up, slow work moved out of the request, WebSockets that work across several workers, and a deployment that stops and starts without dropping requests. Expect scenario questions ("users are logged out at random") and design questions about queues, workers and config.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A FastAPI app on your laptop has one process and one user: you. In production, many processes run on several machines, some users are logged in, and some jobs take minutes. Each of those needs a plan: who is this user (auth), what happens after the reply (background work), how a live connection reaches the right process (WebSockets), how many copies run (workers), and how the app is shipped and restarted (deployment). This page covers those five.</div>
+<div class="def"><b>Definition</b> Running FastAPI in production means putting an ASGI server (Uvicorn, often under a process manager) behind a reverse proxy or load balancer, with authentication through OAuth2 and signed tokens, slow work handed to a queue, and configuration and secrets supplied from the environment.</div>
+<ul>
+<li><b>Auth:</b> OAuth2 password flow with short-lived signed tokens (JWT), checked by a dependency on protected routes.</li>
+<li><b>Background work:</b> BackgroundTasks for small jobs that can be lost; a real queue such as Celery, RQ, arq or a cloud queue for work that must finish.</li>
+<li><b>WebSockets:</b> a long-lived connection per client. Each worker holds its own connections, so cross-worker messages need a shared broker such as Redis.</li>
+<li><b>Workers:</b> several processes per machine, each with its own event loop and its own memory and connection pool.</li>
+<li><b>Deployment:</b> a container, config from environment variables, health checks, graceful shutdown, and logs to stdout.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>OAuth2 and bearer tokens</h3><p>The client sends a username and password once to a token route, receives a token, then sends it in the <b>Authorization: Bearer</b> header. FastAPI's OAuth2PasswordBearer reads that header for you.</p></div>
+<div><h3>JWT</h3><p>A JSON Web Token: claims (such as subject and expiry) plus a signature. The server can verify it without a database lookup. It is signed, not encrypted, so anyone can read it.</p></div>
+<div><h3>Background task</h3><p>Work that runs after the response is sent. BackgroundTasks runs it in the same process, so a crash loses it. A queue stores the job outside the web process and retries it.</p></div>
+<div><h3>Worker process</h3><p>One OS process running the app and its event loop. Several workers use several CPU cores. Each has its own memory, so four workers of a 500 MB app need about 2 GB (illustrative numbers).</p></div>
+<div><h3>Health check</h3><p>An endpoint the load balancer calls. Liveness says the process is up; readiness says it can serve (for example, the database answers).</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Client -> Load balancer: HTTPS, Bearer token
+Load balancer -> Worker: route to a healthy worker
+Worker -> Token check: verify JWT signature and expiry
+Token check -> Endpoint: user id
+Endpoint -> Queue: enqueue slow job
+Endpoint -> Client: 202 Accepted
+Queue --> Job worker: run with retries
+@hi Queue
+</pre><figcaption>Figure. The request returns quickly; the slow job runs elsewhere, with retries, after the token is checked.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Login.</b> The client posts credentials to a token route. The server checks the password hash, builds a token with the user ID and an expiry, signs it, and returns it.</li>
+<li><b>Protected call.</b> The client sends the token in the Authorization header. A dependency decodes it and checks the signature and the expiry. A failure returns 401.</li>
+<li><b>Permission.</b> A second dependency or check decides whether this user may do this action. Return 403 for "known user, not allowed".</li>
+<li><b>Slow work.</b> The endpoint puts a job on the queue (or adds a BackgroundTask for small, loss-tolerant work) and returns 202 Accepted with a URL to check progress.</li>
+<li><b>Job runs.</b> A separate worker takes the job, does the work, and retries on transient errors. Jobs must be idempotent, so a retry does not charge a card twice.</li>
+<li><b>Shutdown and deploy.</b> On SIGTERM the server stops accepting new connections, finishes in-flight requests within a timeout, runs the lifespan shutdown code, and exits.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API, Queue, Worker
+Client -> API: POST /login (password)
+API --> Client: JWT, expires in 15 min
+Client -> API: POST /orders (Bearer token)
+API -> API: verify signature and expiry
+API -> Queue: enqueue order job
+API --> Client: 202 Accepted + status URL
+Queue -> Worker: deliver job
+Worker -> Worker: do work, retry on error
+</pre><figcaption>Figure. The token is checked on each request; the slow work never holds the request open.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A background task for a small audit log, and a WebSocket echo endpoint. Both are runnable with the FastAPI test client.</p>
+<pre><code class="py">from fastapi import BackgroundTasks, FastAPI, WebSocket, WebSocketDisconnect
+
+app = FastAPI()
+AUDIT: list[str] = []          # in-process list; a real app writes to a database
+
+def write_audit(event: str) -> None:
+    AUDIT.append(event)        # runs after the response has been sent
+
+@app.post("/orders", status_code=202)
+def place_order(item: str, bg: BackgroundTasks) -&gt; dict[str, str]:
+    bg.add_task(write_audit, f"ordered {item}")
+    return {"status": "accepted"}
+
+@app.websocket("/ws")
+async def ws_echo(ws: WebSocket) -&gt; None:
+    await ws.accept()
+    try:
+        while True:
+            msg = await ws.receive_text()
+            await ws.send_text(f"echo: {msg}")
+    except WebSocketDisconnect:
+        pass                   # the client left; nothing to clean up here</code></pre>
+<pre><code class="py">from fastapi.testclient import TestClient
+from main import app, AUDIT
+
+client = TestClient(app)
+
+def test_order_is_accepted_and_audited():
+    r = client.post("/orders", params={"item": "dosa"})
+    assert r.status_code == 202
+    assert AUDIT == ["ordered dosa"]   # the task ran before the client returned
+
+def test_websocket_echo():
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text("hi")
+        assert ws.receive_text() == "echo: hi"</code></pre>
+<p><b>Output</b> (pytest, both tests pass)</p>
+<pre>collected 2 items
+test_main.py ..                                           [100%]
+2 passed</pre>
+<p>Commands people type for a production-style start and a check:</p>
+<pre><code class="sh"># several worker processes, one event loop each
+uvicorn main:app --host 0.0.0.0 --port 8000 --workers 4
+
+# shut down gracefully: finish in-flight requests within 30 s
+uvicorn main:app --timeout-graceful-shutdown 30
+
+# liveness check from the load balancer or from a terminal
+curl -s localhost:8000/health
+# {"status":"ok"}</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app, Partner API
+tier Edge: CDN, Load balancer with TLS
+tier Services: API workers, WebSocket gateway
+tier Async: Job queue, Job workers, Scheduler
+tier Data: PostgreSQL, Redis (cache and pub/sub)
+Web app -> Load balancer: HTTPS
+Partner API -> Load balancer: HTTPS
+Load balancer -> API workers: HTTP
+Load balancer -> WebSocket gateway: WSS
+API workers -> Job queue: enqueue
+Job queue -> Job workers: deliver
+API workers -> PostgreSQL: SQL
+WebSocket gateway <-> Redis: pub/sub
+Job workers -> PostgreSQL: SQL
+</pre><figcaption>Figure. Stateless API workers, a queue for slow jobs, and Redis so every WebSocket worker can reach every connected client.</figcaption></figure>
+
+<p><b>Workers.</b> Run Uvicorn with <b>--workers</b>, or let a process manager such as Gunicorn start Uvicorn worker processes. The Gunicorn worker class has moved between packages over time, so check the current Uvicorn docs before you copy an old command. Start with about one worker per CPU core, then measure memory and latency. Each worker holds its own database pool, so total connections are workers times pool size.</p>
+<p><b>Config and secrets.</b> Read settings from environment variables, for example with a settings class built on pydantic-settings, and inject them with Depends. Keep secrets in the platform's secret store, never in the image or the repo. Run database migrations as a separate deploy step (Alembic), not at app start, since several workers starting at once would race.</p>
+<p><b>Logs, health and metrics.</b> Log JSON to stdout, include a request ID, and let the platform collect it. Expose <b>/health</b> for liveness and a readiness check that tests the database. Export request counts and latency (for example with Prometheus or OpenTelemetry).</p>
+<p><b>How it fails.</b></p>
+<ul>
+<li>One worker runs out of memory and restarts. Set a memory limit and watch restarts per hour.</li>
+<li>A deploy kills workers mid-request. Use graceful shutdown with a timeout longer than your slowest normal request.</li>
+<li>Tokens with long expiry are stolen and cannot be revoked. Keep access tokens short and rotate refresh tokens.</li>
+<li>A WebSocket message sent on worker A never reaches a client on worker B. Fan out through Redis pub/sub.</li>
+</ul>
+
+<h3>Going deeper</h3>
+<p><b>Liveness and readiness are different questions.</b> Liveness asks "is the process stuck?" and should be cheap, with no database call, so a slow database does not make the orchestrator restart every pod. Readiness asks "can this instance serve traffic now?" and can check the database. Failing readiness takes the instance out of rotation without killing it.</p>
+<pre><code class="py">from fastapi import Depends
+from sqlalchemy import text
+
+@app.get("/health")
+def health() -&gt; dict[str, str]:
+    return {"status": "ok"}          # liveness: the process answers
+
+@app.get("/ready")
+async def ready(db = Depends(get_db)) -&gt; dict[str, str]:
+    await db.execute(text("select 1"))   # readiness: the database answers
+    return {"status": "ready"}</code></pre>
+<p><b>Container image.</b> Build in two stages: install dependencies in a build stage, copy only what the app needs into a slim runtime image, and run as a non-root user. Pin versions in a lock file, so the same dependencies are used in every build. Keep the image free of secrets, which arrive as environment variables at run time.</p>
+<p><b>Rate limits and idempotency.</b> Put coarse rate limits at the gateway or load balancer, so abusive traffic never reaches the workers. Per-user limits belong in the app, with the counter in Redis, as covered in <a data-topic="rate-limiting">rate limiting</a>. For POST routes that create money movements or orders, accept an <b>Idempotency-Key</b> header and store the first result, so a client retry after a timeout does not create a second order.</p>
+<p><b>Rolling deploys.</b> Start the new version, wait for readiness, shift traffic, then stop the old version. Make schema changes backward compatible first (add the column, deploy, then remove the old one), so old and new versions can run side by side during the roll.</p>
+
+<h2>Design it</h2>
+<p>An auth dependency that all protected routes share, and a service that puts jobs on a queue. The dependency is the only place that reads tokens, so one change protects every route.</p>
+<figure class="dg" data-type="class"><pre>
+class TokenService
+  + issue(user_id: str): str
+  + verify(token: str): str
+class JobQueue
+  + enqueue(name: str, payload: dict): str
+class OrderService
+  + place(user_id: str, item: str): str
+OrderService ..> TokenService : checks user
+OrderService o-- JobQueue : enqueues
+</pre><figcaption>Figure. Auth and the queue are separate services; the order service uses both.</figcaption></figure>
+<pre><code class="py">from typing import Annotated
+import jwt                     # PyJWT
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+
+oauth2 = OAuth2PasswordBearer(tokenUrl="token")
+SECRET = "read-from-env"       # never hardcode; rotate it
+
+def current_user(token: Annotated[str, Depends(oauth2)]) -&gt; str:
+    try:
+        claims = jwt.decode(token, SECRET, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "invalid token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return claims["sub"]</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>BackgroundTasks</td><td>Small, loss-tolerant work such as a log line or cache warm</td><td>Lost on crash; no retries; runs in the web process</td></tr>
+<tr><td>Celery, RQ or arq</td><td>Jobs that must finish: email, payments, reports</td><td>A broker to run, and idempotent jobs to write</td></tr>
+<tr><td>Cloud queue (SQS and similar)</td><td>You already run on the cloud and want managed retries</td><td>Vendor setup; at-least-once delivery</td></tr>
+</tbody>
+</table>
+<p>To choose, ask whether losing the job is acceptable. If not, use a queue with retries and make the job idempotent. For sessions, JWTs suit stateless APIs with several workers, while server-side sessions in Redis suit apps that must revoke access at once. Pick the one whose revocation story you can explain.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a long-lived JWT with no revocation.</b> A stolen token works until it expires. Fix: short access tokens (minutes), refresh tokens you can revoke, and a denylist in Redis for emergency logout.</div>
+<div class="trap"><b>Pitfall: a secret in the repo or the image.</b> Anyone with the code can forge tokens. Fix: read the secret from the environment or a secret store, and rotate it on any leak.</div>
+<div class="trap"><b>Pitfall: BackgroundTasks for money.</b> A crash after the response but before the task loses the work. Fix: write the job to a durable queue or an outbox table in the same transaction.</div>
+<div class="trap"><b>Pitfall: migrations at app start.</b> Every worker runs the startup code, so several workers may try to change the schema at once. Fix: run migrations once as a separate deploy step, and keep startup code to pool creation and checks.</div>
+<div class="trap"><b>Pitfall: CORS with credentials and a wildcard.</b> Allowing every origin with credentials is rejected by browsers and opens the API to other sites. Fix: list the exact frontend origins in CORSMiddleware.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> I shipped OTP signup, an admin console for KYC review and account suspension, and a public site with a live voice demo. The token and session rules on this page apply to OTP login and the admin console. Say which token or session approach the app used, and how an admin suspension took effect. <a data-proj="voicelens">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Auth: OAuth2 bearer tokens, checked by one dependency, with short expiry and signed claims.</li>
+<li>JWTs are signed, not encrypted. Do not put secrets in them.</li>
+<li>BackgroundTasks run in the web process and can be lost. Use a queue for work that must finish.</li>
+<li>Make queued jobs idempotent, since retries will happen.</li>
+<li>WebSocket connections live on one worker; use Redis pub/sub to reach the others.</li>
+<li>Workers are processes with their own memory and pool. Count them when you size the database.</li>
+<li>Config from environment; migrations as a separate step.</li>
+<li>Graceful shutdown with a timeout, plus a health check, make deploys safe.</li>
+</ul></div>
+<details class="quiz"><summary>How does OAuth2 password flow work in FastAPI?</summary><p>The client posts a username and password to a token route. The server checks them and returns a token. Protected routes declare OAuth2PasswordBearer as a dependency, which reads the Authorization Bearer header and rejects missing or invalid tokens with 401.</p></details>
+<details class="quiz"><summary>How do you implement JWT authentication?</summary><p>Issue a token with the user ID as the subject and an expiry, sign it with a secret from the environment. On each request, decode it with the algorithm pinned, catch the decode error and return 401, then return the user ID to the endpoint through a dependency.</p></details>
+<details class="quiz"><summary>What are background tasks in FastAPI?</summary><p>Functions added with BackgroundTasks run after the response is sent, in the same process. They suit small, loss-tolerant work. They have no retries and are lost if the process crashes, so use a queue for important jobs.</p></details>
+<details class="quiz"><summary>What does Gunicorn add on top of Uvicorn?</summary><p>Process management: Gunicorn starts, monitors and restarts several worker processes, each running a Uvicorn worker. Uvicorn alone can also start several workers with --workers. The choice is about how mature your process supervision needs to be.</p></details>
+<details class="quiz"><summary>How do you handle file uploads?</summary><p>Declare a parameter as UploadFile, which spools large files to disk rather than memory. Read it in chunks, validate the type and size, and store it outside the web process, such as in S3, rather than keeping it in the app.</p></details>
+<details class="quiz"><summary>How do you configure CORS?</summary><p>Add CORSMiddleware with allow_origins set to the exact frontend origins, plus methods and headers you need. Set allow_credentials only with explicit origins; never combine a wildcard with credentials.</p></details>
+<details class="quiz"><summary>Large file uploads slow down your service. What do you do?</summary><p>Stream them: use UploadFile and read in chunks, or upload straight to object storage with a pre-signed URL so the bytes never pass through the API. Set a max size at the proxy, and move any processing to a worker.</p></details>
+<details class="quiz"><summary>Users are logged out at random. How do you diagnose it?</summary><p>Check token expiry against the clock on each server (skew causes early rejection), whether the signing secret differs between workers or after a deploy, and whether requests hit workers with different in-memory state. Log the reason for each 401.</p></details>
+<details class="quiz"><summary>How do you shut down a FastAPI service without dropping requests?</summary><p>On SIGTERM, the server stops accepting new connections and waits for in-flight requests up to a timeout, then runs lifespan shutdown and exits. The load balancer should stop sending traffic (readiness failing) before the process stops.</p></details>
+<details class="quiz"><summary>How would you send a WebSocket message to clients connected to different workers?</summary><p>Publish the message to a shared channel, such as Redis pub/sub. Each worker subscribes, and sends the message to the clients it holds. Workers do not need to know about each other.</p></details>
+<details class="quiz"><summary>Where should configuration and secrets live?</summary><p>In environment variables, loaded into a typed settings object, with the values supplied by the platform's secret store. Never in the image, the repo or the logs. Different environments change only the environment.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://fastapi.tiangolo.com/tutorial/security/">OAuth2 with Password, Bearer, and JWT</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/tutorial/background-tasks/">Background Tasks</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/advanced/websockets/">WebSockets</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/tutorial/cors/">CORS (Cross-Origin Resource Sharing)</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/deployment/">Deploying FastAPI apps</a>, FastAPI documentation</li>
+<li><a href="https://fastapi.tiangolo.com/deployment/concepts/">Deployment Concepts</a>, FastAPI documentation</li>
+<li><a href="https://uvicorn.dev/">Uvicorn documentation</a>, Uvicorn project</li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc7519">RFC 7519: JSON Web Token (JWT)</a>, IETF</li>
+<li><a href="https://docs.pydantic.dev/latest/concepts/pydantic_settings/">Settings management</a>, Pydantic documentation</li>
+<li><a href="https://12factor.net/config">The Twelve-Factor App: Config</a>, Heroku engineering</li>
+<li><a href="https://docs.celeryq.dev/en/stable/">Celery documentation</a>, Celery project</li>
+</ul>

@@ -1,0 +1,278 @@
+<p class="key">Interviewers check that you know what each signal is for: metrics to alert, logs and traces to explain. They also check that you alert on what users feel (SLOs, percentiles, burn rate), not on every CPU spike, and that you can follow one slow request from an alert to its cause. Expect "a customer says checkout is slow, what do you look at first?".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a district hospital. The bedside monitor shows heart rate and oxygen over time, and it rings when a number crosses a line: that is a <b>metric</b>. The nurse's notes say what happened at each visit: that is a <b>log</b>. The patient's route through the wards, with the time spent in each, shows where the delay was: that is a <b>trace</b>. You watch the monitor all the time, and open the notes and the route only once something rings.</div>
+<div class="def"><b>Definition</b> <b>Observability</b> is the ability to understand what a running system is doing from the data it emits. The three signals are <b>metrics</b> (numbers aggregated over time), <b>logs</b> (discrete events with context) and <b>traces</b> (the timed path of one request across services). An <b>SLO</b> (service level objective) is a target for a user-facing measure, such as "99.9% of requests succeed in a 30-day window".</div>
+<ul>
+<li><b>Alert on symptoms.</b> Page on errors and slow responses that users feel. Do not page on CPU alone; use it on a dashboard.</li>
+<li><b>Use percentiles.</b> p50, p95 and p99 show the slow tail. An average can look fine while one user in a hundred waits many seconds.</li>
+<li><b>Keep logs structured.</b> JSON lines with a request ID, so a log line can be joined to its trace.</li>
+<li><b>Watch cardinality.</b> A metric label per user ID multiplies the number of series, and cost and memory with it.</li>
+<li><b>Budget reliability.</b> An SLO leaves an error budget. Spend it on change; when it is gone, slow down and fix reliability.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Metrics</h3><p>A <b>metric</b> is a number sampled over time: a <b>counter</b> (requests so far), a <b>gauge</b> (queue length now) or a <b>histogram</b> (how many requests fell in each latency bucket). Metrics are cheap to store and fast to query, so they drive dashboards and alerts.</p></div>
+<div><h3>Logs</h3><p>A <b>log</b> is one event with its context. Expensive per line and per byte, so log what you will search for: the outcome, the route, the error and the request ID. Structured logs (JSON) can be filtered by field.</p></div>
+<div><h3>Traces</h3><p>A <b>trace</b> is a tree of <b>spans</b>, one per timed operation, for one request. Every span carries the same <b>trace ID</b>, and the context is passed to the next service in a header (W3C <code>traceparent</code>), so the whole path can be joined.</p></div>
+<div><h3>SLI, SLO, budget</h3><p>An <b>SLI</b> is the measure (the share of requests under 300 ms). The <b>SLO</b> is the target for it. The <b>error budget</b> is the amount of failure the target allows.</p></div>
+<div><h3>RED and USE</h3><p><b>RED</b> for a service: request <b>rate</b>, <b>errors</b> and <b>duration</b>. <b>USE</b> for a resource: <b>utilisation</b>, <b>saturation</b> and <b>errors</b>. Start a service dashboard with RED per route.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+App = service code with an SDK
+App -&gt; Collector: metrics, logs, spans
+Collector -&gt; Metrics store: numbers over time
+Collector -&gt; Log store: events with request ID
+Collector -&gt; Trace store: spans by trace ID
+Metrics store -&gt; Alerts: burn rate over threshold
+Alerts -&gt; On-call: page
+Dashboards = RED per route
+Metrics store -&gt; Dashboards
+@hi Alerts
+</pre><figcaption>Figure. Metrics drive the pages. Logs and traces are opened after the page, to find out why.</figcaption></figure>
+<figure class="ch" data-type="line" data-x="Requests per second" data-y="Latency (ms)"><pre>
+x: 50, 100, 200, 400
+p50: 20, 21, 23, 30
+p99: 90, 95, 120, 400
+</pre><figcaption>Figure. Illustrative numbers. The median barely moves, while the p99 climbs sharply as load grows. An average would hide that.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is how one slow-checkout investigation runs, from instrumentation to fix.</p>
+<ol class="steps">
+<li><b>Instrument the code.</b> Count requests and errors, time each request into a histogram, and log one structured line per request with the route, status and request ID.</li>
+<li><b>Propagate the trace context.</b> Each outbound HTTP call or queue message carries the <code>traceparent</code> header, so downstream spans join the same trace.</li>
+<li><b>Ship telemetry out of process.</b> An agent or collector (for example the OpenTelemetry Collector or the CloudWatch agent) sends the data, so a slow backend does not slow each request.</li>
+<li><b>Store and index.</b> Metrics go to a time-series store, logs to a searchable store, spans to a trace store indexed by trace ID.</li>
+<li><b>Alert on the SLO.</b> The alert watches how fast the error budget is being spent over a short and a long window, not single spikes.</li>
+<li><b>Open the dashboard.</b> RED panels for the checkout route show which route and which percentile moved.</li>
+<li><b>Follow one request.</b> Take a slow request's trace ID from an exemplar or a log line, see the span that took the time, then read the logs for that span's service.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API, Payments, Collector
+Client -&gt; API: POST /checkout (traceparent)
+API -&gt; Payments: charge (same traceparent)
+Payments --&gt; API: 200 OK after 1.9 s
+API -&gt; Collector: span and structured log
+Payments -&gt; Collector: span and structured log
+API --&gt; Client: 200 OK
+note API: histogram checkout_duration_seconds
+</pre><figcaption>Figure. One trace ID links the API span to the payment span, so the slow hop is visible in one view.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>Instrumenting a Python handler with the <code>prometheus_client</code> library and one JSON log line per request. The Python request handler is a stub, so the example runs on its own.</p>
+<pre><code class="py">import json
+import logging
+import time
+
+from prometheus_client import Counter, Histogram
+
+log = logging.getLogger("api")
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+
+REQUESTS = Counter(
+    "http_requests_total", "Requests handled", ["route", "status"]
+)
+LATENCY = Histogram(
+    "http_request_duration_seconds",
+    "Request latency",
+    ["route"],
+    buckets=(0.05, 0.1, 0.25, 0.5, 1, 2.5, 5),
+)
+
+def do_work() -&gt; None:
+    time.sleep(0.02)  # stands in for the real handler
+
+def handle(route: str, request_id: str) -&gt; None:
+    start = time.perf_counter()
+    status = "200"
+    try:
+        do_work()
+    except Exception:
+        status = "500"
+        raise
+    finally:
+        LATENCY.labels(route=route).observe(
+            time.perf_counter() - start
+        )
+        REQUESTS.labels(route=route, status=status).inc()
+        log.info(json.dumps({
+            "event": "handled", "route": route,
+            "status": status, "request_id": request_id,
+        }))
+
+handle("/checkout", "req-7f3a")
+</code></pre>
+<p>Output (illustrative): one JSON line in the log, and a histogram bucket in the metrics page.</p>
+<pre><code>{"event": "handled", "route": "/checkout",
+ "status": "200", "request_id": "req-7f3a"}
+http_request_duration_seconds_bucket{le="0.05",route="/checkout"} 1.0
+</code></pre>
+<p>A PromQL expression for the share of failing requests over five minutes, the input to an error-rate alert:</p>
+<pre><code class="sh">sum(rate(http_requests_total{status=~"5.."}[5m]))
+  / sum(rate(http_requests_total[5m]))
+</code></pre>
+<p>A CloudWatch Logs Insights query to find which routes returned errors in the last hour, if your logs are in CloudWatch:</p>
+<pre><code>fields @timestamp, route, status, request_id
+| filter status = "500"
+| stats count() as errors by route, bin(5m)
+| sort errors desc
+</code></pre>
+<p>Creating an alarm on the load balancer's 5xx count (the ARN and load balancer name are placeholders):</p>
+<pre><code class="sh">aws cloudwatch put-metric-alarm \
+  --alarm-name api-5xx-high \
+  --namespace AWS/ApplicationELB \
+  --metric-name HTTPCode_Target_5XX_Count \
+  --dimensions Name=LoadBalancer,Value=app/prod-alb/abc123 \
+  --statistic Sum --period 60 --evaluation-periods 5 \
+  --threshold 20 --comparison-operator GreaterThanThreshold \
+  --alarm-actions arn:aws:sns:ap-south-1:111122223333:oncall
+</code></pre>
+
+<h3>Going deeper</h3>
+<p>Histogram buckets are fixed when you define the metric. Choose them around the latency that matters, such as the 300 ms target, because a percentile can only be estimated between two bucket edges. Prometheus computes <code>histogram_quantile</code> from the cumulative bucket counts, so the answer is only as precise as the buckets.</p>
+
+<h2>In a real system</h2>
+<p>Telemetry is a pipeline of its own. It must not slow the request path, and it must not fail silently. This is a simplified view of how the parts fit together.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Services: API, Payments, Worker
+tier Telemetry: Collector, Pipeline health alarm
+tier Data: Metrics store, Log store, Trace store
+tier Response: Alerting, On-call, Runbook
+API -&gt; Collector
+Payments -&gt; Collector
+Worker -&gt; Collector
+Collector -&gt; Metrics store
+Collector -&gt; Log store
+Collector -&gt; Trace store
+Metrics store -&gt; Alerting
+Alerting -&gt; On-call
+On-call -&gt; Runbook
+@hi Alerting
+</pre><figcaption>Simplified. Services send telemetry out of process; alerts come from metrics and link to a runbook.</figcaption></figure>
+<table>
+<thead><tr><th>Signal</th><th>Cost driver</th><th>Use it for</th></tr></thead>
+<tbody>
+<tr><td>Metrics</td><td>Number of unique label combinations</td><td>Alerts and dashboards</td></tr>
+<tr><td>Logs</td><td>Bytes ingested and kept</td><td>The detail behind one event</td></tr>
+<tr><td>Traces</td><td>Sampling rate</td><td>Where one slow request spent its time</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>30 days</span> × <span>0.1%</span> allowed failure = <b>43.2 minutes</b> of full outage per 30-day SLO at 99.9%</p>
+<p class="eq"><span>2% of budget</span> in <span>1 hour</span> = burn rate <b>0.02 × 720 h ÷ 1 h = 14.4</b></p>
+<ul>
+<li><b>Scale.</b> Metric cost grows with label combinations, not with traffic. Keep labels to bounded values such as route and status class. Sample traces, but keep error and slow traces (tail sampling).</li>
+<li><b>Fail.</b> The telemetry pipeline can break too. Alert when a service stops sending data, since silence looks like health.</li>
+<li><b>Monitor the monitor.</b> Watch the collector's queue, dropped spans and ingest errors, and keep a copy of the SLO dashboard that does not depend on the same pipeline.</li>
+</ul>
+
+<h2>Design it</h2>
+<p>Make the telemetry contract explicit: which metric names, which labels and which log fields every service must emit. Then the platform team can build dashboards and alerts once.</p>
+<figure class="dg" data-type="class"><pre>
+abstract Instrument
++ name: string
++ labels: list of string
++ record(value): None
+class Counter
++ inc(by): None
+class Histogram
++ observe(seconds): None
+class Span
++ trace_id: string
++ parent_id: string
++ name: string
++ end(): None
+Instrument &lt;|-- Counter
+Instrument &lt;|-- Histogram
+Span o-- Span : parent of
+</pre><figcaption>Figure. Every instrument has a name and bounded labels. Spans form a tree under one trace ID.</figcaption></figure>
+<pre><code class="py">import contextvars
+import uuid
+
+# Set once per request, read by logs and spans in the same task.
+request_id: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "request_id", default="-"
+)
+
+def start_request() -&gt; str:
+    rid = uuid.uuid4().hex
+    request_id.set(rid)
+    return rid
+</code></pre>
+<p>The log schema every service follows, as one JSON line:</p>
+<pre><code class="json">{
+  "ts": "2026-12-07T10:15:02Z",
+  "level": "info",
+  "service": "api",
+  "event": "handled",
+  "route": "/checkout",
+  "status": 200,
+  "duration_ms": 1912,
+  "request_id": "req-7f3a",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Cloud-native (CloudWatch)</td><td>You are on AWS and want no servers to run</td><td>Pay per metric, log byte and query; less flexible queries</td></tr>
+<tr><td>Prometheus and Grafana</td><td>You run Kubernetes or your own servers, and want PromQL</td><td>You operate, scale and back up the stack</td></tr>
+<tr><td>Hosted APM vendor</td><td>You need traces and dashboards fast, with a small team</td><td>Price grows with hosts or events; data leaves your network</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with what your cloud gives you: metrics with alarms, logs with insights, and traces through an OpenTelemetry-compatible SDK, so you can change the backend later. Move to a self-run stack when query needs or cost outgrow the managed one. The fixed part is the contract: names, labels, log fields and trace context. That is the part that is hard to change later.</p>
+
+<h3>Going deeper</h3>
+<p><b>Head versus tail sampling.</b> Head sampling decides at the first span, before anything is known, so it keeps a fixed share of traces at random. Tail sampling waits until the trace is complete, then keeps the ones with an error or a long duration. Tail sampling needs the collector to hold spans for a short time, which costs memory, so size the buffer and the wait window.</p>
+<p><b>Cardinality in numbers.</b> Series count is roughly the product of the distinct values of each label. Three routes, five status classes and two regions make 30 series per metric. Add a user ID with a million users, and the same metric has tens of millions of series.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: averages hide the slow tail.</b> A mean latency of 200 ms can hide a p99 of 4 s. Fix: record a histogram and alert on p95 or p99 for the route that matters.</div>
+<div class="trap"><b>Pitfall: user ID as a metric label.</b> Each unique value creates a new time series, so memory and cost explode. Fix: keep IDs in logs and traces, and keep metric labels to a small, fixed set.</div>
+<div class="trap"><b>Pitfall: paging on causes.</b> A CPU alarm at 80% wakes someone who may have no user impact. Fix: page on the SLO burn rate, and keep resource alarms for dashboards or tickets.</div>
+<div class="trap"><b>Pitfall: unstructured logs.</b> <code>print("error in payment")</code> cannot be filtered by request. Fix: one JSON line per event, with the request ID and trace ID.</div>
+<div class="trap"><b>Pitfall: the trace stops at a queue.</b> A job pulled from a queue starts a new trace, so the story breaks. Fix: put the <code>traceparent</code> header in the message attributes and continue the span in the worker.</div>
+<div class="trap"><b>Pitfall: sampling away the errors.</b> A 1% head sample drops most failing traces. Fix: keep all error and slow traces with tail sampling in the collector.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> The VoiceLens AWS stack ran on ECS Fargate with CloudWatch logs, defined in Terraform. The trade-off I can name: CloudWatch logs are the managed default, so there is little to run, but querying across services needs care and the cost follows the volume of logs. Say it only if it is true for your setup: "Logs go to CloudWatch, and I find one request by its ID." <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which log groups and retention you set, which alarms existed, and one real incident you traced from an alarm to its cause. The sources do not name the alarms or the incident, so have them ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Metrics alert, logs explain an event, and traces explain one request's path.</li>
+<li>Alert on SLO burn rate and user-facing symptoms, not on raw resource numbers.</li>
+<li>Use percentiles and histograms; averages hide the slow tail.</li>
+<li>Keep metric labels bounded; put IDs in logs and traces.</li>
+<li>Propagate the trace context through HTTP calls and queues.</li>
+<li>An SLO of 99.9% over 30 days allows about 43 minutes of full outage.</li>
+<li>Burn rate tells you how fast the error budget is being spent; a rate of 14.4 uses 2% of a 30-day budget in an hour.</li>
+<li>Monitor the telemetry pipeline itself, and alert when a service goes silent.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between a metric, a log and a trace?</summary><p>A metric is a number over time, cheap and good for alerts. A log is one event with its context. A trace is the timed path of one request across services.</p></details>
+<details class="quiz"><summary>Why are percentiles better than averages for latency?</summary><p>An average can look healthy while a small share of users waits very long. A p99 shows the slow tail that users actually feel.</p></details>
+<details class="quiz"><summary>What is an SLO and an error budget?</summary><p>An SLO is a target for a user-facing measure, such as 99.9% of requests succeeding over 30 days. The error budget is the failure the target allows, here about 0.1%.</p></details>
+<details class="quiz"><summary>What is burn rate?</summary><p>How fast you spend the error budget compared with the rate that would use it up exactly at the end of the window. A high burn rate over a short window is a fast page.</p></details>
+<details class="quiz"><summary>Why must you avoid user IDs as metric labels?</summary><p>Each distinct value creates a new time series, so storage, memory and query cost grow with the number of users. Put IDs in logs and traces instead.</p></details>
+<details class="quiz"><summary>What is a span, and how do spans form a trace?</summary><p>A span is one timed operation with a start, an end, a name and a parent. Spans that share a trace ID and link to their parents form one tree for the whole request.</p></details>
+<details class="quiz"><summary>How does trace context cross a service boundary?</summary><p>The caller sends a header, such as the W3C <code>traceparent</code>, with the trace ID and its span ID. The callee starts its span as a child of that context.</p></details>
+<details class="quiz"><summary>Why alert on symptoms rather than causes?</summary><p>A cause, such as high CPU, may have no user effect, and paging on it creates noise. A symptom, such as a rising error rate against the SLO, means users are affected.</p></details>
+<details class="quiz"><summary>What is tail sampling?</summary><p>A decision made after the trace is complete, so the collector can keep all error and slow traces and sample the rest. It avoids the head-sampling loss of failing requests.</p></details>
+<details class="quiz"><summary>How do you know the telemetry pipeline itself is broken?</summary><p>Alert when a service stops sending data, watch the collector's queue and dropped data, and keep an independent view of the SLO. Silence can look like health.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://opentelemetry.io/docs/concepts/signals/">Signals: traces, metrics and logs</a>, OpenTelemetry docs</li>
+<li><a href="https://opentelemetry.io/docs/concepts/signals/traces/">Traces</a>, OpenTelemetry docs</li>
+<li><a href="https://www.w3.org/TR/trace-context/">Trace Context</a>, W3C Recommendation</li>
+<li><a href="https://sre.google/sre-book/monitoring-distributed-systems/">Monitoring Distributed Systems</a>, Google SRE book</li>
+<li><a href="https://sre.google/sre-book/service-level-objectives/">Service Level Objectives</a>, Google SRE book</li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Alerting on SLOs</a>, Google SRE workbook</li>
+<li><a href="https://prometheus.io/docs/practices/histograms/">Histograms and summaries</a>, Prometheus docs</li>
+<li><a href="https://prometheus.io/docs/practices/naming/">Metric and label naming</a>, Prometheus docs</li>
+<li><a href="https://prometheus.github.io/client_python/">prometheus_client for Python</a>, Prometheus docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html">CloudWatch Logs Insights query syntax</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html">CloudWatch concepts</a>, AWS documentation</li>
+<li><a href="https://grafana.com/blog/2018/08/02/the-red-method-how-to-instrument-your-services/">The RED Method</a>, Grafana Labs</li>
+<li><a href="https://www.brendangregg.com/usemethod.html">The USE Method</a>, Brendan Gregg</li>
+</ul>

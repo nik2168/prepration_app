@@ -1,0 +1,285 @@
+<p class="key">Interviewers check that you can draw a class diagram that reads cleanly on a whiteboard: classes, fields and methods with the right visibility, and the five relations (inheritance, implementation, composition, aggregation, association and dependency) used correctly. Expect "sketch the classes for X" in a low-level design round, and a question on the difference between composition and aggregation.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a family tree and a family's house. The tree shows who is related to whom; the house shows who owns which room. A UML class diagram is the same kind of picture for code: boxes for classes, lines for how they are related. It is a map you draw before you write the code, so the team can argue about it cheaply.</div>
+<div class="def"><b>Definition</b> UML (Unified Modeling Language) is a standard notation, maintained by the Object Management Group (OMG), for drawing software structure and behaviour. A <b>class diagram</b> shows classes with their attributes and operations, plus the relationships between them.</div>
+<ul>
+<li><b>A class box</b> has three parts: name, fields and methods. Fields and methods carry a visibility sign.</li>
+<li><b>Five relations to know:</b> generalisation (is-a), realisation (implements), composition (owns, lifetime tied), aggregation (has, can exist alone), and association or dependency (uses).</li>
+<li><b>Visibility:</b> <code>+</code> public, <code>-</code> private, <code>#</code> protected, <code>~</code> package.</li>
+<li><b>Multiplicity</b> says how many: <code>1</code>, <code>0..1</code>, <code>0..*</code>, <code>1..*</code>.</li>
+<li><b>Draw the relations right, not every getter.</b> Interviewers read the relations first.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Class box</h3><p>Plain words: a card with the thing's name, what it knows and what it can do. In the box, write the 2 to 4 fields and the 3 to 5 methods that matter; leave the rest out and say so.</p></div>
+<div><h3>Is-a and implements</h3><p>Plain words: "Car is a Vehicle" and "SmsSender implements Sender". A solid line with a hollow triangle is inheritance; a dashed line with a hollow triangle is an interface being implemented.</p></div>
+<div><h3>Composition</h3><p>Plain words: a house has rooms that do not exist without it. A filled diamond on the owner side means the part's lifetime is tied to the whole. Delete the order and its lines go too.</p></div>
+<div><h3>Aggregation</h3><p>Plain words: a team has players who can join another team. A hollow diamond means the whole uses the parts but does not own them, so they can exist alone.</p></div>
+<div><h3>Association and dependency</h3><p>Plain words: a member borrows a book (association) or a service only uses a logger for one call (dependency). A solid arrow means a lasting link; a dashed arrow means a short-lived use.</p></div>
+</div>
+
+<figure class="dg" data-type="class"><pre>
+abstract Vehicle
+  # wheels: int
+  + start(): None
+class Car
+  + start(): None
+interface Payable
+  + pay(amount: int): None
+class Invoice
+  + pay(amount: int): None
+class Order
+  - id: str
+  + total(): int
+class OrderLine
+  - qty: int
+  + price(): int
+class Team
+  + add(p: Player): None
+class Player
+  - name: str
+Vehicle <|-- Car
+Payable <|.. Invoice
+Order *-- OrderLine : 1..*
+Team o-- Player : 0..*
+</pre><figcaption>Figure. Read the relations first: Car is a Vehicle, Invoice implements Payable, an Order owns its lines (filled diamond), and a Team has players who exist on their own (hollow diamond).</figcaption></figure>
+
+<table>
+<thead><tr><th>Symbol</th><th>Line and end</th><th>Meaning</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><code>A &lt;|-- B</code></td><td>solid, hollow triangle</td><td>B extends A</td><td>Car extends Vehicle</td></tr>
+<tr><td><code>A &lt;|.. B</code></td><td>dashed, hollow triangle</td><td>B implements A</td><td>Invoice implements Payable</td></tr>
+<tr><td><code>A *-- B</code></td><td>solid, filled diamond</td><td>A owns B; B dies with A</td><td>Order owns OrderLine</td></tr>
+<tr><td><code>A o-- B</code></td><td>solid, hollow diamond</td><td>A has B; B lives on its own</td><td>Team has Player</td></tr>
+<tr><td><code>A --&gt; B : uses</code></td><td>solid, open arrow</td><td>A holds or navigates to B</td><td>Member borrows Book</td></tr>
+<tr><td><code>A ..&gt; B</code></td><td>dashed, open arrow</td><td>A depends on B briefly</td><td>Report uses a Clock</td></tr>
+</tbody>
+</table>
+
+<h2>How it works</h2>
+<p>Draw a class diagram from a requirement in about five minutes. The order matters: nouns first, then relations, then the methods the requirement needs.</p>
+<ol class="steps">
+<li><b>Underline the nouns in the requirement.</b> Each noun that has data or behaviour becomes a class. Words like "amount" become fields, not classes.</li>
+<li><b>Place the core entities.</b> Usually 4 to 7 classes. Put the one the requirement centres on in the middle.</li>
+<li><b>Draw the relations.</b> For each pair, ask: does one own the other (composition), have it (aggregation), use it (association), or is it a kind of it (inheritance)?</li>
+<li><b>Add multiplicity.</b> How many books does a member hold at a time? Write <code>0..5</code>, not "some".</li>
+<li><b>Add only the methods the requirement needs.</b> Two or three per class, each named for the use case.</li>
+<li><b>Walk one use case.</b> Follow "borrow a book" through the diagram aloud. If you cannot, a class or a relation is missing.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Member, Library, Book copy, Loan
+@num
+Member -> Library: checkout(isbn)
+Library -> Book copy: is_available()
+Book copy --> Library: true
+Library -> Loan: create(member, copy, due)
+Library --> Member: loan id
+</pre><figcaption>Figure. A sequence diagram shows the same design over time: one call chain for "borrow a book". Use it to check the class diagram.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Write the diagram as text (PlantUML)</h3>
+<p>Most tools accept text. Writing it yourself is faster than dragging boxes in a whiteboard interview, and you can paste it into a design doc.</p>
+<pre><code class="txt">@startuml
+class Library {
+  - shelf: list
+  + checkout(isbn: str, m: Member): Loan
+}
+class Book {
+  + isbn: str
+  + title: str
+}
+class Member {
+  + name: str
+}
+class Loan {
+  + due: date
+  + returned(): bool
+}
+Library *-- Book : owns copies
+Library ..> Loan : creates
+Loan --> Member : borrower
+Loan --> Book : item
+@enduml</code></pre>
+<p>PlantUML uses the same relation idea as the spec's diagram syntax; the difference is punctuation. Mermaid's <code>classDiagram</code> is a second text format that many docs tools render. Learn one well.</p>
+
+<h3>Map the diagram to Python</h3>
+<p>Composition becomes "the class creates its parts"; aggregation becomes "the class receives them". Here is the library in code.</p>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass
+class Book:
+    isbn: str
+    title: str
+    available: bool = True
+
+@dataclass
+class Member:
+    member_id: str
+    name: str
+
+class Library:                    # composition: creates its books
+    def __init__(self):
+        self._books: dict[str, Book] = {}
+
+    def add_book(self, isbn: str, title: str) -&gt; None:
+        self._books[isbn] = Book(isbn, title)
+
+    def checkout(self, isbn: str, member: Member) -&gt; str:
+        book = self._books[isbn]          # member is passed in
+        if not book.available:
+            return f"{book.title} is out"
+        book.available = False
+        return f"{book.title} lent to {member.name}"
+
+lib = Library()
+lib.add_book("978-0", "Clean Code")
+asha = Member("M1", "Asha")
+print(lib.checkout("978-0", asha))
+print(lib.checkout("978-0", asha))</code></pre>
+<pre><code class="txt">Clean Code lent to Asha
+Clean Code is out</code></pre>
+<p>The <code>Library</code> owns its books, so it creates them in <code>add_book</code>: a filled diamond. The <code>Member</code> comes from outside: an association, drawn as an arrow. The second checkout fails because the book is already lent, which a sequence diagram would show as the alternative branch.</p>
+
+<h3>An object diagram: a snapshot</h3>
+<p>An object diagram shows instances at one moment, with names underlined in a formal tool. Use it to check a tricky state, such as one book with two loans.</p>
+<pre><code class="txt">lib: Library
+clean: Book = { isbn: 978-0, available: false }
+asha: Member = { name: Asha }
+loan1: Loan = { due: 2027-01-05 }
+lib --> clean : owns
+loan1 --> clean : item
+loan1 --> asha : borrower</code></pre>
+
+<h2>In a real system</h2>
+<p>UML rarely lives in production as a set of images. It lives in design docs, code reviews and onboarding. The class diagram is the thing an engineer reads before changing a module; the code is the truth, so re-draw the diagram when the design changes. For architecture (services, databases, queues) many teams use the C4 model instead: context, containers, components, code.</p>
+<figure class="dg" data-type="layers"><pre>
+Requirements = what the user needs, in plain words
+Entities = classes and relations (class diagram)
+Interactions = calls over time (sequence diagram)
+Code = Python or Java classes that match the diagram
+Review = reviewers check relations, not every field
+@arrows
+@hi Entities
+</pre><figcaption>Figure. The class diagram sits between requirements and code. It is the cheapest place to find a wrong relation.</figcaption></figure>
+<ul>
+<li><b>Scaling:</b> UML does not scale to a whole platform. Use it per module, and use boxes and arrows at system level.</li>
+<li><b>Failure:</b> the usual failure is drift: the diagram shows a field the code no longer has. Keep it small so it is cheap to update.</li>
+<li><b>Monitoring:</b> not applicable, but code review checks the diagram against the change.</li>
+</ul>
+<div class="ex"><b>Prepare</b> Pick one project where you drew or read a class diagram. Name the two classes whose relation was hardest to decide (composition or aggregation?) and say why you chose it.</div>
+
+<h2>Design it</h2>
+<p>A library management system is the standard LLD exercise. The entities are a catalogue, the copies that can be lent, the members, and the loans. The fine rule is a separate policy, so it can change without touching the loan code.</p>
+<figure class="dg" data-type="class"><pre>
+class Library
+  - catalogue: Catalogue
+  + borrow(isbn: str, m: Member): Loan
+  + return_copy(copy_id: str): int
+class Catalogue
+  - titles: dict
+  + find(isbn: str): Book
+class Book
+  + isbn: str
+  + title: str
+class BookCopy
+  + copy_id: str
+  + available: bool
+class Member
+  + member_id: str
+  + name: str
+class Loan
+  + due: date
+  + returned_on: date
+class FinePolicy
+  + fine_for(days_late: int): int
+class DailyFine
+  + fine_for(days_late: int): int
+Library *-- Catalogue : owns
+Catalogue *-- Book : owns
+Book *-- BookCopy : 1..*
+Library ..> Loan : creates
+Loan --> Member : borrower
+Loan --> BookCopy : item
+Library o-- FinePolicy : uses
+FinePolicy <|.. DailyFine
+</pre><figcaption>Figure. Books own copies (filled diamonds), a loan points at one copy and one member, and fines are an interface so the rule can change.</figcaption></figure>
+<pre><code class="py">class Library:
+    def __init__(self, catalogue, fines: FinePolicy):
+        self.catalogue = catalogue
+        self.fines = fines
+
+    def borrow(self, isbn: str, member: Member) -&gt; Loan:
+        copy = self.catalogue.find_free_copy(isbn)   # raises if none
+        copy.available = False
+        return Loan(member, copy, due=today() + timedelta(days=14))</code></pre>
+<p>A copy is the thing lent, not the title: two copies of one book are two rows, which is why composition fits Book to BookCopy. The 14-day loan period is a rule to name aloud, since an interviewer may ask to change it.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Best for</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Full UML class diagram</td><td>Precise design; LLD rounds; docs</td><td>Slow to draw; notation to learn</td></tr>
+<tr><td>Sketch with boxes and arrows</td><td>Fast whiteboard thinking</td><td>Relations may be vague</td></tr>
+<tr><td>Code only (classes)</td><td>Truth; small teams</td><td>Hard to see the whole at once</td></tr>
+<tr><td>C4 model</td><td>System and service structure</td><td>Not a class-level tool</td></tr>
+</tbody>
+</table>
+<p>In an interview, sketch with the UML relations you know, and say "this is informal UML" if you skip some notation. The relation choice is what the interviewer reads. Pick the full notation for design docs that others must implement, and a sketch for brainstorming.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: composition and aggregation swapped.</b> A Team drawn with a filled diamond to Player. Why it bites: the diagram says deleting the team deletes the players. Fix: filled diamond only when the part cannot exist without the whole (Order and OrderLine).</div>
+<div class="trap"><b>Pitfall: arrows pointing the wrong way.</b> The triangle points to the child instead of the parent. Why it bites: the reader sees the parent as a subtype. Fix: the hollow triangle sits at the parent (the more general class).</div>
+<div class="trap"><b>Pitfall: every getter and setter.</b> A box with twelve methods that repeat the fields. Why it bites: the relations are lost in the noise. Fix: show the methods the requirement needs, and say "getters omitted".</div>
+<div class="trap"><b>Pitfall: a class for every noun.</b> "Amount", "Date" and "Name" become classes. Why it bites: the diagram is bloated. Fix: keep a noun as a field unless it has behaviour or its own relations.</div>
+<div class="trap"><b>Pitfall: diagram drift.</b> The diagram is drawn once and never updated. Why it bites: reviewers trust a picture that is wrong. Fix: update the diagram in the same change as the code, or drop it.</div>
+
+<h3>Going deeper</h3>
+<p>The OMG specification defines many more diagram types: component, deployment, activity, state machine and use case. Interviewers ask about them occasionally, and the short answer is: a component diagram shows deployable parts and their interfaces, a deployment diagram shows which software runs on which hardware, and a sequence diagram shows message order between objects.</p>
+<p>Association has a navigability question: a solid line with an arrow means one direction of navigation (the loan knows the member, but not the reverse). A line without an arrow means navigable both ways or unspecified. Say which you mean when it matters.</p>
+
+<h3>Reading someone else's diagram</h3>
+<p>In a review or an interview, a diagram you did not draw can be checked in four passes. Read the boxes for names only, so you know the vocabulary. Read the relations next, because they carry the design. Then read the multiplicities, since "1" against "0..*" changes the code more than any method. Last, look for missing pieces: a relation with no multiplicity, an interface with one implementation, a class with no relations at all.</p>
+<table>
+<thead><tr><th>Multiplicity</th><th>Meaning</th><th>Code shape</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Exactly one</td><td>A plain field, never None</td></tr>
+<tr><td>0..1</td><td>At most one</td><td>An Optional field</td></tr>
+<tr><td>0..*</td><td>Any number, including none</td><td>A list, possibly empty</td></tr>
+<tr><td>1..*</td><td>At least one</td><td>A list validated on creation</td></tr>
+</tbody>
+</table>
+<p>Two common review comments follow from this. If a relation is drawn as composition but the code creates the part from outside, the diagram is wrong or the code is. If a class has a 1..* relation but the constructor accepts an empty list, the rule is not enforced anywhere.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A UML class diagram shows classes (name, fields, methods) and the relations between them.</li>
+<li>Visibility: plus public, minus private, hash protected, tilde package.</li>
+<li>Inheritance: solid line, hollow triangle at the parent. Implementation: dashed line, hollow triangle at the interface.</li>
+<li>Composition (filled diamond): the whole owns the part and the part's lifetime follows.</li>
+<li>Aggregation (hollow diamond): the whole has parts that can exist alone.</li>
+<li>Association is a lasting link; dependency is a short-lived use (dashed arrow).</li>
+<li>Multiplicity (1, 0..1, 0..*, 1..*) answers "how many" and is often asked.</li>
+<li>An object diagram shows instances at one moment; a sequence diagram shows calls over time.</li>
+<li>Draw the relations right and show only the methods the requirement needs.</li>
+</ul></div>
+<details class="quiz"><summary>What is a class diagram?</summary><p>A UML diagram that shows classes with their attributes and operations, and the relationships between them such as inheritance, composition and association.</p></details>
+<details class="quiz"><summary>What is the difference between composition and aggregation?</summary><p>Both are has-a relations. In composition the part's lifetime is tied to the whole (filled diamond; an order owns its lines). In aggregation the part can exist alone and may belong to other wholes (hollow diamond; a team has players).</p></details>
+<details class="quiz"><summary>How is inheritance drawn in UML?</summary><p>A solid line with a hollow triangle at the parent class. The child points to it. Implementing an interface uses a dashed line with a hollow triangle.</p></details>
+<details class="quiz"><summary>What is the difference between association and dependency?</summary><p>Association is a lasting structural link, such as a loan that keeps a reference to a member. Dependency is a short-lived use, such as a method that takes a clock as an argument. Association is drawn as a solid line, dependency as a dashed arrow.</p></details>
+<details class="quiz"><summary>What do the visibility symbols mean?</summary><p>Plus is public, minus is private, hash is protected and tilde is package-level access.</p></details>
+<details class="quiz"><summary>What does a multiplicity of 1..* mean?</summary><p>One or more. For example, an Order has 1..* OrderLine: an order with no lines is invalid.</p></details>
+<details class="quiz"><summary>What is an object diagram?</summary><p>A snapshot of instances and their links at one moment, useful for checking a tricky state such as one book with two loans.</p></details>
+<details class="quiz"><summary>When would you use a sequence diagram instead of a class diagram?</summary><p>When the question is about order: which call happens first, what the reply is, and which branch runs on failure. A class diagram shows structure; a sequence diagram shows behaviour over time.</p></details>
+<details class="quiz"><summary>Why keep the number of methods in a class diagram small?</summary><p>Relations are the main information. Too many methods hide them. Show the methods the requirement needs and say that getters are omitted.</p></details>
+<details class="quiz"><summary>Which relation would you use for a Car and an Engine in a class diagram?</summary><p>Composition, if the engine is created with the car and cannot exist without it (filled diamond). Aggregation, if engines are shared or built separately (hollow diamond).</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.omg.org/spec/UML/">Unified Modeling Language specification</a>, Object Management Group</li>
+<li><a href="https://plantuml.com/class-diagram">PlantUML class diagram reference</a></li>
+<li><a href="https://mermaid.js.org/syntax/classDiagram.html">Mermaid class diagram syntax</a></li>
+<li><a href="https://c4model.com">The C4 model for visualising software architecture</a>, Simon Brown</li>
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses</a>, Python documentation</li>
+</ul>

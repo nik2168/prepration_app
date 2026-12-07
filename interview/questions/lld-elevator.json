@@ -1,0 +1,223 @@
+[
+ {
+  "id": "lld-elevator-01",
+  "q": "How would you design an elevator system for a building with several lifts?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Model the controller, the cars and a dispatch strategy. Hall calls go to a chosen car; car buttons add stops. Each car moves one floor per step, in one direction, serving its stops. Name the locks and the extension points before you write code.",
+  "long": "<p>Start with the requirements: floors, cars, hall buttons (up and down), car buttons, capacity. Then the classes. <code>ElevatorSystem</code> owns the cars and receives requests. <code>Elevator</code> holds its floor, its direction and a set of stops, and moves one floor per step. A <code>DispatchStrategy</code> picks the car for each hall call, so the rule is replaceable.</p><p>For each hall call, the controller asks the strategy for a car and adds the floor as a stop on that car. Pressing a button inside a car adds a stop directly. Each tick, every car calls <code>step()</code>: it opens its doors if the floor is a stop, then moves toward the next stop in its direction, and reverses when none remain ahead.</p><p>Say what is out of scope (motors, sensors, fire mode) and then say how each would plug in. A reader who can list the classes, the single responsibility of each, and the one rule that might change will pass this question.</p>",
+  "followups": [
+   "Where does the dispatch rule live, and how would you change it?",
+   "What happens with 20 cars and 1000 calls a second?"
+  ],
+  "mistakes": [
+   "Putting the scheduling logic inside the car, so cars cannot be tested alone",
+   "Forgetting that the same floor can be pressed twice (a set removes the duplicate)"
+  ],
+  "sources": [
+   {
+    "label": "awesome-low-level-design",
+    "url": "https://github.com/ashishps1/awesome-low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Design an elevator system (Hyring)",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Low level design interview questions 2026",
+    "url": "https://papersadda.com/article/low-level-design-interview-questions-2026/",
+    "company": "Google, Amazon, Goldman Sachs",
+    "year": 2026,
+    "reported": true
+   }
+  ],
+  "freq": 4
+ },
+ {
+  "id": "lld-elevator-02",
+  "q": "What is the difference between a hall request and a car request?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "A hall request is a call from a floor button with a direction, so the controller must choose a car. A car request is a destination pressed inside a car, so it is added to that car's stops directly.",
+  "long": "<p>A hall request has two parts: the floor and the direction (up or down). The direction matters because a passenger going up is served by a car that is heading up. The controller therefore needs a choice: which car answers this call. That choice is the dispatch policy.</p><p>A car request has only the destination floor. The car is already known, because the passenger is inside it. The request becomes a stop in that car's set and nothing else is decided.</p><p>In the code the two paths are visible: <code>request_floor()</code> calls the strategy, and <code>press_destination()</code> goes straight to <code>add_stop()</code>.</p>",
+  "followups": [
+   "Why does direction matter for a hall call but not for a car call?"
+  ],
+  "mistakes": [
+   "Treating both as the same kind of request"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-elevator-03",
+  "q": "Which scheduling rule would you use to pick a car, and why?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Start with nearest car, with a penalty for queued stops, because it is simple and fair enough. Put it behind an interface so you can switch to a zone-based or least-busy rule without touching the controller.",
+  "long": "<p>The simplest rule is nearest car: the car with the least distance to the requested floor. It fails when the nearest car is already loaded with stops. A cost that adds a penalty per queued stop fixes most of that: the cost is the distance plus two for each stop already in the set.</p><p>Other rules have their place. Zone-based dispatch gives each car a band of floors, which cuts travel in large buildings. A least-busy rule uses the number of people in each car. Real controllers mix these and also predict travel time.</p><p>The point to make in the interview: the rule is a strategy. Name the rule you start with, say why it is good enough for the requirements, and say which one you would add next.</p>",
+  "followups": [
+   "How does your cost change if a car is full?",
+   "How would you test the strategy?"
+  ],
+  "mistakes": [
+   "Choosing the rule in the controller with an if-else chain"
+  ],
+  "sources": [
+   {
+    "label": "Strategy pattern",
+    "url": "https://refactoring.guru/design-patterns/strategy",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-elevator-04",
+  "q": "Which design patterns would you use in the elevator design, and why?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "Strategy for the dispatch rule, because it changes. A stop set with the SCAN movement rule for the car. State is the next step once door timing and fire mode add states; I would not start with it.",
+  "long": "<p>Use patterns where the design has a real axis of change. Dispatch is the clearest: the rule for choosing a car is the part that product teams tune, so it sits behind an interface (Strategy). Movement is a rule too, but a small one (keep going, reverse when done), so a set of stops and a few lines are enough.</p><p>State is the textbook pattern for a lift, because a car is idle, moving up, moving down, or door-open. But with only a direction value, the state logic is small. Adding a class per state now adds code without adding a choice. Say that you would move to State when door timing or maintenance mode arrives.</p><p>Avoid Singleton for the controller. It is easy to say and hard to test. Pass the controller in.</p>",
+  "followups": [
+   "When would you stop using the enum and move to State?"
+  ],
+  "mistakes": [
+   "Adding every pattern you know",
+   "Using Singleton, which makes unit tests share state"
+  ],
+  "sources": [
+   {
+    "label": "State",
+    "url": "https://refactoring.guru/design-patterns/state",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-elevator-05",
+  "q": "Write the core of an Elevator class: add a stop and move one step toward the next stop.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Keep a set of stops and a direction. add_stop adds to the set. step opens the doors if the floor is a stop, sets the direction (keep going if there are stops ahead, otherwise reverse), and moves one floor.",
+  "long": "<p>Write the state first: <code>floor</code>, <code>direction</code> and <code>stops</code>. Then <code>add_stop</code> only adds to the set and checks the range. The logic sits in <code>step()</code>.</p><p>In <code>step()</code>, first remove the current floor from the stops and report it as opened. Then decide the direction: if moving up and nothing is above, reverse if something is below, otherwise go idle. Then move one floor in the direction. Keep the rule in a helper so it can be tested alone. The full code is in the Code section above.</p>",
+  "followups": [
+   "How would you test step() with no timers?",
+   "What if add_stop is called during step()?"
+  ],
+  "mistakes": [
+   "Moving before checking the current floor, which skips a stop"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-elevator-06",
+  "q": "Two people press call buttons on the same floor at the same moment. What could go wrong, and how do you prevent it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 5,
+  "short": "Both calls could read the same car costs and pick the same car, which then gets stale stops. Take a dispatch lock so each choice sees the result of the previous one. Duplicate presses are harmless because the stops are a set.",
+  "long": "<p>The race is between the read and the write. Two threads read every car's cost, both choose car 0, and both add their floors. That is not wrong in itself, but if the second choice was made from a stale view, car 1 might have been the better pick. In the worst case both calls go to the same car that is already full.</p><p>The fix is one dispatch lock around choose-then-add. It is cheap because the work is a few arithmetic steps. Cars keep their own lock, so reading and moving do not block each other for long.</p><p>Duplicate presses need no special handling: the stop set holds each floor once. Mention that if the stops were a list, you would need a check.</p>",
+  "followups": [
+   "How does a message queue remove the need for the lock?"
+  ],
+  "mistakes": [
+   "Adding a lock in every method, which causes slow code and possible deadlocks"
+  ],
+  "sources": [
+   {
+    "label": "threading",
+    "url": "https://docs.python.org/3/library/threading.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "lld-elevator-07",
+  "q": "A car is full. How does the system handle a new hall call for that car?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "The full car is skipped. Its cost becomes infinite, or it is filtered out before choosing, so the next best car answers. If no car has room, the call waits in a queue until a car has space.",
+  "long": "<p>Capacity is part of the car's state. Track the load: add people when a car stops, subtract when they leave. In <code>cost_for()</code>, return a very large value, or leave the full car out of the candidate list. The strategy then picks the next best car, and the rest of the code is unchanged.</p><p>If every car is full, keep the request in a pending list and assign it when a car frees space. Say that you would not drop it silently, because a passenger would wait forever with no sign.</p><p>Also say that the load is hard to know exactly: a car does not count people unless it has a weight sensor or a door counter, so real systems use an estimate.</p>",
+  "followups": [
+   "How do you count people in a car?"
+  ],
+  "mistakes": [
+   "Letting a full car keep taking calls"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-elevator-08",
+  "q": "How would you handle an emergency or fire mode?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Add a mode flag. In emergency mode, dispatch ignores hall calls, every car goes to the ground floor and opens its doors, and the controller stops accepting car requests. Clearing the mode resumes normal dispatch.",
+  "long": "<p>An emergency is a mode, not a normal request, so it overrides the rules. Put a mode in the controller: normal or fire. <code>tick()</code> checks it first. In fire mode each car clears its stops and adds the ground floor as its only stop, and <code>request_floor()</code> returns without dispatching.</p><p>Say that real fire service rules are set by local codes, and that hardware such as the fire recall switch sits outside the software. The design's job is to make the mode a single, testable switch.</p>",
+  "followups": [
+   "Should a car in fire mode still open for a button inside it?"
+  ],
+  "mistakes": [
+   "Mixing the emergency rule into the normal dispatch code"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-elevator-09",
+  "q": "How would you test this design?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Test each piece without timers: a car with stops and step() calls, the strategy with fake cars, and the controller with a few scripted calls. Check that every stop is opened once and that the car reverses at the end.",
+  "long": "<p>The design separates the parts so each can be tested alone. Test <code>Elevator</code> by calling <code>add_stop()</code> and <code>step()</code> in a loop, and check the sequence of floors and opened stops. Test the reversal: stops above and below the car, and the car must finish one side before the other.</p><p>Test <code>NearestCar</code> with simple objects: give the cars different floors and queues and check which one wins. Test the controller with a scripted sequence of calls. Test the edge cases: a call on the current floor, a duplicate press, a floor out of range, and an empty building.</p><p>For concurrency, run many threads that press buttons, then check that every request ended up as one stop and that no stop was lost.</p>",
+  "followups": [
+   "How would you test that no request is lost under load?"
+  ],
+  "mistakes": [
+   "Testing only with sleeps, which makes tests slow and flaky"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-elevator-10",
+  "q": "How would you add express elevators for the top floors?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Give each car a floor range. Express cars take only the calls in their range, and local cars serve the rest. The dispatch strategy filters candidates by range before it chooses, so the car class does not change.",
+  "long": "<p>An express car is a car with a limited set of floors. Add a <code>min_floor</code> and <code>max_floor</code> to the car. A hall call outside the range is never offered to that car. The strategy filters the list first, then applies the cost.</p><p>Watch for the case where a call is in the range of no car. Reject it at the door with a clear error, and say that building rules normally prevent this by design.</p><p>Also mention that a passenger going to floor 40 from the lobby needs a transfer or a sky lobby. The software can only route the lift; the building plan sets the rest.</p>",
+  "followups": [
+   "How do you balance load between express and local cars?"
+  ],
+  "mistakes": [
+   "Hard-coding the express rule inside the controller"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

@@ -1,0 +1,218 @@
+[
+ {
+  "id": "ml-frameworks-01",
+  "q": "Walk me through one training step in PyTorch.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Move the batch to the device, zero the gradients, run the forward pass, compute the loss, call backward on the loss, then call optimizer.step(). I put it inside a loop over batches and, once per epoch, run evaluation in eval mode with no gradients.",
+  "long": "<p>Five things happen in order, and the order matters.</p>\n<ol>\n<li><code>x, y = x.to(device), y.to(device)</code>: all tensors must live on the same device.</li>\n<li><code>optimizer.zero_grad()</code>: clear the gradients left from the previous step.</li>\n<li><code>logits = model(x)</code>: the forward pass builds the computation graph.</li>\n<li><code>loss = loss_fn(logits, y)</code>: a single number that says how wrong the batch was.</li>\n<li><code>loss.backward()</code> then <code>optimizer.step()</code>: backward fills <code>.grad</code> on each weight, and the optimizer uses those gradients to change the weights.</li>\n</ol>\n<p>After each epoch I call <code>model.eval()</code> and wrap validation in <code>torch.no_grad()</code>, so dropout is off and no graph is stored.</p>",
+  "followups": [
+   "Why is zero_grad needed?",
+   "What is the difference between train and eval mode?"
+  ],
+  "mistakes": [
+   "Calling step before backward",
+   "Forgetting to move the data to the GPU"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-02",
+  "q": "Why must you call optimizer.zero_grad() in each training step?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "PyTorch adds each new backward pass to the gradients already stored in .grad. Without zeroing, every update uses a running sum of old and new gradients, and training becomes unstable.",
+  "long": "<p>Gradients accumulate on purpose. Accumulation lets you simulate a larger batch by running several small batches before one optimizer step. That is useful when the GPU cannot fit the large batch.</p>\n<p>For ordinary training it is a bug if you forget. The update for step 10 would use the gradient from step 9 plus step 10, so the weights move in the wrong direction and the loss can jump. The fix is one <code>optimizer.zero_grad()</code> at the start of each step, or <code>zero_grad(set_to_none=True)</code>, which is the default in recent versions and slightly faster.</p>",
+  "followups": [
+   "When would you want gradient accumulation?"
+  ],
+  "mistakes": [
+   "Zeroing after backward instead of before"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-03",
+  "q": "What do model.train() and model.eval() change?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "They switch layers that behave differently in training and inference. Dropout is active only in train mode, and batch normalisation uses batch statistics in train mode and running statistics in eval mode. They do not turn gradients on or off; torch.no_grad() does that.",
+  "long": "<p>Two layers matter most. <b>Dropout</b> randomly zeroes some activations during training to reduce overfitting. In eval mode it passes everything through, scaled correctly. <b>Batch normalisation</b> normalises each batch with its own mean and variance in training, and uses the running averages it learned in eval mode.</p>\n<p>Common confusion: <code>eval()</code> does not stop gradient computation. For inference I use both <code>model.eval()</code> and <code>with torch.no_grad():</code>, which saves memory and time.</p>",
+  "followups": [
+   "What happens if you forget eval() before validation?"
+  ],
+  "mistakes": [
+   "Thinking eval() disables gradients"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-04",
+  "q": "How do you prevent data leakage in a scikit-learn workflow?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Split the data first, then fit every preprocessing step only on the training part. Put scalers, imputers and encoders in a Pipeline so cross-validation refits them inside each fold.",
+  "long": "<p>Leakage means information from the test data reaches training. The most common form: calling <code>StandardScaler().fit(X)</code> on the full dataset before splitting. The scaler's mean and variance now include the test rows, so the score looks better than the model deserves.</p>\n<pre><code class=\"py\">from sklearn.pipeline import make_pipeline\nfrom sklearn.model_selection import cross_val_score\n\npipe = make_pipeline(StandardScaler(), LogisticRegression())\nscores = cross_val_score(pipe, X, y, cv=5)\n</code></pre>\n<p>Inside <code>cross_val_score</code> the pipeline is fitted per fold, so each scaler sees only that fold's training rows. The same rule covers target encoding, feature selection and any step that learns from data.</p>",
+  "followups": [
+   "How do you handle time series data?",
+   "What is a group split?"
+  ],
+  "mistakes": [
+   "Fitting the scaler before train_test_split"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-05",
+  "q": "When would you pick PyTorch over Keras, or the reverse?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Pick PyTorch when you need a custom architecture, a custom loss or control over the loop and the distributed setup. Pick Keras when standard layers are enough and you want less code and quick prototypes.",
+  "long": "<p>Both produce deep learning models, so the choice is about control versus speed of writing.</p>\n<ul>\n<li><b>PyTorch:</b> the loop, the device handling and the gradient logic are visible. Most research code and many production systems use it, which makes hiring and examples easy to find.</li>\n<li><b>Keras 3:</b> <code>compile</code> and <code>fit</code> cover the common cases, with callbacks for checkpoints and early stopping. It is the faster path for a team that does not need custom training logic.</li>\n</ul>\n<p>I would also check the deployment target. If the model must run in ONNX Runtime or on a mobile runtime, both can export to it, so that matters less than the team's skills.</p>",
+  "followups": [
+   "What is a custom training loop?"
+  ],
+  "mistakes": [
+   "Choosing a framework before knowing the data and the deployment"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-06",
+  "q": "How would you use Hugging Face to fine-tune a Whisper speech model on domain audio, such as medical terms?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Load a pretrained Whisper checkpoint and its processor, prepare audio at the expected sample rate with transcripts as labels, fine-tune with the Trainer on a held-out set of domain recordings, and measure word error rate before and after.",
+  "long": "<p>Work from the data first. Collect recordings and accurate transcripts, resample audio to the model's rate, and split by speaker or session so test speakers are not in training.</p>\n<p>Load the processor (feature extractor and tokenizer) and the model from the same checkpoint name. Train with <code>Seq2SeqTrainer</code> or <code>Trainer</code>, a small learning rate and few epochs, because the base model already knows general speech.</p>\n<p>Measure word error rate (WER) on the held-out domain set before and after fine-tuning. Check the vocabulary of medical terms in the errors. For limited compute, parameter-efficient fine-tuning with PEFT (LoRA) updates a small set of extra weights.</p>\n<p>Be honest about trade-offs: fine-tuning can hurt general accuracy (catastrophic forgetting), and the model must be re-evaluated whenever the data changes.</p>",
+  "followups": [
+   "How do you measure success for speech?",
+   "What if the vocabulary is rare?"
+  ],
+  "mistakes": [
+   "Splitting by utterance instead of by speaker"
+  ],
+  "sources": [
+   {
+    "label": "Interview question, futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "ml-frameworks-07",
+  "q": "What does autograd do, and what happens in backward()?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Autograd records each operation during the forward pass and then applies the chain rule backwards from the loss. The result is the gradient of the loss with respect to every tensor with requires_grad=True, stored in .grad.",
+  "long": "<p>You never write derivatives by hand. Each tensor operation that involves a tensor with <code>requires_grad=True</code> is recorded with a function that knows its own derivative. When <code>loss.backward()</code> runs, PyTorch walks that graph from the loss to the leaves, multiplying local derivatives along each path (the chain rule).</p>\n<p>After the call, each weight's <code>.grad</code> holds the derivative of the loss with respect to that weight. The optimizer then moves the weight against the gradient. The graph is freed after backward by default, which is why you cannot call backward twice on the same graph without <code>retain_graph=True</code>.</p>",
+  "followups": [
+   "What is the chain rule in one sentence?"
+  ],
+  "mistakes": [
+   "Expecting gradients on tensors that do not require grad"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-08",
+  "q": "Your validation accuracy is 95 percent, but production accuracy is far lower. What do you check?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "I check for leakage in the split and the preprocessing, training-serving skew (different feature code at serving time), and a shift in the data. Then I compare the feature distributions and the labels of the production sample.",
+  "long": "<p>I go through the likely causes in order of cost.</p>\n<ol>\n<li><b>Leakage.</b> Was a scaler, a target encoding or a feature built from future data? Were duplicate rows split across train and validation?</li>\n<li><b>Skew.</b> Does serving compute the same features the same way? A different tokenizer, a different default in a library or a missing step are common.</li>\n<li><b>Data shift.</b> Are production inputs from a different region, device or time? Compare feature histograms.</li>\n<li><b>Labels.</b> How were the production labels made, and how long after the prediction? Early labels may be biased.</li>\n</ol>\n<p>I would also check the evaluation code: eval mode set, no gradients, and the metric computed on the right columns.</p>",
+  "followups": [
+   "How would you detect this automatically?"
+  ],
+  "mistakes": [
+   "Retraining before checking the data"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-09",
+  "q": "What input does nn.CrossEntropyLoss expect, and why is adding softmax a mistake?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "It expects raw logits (one unnormalised score per class) and applies log-softmax internally. Adding a softmax layer first applies softmax twice, which flattens the outputs and slows learning.",
+  "long": "<p>The loss combines a numerically stable log-softmax and the negative log-likelihood of the correct class. Passing probabilities instead of logits means the softmax runs twice, so the outputs become less peaked and the gradients are weaker. The model still trains, so the bug is easy to miss.</p>\n<p>At inference, if I need probabilities, I apply <code>torch.softmax(logits, dim=1)</code> after the model, not inside it. Targets are class indices, not one-hot vectors, when you use the default settings.</p>",
+  "followups": [
+   "What is the difference between BCEWithLogitsLoss and BCELoss?"
+  ],
+  "mistakes": [
+   "Softmax layer plus CrossEntropyLoss"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-10",
+  "q": "What is the difference between a tensor and a NumPy array?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Both are n-dimensional arrays. A tensor can live on a GPU, can record operations for automatic differentiation, and is the type that PyTorch and TensorFlow models accept.",
+  "long": "<p>NumPy arrays run on the CPU. Tensors add three things: a <b>device</b> (CPU, CUDA or MPS), an optional <b>autograd</b> record of operations when <code>requires_grad=True</code>, and framework-specific layouts for fast kernels. Conversion is cheap when both share memory: <code>torch.from_numpy(a)</code> and <code>t.numpy()</code> for CPU tensors.</p>\n<p>Keep them apart in a pipeline. Convert at the boundary, move to the device once per batch, and convert back only to report results.</p>",
+  "followups": [
+   "What is broadcasting?"
+  ],
+  "mistakes": [
+   "Calling .numpy() on a GPU tensor without .cpu()"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-11",
+  "q": "Write a training loop with validation for a PyTorch model. What must it do?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Loop over epochs; in each epoch train in train mode with zero_grad, backward and step; then evaluate in eval mode under no_grad; keep the best validation loss and save its weights.",
+  "long": "<p>The loop has four parts: the training pass, the evaluation pass, the checkpoint decision, and cleanup. Keep the evaluation in its own function so it cannot accidentally run in train mode.</p>\n<pre><code class=\"py\">best = float(\"inf\")\nfor epoch in range(epochs):\n    model.train()\n    for x, y in train_loader:\n        x, y = x.to(device), y.to(device)\n        opt.zero_grad()\n        loss_fn(model(x), y).backward()\n        opt.step()\n\n    model.eval()\n    total, n = 0.0, 0\n    with torch.no_grad():\n        for x, y in val_loader:\n            x, y = x.to(device), y.to(device)\n            total += loss_fn(model(x), y).item() * len(x)\n            n += len(x)\n    val = total / n\n    if val < best:\n        best = val\n        torch.save(model.state_dict(), \"best.pt\")</code></pre>\n<p>Mention the extras you would add in a real job: an early-stopping counter, a learning-rate schedule, and logging of both losses per epoch.</p>",
+  "followups": [
+   "How would you add early stopping?"
+  ],
+  "mistakes": [
+   "Choosing the checkpoint on the test set"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "ml-frameworks-12",
+  "q": "Why would you put a model inside a scikit-learn Pipeline?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "A Pipeline bundles preprocessing and the model into one object with one fit and predict. It prevents leakage in cross-validation and makes the saved artifact self-contained, so serving applies the same steps.",
+  "long": "<p>Three benefits interviewers listen for. First, <b>leakage control</b>: each fold refits every step, so no transformation sees the held-out rows. Second, <b>one artifact</b>: saving the pipeline with joblib keeps the scaler and the encoder together with the model, which avoids training-serving skew. Third, <b>tuning</b>: <code>GridSearchCV</code> can search over preprocessing parameters and model parameters together, using names such as <code>logisticregression__C</code>.</p>\n<p>The cost: a pipeline is harder to inspect, and it is tied to the exact feature order and types. Load pickled or joblib files only from trusted sources.</p>",
+  "followups": [
+   "How does ColumnTransformer fit in?"
+  ],
+  "mistakes": [
+   "Saving only the model and not its preprocessing"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

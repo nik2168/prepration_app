@@ -1,0 +1,214 @@
+<p class="key">Interviewers check that you can move money without losing or doubling it. They want a ledger that always balances, idempotency on every write that can be retried, and a clear answer to "what if we don't know whether the payment went through?". Expect a 45-minute round that starts with "design a payment gateway like Stripe" and moves to failures within ten minutes.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A payment is a promise to move money from one account to another. The customer taps "Pay", the request travels to a bank or card network, and that network can be slow, can time out, or can answer twice. Your job is to make sure that, however many times the request is retried, the customer is charged once and the books still add up. Think of a kirana shop that writes every rupee in a ledger, and never crosses one out without writing a matching line beside it.</div>
+<div class="def"><b>Definition</b> A payment system accepts a payment request from a merchant, gets an authorisation or capture from a payment network or a payment service provider (PSP), records every money movement in a double-entry ledger, and reports the result to the merchant through an API and webhooks.</div>
+<ul>
+<li><b>Money as integers:</b> store amounts in the smallest unit (paise, cents) in a BIGINT. Never use floats.</li>
+<li><b>Idempotency everywhere:</b> every create-payment and refund call carries an Idempotency-Key, so a retry returns the first result instead of charging again.</li>
+<li><b>Double-entry ledger:</b> each movement writes at least two entries that sum to zero. The ledger is the source of truth; balances are derived.</li>
+<li><b>Unknown outcomes are normal:</b> a timeout does not mean "failed". Resolve it by asking the PSP, or by waiting for its webhook.</li>
+<li><b>Reconcile daily:</b> compare your ledger with the PSP and bank settlement reports, and queue every mismatch for a person or a job.</li>
+</ul>
+
+<h2>Requirements</h2>
+<div class="cards">
+<div><h3>Functional</h3><p>Merchants create payments (card, UPI, netbanking, wallet), capture or void them, refund fully or partly, and read status. Customers see a result page. Merchants receive webhooks for every status change.</p></div>
+<div><h3>Non-functional</h3><p><b>Correct before fast.</b> No lost money, no double charge. Create-payment p99 under about 300 ms, excluding the customer's bank step. Availability around 99.99% for the API. Full audit trail for every change. PCI DSS scope kept small.</p></div>
+<div><h3>Out of scope (say it out loud)</h3><p>Fraud model internals, bank-side settlement mechanics, tax invoicing, currency FX rates. Mention them and park them.</p></div>
+</div>
+
+<h2>Estimates</h2>
+<p>Assume 10 million payments a day for one large platform, two ledger entries per payment, and about 200 bytes per ledger row.</p>
+<p class="eq"><span>10,000,000 payments/day</span> ÷ <span>86,400 s</span> = <b>about 116 requests per second on average</b></p>
+<p class="eq"><span>116 TPS</span> × <span>3 (peak factor, assumed)</span> = <b>about 350 TPS at peak</b>, so design for 1,000 TPS for headroom</p>
+<p class="eq"><span>10M payments</span> × <span>2 entries</span> × <span>200 B</span> = <b>4 GB of ledger a day</b></p>
+<p class="eq"><span>4 GB/day</span> × <span>365</span> = <b>about 1.5 TB a year</b> before compression and indexes</p>
+<p>The numbers are small. The hard part is correctness, not throughput. Say that: a single well-indexed Postgres primary can take 350 TPS, so you shard only when the data or the region forces it.</p>
+
+<h2>API</h2>
+<p>All money fields are integers in minor units, and every write takes an <code>Idempotency-Key</code> header.</p>
+<pre><code class="json">POST /v1/payments
+Idempotency-Key: 6f1c-order-8841-attempt-1
+{ "order_id": "ord_8841", "amount": 149900, "currency": "INR",
+  "method": "upi", "return_url": "https://shop.example/paid" }
+
+201 Created
+{ "id": "pay_77c2", "status": "processing", "amount": 149900 }</code></pre>
+<ul>
+<li><code>GET /v1/payments/{id}</code>: current status and the ledger reference.</li>
+<li><code>POST /v1/payments/{id}/refunds</code>: body has an amount, so partial refunds work. Also takes an Idempotency-Key.</li>
+<li><code>POST /webhooks/psp</code>: internal endpoint that receives PSP events. It verifies the signature and stores the event id before doing anything else.</li>
+<li><b>Merchant webhooks:</b> <code>payment.succeeded</code>, <code>payment.failed</code>, <code>refund.processed</code>. Signed, retried with backoff for days, and each event has a stable id so merchants can dedupe.</li>
+</ul>
+<div class="trap"><b>Pitfall: returning 500 on a timeout</b> The caller retries with a new key, and you charge twice. Return the stored status for the same key, and make the key unique per merchant, not globally.</div>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Table</th><th>Key columns</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>payments</td><td>id, merchant_id, order_id, amount, currency, status, psp_ref</td><td>Unique (merchant_id, order_id) for one live payment per order</td></tr>
+<tr><td>idempotency_keys</td><td>merchant_id, key, request_hash, response, created_at</td><td>Same key with a different body is an error (422)</td></tr>
+<tr><td>ledger_entries</td><td>id, txn_id, account, direction, amount, created_at</td><td>Append-only. Each txn_id sums to zero.</td></tr>
+<tr><td>outbox</td><td>id, aggregate_id, event_type, payload, published_at</td><td>Written in the same DB transaction as the change</td></tr>
+<tr><td>psp_events</td><td>provider_event_id (unique), type, payload, processed_at</td><td>Deduplicates PSP webhooks</td></tr>
+</tbody>
+</table>
+<p>Money moves are <b>append-only</b>. A refund is a new set of entries, never an update to an old row. That is what makes an audit possible.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Merchant site, Mobile app
+tier Edge: API gateway
+tier Services: Payment API, Ledger service, Webhook receiver
+tier Async: Outbox relay, Queue
+tier Data: Postgres
+tier External: PSP
+Merchant site -> API gateway: POST /payments
+Mobile app -> API gateway: pay
+API gateway -> Payment API: authenticated
+Payment API -> Ledger service: post entries
+Ledger service -> Postgres: one DB transaction
+Payment API -> PSP: charge
+PSP --> Webhook receiver: status events
+Webhook receiver -> Postgres: store event, dedupe
+Postgres -> Outbox relay: poll outbox
+Outbox relay -> Queue: payment events
+Queue --> Merchant site: webhooks
+Postgres = payments, ledger, outbox, keys
+@hi Payment API, Ledger service
+</pre><figcaption>Figure. Money moves through the Payment API and the ledger in one database transaction. The PSP talks back only through a webhook receiver that dedupes events.</figcaption></figure>
+
+<h2>Deep dives</h2>
+
+<h3>1. Exactly one charge, even with retries</h3>
+<p>Three things must line up: the client's Idempotency-Key, your own payment row, and the key you send to the PSP.</p>
+<ol class="steps">
+<li><b>Insert first.</b> Inside one transaction, insert the payment with status <code>created</code> and the idempotency key row. A unique index on (merchant_id, key) makes a second insert fail, so a duplicate request finds the first one.</li>
+<li><b>Return the stored result</b> for a repeated key. If the first request is still running, return 409 "in progress" or wait briefly; do not start a second charge.</li>
+<li><b>Send your payment id to the PSP</b> as its own idempotency key. The PSP then dedupes on its side too, so a retry from you is safe.</li>
+<li><b>Move the state with a conditional update</b>, for example <code>UPDATE payments SET status='processing' WHERE id=$1 AND status='created'</code>. Check the row count. Postgres defaults to READ COMMITTED, so a conditional update is the cheapest safe guard.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Payment API, Postgres, PSP
+Client -> Payment API: POST /payments (Idempotency-Key)
+Payment API -> Postgres: insert payment as created
+Payment API -> PSP: charge (our payment id as key)
+PSP --> Payment API: timeout, outcome unknown
+Payment API --> Client: 201 status processing
+== later ==
+PSP -> Payment API: webhook payment.succeeded
+Payment API -> Postgres: status succeeded, post ledger
+note Payment API, PSP: the PSP key makes a retry safe
+</pre><figcaption>Figure. A timeout from the PSP leaves the payment in processing. The webhook, or a status query, settles it later.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>Stripe documents idempotency keys as stored for at least 24 hours and only reused for the same request. Keep the same rule: the key expires, so a very late retry must be checked against your payments table, not only the key cache.</p>
+
+<h3>2. Ledger that always balances</h3>
+<p>Every money movement is a transaction with entries that sum to zero. A customer paying a merchant for ₹1,499 writes a debit to the customer's clearing account and a credit to the merchant's payable account. The fee is one more pair of entries.</p>
+<pre><code class="sql">-- one money movement, written atomically
+BEGIN;
+INSERT INTO ledger_entries (txn_id, account, direction, amount)
+VALUES ('txn_9001', 'customer_clearing', 'debit',  149900),
+       ('txn_9001', 'merchant_payable',  'credit', 147403),
+       ('txn_9001', 'platform_fee',      'credit',   2497);
+-- check: debits = credits for txn_9001
+COMMIT;</code></pre>
+<p>Run a nightly check: the sum of all debits equals the sum of all credits, and every txn_id sums to zero. A failing check is a P1 bug, not a data quirk.</p>
+
+<h3>3. Unknown outcomes, webhooks and reconciliation</h3>
+<p>The PSP may take 30 seconds to reply, or may never reply. Treat the result as <b>unknown</b>, not failed. Then:</p>
+<ul>
+<li><b>Status poll:</b> a background job asks the PSP for every payment still in <code>processing</code> after a few minutes, with backoff.</li>
+<li><b>Webhooks:</b> they arrive at least once, possibly out of order. Store the provider event id first, then apply the change with the conditional update from deep dive 1. An older event must not move a payment backwards.</li>
+<li><b>Reconciliation:</b> once a day, load the PSP settlement report and compare it with your ledger, payment by payment. Every mismatch goes to a queue with a reason code.</li>
+</ul>
+<div class="mine"><b>From my projects: HomeKeyy</b> I built food ordering and service booking with Razorpay payments for a live rental app, plus rent and utility billing with cron-based bill generation. We later fixed duplicate and incorrect bills in production. That is the same class of bug this section is about. <a data-proj="homekeyy">Read the project</a></div>
+
+<h3>Going deeper: the payment state machine</h3>
+<p>Write the allowed states down before you draw any boxes. A small, explicit state machine stops bugs such as a refund on a payment that never succeeded.</p>
+<ul>
+<li><b>created</b>: row saved, nothing sent to the PSP yet. Can move to processing or failed.</li>
+<li><b>processing</b>: sent to the PSP, outcome unknown. Can move to succeeded, failed or requires_action.</li>
+<li><b>requires_action</b>: the customer must do something (3-D Secure, UPI approval). Can move to processing or failed after a timeout.</li>
+<li><b>succeeded</b>: money captured. Can move to partially_refunded or refunded, never back to processing.</li>
+<li><b>failed</b> and <b>cancelled</b>: terminal. A new attempt for the same order is a new payment row.</li>
+</ul>
+<p>Enforce the table in code and in the database: every update names the allowed from-states in its WHERE clause. Then an out-of-order webhook has nothing to do, and the logs show exactly which transition was refused.</p>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Scale the write path:</b> one Postgres primary with synchronous standby handles the numbers above. Partition payments by merchant or month when the table grows. Shard by merchant only if one region outgrows one primary.</li>
+<li><b>Hot merchants:</b> a flash sale on one merchant concentrates writes on one row. Keep balances derived from append-only entries, so writers do not fight over a single balance row.</li>
+<li><b>PSP down:</b> stop new charges to that PSP, fail over to a second PSP if you have one, and keep the payment in <code>created</code> with a clear customer message. Do not guess.</li>
+<li><b>Database failover:</b> with synchronous replication, a committed payment survives a primary crash. An in-flight request may return an error; the client retries with the same key.</li>
+<li><b>Webhook storms:</b> the outbox relay and merchant delivery queue are separate. A slow merchant endpoint must not slow down charges.</li>
+<li><b>Monitoring:</b> payment success rate by method, p99 latency per PSP, count of payments stuck in <code>processing</code> over 10 minutes, ledger check failures, webhook lag, and reconciliation mismatches per day.</li>
+</ul>
+<div class="trap"><b>Pitfall: a balance column updated in place</b> It is quick to write, but it loses history, and two concurrent refunds can read the same balance. Use append-only entries and derive balances; add a snapshot table later if reads get slow.</div>
+<div class="trap"><b>Pitfall: trusting the browser's success page</b> The redirect can be closed before the PSP call finishes. The webhook or the status poll is the only truth.</div>
+<div class="trap"><b>Pitfall: floats for money</b> 0.1 + 0.2 is not 0.3 in binary floating point. Use integer minor units end to end, including JSON.</div>
+
+<h3>Going deeper: multi-region and data residency</h3>
+<p>Once you serve several countries, two questions appear. First, where does data live? Some rules require personal and payment data to stay in the country, so run one ledger per region and keep merchant and customer records in their home region. Second, where does a payment get processed? Route each payment to the PSP account that matches the currency and the card's issuing country, which also keeps cross-border fees down.</p>
+<p>Do not make a global ledger write across regions on every payment. Cross-region round trips add latency, and a partition between regions would block charges. Instead, each region writes its own entries, and a cross-region settlement job moves net positions once a day. You accept a short window where regional views differ, and the reconciliation job closes it.</p>
+<p>A useful sentence for the interview: "I would put strong consistency inside a region, where money moves, and accept eventual consistency between regions for reporting and settlement."</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Use a PSP (Stripe, Razorpay)</td><td>Most products. They hold card data and bank links.</td><td>Fees per transaction; you depend on their uptime</td></tr>
+<tr><td>Build your own gateway</td><td>You are a PSP or a bank partner</td><td>PCI DSS, bank certification, a large compliance load</td></tr>
+<tr><td>SQL ledger (Postgres)</td><td>Correctness and audit matter most</td><td>You must design partitioning yourself at very large scale</td></tr>
+<tr><td>Event store or NoSQL ledger</td><td>Huge write volume across regions</td><td>Harder to prove balance; more application code</td></tr>
+</tbody>
+</table>
+<p><b>How to pick:</b> start with a PSP and a Postgres ledger. Those two choices cover most products, and they keep you out of card-data scope. Move to your own gateway only when a regulator or a business case forces it.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>What if the PSP charges the customer but your database write fails?</b> The webhook or the daily reconciliation finds it. Your job is to be able to find it, so keep the PSP reference on your payment row before you call the PSP, and make the repair job idempotent.</li>
+<li><b>How do you make a refund safe to retry?</b> Give it its own Idempotency-Key and its own refund row, and cap the total refunded at the captured amount with a conditional update.</li>
+<li><b>Why not a distributed transaction across the PSP and your database?</b> The PSP does not join your transaction. Use an outbox for your events and idempotent calls to the PSP instead of two-phase commit.</li>
+<li><b>How do you keep card data out of your servers?</b> Use the PSP's hosted fields or SDK, which send card data straight to the PSP and return a token. Your servers see tokens only. PCI DSS scope stays small.</li>
+<li><b>How do you handle a currency conversion?</b> Store the original amount and currency, plus the rate and its timestamp. Convert in a separate ledger entry, never by editing the amount.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Store money as integers in minor units. Never use floats.</li>
+<li>Every create and refund takes an Idempotency-Key; repeat calls return the stored result.</li>
+<li>The ledger is append-only and every transaction sums to zero.</li>
+<li>A timeout is an unknown outcome. Resolve it with a status poll or a webhook, never by guessing.</li>
+<li>Webhooks arrive at least once and out of order: store the event id first and never move a payment backwards.</li>
+<li>Use the outbox pattern to publish events from the same transaction as the change.</li>
+<li>Reconcile against PSP settlement reports every day, and treat mismatches as incidents.</li>
+<li>Keep card data with the PSP; your servers see tokens only.</li>
+<li>A PSP first, your own Postgres ledger second, is the default answer.</li>
+</ul></div>
+<details class="quiz"><summary>Why must money be stored as integers?</summary><p>Binary floating point cannot represent many decimal amounts exactly, so sums drift. Integer minor units (paise, cents) are exact.</p></details>
+<details class="quiz"><summary>What does an Idempotency-Key protect against?</summary><p>Duplicate effects from retries. A repeat request with the same key returns the first result instead of creating a second payment or refund.</p></details>
+<details class="quiz"><summary>Why should the Idempotency-Key be per merchant?</summary><p>Two merchants may pick the same key string. Scoping the key to the merchant prevents one merchant's retry from returning another merchant's payment.</p></details>
+<details class="quiz"><summary>The PSP call timed out. What is the payment status?</summary><p>Unknown, not failed. Keep it in processing, then settle it with a status poll or the PSP webhook.</p></details>
+<details class="quiz"><summary>Why are PSP webhooks deduplicated?</summary><p>They are delivered at least once and can arrive out of order. Storing the provider event id makes a repeat a no-op.</p></details>
+<details class="quiz"><summary>What is the outbox pattern for?</summary><p>Writing the business change and the event to publish in one database transaction, so an event is never lost or sent for a change that rolled back. A relay publishes the outbox rows afterwards.</p></details>
+<details class="quiz"><summary>How does a double-entry ledger help?</summary><p>Every movement has entries that sum to zero, so money cannot appear or vanish silently. A nightly check verifies the invariant.</p></details>
+<details class="quiz"><summary>Why are refunds new ledger entries and not edits?</summary><p>Append-only entries keep history for audit. An edit would erase what happened, and two concurrent edits could corrupt balances.</p></details>
+<details class="quiz"><summary>What is reconciliation?</summary><p>Comparing your ledger with the PSP and bank settlement reports, payment by payment, and queuing every mismatch for review.</p></details>
+<details class="quiz"><summary>Why keep card data with the PSP?</summary><p>It keeps your servers out of most of PCI DSS scope. The client sends card data to the PSP's hosted fields and your server receives a token.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.stripe.com/api/idempotent_requests">Stripe API: Idempotent requests</a>, Stripe documentation</li>
+<li><a href="https://docs.stripe.com/webhooks">Stripe: Webhooks</a>, Stripe documentation</li>
+<li><a href="https://docs.stripe.com/payments/payment-intents">Stripe: Payment Intents</a>, Stripe documentation</li>
+<li><a href="https://razorpay.com/docs/payments/">Razorpay: Payments documentation</a>, Razorpay</li>
+<li><a href="https://www.npci.org.in/what-we-do/upi/product-overview">UPI product overview</a>, National Payments Corporation of India</li>
+<li><a href="https://www.pcisecuritystandards.org/">PCI Security Standards Council: PCI DSS</a>, PCI SSC</li>
+<li><a href="https://microservices.io/patterns/data/transactional-outbox.html">Transactional outbox pattern</a>, microservices.io</li>
+<li><a href="https://www.postgresql.org/docs/current/transaction-iso.html">PostgreSQL: Transaction isolation</a>, PostgreSQL documentation</li>
+<li><a href="https://brandur.org/idempotency-keys">Idempotency keys</a>, Brandur Leach, engineering blog</li>
+<li>Kleppmann, <i>Designing Data-Intensive Applications</i>, O'Reilly (chapters on transactions and stream processing)</li>
+</ul>

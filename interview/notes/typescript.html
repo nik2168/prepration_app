@@ -1,0 +1,280 @@
+<p class="key">Interviewers check that you can model real states with types, not just annotate variables. Expect questions on unions and narrowing, <code>any</code> versus <code>unknown</code>, generics with constraints, and the utility types you reach for daily. The key follow-up: TypeScript types are erased at runtime, so they never check the JSON that arrives from an API.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a type as a label on a lunch box. The label says "rice, dal, curd". Before you pack, a checker reads every label and tells you when you put a samosa in a box marked "rice only". When the lunch is served, the labels are peeled off. The checking happened before, so there is no extra work at the table, and nothing stops a wrong box from being handed over if nobody checked it at the door.</div>
+<div class="def"><b>Definition</b> TypeScript is JavaScript with a static type system. Types describe the shape and allowed values of data, the compiler checks them before the code runs, and then it removes the type annotations to produce plain JavaScript.</div>
+<ul>
+<li><b>Structural typing:</b> an object fits a type if it has the required properties, whatever its declared class or name.</li>
+<li><b>Unions and narrowing:</b> a value can be one of several shapes; a check such as <code>if (x.ok)</code> narrows it inside the branch.</li>
+<li><b>Generics:</b> write a function or type once for many types, with a type parameter the compiler fills in at each call.</li>
+<li><b>unknown over any:</b> <code>any</code> turns checking off; <code>unknown</code> accepts anything but must be narrowed before use.</li>
+<li><b>strict mode:</b> set <code>"strict": true</code> in tsconfig.json; it enables the null checks and the implicit-any check that make the rest meaningful.</li>
+<li><b>Runtime:</b> types do not exist after compilation. Validate external data at the boundary.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Structural typing</h3><p>TypeScript asks "does this value have what the type needs?", not "is it declared as that type?". Extra properties are fine when a value is passed through a variable, but an object literal with an unknown property is an error. That is the excess property check.</p></div>
+<div><h3>Unions and narrowing</h3><p>A <b>union</b> such as <code>string | number</code> means one of the listed types. <b>Narrowing</b> uses <code>typeof</code>, <code>instanceof</code>, <code>in</code>, equality, or a tag property to shrink the union inside a branch. A tag such as <code>ok: true</code> on each branch is a <b>discriminated union</b>, the most useful pattern in practice.</p></div>
+<div><h3>Generics</h3><p>A type parameter like <code>T</code> is a placeholder the caller fills in. <code>function first&lt;T&gt;(xs: T[]): T</code> returns the same type it receives. A constraint, <code>K extends keyof T</code>, limits what the placeholder can be.</p></div>
+<div><h3>Utility and computed types</h3><p><code>Partial</code>, <code>Pick</code>, <code>Omit</code>, <code>Record</code> and <code>ReturnType</code> are built in. Mapped types (<code>[K in keyof T]</code>) and conditional types (<code>T extends U ? X : Y</code>) let you build new types from old ones.</p></div>
+<div><h3>any and unknown</h3><p><code>any</code> lets everything through, and the error it hides shows up later. <code>unknown</code> is the safe top type: you can store anything in it, but you must check or narrow it before you use it, which is exactly what you need for <code>JSON.parse</code> results.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+unknown = accepts anything, narrow first
+  string
+  number
+  User = object with id and name
+any = switches checking off
+@hi unknown
+</pre><figcaption>Figure. Narrowing moves a value down from unknown to a specific type before the code uses its fields.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>Because TypeScript is structural, a class and a plain object with the same fields are interchangeable. Brand types (an extra property that only one module creates) make two structurally identical types distinct, which helps with values such as user IDs and order IDs. Declaration merging lets two <code>interface</code> declarations with the same name combine, which is how libraries extend global types. A <code>type</code> alias cannot be merged, which is one reason to choose <code>interface</code> for public object shapes.</p>
+
+<h2>How it works</h2>
+<p>From source to running code, step by step:</p>
+<ol class="steps">
+<li><b>Read the annotations.</b> The compiler builds a type for each variable, parameter and return value, from annotations or from inference.</li>
+<li><b>Check every use.</b> Each expression is checked against the types it flows into. A call with the wrong argument type is an error.</li>
+<li><b>Narrow inside branches.</b> An <code>if</code> or <code>switch</code> on a tag shrinks the union for the code inside it.</li>
+<li><b>Instantiate generics.</b> At each call, the compiler infers <code>T</code> from the arguments, or from an explicit type argument.</li>
+<li><b>Erase and emit.</b> Annotations, interfaces and type aliases are removed; the remaining JavaScript is written out. Errors do not stop emit unless <code>noEmitOnError</code> is set.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+app.ts = source with types
+Type checker = checks every use
+Errors = listed in the terminal
+Emitter = removes the types
+app.js = plain JavaScript
+app.ts -> Type checker: check
+Type checker --> Errors: mismatch
+Type checker -> Emitter: ok
+Emitter -> app.js: erase types
+@hi Type checker
+</pre><figcaption>Figure. The checker and the emitter are separate. A file can have errors and still produce JavaScript unless the build is set to stop.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>These files use features Node can run directly: it strips the type annotations and runs the rest. Node does not type-check, so a wrong type still runs. Run them with <code>node file.ts</code> to see the output, then use <code>tsc</code> for the real checks.</p>
+<p>First, narrowing on a discriminated union, with an exhaustive switch.</p>
+<pre><code class="ts">type Loading&lt;T&gt; =
+  | { state: 'idle' }
+  | { state: 'loading' }
+  | { state: 'done'; data: T }
+  | { state: 'failed'; error: Error };
+
+function render&lt;T&gt;(s: Loading&lt;T&gt;): string {
+  switch (s.state) {
+    case 'idle':
+      return 'Not started';
+    case 'loading':
+      return 'Please wait';
+    case 'done':
+      return 'Got ' + JSON.stringify(s.data);
+    case 'failed':
+      return 'Error: ' + s.error.message;
+  }
+}
+
+function assertNever(x: never): never {
+  throw new Error('Unhandled: ' + JSON.stringify(x));
+}
+
+console.log(render&lt;number[]&gt;({ state: 'done', data: [1, 2] }));
+console.log(render({ state: 'failed', error: new Error('timeout') }));
+console.log(render({ state: 'loading' }));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">Got [1,2]
+Error: timeout
+Please wait</code></pre>
+<p>Second, a generic result type, a mapped type, a conditional type and <code>satisfies</code>.</p>
+<pre><code class="ts">// Discriminated union: each branch has a literal tag.
+type Result&lt;T&gt; =
+  | { ok: true; value: T }
+  | { ok: false; error: string };
+
+function unwrap&lt;T&gt;(r: Result&lt;T&gt;): T {
+  if (r.ok) return r.value; // narrowed to the ok branch
+  throw new Error(r.error);
+}
+
+// Mapped type: make every key optional and nullable.
+type Draft&lt;T&gt; = { [K in keyof T]?: T[K] | null };
+
+// Conditional type: unwrap an array element type.
+type ElementOf&lt;T&gt; = T extends readonly (infer U)[] ? U : never;
+
+interface User {
+  id: number;
+  name: string;
+  email: string;
+}
+
+const draft: Draft&lt;User&gt; = { name: 'Asha', email: null };
+const ids: ElementOf&lt;number[]&gt; = 7;
+const config = {
+  port: 8080,
+  host: 'localhost',
+} satisfies Record&lt;string, string | number&gt;;
+
+console.log(unwrap&lt;number&gt;({ ok: true, value: 42 }));
+console.log(draft.name, draft.email, ids, config.port);
+const pickName = (u: Pick&lt;User, 'name'&gt;) =&gt; u.name.toUpperCase();
+console.log(pickName({ name: 'ravi' }));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">42
+Asha null 7 8080
+RAVI</code></pre>
+<p>Third, the type checker is not the runtime. This file has a type error and still runs.</p>
+<pre><code class="ts">const n: number = 'not a number';
+console.log('runs anyway:', n);</code></pre>
+<p>Output:</p>
+<pre><code class="txt">runs anyway: not a number</code></pre>
+<p>Fourth, a typed repository interface and an in-memory class that implements it. This is the shape of most service code.</p>
+<pre><code class="ts">interface Repository&lt;T&gt; {
+  findById(id: string): Promise&lt;T | null&gt;;
+  save(item: T): Promise&lt;void&gt;;
+}
+
+interface User {
+  id: string;
+  name: string;
+}
+
+class MemoryUserRepository implements Repository&lt;User&gt; {
+  private rows = new Map&lt;string, User&gt;();
+
+  async findById(id: string): Promise&lt;User | null&gt; {
+    return this.rows.get(id) ?? null;
+  }
+
+  async save(item: User): Promise&lt;void&gt; {
+    this.rows.set(item.id, item);
+  }
+}
+
+async function main() {
+  const repo: Repository&lt;User&gt; = new MemoryUserRepository();
+  await repo.save({ id: 'u1', name: 'Asha' });
+  const found = await repo.findById('u1');
+  console.log(found?.name ?? 'not found', await repo.findById('u2'));
+}
+main();</code></pre>
+<p>Output:</p>
+<pre><code class="txt">Asha null</code></pre>
+<p>Fifth, an enum. Enums generate code, so Node's strip-only mode rejects them:</p>
+<pre><code class="ts">enum Role { Admin, Member }
+console.log(Role.Admin);</code></pre>
+<p>Output:</p>
+<pre><code class="txt">SyntaxError [ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX]: TypeScript enum is not supported in strip-only mode</code></pre>
+<p>The commands you will type for a real project:</p>
+<pre><code class="sh">npx tsc --init                 # create tsconfig.json with defaults
+npx tsc --noEmit               # type-check the project, write no JS
+node app.ts                    # Node 23.6+ strips types and runs .ts directly</code></pre>
+<p>A typical strict configuration, written in tsconfig.json:</p>
+<pre><code class="json">{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "NodeNext"
+  }
+}</code></pre>
+
+<h2>In a real system</h2>
+<p>In a team, types are checked in three places: the editor while you type, the CI job that runs <code>tsc --noEmit</code>, and the build that bundles the browser code. The runtime is the one place they are not checked. That boundary is where bugs come from, so it needs an explicit validator.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Build: tsc check, Bundler
+tier Clients: Browser app
+tier Services: Node API
+tier Boundary: Schema validator
+tier Data: Postgres
+Bundler -> Browser app: emitted JS
+Browser app -> Node API: JSON request
+Node API -> Schema validator: parse unknown input
+Schema validator -> Postgres: typed rows
+</pre><figcaption>Simplified. Types guard the code; a schema validator guards the data that crosses the network.</figcaption></figure>
+<p><b>Scaling.</b> Large codebases slow the type checker. Split the project into packages with project references, and keep the public types small and stable so that many files do not recompile on each change.</p>
+<p><b>Failing.</b> The usual failure is a type that claims a shape the data does not have. A <code>response.json() as User</code> call compiles and then crashes when a field is missing. Validate with a schema library or a hand-written type guard, and return a clear error on mismatch.</p>
+<p><b>Monitoring.</b> Track the count of <code>any</code> and <code>as</code> assertions in CI, and the count of runtime validation errors in logs. A growing number of casts is a sign that types are being overridden instead of fixed.</p>
+<table>
+<thead><tr><th>Fact</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Types at runtime</td><td>None: they are erased, so no runtime cost and no runtime check</td></tr>
+<tr><td>Node strip-only mode</td><td>Runs .ts files, does not type-check, rejects enum and namespace syntax</td></tr>
+<tr><td><code>strict: true</code></td><td>Turns on strictNullChecks, noImplicitAny and related checks together</td></tr>
+<tr><td><code>satisfies</code></td><td>Checks a value against a type without widening it (TypeScript 4.9)</td></tr>
+</tbody>
+</table>
+<div class="mine"><b>From my projects: VoiceLens</b> I built the agent builder in the React and TypeScript operator console: a guided multi-step flow with AI-suggested questions, follow-ups, voice selection and in-browser test calls. A multi-step wizard is a discriminated union in practice: each step has its own data, and the code must not read step-two fields on step one. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How did you type the wizard state and the API responses for each step? Have one example of a union you wrote, and say where you validated the server data.</div>
+
+<h2>Design it</h2>
+<p>An interface for data access is the typical LLD question for TypeScript. Write the contract as an interface, and let each storage class implement it. Callers depend on the interface, so you can swap the database or use an in-memory fake in tests.</p>
+<figure class="dg" data-type="class"><pre>
+interface Repository
+  + findById(id: string): Promise~T or null~
+  + save(item: T): Promise~void~
+class UserRepository
+  - rows: Map~string, User~
+class User
+  + id: string
+  + name: string
+Repository &lt;|.. UserRepository
+UserRepository ..&gt; User : stores
+</pre><figcaption>Simplified. The interface is the contract; the class is one implementation, and the caller never names it.</figcaption></figure>
+<p>The code is the repository from the Hands-on section, where the class implements the interface.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td><code>interface</code></td><td>Public object shapes, classes that implement them, merging</td><td>Cannot express unions or mapped types directly</td></tr>
+<tr><td><code>type</code> alias</td><td>Unions, tuples, mapped and conditional types</td><td>Cannot be merged or extended by declaration</td></tr>
+<tr><td>Runtime schema (for example Zod)</td><td>Data from the network, forms, files, env vars</td><td>Adds a dependency and runtime cost</td></tr>
+</tbody>
+</table>
+<p>Use <code>interface</code> for the object shapes that other code will implement or extend, and <code>type</code> for unions and computed types. Add a runtime schema wherever data crosses a trust boundary. Do not use <code>enum</code> in new code unless the team has a build step for it; a union of string literals or an <code>as const</code> object gives the same checks with no emitted code.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: any leaking through.</b> One <code>any</code> in a helper turns off checks for every value that flows from it. Why it bites: the bug appears in a different file, far from the cause. Fix: use <code>unknown</code> at the boundary and narrow it; enable <code>noImplicitAny</code> through strict mode.</div>
+<div class="trap"><b>Pitfall: a cast that lies.</b> <code>JSON.parse(text) as User</code> compiles, but the data may not have a <code>name</code>. Why it bites: a crash later, far from the parse. Fix: validate with a schema or a type guard that checks each field.</div>
+<div class="trap"><b>Pitfall: enums in strip-only mode.</b> The Node run in the hands-on fails with ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX. Why it bites: a build that works with tsc fails when run with Node's type stripping. Fix: use a union of string literals or an <code>as const</code> object.</div>
+<div class="trap"><b>Pitfall: narrowing lost in a callback.</b> A check on a variable does not always survive into a callback later, especially for mutable variables. Why it bites: a value you checked for null is null again inside the callback. Fix: copy the value into a const before the callback, or pass the narrowed value as an argument.</div>
+<div class="trap"><b>Pitfall: optional means undefined.</b> A property marked <code>?</code> may be missing or undefined, and reading it without a check is an error under strict mode. Why it bites: code that handles null but not undefined. Fix: write the type you mean, for example <code>string | null</code> for a value the API sends as null, and check for both.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>TypeScript checks types at compile time and erases them; nothing is checked at runtime.</li>
+<li>Structural typing: a value fits a type if its shape matches.</li>
+<li>Discriminated unions with a literal tag are the best way to model states.</li>
+<li>Narrowing shrinks a union inside an if or switch; exhaustive switches catch new cases.</li>
+<li>Generics take a type parameter; constraints limit it with <code>extends</code>.</li>
+<li>Prefer unknown to any, then narrow.</li>
+<li>Turn on <code>strict</code> in tsconfig.json.</li>
+<li>Validate external data at the boundary with a schema.</li>
+</ul></div>
+<details class="quiz"><summary>What does TypeScript do with types when it emits JavaScript?</summary><p>It removes them. The annotations, interfaces and type aliases do not exist in the output, so there is no runtime check.</p></details>
+<details class="quiz"><summary>What is structural typing?</summary><p>A value matches a type when it has the required properties with compatible types, regardless of how it was declared.</p></details>
+<details class="quiz"><summary>What is a discriminated union?</summary><p>A union of object types that share a literal property, such as status, so a check on that property narrows the union to one branch.</p></details>
+<details class="quiz"><summary>What is the difference between any and unknown?</summary><p>any disables checking for the value. unknown accepts any value but requires a narrowing check before you can use it.</p></details>
+<details class="quiz"><summary>What does a generic constraint do?</summary><p>It limits the type parameter, for example K extends keyof T, so the function only accepts types that have the required members.</p></details>
+<details class="quiz"><summary>What does Partial&lt;T&gt; produce?</summary><p>A type with the same keys as T, each one optional.</p></details>
+<details class="quiz"><summary>What is the difference between interface and type?</summary><p>Interfaces can be merged and extended by declaration; type aliases can express unions, tuples and mapped or conditional types.</p></details>
+<details class="quiz"><summary>What does strict mode enable?</summary><p>A group of checks including strictNullChecks and noImplicitAny. Setting strict true in tsconfig.json turns them all on at once.</p></details>
+<details class="quiz"><summary>Why is an as cast on JSON data risky?</summary><p>It tells the compiler to trust a type the runtime data may not have. Nothing checks it, so a missing field fails later in the code.</p></details>
+<details class="quiz"><summary>Why does Node's strip-only mode reject enums?</summary><p>Enums generate runtime code, while strip-only mode only removes type syntax. Use a union of literals or an as const object instead.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.typescriptlang.org/docs/handbook/2/everyday-types.html">Everyday types, TypeScript handbook</a>, Microsoft</li>
+<li><a href="https://www.typescriptlang.org/docs/handbook/2/narrowing.html">Narrowing, TypeScript handbook</a>, Microsoft</li>
+<li><a href="https://www.typescriptlang.org/docs/handbook/2/generics.html">Generics, TypeScript handbook</a>, Microsoft</li>
+<li><a href="https://www.typescriptlang.org/docs/handbook/utility-types.html">Utility types, TypeScript handbook</a>, Microsoft</li>
+<li><a href="https://www.typescriptlang.org/docs/handbook/2/mapped-types.html">Mapped types, TypeScript handbook</a>, Microsoft</li>
+<li><a href="https://www.typescriptlang.org/docs/handbook/2/conditional-types.html">Conditional types, TypeScript handbook</a>, Microsoft</li>
+<li><a href="https://www.typescriptlang.org/tsconfig#strict">strict, tsconfig reference</a>, Microsoft</li>
+<li><a href="https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html">TypeScript 4.9 release notes (satisfies)</a>, Microsoft</li>
+<li><a href="https://nodejs.org/api/typescript.html">TypeScript, Node.js API docs (type stripping)</a>, Node.js</li>
+</ul>

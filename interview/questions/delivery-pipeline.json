@@ -1,0 +1,399 @@
+[
+ {
+  "id": "delivery-pipeline-01",
+  "q": "What is the difference between continuous integration, delivery and deployment?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "CI merges and tests every change often. Continuous delivery keeps every change releasable, with a person choosing when to ship. Continuous deployment ships every change that passes the pipeline to production automatically.",
+  "long": "<p>All three rest on one habit: small changes, merged often, checked by an automated pipeline. The difference is the last step.</p>\n<ul>\n<li><b>Continuous integration.</b> Every push or pull request is built and tested. Problems show up within minutes, not after a week of branches.</li>\n<li><b>Continuous delivery.</b> The main branch always produces a release candidate that is tested and deployable. Shipping to production is a button press or an approval.</li>\n<li><b>Continuous deployment.</b> No human gate. A change that passes all checks goes to production on its own.</li>\n</ul>\n<p>Say which one your team does. Most product teams do delivery with a manual approval for production, and deployment for staging.</p>",
+  "followups": [
+   "Where do you put the approval gate in continuous delivery?",
+   "What stops a bad change in continuous deployment?"
+  ],
+  "mistakes": [
+   "Saying CI means deploying automatically",
+   "Forgetting that delivery still needs a release decision"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-02",
+  "q": "How should a pipeline get cloud credentials?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Do not store long-lived access keys in secrets. Use OIDC: the job gets a short-lived token, and the cloud role trusts only this repository and environment.",
+  "long": "<p>A stored access key is a password that never expires unless someone rotates it. If it leaks from a log, a fork or a compromised action, the attacker has it until a human notices.</p>\n<p>With OpenID Connect (OIDC), GitHub issues a signed token for each job. The token says which repository, branch and environment the job runs in. The cloud (AWS, for example) checks that token against the trust policy of an IAM role and returns credentials that last about an hour.</p>\n<ol>\n<li>Create an IAM role whose trust policy matches the <code>sub</code> claim, for example <code>repo:ORG/REPO:environment:production</code>.</li>\n<li>Give the job <code>permissions: id-token: write</code>.</li>\n<li>Call the cloud's configure-credentials action with the role ARN.</li>\n</ol>\n<p>Nothing is stored, so there is nothing to leak or rotate. Keep the role's permissions narrow.</p>",
+  "followups": [
+   "What does the sub claim contain?",
+   "What if the trust policy uses a wildcard?"
+  ],
+  "mistakes": [
+   "Trusting repo:* in the role",
+   "Forgetting id-token: write, so the token request fails"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-03",
+  "q": "Why pin third-party actions to a commit SHA?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "A tag like v4 can be moved to new code by its owner. A full commit SHA never changes, so the code you reviewed is the code that runs.",
+  "long": "<p>A workflow step such as <code>uses: some-org/action@v3</code> runs code you did not write, with access to your repository and secrets. Tags are just names that the owner can move.</p>\n<p>Pinning fixes the version: <code>uses: some-org/action@&lt;40-character SHA&gt;</code>. Add a comment with the tag, so people can read the version. Then use a tool such as Dependabot to propose SHA updates as reviewable pull requests. This is the supply-chain defence that matters after a tag-hijack incident.</p>",
+  "followups": [
+   "How do you update a pinned action?",
+   "Are GitHub's own actions also a risk?"
+  ],
+  "mistakes": [
+   "Pinning once and never updating",
+   "Pinning a branch name, which also moves"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-04",
+  "q": "How do you stop two deploys from running at the same time?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 1,
+  "short": "Put the deploy job in a concurrency group and set cancel-in-progress to false, so a second deploy waits instead of racing the first.",
+  "long": "<p>Two merges within a minute can start two deploys. If both run at once, they can overwrite each other, or the older build can finish last and put old code in production.</p>\n<pre><code class=\"yaml\">deploy:\n  concurrency:\n    group: deploy-production\n    cancel-in-progress: false\n</code></pre>\n<p>Jobs in the same group do not run together. With <code>cancel-in-progress: false</code>, the new run is queued behind the running one. Set it to <code>true</code> only for jobs where the newest run makes the older one pointless, such as a preview build. Also make the deploy idempotent, so a repeated run is safe.</p>",
+  "followups": [
+   "What does cancel-in-progress do?",
+   "Does this lock the whole repository?"
+  ],
+  "mistakes": [
+   "Using cancel-in-progress: true on production deploys",
+   "Relying on timing instead of a group"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-05",
+  "q": "How would you design an automated rollback?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 2,
+  "short": "Deploy by immutable image digest, watch health checks and error-rate metrics for a window after each deploy, and redeploy the last good digest automatically when they cross a threshold.",
+  "long": "<p><b>1. Make rollback cheap.</b> Each deploy records the image digest it replaces. Rollback is then a deploy of the previous digest, with no rebuild.</p>\n<p><b>2. Define the signal.</b> Use health checks for hard failures, and a golden signal such as the 5xx rate or p99 latency for soft ones. Compare against the window before the deploy.</p>\n<p><b>3. Watch for a window.</b> Watch the new version for 10 to 15 minutes, or until a canary has served enough traffic to judge.</p>\n<p><b>4. Trigger and act.</b> When the signal crosses its threshold, the pipeline (or a deploy controller) redeploys the previous digest, pages the on-call, and marks the release failed.</p>\n<pre><code class=\"sh\">previous=$(cat .last_good_digest)\n./scripts/deploy.sh \"$previous\"   # same path as a normal deploy\n</code></pre>\n<p><b>5. Handle the database.</b> Rollback only works if the schema change works with both versions. That is why migrations ship in expand-then-contract steps.</p>",
+  "followups": [
+   "What if the bad release already wrote data?",
+   "How do you avoid rollback loops?"
+  ],
+  "mistakes": [
+   "Rolling back to a tag that was rebuilt",
+   "Automatic rollback with no health signal"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-06",
+  "q": "Compare rolling, blue-green and canary deployments.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Rolling replaces instances in batches. Blue-green runs two full environments and switches traffic. Canary sends a small share of traffic to the new version first and widens it if metrics stay healthy.",
+  "long": "<table>\n<thead><tr><th>Strategy</th><th>Good for</th><th>Cost or risk</th></tr></thead>\n<tbody>\n<tr><td>Rolling</td><td>Stateless services, low cost</td><td>Old and new run together</td></tr>\n<tr><td>Blue-green</td><td>Instant switch and rollback</td><td>Two full environments</td></tr>\n<tr><td>Canary</td><td>Risky changes, measured on real traffic</td><td>Needs traffic split and good metrics</td></tr>\n</tbody>\n</table>\n<p>In every case the old and new versions can serve requests at the same time, at least briefly. So the data format and the API must be compatible across both. For a first answer, rolling with health checks is the default. Name blue-green when the rollback must be instant, and canary when a bad release would affect many users.</p>",
+  "followups": [
+   "How does a load balancer split traffic for a canary?",
+   "Which one is cheapest?"
+  ],
+  "mistakes": [
+   "Calling rolling deployment zero downtime without health checks",
+   "Forgetting the cost of two environments"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-07",
+  "q": "How do you manage deployments across multiple environments?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Build one artifact, promote the same digest through dev, staging and production, and keep only the per-environment config (variables, secrets, replica counts) different. Production sits behind an environment with reviewers.",
+  "long": "<p>The usual layout has three things per environment: a set of variables (region, instance size, URLs), a set of secrets scoped to that environment, and an approval rule. The code and the image do not change between environments.</p>\n<ol>\n<li>The pull request builds and tests the code.</li>\n<li>The merge builds one image and tags it with the SHA.</li>\n<li>Staging deploys that digest automatically and runs smoke tests.</li>\n<li>Production waits at its environment gate, then deploys the same digest.</li>\n</ol>\n<p>If production needs different behaviour, change the config, not the image. Infrastructure has its own pipeline with the same rule: plan in review, apply after approval.</p>",
+  "followups": [
+   "How do you keep staging close to production?",
+   "Where do secrets for each environment live?"
+  ],
+  "mistakes": [
+   "Rebuilding the image for each environment",
+   "Using one shared secret for all environments"
+  ],
+  "sources": [
+   {
+    "label": "Educative AWS interview questions by service group",
+    "url": "https://www.educative.io/blog/aws-interview-questions-by-service-group",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-08",
+  "q": "How do you add approvals and gates between environments?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 1,
+  "short": "Use GitHub environments with required reviewers and a branch rule, so the deploy job waits for a person. Add automated gates too: a passing smoke test or a metric check before the next stage.",
+  "long": "<p>An environment named <code>production</code> can require reviewers. When a job uses <code>environment: production</code>, it pauses until one of them approves. The environment can also restrict which branches may deploy, and hold its own secrets.</p>\n<p>Gates are not only people. A good pipeline also checks that staging is healthy before production starts, and that the error rate after the production deploy stays below its threshold. If not, the next stage does not run.</p>\n<p>Keep the approval close to the risk. A docs change can deploy without a gate, a payment change should need one.</p>",
+  "followups": [
+   "Who should be a required reviewer?",
+   "What if the reviewer is asleep during an incident?"
+  ],
+  "mistakes": [
+   "Putting the approval on the build step instead of the deploy",
+   "Having approvals with no automated checks"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-09",
+  "q": "A pipeline takes 40 minutes. How do you speed it up?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Measure first: find the slowest jobs. Then cache dependencies, run independent jobs in parallel, split the tests with a matrix or sharding, and move slow end-to-end suites off the pull request path.",
+  "long": "<p>Start with data. The run page shows the duration of each job and step. Usually one or two steps take most of the time, and the fix is different for each.</p>\n<ul>\n<li><b>Dependencies.</b> Cache the package directory, keyed by the lock file hash.</li>\n<li><b>Parallel jobs.</b> Lint, unit tests and type checks do not depend on each other, so run them at the same time.</li>\n<li><b>Sharding.</b> Split a long test suite into shards. A matrix makes one job per shard.</li>\n<li><b>Scope.</b> Run only affected tests on pull requests, and the full suite on main or nightly.</li>\n<li><b>Runner size.</b> A larger hosted runner can finish faster, but costs more per minute. Check the math.</li>\n</ul>\n<p>Set a time budget for the pull request path, and treat growth past it as a bug.</p>",
+  "followups": [
+   "How do you decide what to run on each pull request?",
+   "How do you know a cache is stale?"
+  ],
+  "mistakes": [
+   "Caching without a key that changes with the lock file",
+   "Making everything parallel and overloading a shared database in tests"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-10",
+  "q": "How do you deal with flaky tests?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Detect them with reruns and a flake dashboard, quarantine the flaky test so it stops blocking merges, and fix the root cause (timing, shared state, real network calls) within a set time.",
+  "long": "<p>A flaky test passes and fails on the same code. Left alone, people learn to rerun the pipeline without reading it, and real failures get ignored.</p>\n<ol>\n<li>Find them: record each test's pass rate over the last week, and flag any that fail and then pass on rerun.</li>\n<li>Quarantine: move the test to a non-blocking job with an owner and a ticket. Do not delete it.</li>\n<li>Fix the cause: wait on a condition instead of sleeping, reset shared state between tests, replace real network calls with fakes, and fix time-zone or random-seed assumptions.</li>\n<li>Limit reruns: one automatic retry is a band-aid, not a fix.</li>\n</ol>",
+  "followups": [
+   "Is an automatic retry acceptable?",
+   "How do you tell a flaky test from a real regression?"
+  ],
+  "mistakes": [
+   "Deleting the test",
+   "Rerunning until green and merging"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-11",
+  "q": "Why should a pipeline build the artifact only once?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "The image you test must be the image you deploy. Building again for each environment can pull new dependencies or include different code, so a green test run proves nothing about what ships.",
+  "long": "<p>Imagine staging passes with image A, then the pipeline rebuilds for production. A new library version, a timestamp in the build, or a changed base image makes production image B. The tests did not run on B.</p>\n<p>The fix is to build once, store the image in a registry under its digest, and promote that digest. Environment differences live in configuration, which is injected at runtime. A rollback is also simpler: the old digest already exists.</p>",
+  "followups": [
+   "What is an image digest?",
+   "Where does the image get stored?"
+  ],
+  "mistakes": [
+   "Building in each environment job",
+   "Tagging with latest, which moves"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-12",
+  "q": "How do you deploy database schema changes without downtime?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Use expand and contract: add the new column first, deploy code that works with both shapes, backfill, switch reads, and drop the old column in a later release. Every step must be safe with the previous version still running.",
+  "long": "<p>During a rolling deploy, old and new code run side by side. A migration that renames a column, or adds a non-null column with no default, breaks the old code while it is still serving traffic.</p>\n<ol>\n<li><b>Expand.</b> Add the new column as nullable. Old code ignores it.</li>\n<li><b>Dual write.</b> Deploy code that writes both columns.</li>\n<li><b>Backfill.</b> Copy old rows in small batches, so locks stay short.</li>\n<li><b>Switch reads.</b> Read the new column, with a fallback during the transition.</li>\n<li><b>Contract.</b> Once no code uses the old column, drop it in a later release.</li>\n</ol>\n<p>Run long migrations outside the deploy path, and check the lock behaviour of each statement on your database before production.</p>",
+  "followups": [
+   "Why not run the migration and the deploy in one step?",
+   "How do you backfill a large table safely?"
+  ],
+  "mistakes": [
+   "Renaming a column in one migration",
+   "Dropping the old column in the same release"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-13",
+  "q": "Hosted or self-hosted runners?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Hosted runners are fresh, managed machines with no route into your network. Self-hosted runners reach private resources and special hardware, but you patch, secure and scale them.",
+  "long": "<p>Hosted runners are the default: a new virtual machine for each job, managed by the provider, with nothing left over from earlier runs. They are simple and clean, but they cannot reach a database inside your private network without extra setup.</p>\n<p>Self-hosted runners run on machines you own, inside your network. They fit jobs that need private access, GPUs or large caches. The cost is operational: you keep the image updated, isolate jobs from each other, and never run them on public pull requests from forks, since a fork can run arbitrary code on your machine.</p>",
+  "followups": [
+   "How would you isolate self-hosted runners?",
+   "Why are forks a risk for self-hosted runners?"
+  ],
+  "mistakes": [
+   "Using a self-hosted runner for public repositories",
+   "Assuming hosted runners can reach private databases"
+  ],
+  "sources": [
+   {
+    "label": "Secondtalent CI/CD interview guide",
+    "url": "https://www.secondtalent.com/interview-guide/cicd/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-14",
+  "q": "How do you secure a CI/CD pipeline?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Least privilege for the token, OIDC instead of stored keys, pinned actions, no secrets in logs or untrusted input, protected branches and environments with reviewers, and audit logs for who changed the pipeline.",
+  "long": "<p>A pipeline has the keys to production, so treat it as part of the attack surface.</p>\n<ul>\n<li><b>Token permissions.</b> Set <code>permissions:</code> to read-only at the top of each workflow, and widen per job only when needed.</li>\n<li><b>Credentials.</b> Use OIDC and short-lived roles.</li>\n<li><b>Supply chain.</b> Pin actions to a SHA, and review new dependencies.</li>\n<li><b>Untrusted input.</b> Pass PR titles and branch names through environment variables, never straight into <code>run:</code>.</li>\n<li><b>Branches and environments.</b> Protect main with required checks and reviews, and gate production.</li>\n<li><b>Audit.</b> Review who can edit workflow files, since a workflow change can read secrets.</li>\n</ul>",
+  "followups": [
+   "Who can change the workflow file?",
+   "What if an action is compromised?"
+  ],
+  "mistakes": [
+   "Giving the token write access everywhere",
+   "Forgetting that a workflow edit is code execution"
+  ],
+  "sources": [
+   {
+    "label": "Emiliodom DevOps guide: CI/CD interview questions",
+    "url": "https://emiliodom.github.io/devops_guide/interview_cicd.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "delivery-pipeline-15",
+  "q": "Which pull request trigger is risky for code from forks?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "pull_request_target runs with write permissions and secrets, so running untrusted fork code in it can leak secrets. Use pull_request for untrusted code, and keep pull_request_target for trusted metadata tasks.",
+  "long": "<p>The <code>pull_request</code> event gives a fork's run a read-only token and no secrets, which is the safe default for code you do not trust.</p>\n<p><code>pull_request_target</code> runs in the context of the base repository, so it has write access and secrets. If the workflow checks out the fork's code and runs it (for example <code>npm install</code>), the fork's scripts run with those secrets. Use it only to label or comment on a PR, and never run the PR's code in it.</p>",
+  "followups": [
+   "Why would a team need pull_request_target at all?",
+   "How do you run a trusted build for a fork?"
+  ],
+  "mistakes": [
+   "Checking out github.event.pull_request.head in pull_request_target",
+   "Assuming forks get secrets by default"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

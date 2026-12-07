@@ -1,0 +1,246 @@
+[
+ {
+  "id": "hld-chat-01",
+  "q": "How do you design a real-time chat system like WhatsApp or Slack?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "WebSocket gateways hold one connection per online user, a registry maps users to gateways, a durable bus routes messages, and a conversation-partitioned store keeps history. Offline users get a push and catch up by sequence number.",
+  "long": "<p>Start with the requirements: one-to-one and group chat, real-time delivery, receipts, history, and offline users. Then the numbers: about 70,000 messages a second at peak for 50 million users, and about 10 million live connections.</p><p>Draw the path. The sender's message goes over a WebSocket to a stateless gateway, then to the chat service. The service saves it with a per-conversation sequence number and acks the sender. It then routes the message through a durable bus to the gateway that holds the recipient's socket, found through a Redis registry. If the recipient is offline, the message is saved and a push goes out.</p><p>Store history partitioned by conversation, so a chat loads with one range scan.</p>",
+  "followups": [
+   "How do you route to the right server?",
+   "What happens to an offline user?",
+   "How do you keep order?"
+  ],
+  "mistakes": [
+   "Designing only the send path and forgetting catch-up"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to: top 30 system design questions",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "hld-chat-02",
+  "q": "Design a chat service like Facebook Messenger or WhatsApp.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Same design as any chat system: gateways for sockets, a registry, a durable bus, a store partitioned by conversation, receipts as cursors, and push for offline users.",
+  "long": "<p>Name the parts first: connection gateways, chat service, registry, message bus, message store, push sender and media store. Then the three flows: send and deliver, read receipts, and catch-up after reconnect.</p><p>Say the key trade-off out loud: order is per conversation, not global. Delivery is at least once, made safe by a client ID that makes retries idempotent. Media goes to object storage by a signed upload URL, and the chat carries only the reference.</p>",
+  "followups": [
+   "Where do media files live?",
+   "How do you stop duplicates on retry?"
+  ],
+  "mistakes": [
+   "Sending media bytes through the chat socket"
+  ],
+  "sources": [
+   {
+    "label": "dev.to: top 30 system design questions",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-chat-03",
+  "q": "How do you design a messaging system like WhatsApp?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 7,
+  "short": "The hard parts are real-time delivery over sockets, delivery acknowledgements, ordering, and storing messages for offline users. Save first, then ack; deliver or push; sync by cursor.",
+  "long": "<p>The source of truth is the saved message. The server acks the sender once the message is stored, which is the sent tick. When the recipient's device acks the delivery, that is the delivered state, and a read cursor gives the read state.</p><p>For offline users, the message waits in storage and a push wakes the app. When the app reconnects, it asks for everything after its last sequence number. Push is best effort, so correctness must come from the sync, not from the push.</p>",
+  "followups": [
+   "What if the push fails?"
+  ],
+  "mistakes": [
+   "Treating the push as the delivery"
+  ],
+  "sources": [
+   {
+    "label": "wecreateproblems.com",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-chat-04",
+  "q": "How do you design a scalable chat system?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 7,
+  "short": "Scale the gateways horizontally with one socket per user, scale storage by conversation partition, use a bus to route across gateways, and fan out large groups per gateway rather than per member.",
+  "long": "<p>Each layer scales on its own number. Gateways scale with live connections, which is about 10 million at peak in the estimate, planned at about 100 gateways with headroom. The chat service scales on writes, about 70,000 a second at peak. The store scales on partitions, one per conversation, with replicas across zones.</p><p>Large groups are the trap. Sending one event per member does not scale to hundreds of members on every message. Publish one event per gateway, and let each gateway deliver to its local members.</p>",
+  "followups": [
+   "How do you fan out to a 256-member group?",
+   "What if one gateway crashes?"
+  ],
+  "mistakes": [
+   "One event per group member on every message"
+  ],
+  "sources": [
+   {
+    "label": "wecreateproblems.com",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-chat-05",
+  "q": "How do you guarantee messages arrive in the right order?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Give each conversation a sequence number assigned by one writer, and sort by it on every device. Do not promise order across different conversations, and do not sort by device time.",
+  "long": "<p>Ordering is per conversation. One writer owns each conversation's counter, so <code>seq = last_seq + 1</code> is assigned atomically. Every member reads the messages sorted by that sequence, so they all see the same order.</p><p>Device or server clocks cannot be used, because they disagree. Global order across all chats is not needed and would force one writer for everything. If a message is lost in transit, the gap in sequence numbers shows the client what to fetch.</p>",
+  "followups": [
+   "What if the writer for a conversation crashes?"
+  ],
+  "mistakes": [
+   "Sorting by the device clock"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-chat-06",
+  "q": "How do you avoid duplicate messages when the network drops?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "The client sends a client ID with each message and retries with the same ID. A unique key on the conversation and client ID makes a retry return the saved message instead of saving a second copy.",
+  "long": "<p>A retry is safe only if the server can tell it is the same message. The device makes a client ID once, before the first send, and reuses it on every retry. The database enforces a unique key on <code>(conversation, client_id)</code>.</p><p>When the server gets a duplicate, it returns the message it already saved, with the same ID. The client sees one message. This is idempotency, the same idea as an Idempotency-Key header on a payment API.</p>",
+  "followups": [
+   "What if the client loses its ID after a crash?"
+  ],
+  "mistakes": [
+   "Generating a new ID on each retry"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-chat-07",
+  "q": "How do you show delivered and read receipts efficiently?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Store a cursor per member per conversation: the highest sequence they have received, and the highest they have read. Do not store a flag on every message.",
+  "long": "<p>A flag on every message for every member is huge and slow to update. A cursor is one number per member per conversation. A read receipt says 'I have read up to 413', which covers every message before it.</p><p>The sent state is the server's ack to the sender. Delivered is the recipient device's ack for the event. Read is the cursor moving. Show the tick states from the cursors, and send the updates through the same routing path as messages.</p>",
+  "followups": [
+   "How do you show read receipts in a group?"
+  ],
+  "mistakes": [
+   "One row per message per reader"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-chat-08",
+  "q": "How do you deliver messages to users who are offline?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "Save the message first. Add a pointer to the user's inbox and send a push through FCM or APNs. When the user reconnects, sync by sequence number from the last seen message.",
+  "long": "<p>The message is never held only in memory. It is saved before the sender is acked. For an offline recipient, the server sends a push notification through FCM for Android and web, or APNs for Apple devices. The push carries only a short alert.</p><p>Push is best effort: it can be delayed or dropped. So the app syncs on open, asking for everything after its last sequence number per conversation. The push is only a wake-up.</p>",
+  "followups": [
+   "Why not send the message text inside the push?"
+  ],
+  "mistakes": [
+   "Relying on push as the only delivery path"
+  ],
+  "sources": [
+   {
+    "label": "Firebase Cloud Messaging",
+    "url": "https://firebase.google.com/docs/cloud-messaging",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Apple: User Notifications",
+    "url": "https://developer.apple.com/documentation/usernotifications",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-chat-09",
+  "q": "Why WebSockets and not HTTP polling for chat?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "A WebSocket is one long-lived two-way connection, so the server pushes messages the moment they arrive. Polling asks the server again and again, which adds latency and wastes requests.",
+  "long": "<p>HTTP is request then response. To get new messages with polling, the client must ask every few seconds, most answers are empty, and a message waits up to one polling interval. Long polling improves this, but each message still needs a new request.</p><p>A WebSocket starts as an HTTP request with an Upgrade header, then switches to a persistent connection (RFC 6455). Either side can send at any time. The cost is one open connection per user, which the gateways must hold.</p>",
+  "followups": [
+   "What if a network blocks WebSockets?"
+  ],
+  "mistakes": [
+   "Polling every second for a chat app"
+  ],
+  "sources": [
+   {
+    "label": "RFC 6455: The WebSocket Protocol",
+    "url": "https://www.rfc-editor.org/rfc/rfc6455",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-chat-10",
+  "q": "How do you add end-to-end encryption to a chat system?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 9,
+  "short": "Clients encrypt each message with keys that only the sender and recipient hold, so the server routes and stores ciphertext it cannot read. The Signal protocol is the usual reference design.",
+  "long": "<p>With end-to-end encryption, the server never holds the keys. Each device has its own key pair. Clients agree on session keys, and each message is encrypted on the sender's device and decrypted on the recipient's.</p><p>This changes the design. The server cannot search or read bodies, so search runs on the device. Groups need a way to rotate keys when a member leaves. Message IDs and sequence numbers still work, because they are metadata the server can see.</p>",
+  "followups": [
+   "What metadata does the server still see?"
+  ],
+  "mistakes": [
+   "Saying the server can encrypt and still read the messages"
+  ],
+  "sources": [
+   {
+    "label": "Signal protocol documentation",
+    "url": "https://signal.org/docs/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

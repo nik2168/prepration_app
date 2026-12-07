@@ -1,6 +1,214 @@
+<p class="key">Interviewers check that you can lay out a VPC with public and private subnets, explain how traffic leaves a private subnet through a NAT gateway, and tell security groups apart from network ACLs. Expect a whiteboard task: design a three-tier VPC, then a debugging question about an instance that cannot reach the internet.</p>
+
 <h2>In one minute</h2>
-<p>A VPC supplies network boundaries and routing. Route 53 resolves names. CloudFront can cache edge content. A load balancer routes requests to healthy targets.</p>
-<div class="ex"><b>Example</b> Use Route 53 and CloudFront for a public app, an application load balancer for dynamic routes, and private subnets for application tasks and database.</div>
-<figure class="dg" data-type="flow"><pre>DNS -&gt; CloudFront edge -&gt; Public load balancer -&gt; Private application -&gt; Private database</pre><figcaption>How vPC, load balancing, DNS, and CDN works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Calling a subnet public solely because an instance has a public IP. Verify routing and policy.</div>
+<div class="easy"><b>In simple words</b> Think of a company campus in a city. The campus has its own private roads and gates. Some buildings face the public road (the reception and the shop), and others sit inside the campus (the offices and the vault). A VPC (Virtual Private Cloud) is your private network on AWS: subnets are the buildings, route tables are the road signs, and the gates are security groups and network ACLs.</div>
+<div class="def"><b>Definition</b> A VPC is an isolated virtual network in one AWS region, with an IP address range (a CIDR block) that you split into <b>subnets</b>. Each subnet lives in one Availability Zone and uses <b>route tables</b> to decide where traffic goes, and <b>security groups</b> and <b>network ACLs</b> to decide what traffic is allowed.</div>
+<ul>
+<li><b>Public subnet:</b> its route table sends <code>0.0.0.0/0</code> to an internet gateway, so resources with public IPs are reachable from the internet.</li>
+<li><b>Private subnet:</b> no route to the internet gateway. Outbound internet access goes through a <b>NAT gateway</b> in a public subnet.</li>
+<li><b>Security group:</b> a stateful firewall on a resource. It allows rules only, and return traffic is automatic.</li>
+<li><b>Network ACL:</b> a stateless firewall on a subnet. It allows and denies, and return traffic needs its own rule.</li>
+<li><b>Endpoints:</b> private paths from your VPC to AWS services such as S3 and DynamoDB, so the traffic never crosses the internet.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>CIDR and subnets</h3><p>A VPC takes an IPv4 range such as <code>10.0.0.0/16</code> (65,536 addresses). You cut it into subnets, each in one Availability Zone. AWS reserves 5 addresses in every subnet, so a <code>/24</code> gives 251 usable addresses.</p></div>
+<div><h3>Route tables</h3><p>A route table is a list of rules: destination and target. The <b>local</b> route lets subnets in the VPC talk to each other. The rest, such as <code>0.0.0.0/0</code>, point to an internet gateway, a NAT gateway, a peering connection or a transit gateway.</p></div>
+<div><h3>Security groups</h3><p>A <b>stateful</b> firewall attached to an instance, load balancer or other resource. If you allow inbound port 443, the reply traffic is allowed automatically. Security groups have allow rules only; everything not allowed is denied.</p></div>
+<div><h3>Network ACLs</h3><p>A <b>stateless</b> firewall on a subnet with numbered rules, evaluated in order, that can allow or deny. Because it is stateless, you must allow the return ports, such as the ephemeral range 1024 to 65535.</p></div>
+<div><h3>NAT and endpoints</h3><p>A NAT gateway lets private instances start outbound connections while blocking unsolicited inbound ones. A gateway endpoint for S3 or DynamoDB is free and uses a route table entry; an interface endpoint is a private IP in your subnet and has an hourly cost.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Internet users
+tier Edge: Internet gateway, Load balancer
+tier Services: App servers, Admin tool
+tier Data: Database, Cache
+Internet users -> Internet gateway: HTTPS
+Internet gateway -> Load balancer: public subnet
+Load balancer -> App servers: port 8080
+App servers -> Database: port 5432
+App servers -> Cache: port 6379
+App servers --> NAT gateway: outbound only
+NAT gateway = in public subnet
+@hi Load balancer
+</pre><figcaption>Figure. Only the load balancer faces the internet. App servers and the database sit in private subnets, and reach out through a NAT gateway when they need to.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>This is the path of one HTTPS request into a three-tier VPC, and the reply path back.</p>
+<ol class="steps">
+<li><b>DNS points the name at the load balancer.</b> The load balancer has an address in each public subnet, one per Availability Zone.</li>
+<li><b>The internet gateway forwards the packet into the VPC.</b> It only works for resources that have a public IP and whose subnet routes <code>0.0.0.0/0</code> to the gateway.</li>
+<li><b>The network ACL on the public subnet checks the packet.</b> Inbound port 443 is allowed, and the ephemeral return range is allowed outbound.</li>
+<li><b>The load balancer's security group allows the connection.</b> It opens to the internet on port 443 only.</li>
+<li><b>The load balancer opens a new connection to an app server in a private subnet.</b> The app server's security group allows port 8080 from the load balancer's security group, not from the whole internet.</li>
+<li><b>The app server calls the database.</b> The database security group allows port 5432 from the app's security group only. The packet stays inside the VPC; it never uses a route to the internet.</li>
+<li><b>The reply goes back on the same path.</b> Security groups are stateful, so the reply is allowed automatically. A network ACL would need the return ports listed.</li>
+<li><b>The app server calls a third-party API.</b> Its private route sends <code>0.0.0.0/0</code> to the NAT gateway, which translates the address and sends the request out through the internet gateway.</li>
+</ol>
+<div class="ex"><b>Example</b> An app in a private subnet needs to fetch OS patches. Its route table sends <code>0.0.0.0/0</code> to a NAT gateway in a public subnet. The instance gets no public IP, and no one on the internet can start a connection to it.</div>
+
+<h2>Hands-on</h2>
+<p>The commands people type to create a VPC with a public and a private subnet, and a NAT gateway.</p>
+<pre><code class="sh"># VPC with a /16 range
+VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 --query Vpc.VpcId --output text)
+
+# Public and private subnets in two Availability Zones
+PUB_A=$(aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.1.0/24 \
+  --availability-zone ap-south-1a --query Subnet.SubnetId --output text)
+PRIV_A=$(aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.11.0/24 \
+  --availability-zone ap-south-1a --query Subnet.SubnetId --output text)
+
+# Internet gateway and a route for the public subnet
+IGW=$(aws ec2 create-internet-gateway --query InternetGateway.InternetGatewayId --output text)
+aws ec2 attach-internet-gateway --internet-gateway-id $IGW --vpc-id $VPC
+RT_PUB=$(aws ec2 create-route-table --vpc-id $VPC --query RouteTable.RouteTableId --output text)
+aws ec2 create-route --route-table-id $RT_PUB --destination-cidr-block 0.0.0.0/0 --gateway-id $IGW
+aws ec2 associate-route-table --route-table-id $RT_PUB --subnet-id $PUB_A
+
+# NAT gateway needs an Elastic IP and sits in the public subnet
+EIP=$(aws ec2 allocate-address --domain vpc --query AllocationId --output text)
+NAT=$(aws ec2 create-nat-gateway --subnet-id $PUB_A --allocation-id $EIP \
+  --query NatGateway.NatGatewayId --output text)
+
+# Private route table sends internet-bound traffic to the NAT gateway
+RT_PRIV=$(aws ec2 create-route-table --vpc-id $VPC --query RouteTable.RouteTableId --output text)
+aws ec2 create-route --route-table-id $RT_PRIV --destination-cidr-block 0.0.0.0/0 --nat-gateway-id $NAT
+aws ec2 associate-route-table --route-table-id $RT_PRIV --subnet-id $PRIV_A
+
+# Check which route table a subnet uses
+aws ec2 describe-route-tables --filters Name=association.subnet-id,Values=$PRIV_A</code></pre>
+<p>A security group rule, stateful, allowing HTTPS from anywhere and SSH only from the office address range:</p>
+<pre><code class="sh">SG=$(aws ec2 create-security-group --group-name web --description "web tier" \
+  --vpc-id $VPC --query GroupId --output text)
+aws ec2 authorize-security-group-ingress --group-id $SG --protocol tcp --port 443 --cidr 0.0.0.0/0
+aws ec2 authorize-security-group-ingress --group-id $SG --protocol tcp --port 22 --cidr 203.0.113.0/24</code></pre>
+<p>Checking reachability from Python, using only the standard library. Run it from inside the VPC to see the private path.</p>
+<pre><code class="py">import socket
+
+def can_reach(host: str, port: int, timeout: float = 3.0) -> bool:
+    """True if a TCP connection opens. Security groups and routes decide the answer."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+print(can_reach("10.0.11.25", 5432))   # database in a private subnet
+print(can_reach("example.com", 443))   # outbound through the NAT gateway</code></pre>
+
+<h2>In a real system</h2>
+<p>A typical production VPC has one public and one private subnet in each of at least two Availability Zones. The load balancers and NAT gateways sit in public subnets. App servers, containers and databases sit in private subnets. Several VPCs are linked with peering or a transit gateway, and endpoints keep S3 and other AWS traffic off the internet.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Edge: Internet gateway, NAT gateway
+tier Services: App servers in AZ a, App servers in AZ b
+tier Data: Database primary, Database standby
+tier Shared: S3 endpoint, Transit gateway
+Internet gateway -> App servers in AZ a: via load balancer
+NAT gateway -> Internet gateway: outbound
+App servers in AZ a -> Database primary: port 5432
+App servers in AZ b -> Database standby: port 5432
+App servers in AZ a -> S3 endpoint: private
+App servers in AZ b -> Transit gateway: other VPCs
+@hi Database primary
+</pre><figcaption>Figure. Two Availability Zones, private data tier, and endpoints and transit for traffic that should never cross the public internet.</figcaption></figure>
+<p><b>How it scales.</b> VPC limits are per-account quotas, such as the number of subnets, route tables and security groups per VPC. A NAT gateway scales to high throughput but is zonal, so one gateway per Availability Zone avoids cross-AZ data charges and a single point of failure. Plan the CIDR size early: a range cannot easily be resized once peering exists.</p>
+<p><b>How it fails.</b> The common failures are a route table that points to the wrong gateway, a NAT gateway in the wrong subnet, a security group that allows the wrong source, and a network ACL that drops return traffic. Cross-AZ traffic adds cost and latency, and a NAT gateway outage stops all outbound calls from that AZ.</p>
+<p><b>How you monitor it.</b> Turn on VPC Flow Logs for rejected traffic, watch NAT gateway error and throughput metrics in CloudWatch, and use Reachability Analyzer to test a path before you deploy. Alert on NAT gateway port allocation errors and on sudden rises in rejected flows.</p>
+<div class="mine"><b>From my projects: VoiceLens</b> I worked on the AWS network for VoiceLens with Terraform: a VPC for ECS Fargate, a load balancer, RDS and CloudWatch logs. The exact subnet layout and CIDR plan are not in my sources, so check them before you describe them in detail. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which subnets did the VoiceLens load balancer and the Fargate tasks use, and where did the database sit? Have the CIDR ranges and the security group rules ready from memory.</div>
+
+<h3>Going deeper</h3>
+<p><b>Security groups reference each other.</b> A rule can name another security group as its source, so the database allows "anything in the app group" instead of an IP range. This survives scaling, because new app instances join the group automatically.</p>
+<p><b>Network ACL evaluation order.</b> Rules run in number order, first match wins, and there is an implicit final deny. A rule numbered 100 that allows traffic overrides a rule numbered 200 that denies it.</p>
+<p><b>Gateway versus interface endpoints.</b> A gateway endpoint exists for S3 and DynamoDB only and works through route table entries. An interface endpoint creates a network interface with a private IP in your subnet, uses PrivateLink, and is billed per hour and per GB.</p>
+
+<h2>Design it</h2>
+<p>A VPC design is a set of subnets, route tables and gates. The class view below shows the parts an interviewer will ask about.</p>
+<figure class="dg" data-type="class"><pre>
+class VPC
+  + cidr: string
+  + region: string
+class Subnet
+  + cidr: string
+  + az: string
+  + is_public: bool
+class RouteTable
+  + routes: Route[]
+class Route
+  + destination: string
+  + target: string
+class SecurityGroup
+  + inbound: Rule[]
+class NetworkACL
+  + rules: NumberedRule[]
+VPC *-- Subnet : contains
+Subnet --> RouteTable : uses
+RouteTable *-- Route : has
+Subnet --> NetworkACL : filtered by
+SecurityGroup ..> Subnet : protects instances in
+</pre><figcaption>Figure. A VPC holds subnets, each subnet uses one route table and one network ACL, and security groups protect the instances inside.</figcaption></figure>
+<pre><code class="yaml">vpc: 10.0.0.0/16, region ap-south-1
+subnets:
+  public-a:  10.0.1.0/24,  az a, routes: 0.0.0.0/0 -> igw
+  public-b:  10.0.2.0/24,  az b, routes: 0.0.0.0/0 -> igw
+  app-a:     10.0.11.0/24, az a, routes: 0.0.0.0/0 -> nat-a
+  app-b:     10.0.12.0/24, az b, routes: 0.0.0.0/0 -> nat-b
+  data-a:    10.0.21.0/24, az a, no internet route
+  data-b:    10.0.22.0/24, az b, no internet route
+security_groups:
+  alb:  in 443 from 0.0.0.0/0
+  app:  in 8080 from sg alb
+  db:   in 5432 from sg app</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Security group</td><td>Almost always; per-resource rules</td><td>Allow rules only; stateful</td></tr>
+<tr><td>Network ACL</td><td>A subnet-wide deny, such as a blocked IP range</td><td>Stateless; easy to get return traffic wrong</td></tr>
+<tr><td>NAT gateway</td><td>Private servers need outbound internet</td><td>Hourly plus per-GB cost; zonal</td></tr>
+</tbody>
+</table>
+<p>Use security groups as the main control. Add network ACLs only for broad subnet-level blocks. Use a NAT gateway for private outbound access, and an endpoint when the traffic is to an AWS service you can reach privately.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: "the route looks fine but there is no internet".</b> The subnet may be associated with a different route table, or the instance may have no public IP for an internet gateway path. Fix: check the subnet's association, the public IP, and the route to the gateway.</div>
+<div class="trap"><b>Pitfall: NAT gateway in a private subnet.</b> It then has no route to the internet gateway and every outbound call fails. Fix: put the NAT gateway in a public subnet and point the private route to it.</div>
+<div class="trap"><b>Pitfall: stateless network ACL drops replies.</b> Inbound 443 is allowed, but the ephemeral return ports are not. Fix: allow outbound and inbound ephemeral ports 1024 to 65535 on the network ACL.</div>
+<div class="trap"><b>Pitfall: SSH open to the world.</b> A security group rule of port 22 from 0.0.0.0/0 invites scans. Fix: allow SSH only from a known range, or use Session Manager.</div>
+<div class="trap"><b>Pitfall: overlapping CIDR blocks.</b> Two VPCs with the same range cannot be peered. Fix: plan non-overlapping ranges across all accounts before you create the first VPC.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A VPC is a private network; each subnet sits in one Availability Zone.</li>
+<li>A public subnet routes <code>0.0.0.0/0</code> to an internet gateway; a private subnet does not.</li>
+<li>A NAT gateway lets private resources start outbound connections in a public subnet.</li>
+<li>Security groups are stateful and allow only; network ACLs are stateless and can deny.</li>
+<li>Reference other security groups as sources to keep rules valid as you scale.</li>
+<li>Use gateway endpoints for S3 and DynamoDB at no hourly cost.</li>
+<li>Plan non-overlapping CIDR ranges before you peer anything.</li>
+<li>Use VPC Flow Logs and Reachability Analyzer to debug paths.</li>
+</ul></div>
+<details class="quiz"><summary>What makes a subnet public?</summary><p>Its route table has a route for <code>0.0.0.0/0</code> to an internet gateway. Having a public IP is also needed for internet access.</p></details>
+<details class="quiz"><summary>Why put a NAT gateway in a public subnet?</summary><p>It needs a route to the internet gateway and an Elastic IP to send traffic out. A private subnet has no such route.</p></details>
+<details class="quiz"><summary>How do security groups differ from network ACLs?</summary><p>Security groups are stateful, attach to resources, and allow only. Network ACLs are stateless, attach to subnets, and can allow or deny with ordered rules.</p></details>
+<details class="quiz"><summary>Why do network ACLs need ephemeral ports open?</summary><p>They are stateless, so the reply to an inbound connection is a separate flow that must be allowed explicitly, usually ports 1024 to 65535.</p></details>
+<details class="quiz"><summary>What is a gateway endpoint?</summary><p>A route-table target that gives private access from a VPC to S3 or DynamoDB without an internet gateway or NAT. It has no hourly charge.</p></details>
+<details class="quiz"><summary>When would you use an interface endpoint?</summary><p>For private access to many AWS services or your own services through PrivateLink. It creates a network interface with a private IP, billed by the hour and by data.</p></details>
+<details class="quiz"><summary>How do you let an app server reach a database without an IP range?</summary><p>Reference the app's security group as the source in the database security group's inbound rule.</p></details>
+<details class="quiz"><summary>Why must CIDR blocks not overlap across VPCs?</summary><p>Routing needs one unambiguous destination for each address. Overlapping ranges block peering and transit gateway routes.</p></details>
+<details class="quiz"><summary>What does the local route do?</summary><p>It lets resources in the VPC reach each other across subnets, and it is present in every route table.</p></details>
+<details class="quiz"><summary>What is the first check when an EC2 instance cannot reach the internet?</summary><p>Confirm the subnet's route table, the route to the gateway, the public IP or NAT path, and the security group and network ACL outbound rules.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html">What is Amazon VPC?</a>, AWS VPC User Guide</li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html">Configure your subnets</a>, AWS VPC User Guide</li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html">NAT gateways</a>, AWS VPC User Guide</li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/security-groups.html">Security groups for your VPC</a>, AWS VPC User Guide</li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html">Network ACLs</a>, AWS VPC User Guide</li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints.html">VPC endpoints</a>, AWS PrivateLink documentation</li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html">What is VPC peering?</a>, AWS VPC documentation</li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html">VPC Flow Logs</a>, AWS VPC User Guide</li>
+</ul>

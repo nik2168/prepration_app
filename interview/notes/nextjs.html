@@ -1,0 +1,267 @@
+<p class="key">Interviewers check that you can choose where a page renders (at build time, per request, or cached and revalidated), that you know which code runs on the server and which in the browser, and that you understand the App Router's file conventions. Expect a question on SSR versus SSG versus ISR, a "server component or client component?" design question, and a follow-up on caching surprises such as stale data after a deploy or a fetch that runs twice.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a restaurant menu. Some dishes are printed once a season (build time, like a printed menu). Some are cooked fresh for each table (per request, like a live order). Some are cooked in a batch and kept warm for a while, then re-cooked when the batch is old (cached and revalidated). Next.js lets you choose the mode for each page, and it also decides which parts of the page are cooked on the server and which are handled by the browser.</div>
+<div class="def"><b>Definition</b> Next.js is a React framework that adds routing, server rendering, data fetching, caching and bundling. In the App Router (the default since Next.js 13.4), components are <b>Server Components</b> unless marked <code>"use client"</code>, and each route is a folder with a <code>page</code> file.</div>
+<ul>
+<li><b>Static (SSG).</b> HTML is built once, at build time, and served from a CDN. Fastest, but stale until the next build.</li>
+<li><b>Dynamic (SSR).</b> HTML is rendered per request, for data that changes per user (cart, account page).</li>
+<li><b>ISR and revalidation.</b> A cached page is served and refreshed in the background after a time, or when you call a revalidate function.</li>
+<li><b>Server Components by default.</b> They fetch data and render on the server, send no component JavaScript, and cannot use <code>useState</code> or browser APIs.</li>
+<li><b>Client Components on demand.</b> Mark the interactive leaf with <code>"use client"</code>; keep the rest on the server.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Where a page renders</h3><p>Build time (static), request time (dynamic) or cached-then-refreshed (ISR). The choice is per route, and it trades freshness for speed and server load.</p></div>
+<div><h3>Server Component</h3><p>A component that runs only on the server. It can read a database or a file, and its output is HTML plus a description of the UI, not its code. It cannot hold state or handle clicks.</p></div>
+<div><h3>Client Component</h3><p>A component marked <code>"use client"</code> that is sent to the browser and can hold state, effects and handlers. The marker sets a boundary: components it imports are client code too.</p></div>
+<div><h3>Hydration</h3><p>After the server HTML loads, React attaches to it in the browser, so it can respond to clicks. Hydration cost grows with the amount of client code, which is why server components help.</p></div>
+<div><h3>Route conventions</h3><p><code>page.tsx</code> is the route UI, <code>layout.tsx</code> wraps child routes and keeps its state, <code>loading.tsx</code> is the Suspense fallback, <code>error.tsx</code> is the error boundary, and <code>not-found.tsx</code> handles missing pages.</p></div>
+<div><h3>Caching layers</h3><p>Next.js caches data fetches, rendered routes and the client router. Since Next.js 15, <code>fetch</code> is not cached by default. In Next.js 16, Cache Components with <code>"use cache"</code> make caching opt-in.</p></div>
+</div>
+
+<figure class="dg" data-type="layers"><pre>
+Build time = static pages, generateStaticParams
+Request time = dynamic pages, per-user data
+Cached and revalidated = ISR, revalidate, tags
+Server Components = fetch, render, no client JS
+Client Components = state, effects, handlers
+@hi Server Components
+</pre><figcaption>Figure. Each route picks a rendering mode. Inside a page, the server handles data and the browser handles interaction.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens when a user opens a page in an App Router app, for a route that is dynamic.</p>
+<ol class="steps">
+<li><b>Match the route.</b> The router finds the folder for the URL (for example <code>app/products/[id]/page.tsx</code> for <code>/products/42</code>). Middleware or the proxy runs first, for checks such as redirects or a login cookie.</li>
+<li><b>Render the server tree.</b> React renders the Server Components on the server. They call <code>await</code> on data sources directly. Suspense boundaries let the shell stream first while slow parts arrive later.</li>
+<li><b>Send HTML and payload.</b> The response streams HTML for a fast first paint, plus the data needed for the Client Components.</li>
+<li><b>Hydrate the client parts.</b> The browser loads only the JavaScript for Client Components and attaches event handlers to the HTML already on screen.</li>
+<li><b>Navigate without a reload.</b> Later clicks fetch the server payload for the next route, and the client router keeps the shared layouts.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Browser, Next server, Data source, CDN
+@num
+Browser -> CDN: GET /products/42
+CDN -> Next server: cache miss (dynamic)
+Next server -> Data source: await getProduct(42)
+Data source --> Next server: product row
+Next server --> CDN: streamed HTML + payload
+CDN --> Browser: HTML, then client JS
+== later ==
+Browser -> Next server: click link (RSC payload only)
+Next server --> Browser: next page payload, no full reload
+</pre><figcaption>Figure. The first load is server-rendered HTML. Later navigation fetches a payload, not a full page.</figcaption></figure>
+
+<h3>Going deeper: streaming and Suspense</h3>
+<p>A dynamic page does not have to wait for its slowest data. Wrap a slow server component in <code>Suspense</code> and the server sends the rest of the page first, then streams the slow part as it resolves. The fallback is what the user sees meanwhile, and <code>loading.tsx</code> is the automatic fallback for a whole route segment.</p>
+<p>This is where Partial Prerendering comes in. The static shell (header, layout, product frame) is prerendered and cached, and the dynamic holes (the cart count, the stock level) stream in per request. In Next.js 16 this is part of the Cache Components model. The interview point is that one route can mix static and dynamic parts, so you do not have to choose one mode for the whole page.</p>
+<h3>Going deeper: the caching layers</h3>
+<ul>
+<li><b>Request memoisation.</b> Within one render, identical <code>fetch</code> calls to the same URL are shared, so a layout and a page that both ask for the same product make one request.</li>
+<li><b>Data cache.</b> Fetch results kept on the server across requests, controlled by cache options and revalidation.</li>
+<li><b>Full route cache.</b> The rendered output of a route, which is what makes static and ISR pages fast.</li>
+<li><b>Client router cache.</b> Pages the user has visited or prefetched, kept in the browser for quick back and forward moves.</li>
+</ul>
+<p>When a value is stale, ask which layer holds it. The fix is always to invalidate that layer, not to clear everything.</p>
+<h3>Going deeper: how a Server Component receives data</h3>
+<p>A Server Component returns a tree of React elements and references to Client Components. The server serialises the tree into a format called the React Server Component payload, which the browser merges into its own tree. Only the client component code is downloaded as JavaScript. This is why a server component can pass plain objects, dates and some other serialisable values to a client component but not functions, classes with methods, or open connections.</p>
+
+<h2>Hands-on</h2>
+<h3>A product page: static at build, refreshed hourly</h3>
+<pre><code class="ts">// app/products/[id]/page.tsx  (a Server Component by default)
+import { notFound } from "next/navigation";
+
+type Product = { id: string; name: string; price: number };
+
+export async function generateStaticParams() {
+  // Pre-render the top products at build time
+  const top = await fetch("https://api.example.com/top-products")
+    .then(r =&gt; r.json()) as { id: string }[];
+  return top.map(p =&gt; ({ id: p.id }));
+}
+
+export const revalidate = 3600;   // refresh the cached page hourly
+
+export default async function ProductPage({
+  params,
+}: { params: Promise&lt;{ id: string }&gt; }) {
+  const { id } = await params;
+  const res = await fetch(`https://api.example.com/products/${id}`);
+  if (res.status === 404) notFound();
+  const p: Product = await res.json();
+  return &lt;h1&gt;{p.name} - Rs {p.price}&lt;/h1&gt;;
+}</code></pre>
+<p>Pages in <code>generateStaticParams</code> are built once. Other ids are rendered on first request and then cached. <code>revalidate</code> asks Next.js to serve the cached page and refresh it in the background after an hour. Check the build output: static pages show as static and dynamic ones as dynamic in the route table.</p>
+
+<h3>A client component for the interactive part only</h3>
+<pre><code class="ts">// app/products/[id]/AddToCart.tsx
+"use client";
+
+import { useState } from "react";
+
+export function AddToCart({ productId }: { productId: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    &lt;button
+      disabled={busy}
+      onClick={async () =&gt; {
+        setBusy(true);
+        await fetch("/api/cart", {
+          method: "POST",
+          body: JSON.stringify({ productId }),
+          headers: { "Content-Type": "application/json" },
+        });
+        setBusy(false);
+      }}
+    &gt;
+      Add to cart
+    &lt;/button&gt;
+  );
+}</code></pre>
+<p>Only this button and its code are sent to the browser. The product page itself, with its data fetching, stays on the server. Import <code>AddToCart</code> into the server page with <code>&lt;AddToCart productId={id} /&gt;</code>. Props passed from server to client must be serialisable (plain data, no functions).</p>
+
+<h3>A route handler and a server action</h3>
+<pre><code class="ts">// app/api/cart/route.ts  (HTTP endpoint)
+import { NextResponse } from "next/server";
+
+export async function POST(req: Request) {
+  const body = await req.json();
+  if (typeof body.productId !== "string") {
+    return NextResponse.json({ error: "bad id" }, { status: 400 });
+  }
+  return NextResponse.json({ ok: true, productId: body.productId });
+}
+
+// app/actions.ts  (a Server Action, called from a form or client code)
+"use server";
+import { revalidatePath } from "next/cache";
+
+export async function saveReview(formData: FormData) {
+  const text = String(formData.get("text") ?? "");
+  // ...write to the database here...
+  revalidatePath("/products");   // drop cached pages that show reviews
+}</code></pre>
+<p>Route handlers are for public HTTP APIs, webhooks and other clients. Server Actions are functions the app calls directly, and they are POST endpoints under the hood. Always check the input and the session inside both, because anyone can call them.</p>
+
+<h3>Commands you will type</h3>
+<pre><code class="sh">npx create-next-app@latest shop --typescript --app
+cd shop &amp;&amp; npm run dev       # dev server (Turbopack is the default bundler)
+npm run build                  # prints the route table
+npm run start                  # production server</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser
+tier Edge: CDN, Proxy
+tier Services: Next.js server, Route handlers
+tier Data: Backend API, Postgres, Cache store
+Browser -> CDN: page request
+CDN -> Proxy: cache miss
+Proxy -> Next.js server: render
+Next.js server -> Backend API: fetch
+Backend API -> Postgres: rows
+Next.js server -> Cache store: data cache
+@hi Next.js server
+</pre><figcaption>Simplified. The CDN serves cached pages, the Next.js server renders what is missing, and the backend stays the source of truth.</figcaption></figure>
+<p><b>How it scales.</b> Static pages scale almost for free through the CDN. Dynamic pages cost one server render per uncached request, so caching and revalidation decide the load on your servers. Streaming lets a slow section not block the whole page. Each Server Component fetch is a call to your backend, so a page with ten sequential awaits is ten round trips; run independent fetches in parallel with <code>Promise.all</code>.</p>
+<p><b>How it fails.</b> A stale page can show old prices until revalidation, so change the tag or path after a write. An error in a Server Component is caught by the nearest <code>error.tsx</code>. A client component that imports a server-only module leaks secrets or breaks the build, so mark server-only code. A deploy can break a page that refers to old asset names, the same as a lazy chunk.</p>
+<p><b>How you monitor it.</b> Use the Next.js built-in logs and OpenTelemetry integration for render timings, the CDN's cache-hit ratio, and Core Web Vitals from the browser. Watch the share of dynamic requests: a page you meant to cache that is dynamic costs server time on every visit.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Mode</th><th>Where it runs</th><th>Freshness</th></tr></thead>
+<tbody>
+<tr><td>Static</td><td>Build time, then CDN</td><td>Until the next build or revalidation</td></tr>
+<tr><td>Dynamic</td><td>Every request</td><td>Always current, slowest per request</td></tr>
+<tr><td>ISR</td><td>Cached, refreshed in the background</td><td>Stale by up to the revalidate time</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Design the routes and components of a shop. Product pages are mostly static; the cart and account pages are dynamic; the search box is a client component.</p>
+<figure class="dg" data-type="tree"><pre>
+app
+  layout.tsx = header, footer (server)
+  products
+    [id]
+      page.tsx = product (static, revalidate)
+      AddToCart.tsx = button (client)
+  cart
+    page.tsx = per-user cart (dynamic)
+  api
+    cart
+      route.ts = POST endpoint
+  loading.tsx = skeleton
+  error.tsx = error boundary (client)
+@hi page.tsx
+</pre><figcaption>Simplified. Each file has one job; the rendering mode follows from what data the page reads.</figcaption></figure>
+<pre><code class="ts">// Route segment config decides caching per segment
+// (use the form your Next.js version documents; this is the idea)
+type RouteInfo = {
+  path: string;
+  mode: "static" | "dynamic" | "isr";
+  reason: string;
+};
+
+const routes: RouteInfo[] = [
+  { path: "/products/[id]", mode: "isr", reason: "catalogue changes hourly" },
+  { path: "/cart", mode: "dynamic", reason: "per-user data" },
+  { path: "/about", mode: "static", reason: "rarely changes" },
+];</code></pre>
+<p>The design rule: pick the mode from how fresh the data must be, and move the interactive part to a small client component. Keep a list of which pages read cookies or headers, because those make a page dynamic.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Static (SSG)</td><td>Content changes rarely</td><td>Rebuild or revalidate to update</td></tr>
+<tr><td>ISR</td><td>Catalogue, news, prices that change often</td><td>A short window of stale data</td></tr>
+<tr><td>Dynamic (SSR)</td><td>Per-user or real-time pages</td><td>Server cost on every request</td></tr>
+<tr><td>Client-only SPA</td><td>Behind a login with no SEO need</td><td>Slow first paint; more JS</td></tr>
+</tbody>
+</table>
+<p>Choose by what the page must show and how often it changes. Public pages that need search engines want static or ISR, because the HTML is ready before the browser runs code. Private dashboards are usually dynamic or client-rendered. Do not make everything dynamic to be safe; you lose the CDN and pay for every request.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a page you thought was static is dynamic</b> Reading cookies, headers or search params, or using an uncached fetch, makes the route dynamic. Check the route table after a build, and move the dynamic part into a smaller component.</div>
+<div class="trap"><b>Pitfall: importing server code into a client component</b> Adding "use client" to a file makes everything it imports client code. Keep database and secret code in server-only modules and pass plain data down.</div>
+<div class="trap"><b>Pitfall: stale data after a write</b> A cached page keeps showing the old value until its time runs out. Call <code>revalidatePath</code> or a tag revalidation in the action that changes the data.</div>
+<div class="trap"><b>Pitfall: sequential awaits</b> Two fetches that do not depend on each other, awaited one after the other, double the wait. Start both and await with <code>Promise.all</code>.</div>
+<div class="trap"><b>Pitfall: passing functions to client components</b> Props from a server component to a client component must be serialisable. Pass a server action or an id, not a function.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Choose a rendering mode per route: static, dynamic, or cached and revalidated (ISR).</li>
+<li>Server Components are the default; add "use client" only to the interactive leaves.</li>
+<li>Fetch data on the server close to the source; run independent fetches in parallel.</li>
+<li>Route files have fixed roles: page, layout, loading, error and not-found.</li>
+<li>Route handlers serve HTTP APIs; Server Actions run mutations from the app.</li>
+<li>Since Next.js 15, fetch is not cached by default; in Next.js 16, caching is opt-in with "use cache".</li>
+<li>Revalidate after writes, or pages will show old data until their time runs out.</li>
+<li>Validate input and check sessions in every route handler and server action.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between SSG, SSR and ISR?</summary><p>SSG builds HTML once at build time. SSR renders HTML on each request. ISR serves a cached page and refreshes it in the background after a time or on demand.</p></details>
+<details class="quiz"><summary>What is a Server Component?</summary><p>A component that renders only on the server. It can read data directly and sends no component code to the browser, but it cannot use state, effects or event handlers.</p></details>
+<details class="quiz"><summary>What does "use client" do?</summary><p>It marks a file and everything it imports as client code, sent to the browser so it can use state and handlers. Put it on the smallest interactive component.</p></details>
+<details class="quiz"><summary>What is hydration?</summary><p>Attaching React to server-rendered HTML in the browser, so the page can respond to clicks. Only client components need hydration.</p></details>
+<details class="quiz"><summary>What do layout.tsx and page.tsx do?</summary><p>page.tsx renders the route. layout.tsx wraps the page and its child routes, and keeps its state when the user moves between them.</p></details>
+<details class="quiz"><summary>When would you use a route handler instead of a server action?</summary><p>For a public HTTP endpoint that other clients, webhooks or third parties call. Server actions are for mutations the app itself triggers.</p></details>
+<details class="quiz"><summary>What is generateStaticParams for?</summary><p>It lists the dynamic route values to build at build time, such as the top product ids, so those pages are static from the start.</p></details>
+<details class="quiz"><summary>What changed about fetch caching in Next.js 15?</summary><p>fetch is no longer cached by default. You opt in with options or cache directives, which avoids surprise stale data.</p></details>
+<details class="quiz"><summary>What does revalidatePath do?</summary><p>It marks the cached data for a path as stale, so the next request gets fresh data. Call it in a server action after a write.</p></details>
+<details class="quiz"><summary>Why are Server Components good for performance?</summary><p>Their code and their data fetching stay on the server, so less JavaScript is downloaded and hydrated, and data is read close to the source.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://nextjs.org/blog/next-16">Next.js 16 release</a>, Vercel</li>
+<li><a href="https://nextjs.org/docs/app/getting-started/server-and-client-components">Server and Client Components</a>, Next.js docs</li>
+<li><a href="https://nextjs.org/docs/app/building-your-application/routing">Routing fundamentals</a>, Next.js docs</li>
+<li><a href="https://nextjs.org/docs/app/building-your-application/caching">Caching</a>, Next.js docs</li>
+<li><a href="https://nextjs.org/docs/app/building-your-application/data-fetching">Data fetching</a>, Next.js docs</li>
+<li><a href="https://nextjs.org/docs/app/api-reference/functions/generate-static-params">generateStaticParams</a>, Next.js docs</li>
+<li><a href="https://nextjs.org/docs/app/building-your-application/rendering">Rendering</a>, Next.js docs</li>
+<li><a href="https://react.dev/reference/rsc/server-components">React Server Components</a>, react.dev</li>
+<li><a href="https://react.dev/reference/rsc/use-client">'use client' directive</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react-dom/client/hydrateRoot">hydrateRoot</a>, react.dev</li>
+</ul>

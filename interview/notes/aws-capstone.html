@@ -1,0 +1,207 @@
+<p class="key">Interviewers check that you can design a complete web stack on AWS from edge to data, that you can justify each service against the Well-Architected pillars (security, reliability, performance, cost, operations, sustainability), and that you can estimate and control cost. Expect "design a highly available app on AWS" as a 45-minute round, with follow-ups on failure, scaling and the bill.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of building a new branch of a bank in a city. You need a secure entrance (the edge), a queue manager who sends people to free counters (the load balancer), tellers who can be added or removed (the services), a vault that stays safe even if one room floods (the database across zones), and a camera and log system that tells you what happened. Each part is a managed AWS service, and the design is about placing them so one failure does not stop the branch.</div>
+<div class="def"><b>Definition</b> A cloud reference design is a set of managed services wired into a network you own (a VPC), spread across at least two Availability Zones (AZs, separate data centres in one region), with traffic entering through a load balancer, containers or functions doing the work, managed data stores, and monitoring, all defined as code.</div>
+<ul>
+<li><b>Edge:</b> Route 53 for DNS, CloudFront for caching and TLS, WAF for common attacks.</li>
+<li><b>Network:</b> a VPC with public subnets for the load balancer and private subnets for everything else, across two or three AZs.</li>
+<li><b>Compute:</b> ECS on Fargate for containers without servers; Lambda for event work.</li>
+<li><b>Data:</b> RDS (or Aurora) Multi-AZ for relational data, ElastiCache for cache, S3 for files.</li>
+<li><b>Operations:</b> CloudWatch for metrics, logs and alarms; X-Ray for traces; Terraform for the whole stack as code.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Well-Architected pillars</h3><p>AWS names six pillars: <b>operational excellence</b>, <b>security</b>, <b>reliability</b>, <b>performance efficiency</b>, <b>cost optimisation</b> and <b>sustainability</b>. Use them as a checklist in the round, and name one trade-off per pillar.</p></div>
+<div><h3>Blast radius</h3><p>Put each failure domain in a boundary: an AZ, a subnet, an account, a region. A design is good when one AZ going down leaves the app serving at reduced capacity, not down.</p></div>
+<div><h3>Least privilege</h3><p>Each service gets its own IAM role with only the actions it needs. Databases sit in private subnets with security groups that allow only the app's security group on the database port.</p></div>
+<div><h3>Stateless compute</h3><p>Containers hold no user state. Sessions and files live in Redis, the database or S3, so any task can be replaced or scaled without losing data.</p></div>
+<div><h3>Everything as code</h3><p>Networks, roles, services and alarms are in Terraform or CloudFormation, reviewed in pull requests and applied by CI. A rebuild in another region is then a plan, not a memory test.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Edge: Route 53, CloudFront, WAF
+tier Load: Application Load Balancer
+tier Services: ECS API, ECS worker
+tier Async: SQS queue
+tier Data: RDS Multi-AZ, ElastiCache, S3 files
+tier Ops: CloudWatch, Secrets Manager
+Route 53 -> CloudFront
+CloudFront -> WAF: filter
+WAF -> Application Load Balancer
+Application Load Balancer -> ECS API: private subnets
+ECS API -> RDS Multi-AZ
+ECS API -> ElastiCache
+ECS API -> S3 files
+ECS API -> SQS queue: enqueue
+SQS queue -> ECS worker
+ECS worker -> RDS Multi-AZ
+ECS API --> CloudWatch: logs, metrics
+@hi Application Load Balancer
+</pre><figcaption>Figure. Traffic enters at the edge, passes one load balancer, reaches stateless containers in private subnets, and the data tier is reachable only from the services.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Walk a user's request through the stack, and say what each hop protects against.</p>
+<ol class="steps">
+<li><b>DNS.</b> Route 53 resolves the domain to CloudFront (an alias record). Health checks can move traffic if a region fails.</li>
+<li><b>Edge.</b> CloudFront terminates TLS with an ACM certificate, serves cacheable content (static assets, public API responses) and forwards the rest. WAF rules block known bad patterns and rate-limit abusive clients.</li>
+<li><b>Load balancer.</b> The Application Load Balancer sits in public subnets across two AZs. It checks the health of each ECS task and sends requests only to healthy targets.</li>
+<li><b>Service.</b> An ECS service on Fargate runs at least two tasks in private subnets. A task reads its database password from Secrets Manager at start, not from an image or a file in the repo.</li>
+<li><b>Data.</b> The API reads and writes RDS (Multi-AZ, with a standby in another AZ that takes over in about a minute or two), uses ElastiCache for hot reads, and stores files in S3 with presigned URLs.</li>
+<li><b>Async.</b> Slow work (emails, reports) goes to an SQS queue and an ECS worker, so the API answers quickly. A dead-letter queue catches repeated failures.</li>
+<li><b>Observe.</b> Logs go to CloudWatch, metrics drive alarms that page on-call, and X-Ray traces the slow requests.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: User, CloudFront, ALB, ECS API, RDS
+User -> CloudFront: HTTPS request
+CloudFront -> ALB: cache miss
+ALB -> ECS API: healthy task
+ECS API -> RDS: query (private subnet)
+RDS --> ECS API: rows
+ECS API --> ALB: JSON
+ALB --> CloudFront: response
+CloudFront --> User: response
+note RDS: standby in another AZ
+@num
+</pre><figcaption>Figure. A cache miss travels edge, load balancer, service and database, and each hop is in a place that limits the damage from failure.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>The core of the service in Terraform: an ECS service on Fargate in private subnets, behind a load balancer target group. The subnets, cluster, task definition and target group are defined elsewhere in the same module.</p>
+<pre><code class="yaml">resource "aws_ecs_service" "api" {
+  name            = "api"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.api.arn
+  desired_count   = 2
+  launch_type     = "FARGATE"
+
+  network_configuration {
+    subnets          = aws_subnet.private[*].id
+    security_groups  = [aws_security_group.api.id]
+    assign_public_ip = false
+  }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.api.arn
+    container_name   = "api"
+    container_port   = 8000
+  }
+}
+</code></pre>
+<p>Checks to run after a deploy, with the AWS CLI. They confirm the service is stable and the target group sees healthy tasks.</p>
+<pre><code class="sh">aws ecs describe-services --cluster main --services api \
+  --query 'services[0].{running:runningCount,
+    desired:desiredCount}'
+
+aws elbv2 describe-target-health \
+  --target-group-arn "$TG_ARN" \
+  --query 'TargetHealthDescriptions[].TargetHealth.State'
+</code></pre>
+<p>Example output, illustrative only:</p>
+<pre><code class="txt">{ "running": 2, "desired": 2 }
+["healthy", "healthy"]</code></pre>
+<p>A database that survives an AZ failure is a Multi-AZ setting, not a second database you manage. Keep the setting in the same Terraform module so no one removes it in a cost cut without a review.</p>
+<pre><code class="yaml">resource "aws_db_instance" "main" {
+  identifier        = "app-db"
+  engine            = "postgres"
+  instance_class    = "db.t4g.medium"
+  allocated_storage = 50
+  multi_az          = true
+  storage_encrypted = true
+  backup_retention_period = 7
+  db_subnet_group_name    = aws_db_subnet_group.private.name
+}
+</code></pre>
+
+<h2>In a real system</h2>
+<p>A reference design is judged on how it behaves on a bad day. Name the failure you expect, then the response.</p>
+<ul>
+<li><b>How it scales:</b> ECS Service Auto Scaling adds tasks on CPU, memory or request count per target. The ALB spreads load across AZs. RDS scales up by instance class and out with read replicas; ElastiCache takes read load. DynamoDB or Aurora are options when write scale or global reads dominate.</li>
+<li><b>How it fails:</b> an AZ fails (tasks and the RDS standby move to the other AZ); a task crashes (the ALB stops sending to it and ECS replaces it); a bad deploy (the deployment circuit breaker rolls back); a region fails (DNS failover to a standby region, which is a cost and data-replication decision, not a default).</li>
+<li><b>How you monitor it:</b> an ALB 5xx-rate alarm, p99 target response time, ECS CPU and task count, RDS CPU, free storage and connections, queue age, DLQ depth, and X-Ray traces for slow routes. Keep a dashboard per service.</li>
+</ul>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Minimum AZs</td><td>2 (3 for critical data)</td><td>Failure domains for tasks and data</td></tr>
+<tr><td>RDS Multi-AZ failover</td><td>About 1 to 2 minutes</td><td>Standby takes over; apps need retries</td></tr>
+<tr><td>Recovery objectives</td><td>Define RTO and RPO first</td><td>They decide backup and DR tier</td></tr>
+<tr><td>DR strategies</td><td>Backup and restore, pilot light, warm standby, active-active</td><td>Ordered by cost and recovery speed</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>Two AZs</span> with <span>N tasks each</span>: losing one AZ leaves about half the capacity, so size each AZ to carry the peak alone.</p>
+<span class="fx">Multi-AZ protects against one data centre failing; a second region protects against losing the region.</span>
+
+<h3>Going deeper</h3>
+<p><b>Cost estimate.</b> Build the estimate in the AWS Pricing Calculator, line by line, and quote the formula rather than a price you cannot verify: monthly cost = sum over services of (hours or units × unit price × count) + data transfer out + logs and metrics volume. The big lines in such a stack are usually the NAT gateway (per AZ and per GB processed), the database instance, data transfer out to the internet, and log ingestion. Mention savings options after the design works: Savings Plans for steady compute, Spot for workers that can restart, and lifecycle rules for S3.</p>
+<p><b>Deployments.</b> ECS rolling updates start new tasks, wait for them to pass the load balancer health check, then stop old ones. Turn on the deployment circuit breaker so a release that never becomes healthy rolls back by itself. For a riskier change, use blue/green with a traffic shift and a bake period, which AWS CodeDeploy supports for ECS, and keep the database migration backward compatible so old and new tasks can run side by side during the shift. Name the rule you follow: expand the schema first, deploy code, then contract the schema in a later release.</p>
+<p><b>Security depth.</b> Put KMS keys on RDS, S3 and SQS, use Secrets Manager with rotation for the database password, enable CloudTrail for API audit, GuardDuty for threat detection, and AWS Config rules for drift. Restrict the public subnets to the ALB only, and use VPC endpoints for S3, ECR and Secrets Manager so the private tasks reach AWS services without a NAT path for each call.</p>
+
+<h2>Design it</h2>
+<p>The Terraform module layout that matches the diagram. One module per layer, so a network change does not touch the service code, and each layer has its own plan in CI.</p>
+<figure class="dg" data-type="tree"><pre>
+infra/
+  network = VPC, subnets, NAT or endpoints
+    public subnets: ALB only
+    private subnets: tasks and databases
+  edge = Route 53, CloudFront, WAF, ACM
+  services = ECS cluster, API and worker services
+  data = RDS Multi-AZ, ElastiCache, S3, SQS
+  ops = CloudWatch alarms, dashboards, KMS
+@hi services
+</pre><figcaption>Figure. Five Terraform modules, one per layer, with the services layer in the middle of the dependency chain.</figcaption></figure>
+<p>The interface between layers is a small set of outputs: the service module needs the private subnet IDs and the target group from the network and load balancer, and nothing else. That keeps the blast radius of a change small and makes reviews easy.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Pick it when</th><th>Cost of the choice</th></tr></thead>
+<tbody>
+<tr><td>ECS Fargate</td><td>Containers, small platform team</td><td>Less control of the host; higher per-vCPU price</td></tr>
+<tr><td>EKS</td><td>Kubernetes skills, many services, tooling</td><td>Cluster upkeep and more moving parts</td></tr>
+<tr><td>Lambda</td><td>Event work, spiky load, short tasks</td><td>Time limits, cold starts, harder long jobs</td></tr>
+<tr><td>RDS Postgres</td><td>Relational data, standard tooling</td><td>Scale-up limits; sharding is manual</td></tr>
+<tr><td>DynamoDB</td><td>Key-value access, huge scale, no joins</td><td>Data model must fit the access patterns</td></tr>
+</tbody>
+</table>
+<p>For a first stack, pick ECS on Fargate, RDS Multi-AZ, S3 and one ALB: the parts are managed, the team can operate them, and the design is easy to defend. Move to EKS or Aurora when a specific limit or need appears, and write that trigger in the answer.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: database in a public subnet.</b> Why it bites: a leaked password or an open security group exposes data. Fix: private subnets only, security groups that reference the app's group, and no public IP.</div>
+<div class="trap"><b>Pitfall: one AZ and one task.</b> Why it bites: a deploy or AZ failure takes the app down. Fix: at least two tasks spread over two AZs, and a health check that matches real readiness.</div>
+<div class="trap"><b>Pitfall: NAT gateway as the only egress.</b> Why it bites: a NAT per AZ is a fixed cost, and all S3 traffic pays per GB processed. Fix: a gateway VPC endpoint for S3 and interface endpoints for the services the tasks call often.</div>
+<div class="trap"><b>Pitfall: no RTO or RPO.</b> Why it bites: the DR design is either too costly or too weak, and nobody can say which. Fix: write both numbers first, then pick backup, pilot light, warm standby or active-active.</div>
+<div class="trap"><b>Pitfall: estimating cost with list prices from memory.</b> Why it bites: prices and free tiers change by region. Fix: use the Pricing Calculator and state the assumptions (hours, GB, requests).</div>
+<div class="mine"><b>From my projects: VoiceLens</b> The AWS work I did on VoiceLens covered ECS Fargate, a load balancer, a VPC, RDS and CloudWatch logs, all in Terraform, with Docker and GitHub Actions CI. Describe the layers as above and say which parts you own. <div class="ex"><b>Prepare</b> How many AZs and tasks did you run, what was the RDS setup, and which alarm would catch a failed deploy? Have the real values ready; my sources do not state them. <a data-proj="voicelens">Read the project</a></div></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Design in layers: edge, load balancer, stateless services, data, async, operations.</li>
+<li>Use at least two AZs; put tasks and databases in private subnets.</li>
+<li>ALB gives health-checked routing; ECS Fargate runs the containers without servers.</li>
+<li>RDS Multi-AZ survives an AZ failure; read replicas and caches handle read load.</li>
+<li>Secrets Manager and IAM roles keep credentials out of images and code.</li>
+<li>Write RTO and RPO first; they set the disaster recovery tier.</li>
+<li>Estimate cost with the Pricing Calculator; watch NAT, database, data transfer and logs.</li>
+<li>Define the whole stack in Terraform, reviewed and applied by CI.</li>
+</ul></div>
+<details class="quiz"><summary>Design a highly available web app on AWS in one sentence.</summary><p>Route 53 and CloudFront at the edge, an Application Load Balancer across two AZs, stateless ECS Fargate tasks in private subnets, RDS Multi-AZ and ElastiCache for data, and CloudWatch for monitoring, all in Terraform.</p></details>
+<details class="quiz"><summary>What are the six Well-Architected pillars?</summary><p>Operational excellence, security, reliability, performance efficiency, cost optimisation and sustainability.</p></details>
+<details class="quiz"><summary>Why put the application in private subnets?</summary><p>Only the load balancer needs a public address. Tasks and databases in private subnets cannot be reached from the internet directly, which reduces the attack surface.</p></details>
+<details class="quiz"><summary>How does RDS Multi-AZ differ from a read replica?</summary><p>Multi-AZ keeps a synchronous standby in another AZ for automatic failover, and it is for availability. A read replica serves read traffic and can be promoted, and it is mainly for scale.</p></details>
+<details class="quiz"><summary>What is the difference between RTO and RPO?</summary><p>RTO is how long the service may be down after a disaster. RPO is how much data loss is acceptable, measured as time between the last recovery point and the failure.</p></details>
+<details class="quiz"><summary>Which disaster recovery strategy is cheapest, and which is fastest?</summary><p>Backup and restore is cheapest and slowest. Active-active is fastest and most expensive. Pilot light and warm standby sit between them.</p></details>
+<details class="quiz"><summary>How would you keep database passwords out of the code?</summary><p>Store them in Secrets Manager, grant the task role permission to read that one secret, and inject the value at start. Enable rotation where the database supports it.</p></details>
+<details class="quiz"><summary>Why use a VPC endpoint for S3?</summary><p>A gateway endpoint lets private subnets reach S3 without going through a NAT gateway, which removes the per-GB NAT processing charge for that traffic and keeps it on the AWS network.</p></details>
+<details class="quiz"><summary>What does the load balancer health check protect against?</summary><p>It stops sending traffic to tasks that fail the check, so a crashed or stuck task is removed from rotation while ECS replaces it.</p></details>
+<details class="quiz"><summary>How do you estimate the monthly cost of this stack?</summary><p>Build it in the Pricing Calculator per service, with the hours, GB and request counts you assume, and list the assumptions. Watch NAT gateways, the database instance, data transfer out, and log volume.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html">AWS Well-Architected Framework</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html">AWS Fargate for Amazon ECS</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html">Multi-AZ deployments for Amazon RDS</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html">What is Amazon CloudFront</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html">Disaster recovery options in the cloud</a>, AWS whitepaper</li>
+<li><a href="https://calculator.aws/">AWS Pricing Calculator</a>, AWS</li>
+<li><a href="https://developer.hashicorp.com/terraform/docs">Terraform documentation</a>, HashiCorp</li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html">What is AWS Secrets Manager</a>, AWS docs</li>
+</ul>

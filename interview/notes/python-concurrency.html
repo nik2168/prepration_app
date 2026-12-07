@@ -1,0 +1,294 @@
+<p class="key">Interviewers check that you know what the GIL blocks and what it does not: threads help with waiting on I/O but not with CPU-heavy Python code on the standard build. They want you to choose between threads, processes and asyncio for a given workload, to explain how <code>await</code> hands control back to the event loop, and to spot a blocking call inside <code>async def</code>. Expect "what is the GIL?", "asyncio vs threading vs multiprocessing?" and a debugging question about an async endpoint that stalls.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A kitchen has one cook who can chop, but a lot of the time the dish is simply in the oven. Threads are several cooks sharing one stove. On the standard Python build the stove only lets one cook stir at a time, so extra cooks help only while food is baking. A process is a second kitchen with its own stove, which helps when the work is all stirring. Asyncio is one cook who starts a dish, moves to the next while it bakes, and comes back when it is ready.</div>
+<div class="def"><b>Definition</b> The <b>Global Interpreter Lock (GIL)</b> is a lock in CPython that lets only one thread run Python bytecode at a time. It is released while a thread waits on I/O and in many C extensions. <b>Concurrency</b> means making progress on several tasks; <b>parallelism</b> means running them at the same instant. On the default CPython build, threads give concurrency for I/O but not parallelism for Python code.</div>
+<ul>
+<li><b>I/O-bound work</b> (HTTP calls, database queries, reading sockets): threads or asyncio.</li>
+<li><b>CPU-bound work</b> (pure Python loops, parsing big files): processes, or a C extension that releases the GIL.</li>
+<li><b>Many connections, little work each</b> (a chat server, a webhook receiver): asyncio.</li>
+<li><b>Shared state</b> between threads needs a lock or a queue. Asyncio code on one thread needs no locks for plain attribute updates, but must never block the loop.</li>
+<li><b>Free-threaded Python</b> exists as an option from 3.13 and is officially supported from 3.14, but the default build still has the GIL.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The GIL</h3><p>One interpreter, one thread running Python at a time. It keeps reference counts safe and makes C extensions simpler. Python switches between threads every few milliseconds (the default switch interval is 5 ms), but two threads never run bytecode in parallel.</p></div>
+<div><h3>Threads</h3><p>Real OS threads. Good for blocking I/O, because the GIL is released while a thread waits. The cost is shared memory, which means race conditions, and each thread has its own stack.</p></div>
+<div><h3>Processes</h3><p>Each process has its own interpreter and its own GIL, so CPU-heavy work runs in parallel across cores. Data passed between them is pickled, which costs time and memory, and startup is slower than a thread.</p></div>
+<div><h3>Asyncio</h3><p>One thread runs an event loop. A coroutine runs until it reaches <code>await</code> on something slow, then hands control back. Switching happens only at <code>await</code>, so the code is cooperative: one long synchronous call stalls everything.</p></div>
+<div><h3>Synchronisation</h3><p>A <code>threading.Lock</code> makes a block of code run by one thread at a time. A <code>queue.Queue</code> passes work between threads without you writing a lock. Even <code>counter += 1</code> is not atomic across threads, because it is several bytecode steps.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+Asyncio = one thread, event loop, many coroutines
+Threads = many threads, one GIL, shared memory
+Processes = many interpreters, own GIL each
+@hi Threads
+</pre><figcaption>Figure. Three ways to run work at once in Python. Only the process layer runs Python code in parallel on the default build.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens when an <code>async def</code> endpoint awaits a database call. The same steps show why one blocking line stalls every other request.</p>
+<ol class="steps">
+<li><b>The loop runs a task.</b> The event loop picks a coroutine that is ready and runs it.</li>
+<li><b>The coroutine reaches <code>await</code>.</b> For example <code>await db.fetch(...)</code>. If the result is not ready, the coroutine suspends and the loop is free.</li>
+<li><b>The loop watches the I/O.</b> The operating system's select or epoll mechanism reports when the socket has data. The loop does other ready tasks in the meantime.</li>
+<li><b>The loop resumes the coroutine</b> with the result, from the line after <code>await</code>.</li>
+<li><b>A blocking call breaks the loop.</b> <code>time.sleep(1)</code> or a synchronous HTTP client holds the one thread for a second, so no other coroutine runs. Use <code>await asyncio.sleep</code>, an async client, or <code>asyncio.to_thread</code>.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Loop, Coroutine A, Database
+Loop -> Coroutine A: run
+Coroutine A -> Database: await fetch
+Coroutine A --> Loop: suspended
+Loop -> Loop: run other tasks
+Database --> Loop: data ready
+Loop -> Coroutine A: resume
+@hi Loop
+</pre><figcaption>Figure. While coroutine A waits for the database, the loop serves other tasks. Only a blocking call stops this.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>Each block runs on Python 3.14. Timings are approximate and depend on the machine.</p>
+
+<h3>Threads for waiting, processes for computing</h3>
+<pre><code class="py">import time
+from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
+
+def io_task(i):
+    time.sleep(0.5)            # stands in for a network call
+    return i
+
+def busy(n):                   # pure Python: holds the GIL
+    total = 0
+    for i in range(n):
+        total += i * i
+    return total
+
+if __name__ == "__main__":     # required for processes on macOS and Windows
+    start = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        print(list(ex.map(io_task, range(10))),
+              round(time.perf_counter() - start, 1))   # about 0.5 s, not 5 s
+
+    with ProcessPoolExecutor() as ex:
+        print(list(ex.map(busy, [10**6, 10**6])))     # runs on separate cores</code></pre>
+<pre><code class="txt">[0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 0.6
+[333332833333500000, 333332833333500000]</code></pre>
+<p>Ten sleeping threads finish in about the time of one. The busy function, if you ran it with threads instead, would take about as long as the two calls added together on the standard build.</p>
+
+<h3>A lock for shared state</h3>
+<pre><code class="py">import threading
+
+counter = 0
+lock = threading.Lock()
+
+def work():
+    global counter
+    for _ in range(100000):
+        with lock:             # one thread at a time in this block
+            counter += 1
+
+threads = [threading.Thread(target=work) for _ in range(4)]
+for t in threads: t.start()
+for t in threads: t.join()
+print(counter)                 # always 400000 with the lock</code></pre>
+<pre><code class="txt">400000</code></pre>
+<p>Without the lock, <code>counter += 1</code> reads, adds and writes in several steps, and a thread switch in the middle can lose an update. The lock makes the whole block atomic with respect to other threads that take it.</p>
+
+<h3>Asyncio: gather-style tasks, timeouts and a blocking trap</h3>
+<pre><code class="py">import asyncio, time
+
+async def fetch(name, delay):
+    await asyncio.sleep(delay)     # yields to the loop, unlike time.sleep
+    return f"{name} done"
+
+async def main():
+    async with asyncio.TaskGroup() as tg:          # Python 3.11+
+        t1 = tg.create_task(fetch("sms", 0.2))
+        t2 = tg.create_task(fetch("email", 0.3))
+    print(t1.result(), t2.result())
+
+async def main2():
+    try:
+        async with asyncio.timeout(0.1):           # Python 3.11+
+            await asyncio.sleep(1)
+    except TimeoutError:
+        print("timed out")
+
+asyncio.run(main())
+asyncio.run(main2())</code></pre>
+<pre><code class="txt">sms done email done
+timed out</code></pre>
+
+<pre><code class="py">async def bad():
+    time.sleep(0.2)                # blocks the whole loop
+
+async def good():
+    await asyncio.to_thread(time.sleep, 0.2)   # runs in a worker thread
+
+async def run(worker):
+    start = time.perf_counter()
+    await asyncio.gather(worker(), worker())
+    return round(time.perf_counter() - start, 1)
+
+print(asyncio.run(run(bad)), asyncio.run(run(good)))</code></pre>
+<pre><code class="txt">0.4 0.2</code></pre>
+<p>The blocking version takes twice as long, because the two waits happen one after another. The <code>to_thread</code> version overlaps them.</p>
+
+<h3>A small job runner with a bounded queue</h3>
+<pre><code class="py">import queue, threading
+
+class JobRunner:
+    def __init__(self, workers=4, max_queue=100):
+        self.jobs = queue.Queue(maxsize=max_queue)   # bounded: back-pressure
+        for _ in range(workers):
+            threading.Thread(target=self._work, daemon=True).start()
+
+    def submit(self, fn, *args):
+        self.jobs.put((fn, args))      # blocks when the queue is full
+
+    def _work(self):
+        while True:
+            fn, args = self.jobs.get()
+            try:
+                fn(*args)
+            finally:
+                self.jobs.task_done()
+
+    def wait(self):
+        self.jobs.join()</code></pre>
+<pre><code class="py">out = []
+r = JobRunner(workers=3)
+for i in range(5):
+    r.submit(out.append, i)
+r.wait()
+print(sorted(out))</code></pre>
+<pre><code class="txt">[0, 1, 2, 3, 4]</code></pre>
+
+<h3>Checking the build and the switch interval</h3>
+<pre><code class="py">import sys, sysconfig
+
+print(sysconfig.get_config_var("Py_GIL_DISABLED"))   # 1 on a free-threaded build
+print(sys.getswitchinterval())                        # 0.005 seconds by default
+print(sys._is_gil_enabled())                          # Python 3.13+: True on the default build</code></pre>
+<pre><code class="txt">0
+0.005
+True</code></pre>
+<p><code>sys._is_gil_enabled()</code> is a private helper. Use it to check which build you are on, not in production code.</p>
+
+<h3>Commands people type</h3>
+<pre><code class="sh"># show asyncio warnings for slow callbacks and never-awaited coroutines
+PYTHONASYNCIODEBUG=1 python3 app.py
+
+# run with the free-threaded build, where the GIL can be turned off (3.13+)
+PYTHON_GIL=0 python3.14t app.py
+
+# run the test suite with warnings as errors, to catch unawaited coroutines
+python3 -W error -m pytest -q</code></pre>
+
+<h3>Going deeper</h3>
+<p><b>Default executor sizes.</b> <code>ThreadPoolExecutor</code> uses <code>min(32, os.cpu_count() + 4)</code> workers by default, since Python 3.8. <code>ProcessPoolExecutor</code> uses <code>os.cpu_count()</code>. These are starting points; measure before you change them.</p>
+<p><b>Start methods.</b> On macOS and Windows the default multiprocessing start method is <code>spawn</code>, which starts a fresh interpreter and imports your module again. That is why the <code>if __name__ == "__main__":</code> guard is required.</p>
+<p><b>Tasks and references.</b> The asyncio documentation says to keep a reference to tasks you create with <code>create_task</code>, because the loop holds only a weak reference. A task with no other reference can be garbage collected before it finishes.</p>
+<p><b>gather versus TaskGroup.</b> <code>asyncio.gather</code> does not cancel the other awaitables when one fails, unless you configure it. A <code>TaskGroup</code> cancels its remaining tasks on the first failure and raises an <code>ExceptionGroup</code>.</p>
+<p><b>Cancellation.</b> Cancelling a task raises <code>CancelledError</code> at its next <code>await</code>. A bare <code>except:</code> or <code>except BaseException</code> can swallow it, so re-raise it there. A plain <code>except Exception</code> does not catch it.</p>
+
+<h2>In a real system</h2>
+<p>A typical Python service mixes the three. An async web layer accepts requests and awaits network calls. Blocking SDKs run in a thread pool. CPU-heavy inference runs in a process pool or a separate worker, so it does not block the loop.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Phone
+tier Service: Async API, Thread pool, Process pool
+tier External: LLM API, Database
+Browser -> Async API: request
+Phone -> Async API: request
+Async API -> LLM API: await call
+Async API -> Thread pool: blocking SDK
+Thread pool -> Database: query
+Async API -> Process pool: CPU work
+@hi Async API
+</pre><figcaption>Figure. Simplified. The event loop never waits on a blocking call directly; each kind of work goes to the right place.</figcaption></figure>
+<p><b>How it scales.</b> An event loop can hold thousands of idle connections on one thread. CPU work scales with the number of processes, up to the number of cores. Several API processes run side by side behind a load balancer.</p>
+<p><b>How it fails.</b> A single blocking call stalls every request on that worker, so latency spikes for everyone at once. A process pool that is too large runs out of memory, because each worker loads its own copy of the model or data.</p>
+<p><b>How you monitor it.</b> Watch the event loop lag and the number of tasks in flight. Log any call that takes longer than a threshold. The asyncio debug mode reports slow callbacks, by default those over 0.1 seconds.</p>
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>GIL switch interval</td><td>5 ms</td><td>default, <code>sys.getswitchinterval()</code></td></tr>
+<tr><td>Thread pool default size</td><td>min(32, cores + 4)</td><td>since Python 3.8</td></tr>
+<tr><td>Slow callback warning</td><td>0.1 s</td><td>asyncio debug mode</td></tr>
+<tr><td>Free-threaded build</td><td>3.13 optional, 3.14 supported</td><td>still not the default</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The design question is usually "how do I process a stream of jobs that call a slow external API, without running out of memory when the API slows down?" A thread pool with a bounded queue answers it: the queue limits what is waiting, and a full queue slows the producer instead of growing forever.</p>
+<figure class="dg" data-type="class"><pre>
+class JobRunner
+- jobs: Queue
+- workers: Thread list
++ submit(fn, args): None
++ wait(): None
+class Queue
++ put(item): blocks when full
++ get(): item
+JobRunner o-- Queue : holds
+</pre><figcaption>Figure. Producers call submit. Worker threads take jobs from the bounded queue. A full queue makes submit wait, which is back-pressure.</figcaption></figure>
+<p>The skeleton is in the Hands-on section. Say in the interview: the queue size is the knob, the worker count is limited by what the external API allows, and a failed job should be retried or logged rather than silently dropped.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Best for</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>asyncio</td><td>many I/O waits, one thread</td><td>every library must be async</td></tr>
+<tr><td>Threads</td><td>blocking I/O libraries</td><td>race conditions, GIL on CPU work</td></tr>
+<tr><td>Processes</td><td>CPU-heavy Python</td><td>memory, startup, pickling</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Ask first whether the work waits or computes. If it waits on the network and your libraries are async, use asyncio. If it waits but the library is blocking, use a thread pool or <code>asyncio.to_thread</code>. If it computes, use processes or a native library that releases the GIL. Do not mix styles without a boundary: put blocking code behind <code>to_thread</code> or an executor.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a blocking call in async def.</b> <code>time.sleep</code>, <code>requests.get</code> or a long CPU loop inside a coroutine stops every other request on that worker. Fix: <code>await asyncio.sleep</code>, an async HTTP client, or <code>await asyncio.to_thread(...)</code>.</div>
+<div class="trap"><b>Pitfall: threads for CPU work.</b> Four threads doing pure Python math take about as long as one, because only one runs bytecode at a time on the default build. Fix: <code>ProcessPoolExecutor</code>, or a native library that releases the GIL.</div>
+<div class="trap"><b>Pitfall: a race on shared state.</b> Two threads update the same counter or dict key, and an update is lost. Fix: a <code>Lock</code> around the read-modify-write, or pass work through a <code>queue.Queue</code>.</div>
+<div class="trap"><b>Pitfall: a task with no reference.</b> <code>asyncio.create_task(job())</code> with the result thrown away can be collected before it finishes. Fix: keep the task in a set, or use a <code>TaskGroup</code>.</div>
+<div class="trap"><b>Pitfall: processes without the main guard.</b> On macOS and Windows, a module that starts processes at import time spawns processes recursively, or fails. Fix: wrap the start code in <code>if __name__ == "__main__":</code>.</div>
+<div class="trap"><b>Debugging "an async endpoint blocks unexpectedly":</b> run with <code>PYTHONASYNCIODEBUG=1</code> to see slow callbacks, check for sync libraries inside the coroutine, and look for CPU loops. Compare latency with one request versus ten: a sync block shows up as requests queuing behind each other.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> The voice call path depends on live sockets and calls to the telephony and speech services, so most of its time is waiting on I/O. I built the live handoff from the AI agent to a person over Exotel, and fixed call reliability issues such as early hang-ups, dropped sockets and duplicate dials. A duplicate dial is the kind of bug two workers racing on one call record can cause. The source does not say that was the cause, so check your own fix before you claim it. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which parts of the call path were async, which were blocking, and how did you keep a blocking call off the event loop? Have one example with the fix ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>The GIL lets one thread run Python bytecode at a time on the default CPython build.</li>
+<li>Threads help with I/O waits, because the GIL is released while waiting. They do not speed up pure Python CPU work.</li>
+<li>Processes run CPU work in parallel, at the cost of memory, startup and pickling.</li>
+<li>Asyncio runs many coroutines on one thread and switches only at <code>await</code>.</li>
+<li>One blocking call inside <code>async def</code> stalls the whole event loop. Use an async client or <code>to_thread</code>.</li>
+<li>Shared state across threads needs a lock or a queue. Asyncio on one thread still must not block.</li>
+<li>Free-threaded Python is optional from 3.13 and supported from 3.14; the default build keeps the GIL.</li>
+<li>Bound your queues, so overload slows producers instead of filling memory.</li>
+</ul></div>
+<details class="quiz"><summary>What is the GIL?</summary><p>A lock in CPython that allows only one thread to run Python bytecode at a time. It is released during blocking I/O and in many C extensions.</p></details>
+<details class="quiz"><summary>Why do threads help with network calls but not with a pure Python loop?</summary><p>While a thread waits on I/O the GIL is released, so others can run. A pure Python loop needs the GIL the whole time, so threads take turns.</p></details>
+<details class="quiz"><summary>When would you pick multiprocessing?</summary><p>For CPU-heavy pure Python work, because each process has its own interpreter and GIL and can run on its own core. The cost is memory, startup time and pickling of data.</p></details>
+<details class="quiz"><summary>What does await do?</summary><p>It suspends the current coroutine until the awaited thing is ready, and gives control back to the event loop so other tasks can run.</p></details>
+<details class="quiz"><summary>What goes wrong if an async function calls time.sleep(1)?</summary><p>The whole event loop thread blocks for a second, so no other coroutine runs. Use await asyncio.sleep(1), or run the blocking call in a thread with asyncio.to_thread.</p></details>
+<details class="quiz"><summary>What is the difference between asyncio.gather and create_task?</summary><p>create_task schedules one coroutine as a task right away and returns it. gather runs several awaitables together and returns their results in order; by default it does not cancel the rest if one fails.</p></details>
+<details class="quiz"><summary>Why does counter += 1 need a lock across threads?</summary><p>It is several steps: read, add, write. A thread switch between them can overwrite another thread's update, so the whole read-modify-write needs a lock.</p></details>
+<details class="quiz"><summary>Why must process-starting code sit under if __name__ == "__main__"?</summary><p>On macOS and Windows the default start method is spawn, which imports the module in each child. Without the guard, each child starts processes again.</p></details>
+<details class="quiz"><summary>Which Python version first offered a free-threaded build, and is it the default?</summary><p>Python 3.13 added it as an experimental option (PEP 703). Python 3.14 made it officially supported, but it is still not the default build.</p></details>
+<details class="quiz"><summary>Why bound a job queue?</summary><p>When the consumers slow down, a bounded queue makes producers wait, so memory stays flat. An unbounded queue grows until the process runs out of memory.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/glossary.html#term-global-interpreter-lock">Glossary: global interpreter lock</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/howto/free-threading-python.html">Python free-threading guide</a>, Python docs</li>
+<li><a href="https://peps.python.org/pep-0703/">PEP 703: making the global interpreter lock optional</a>, Python Enhancement Proposals</li>
+<li><a href="https://peps.python.org/pep-0779/">PEP 779: criteria for supported status of free-threaded Python</a>, Python Enhancement Proposals</li>
+<li><a href="https://docs.python.org/3/library/asyncio.html">asyncio: asynchronous I/O</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/asyncio-dev.html">asyncio development: debug mode and blocking calls</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading: thread-based parallelism</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/concurrent.futures.html">concurrent.futures: thread and process pools</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/multiprocessing.html">multiprocessing: process-based parallelism</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/queue.html">queue: thread-safe queues</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/sys.html#sys.setswitchinterval">sys: setswitchinterval</a>, Python docs</li>
+</ul>

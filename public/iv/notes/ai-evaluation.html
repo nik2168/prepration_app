@@ -1,6 +1,251 @@
+<p class="key">Interviewers check that you can say how you would know an LLM feature is getting better or worse: a fixed golden set, the right metric for each part (retrieval, generation, tool calls), an LLM judge that has been checked against humans, and a CI gate that catches regressions without a flaky or expensive run. Expect a "how do you evaluate your RAG system" question, or a debugging question where the metric looks good and users still complain.</p>
+
 <h2>In one minute</h2>
-<p>An evaluation set captures realistic behavior and regressions. Score distinct properties and calibrate automatic graders against human examples.</p>
-<div class="ex"><b>Example</b> For a voice agent, use anonymized scenarios covering successful routing, unclear requests, hallucinated policies, and handoff. Test transcript quality separately from task completion.</div>
-<figure class="dg" data-type="flow"><pre>Scenario set -&gt; Run application -&gt; Score correctness and grounding -&gt; Compare versions</pre><figcaption>How lLM evaluation and reliability works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Treating one aggregate model-grader score as definitive.</div>
+<div class="easy"><b>In simple words</b> A driving test does not ask the examiner to guess whether you drive well. It uses the same course, the same manoeuvres and the same marking sheet every time, so a pass today means the same as a pass last month. An AI evaluation does the same: a fixed set of questions with known good answers, a marking rule for each one, and a check that tells you when this week's version does worse than last week's. The hard part is the marking rule when the answer is free text, and that is where an LLM judge comes in, and where it can mislead you.</div>
+<div class="def"><b>Definition</b> LLM evaluation is measuring the quality of an AI system's outputs on a fixed, versioned set of inputs (the <b>golden set</b>) using defined metrics, repeatedly enough to detect regressions when the prompt, model, retrieval or data changes.</div>
+<ul>
+<li><b>Start with a golden set:</b> 50 to 200 real questions with the expected facts or a rubric, drawn from logs and from people who know the domain. Add tricky cases on purpose.</li>
+<li><b>Measure each part separately:</b> retrieval (did the right chunk arrive?), generation (is the answer faithful and useful?), and tool calls (right tool, right arguments).</li>
+<li><b>Prefer deterministic checks where you can:</b> exact facts, JSON validity, a required number or policy name. Use an LLM judge only for what a rule cannot check.</li>
+<li><b>Calibrate the judge:</b> check its agreement with human labels on a sample before you trust its scores.</li>
+<li><b>Gate in CI on a baseline:</b> fail the build when the pass rate drops beyond a tolerance, and run flaky judges more than once.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The golden set</h3><p>Versioned inputs with expected behaviour: the facts an answer must contain, the sources it must cite, or a rubric. Build it from real logs, anonymised, plus adversarial cases: ambiguous questions, questions with no answer in the corpus, and questions with a trap. Keep a held-out part you never tune prompts on, so you do not overfit.</p></div>
+<div><h3>Three kinds of metric</h3><p><b>Deterministic:</b> regex, exact match, schema check, a required fact present. Cheap, stable, reproducible. <b>Model-graded:</b> an LLM judge scores against a rubric. Flexible, but noisy and biased. <b>Human:</b> people label a sample. Slowest, the reference you calibrate the other two against.</p></div>
+<div><h3>RAG metrics</h3><p>The Ragas family splits a RAG answer into parts. <b>Context precision</b> asks how much of the retrieved text was relevant. <b>Context recall</b> asks whether the text needed for the answer was retrieved. <b>Faithfulness</b> asks whether each claim in the answer is supported by the retrieved text. <b>Answer relevance</b> asks whether the answer addresses the question at all.</p></div>
+<div><h3>LLM as judge</h3><p>A model scores outputs against a written rubric, often with a short reasoning step first (the G-Eval idea). It scales to thousands of outputs. Known biases: it prefers longer answers, favours the position it sees first in a pairwise comparison, and often prefers answers written by its own model family.</p></div>
+<div><h3>Regression, not absolute score</h3><p>Most teams care less about "is the score 0.87?" than "did this change make it worse?". Compare each run with the last accepted baseline, with a tolerance for noise. Run the same case several times when outputs or judges are non-deterministic, and report the spread, not one number.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Code or prompt change -> CI job: run golden set
+CI job -> Deterministic checks: facts, schema, tools
+CI job -> LLM judge: rubric scores
+Deterministic checks -> Gate: compare to baseline
+LLM judge -> Gate
+Gate -> Merge: no regression
+Gate --> Block: pass rate fell beyond tolerance
+Human sample -> Calibrate judge
+Calibrate judge --> LLM judge
+@hi Gate
+</pre><figcaption>Figure. A change runs the same cases through cheap checks and a judge, and the gate blocks a merge only when the baseline comparison fails.</figcaption></figure>
+
+<h3>Which metric answers which question</h3>
+<table>
+<thead><tr><th>Question you need answered</th><th>Metric</th></tr></thead>
+<tbody>
+<tr><td>Did the right document arrive?</td><td>Context recall at k, against labelled chunks</td></tr>
+<tr><td>Is the answer supported by the documents?</td><td>Faithfulness, judge plus citation check</td></tr>
+<tr><td>Did it answer the question asked?</td><td>Answer relevance, rubric judge</td></tr>
+<tr><td>Is the JSON valid and the fields right?</td><td>Schema and field-level exact match</td></tr>
+<tr><td>Did the agent call the right tool?</td><td>Tool name and argument match</td></tr>
+</tbody>
+</table>
+
+<h2>How it works</h2>
+<p>Here is how to build an evaluation for a RAG feature from scratch, in the order you would do it on a real team.</p>
+<ol class="steps">
+<li><b>Collect questions.</b> Take 200 to 500 real questions from logs (anonymised), group them by topic, and mark the ones a person would find hard. Write 30 to 50 by hand for edge cases.</li>
+<li><b>Label the expected behaviour.</b> For each question, write the facts an answer must contain and the chunk IDs that hold them. A domain expert labels a first batch; a second person checks a sample so you know how consistent the labels are.</li>
+<li><b>Separate the parts.</b> Evaluate retrieval alone against the labelled chunks. Evaluate generation alone by giving it the labelled chunks. Only then evaluate the full pipeline. If the end-to-end score drops, these two tests tell you which part broke.</li>
+<li><b>Calibrate the judge.</b> Take 100 answers, have people score them with the same rubric, and compare the judge's scores with theirs. Look at the disagreements; they usually show a rubric that is vague.</li>
+<li><b>Wire it into CI.</b> Run the deterministic checks on every change and the judge on every merge to main. Store the results with the prompt and model version so any score can be traced.</li>
+<li><b>Watch production.</b> Sample live traffic, score it with the same judge, and collect thumbs-up or thumbs-down feedback. Offline scores tell you about regressions; live data tells you about what you did not test.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Developer, CI, Harness, Judge, Report
+@num
+Developer -> CI: push prompt change
+CI -> Harness: run golden set
+Harness -> Harness: deterministic checks
+Harness -> Judge: rubric for each answer
+Judge --> Harness: scores with reasons
+Harness -> Report: pass rate, per-case diff
+Report --> CI: below baseline minus tolerance
+CI --> Developer: fail, show failing cases
+</pre><figcaption>Figure. The failing cases come back with their reasons, so a developer can fix the prompt rather than guess.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>A golden-set harness with a regression gate</h3>
+<p>This is a complete, runnable harness. The app is a stub so the file runs anywhere; in a real project, <code>app</code> calls your pipeline. The check is deterministic: each case lists the facts an answer must contain.</p>
+<pre><code class="py">GOLDEN = [
+    {"q": "How many casual leaves do I get?", "must": ["12"]},
+    {"q": "When are travel claims paid?", "must": ["30 days"]},
+    {"q": "Is sick leave paid?", "must": ["doctor note"]},
+]
+
+def app(question):
+    # stand-in for the real RAG pipeline
+    answers = {
+        "How many casual leaves do I get?": "You get 12 casual leave days a year.",
+        "When are travel claims paid?": "Travel claims are paid within 30 days.",
+        "Is sick leave paid?": "Sick leave needs a doctor note after 2 days.",
+    }
+    return answers.get(question, "I do not know.")
+
+def passes(case, answer):
+    return all(fact.lower() in answer.lower() for fact in case["must"])
+
+def run(baseline=1.0, tolerance=0.02):
+    results = [passes(c, app(c["q"])) for c in GOLDEN]
+    rate = sum(results) / len(results)
+    print(f"pass {sum(results)}/{len(results)} ({rate:.0%})")
+    if rate < baseline - tolerance:
+        raise SystemExit("regression: pass rate below baseline")
+
+run()</code></pre>
+<pre><code class="txt">pass 3/3 (100%)</code></pre>
+<p>The gate compares against a stored baseline, not against 100 percent. In real use the baseline is the last accepted run, saved with its version. The tolerance absorbs small noise, and a real harness also records which cases changed.</p>
+
+<h3>A judge prompt with a rubric</h3>
+<p>For a faithfulness check the judge sees the retrieved text and the answer, and must output one label. Ask for the reason first, then the label, and keep the scale small.</p>
+<pre><code class="txt">You check whether an answer is supported by the source text.
+Source: {context}
+Answer: {answer}
+Step 1: list each factual claim in the answer, one per line.
+Step 2: for each claim, write SUPPORTED or NOT SUPPORTED with the source sentence.
+Step 3: final line: FAITHFUL if every claim is SUPPORTED, otherwise UNFAITHFUL.</code></pre>
+
+<h3>Removing the position bias from a pairwise judge</h3>
+<p>When the judge picks the better of two answers, it tends to favour whichever it sees first. Run the comparison twice with the order swapped, and count a win only when both runs agree.</p>
+<pre><code class="py">def pairwise(judge, question, a, b):
+    first = judge(question, a, b)     # judge returns "A" or "B"
+    second = judge(question, b, a)    # same pair, order swapped
+    if first == "A" and second == "B":
+        return "A"
+    if first == "B" and second == "A":
+        return "B"
+    return "tie"                      # disagreement means no reliable winner</code></pre>
+<p>Count the ties too. A high tie rate is a signal that the two answers are close, or that the rubric is too vague to separate them.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Sources: Production logs, Expert labels
+tier Eval: Golden set store, Eval harness, Judge model
+tier Gates: CI pipeline, Release check
+tier Monitoring: Live sampler, Feedback store
+tier Data: Results table, Baseline store
+Production logs -> Golden set store: anonymised samples
+Expert labels -> Golden set store: expected facts
+Golden set store -> Eval harness: cases
+Eval harness -> Judge model: rubric calls
+Eval harness -> Results table: scores with versions
+CI pipeline -> Eval harness: on each change
+Results table -> Release check: compare to baseline
+Baseline store -> Release check: last accepted run
+Live sampler -> Judge model: sampled answers
+Feedback store -> Golden set store: new failures
+@hi Release check
+</pre><figcaption>Figure. Production failures feed the golden set, so the test set grows with the real problems users hit.</figcaption></figure>
+
+<p><b>How it scales.</b> Deterministic checks are nearly free and run on every commit. Judge calls cost money and time, so run them on merges, not every push, and cache judgments by input hash. Split the golden set into a fast smoke subset for each change and the full set nightly. Run judges with a fixed seed and temperature 0 where the API allows, and average several runs for close calls.</p>
+<p><b>How it fails.</b> The judge is down or rate-limited: the gate should report "not evaluated", never "passed". The judge model is changed by its provider: pin the version and rerun the calibration set when it changes. The golden set goes stale as the product changes: review it each quarter and retire cases that no longer matter.</p>
+<p><b>How you monitor it.</b> Track the pass rate per topic, the judge's agreement with human labels on the sample, the tie rate for pairwise checks, the live thumbs-down rate, and the cost per evaluation run. A stable offline score with rising live complaints means the golden set is missing a failure type.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Rule of thumb</th></tr></thead>
+<tbody>
+<tr><td>Golden set for a first version</td><td>50 to 200 cases; 500 or more for a release gate</td></tr>
+<tr><td>Human calibration sample</td><td>100 or more answers, double-labelled for a sample</td></tr>
+<tr><td>Judge agreement with humans</td><td>Measure it; treat low agreement as a rubric problem first</td></tr>
+<tr><td>Runs per flaky case</td><td>3 or more, then report the spread</td></tr>
+</tbody>
+</table>
+<p>These are working rules for planning, not published standards. Say so in an interview and explain how you would set your own numbers.</p>
+
+<div class="mine"><b>From my projects: PGRS</b> I added a DeepEval prompt evaluation suite to the multilingual voice IVR, alongside per-question sentiment and the call scheduler. In an interview, say what the suite checked, how you would tell a prompt regression from noise, and what you would add to a golden set for a voice flow. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Design it</h2>
+<p>An evaluation system is easy to make into a tangle, so keep the cases, the checks, the judge and the reporting apart. Each one can then change without rewriting the others.</p>
+<figure class="dg" data-type="class"><pre>
+class EvalCase
+  + id: str
+  + question: str
+  + expected: dict
+  + tags: list
+interface Check
+  + run(case: EvalCase, output: Output): CheckResult
+class FactCheck
+  + run(case, output)
+class JudgeCheck
+  - rubric: str
+  - judge_model: str
+  + run(case, output)
+class EvalRunner
+  - baseline: Baseline
+  + run(cases: list, checks: list): Report
+Check <|.. FactCheck
+Check <|.. JudgeCheck
+EvalRunner o-- Check : runs
+EvalRunner o-- EvalCase : over
+</pre><figcaption>Figure. Checks share one interface, so a cheap fact check and an expensive judge plug into the same runner and report.</figcaption></figure>
+<pre><code class="py">class EvalRunner:
+    def __init__(self, checks, baseline_rate, tolerance=0.02):
+        self.checks = checks
+        self.baseline_rate = baseline_rate
+        self.tolerance = tolerance
+
+    def run(self, cases, app):
+        passed = total = 0
+        for case in cases:
+            output = app(case.question)
+            results = [c.run(case, output) for c in self.checks]
+            total += 1
+            passed += all(r.ok for r in results)
+        rate = passed / total
+        return {"rate": rate, "regressed": rate < self.baseline_rate - self.tolerance}</code></pre>
+<p>Record the model version, prompt version and index version with every report. Without them, a score drop cannot be traced to a cause.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Method</th><th>Use when</th><th>Cost and risk</th></tr></thead>
+<tbody>
+<tr><td>Deterministic checks</td><td>Facts, formats, tool arguments</td><td>Cannot judge tone or completeness</td></tr>
+<tr><td>LLM judge</td><td>Open-ended quality, faithfulness, relevance</td><td>Money, latency, bias, needs calibration</td></tr>
+<tr><td>Human review</td><td>Calibration, high-stakes outputs, new failure types</td><td>Slow and expensive; does not scale to every change</td></tr>
+<tr><td>Live feedback</td><td>What users actually experience</td><td>Lagging and noisy; needs a golden set to diagnose</td></tr>
+</tbody>
+</table>
+<p>To pick, use deterministic checks for everything a rule can express, a calibrated judge for the rest, humans for calibration and new failure types, and live feedback to find what the golden set missed. Say that the judge is a tool you check, not an authority you trust.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: The judge is the same model as the generator</b> It tends to rate its own style highly, so scores look better than the users find them. Fix: use a different model family for the judge, and check agreement with humans on a sample.</div>
+<div class="trap"><b>Pitfall: High faithfulness, unhappy users</b> A faithful answer can still be useless: it can skip the question, be too long or ignore the user's context. Fix: add answer relevance and a completeness rubric, and read the low-scoring live examples.</div>
+<div class="trap"><b>Pitfall: One run treated as the truth</b> Non-deterministic outputs and judges give different scores on each run, so a 2-point change can be noise. Fix: run each case several times and compare distributions.</div>
+<div class="trap"><b>Pitfall: Tuning on the test set</b> Once prompts are tuned against the golden set, its scores stop meaning anything. Fix: keep a held-out split that you only read at release time.</div>
+<div class="trap"><b>Pitfall: Evaluating only the end-to-end answer</b> A drop could be retrieval, generation or the tool, and you cannot tell which. Fix: evaluate each stage on its own labelled data.</div>
+<p><b>Debugging order.</b> When a metric looks good but users complain, first check whether the golden set covers the failing question type. Then check the judge's agreement with humans on that type. Only then suspect the system itself.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>An LLM evaluation is a fixed, versioned golden set with defined metrics, run on every change.</li>
+<li>Measure retrieval, generation and tool calls separately so a drop can be traced.</li>
+<li>Use deterministic checks wherever a rule can express the requirement; use a judge only for the rest.</li>
+<li>Calibrate every LLM judge against human labels, and swap order in pairwise comparisons to remove position bias.</li>
+<li>Gate on regression against a stored baseline, with a tolerance for noise, not on an absolute score.</li>
+<li>Avoid judging with the same model that generated the answer, and pin judge versions.</li>
+<li>Feed live failures back into the golden set so the test set grows with real problems.</li>
+</ul></div>
+<details class="quiz"><summary>What is a golden set?</summary><p>A fixed, versioned set of inputs with expected behaviour, such as required facts, chunk IDs or a rubric. It is the test set every change is run against.</p></details>
+<details class="quiz"><summary>What do context recall and context precision measure?</summary><p>Recall: whether the text needed for the answer was retrieved. Precision: how much of the retrieved text was relevant. They evaluate retrieval, not the generated answer.</p></details>
+<details class="quiz"><summary>What is faithfulness?</summary><p>Whether each claim in the generated answer is supported by the retrieved context. A faithful answer can still be unhelpful, so pair it with answer relevance.</p></details>
+<details class="quiz"><summary>Why calibrate an LLM judge?</summary><p>Because its scores are only useful if they agree with people on the same answers. Compare judge scores with human labels on a sample before trusting the judge in a gate.</p></details>
+<details class="quiz"><summary>What biases does an LLM judge have?</summary><p>Position bias in pairwise comparisons, preference for longer answers, and self-preference for outputs from its own model family.</p></details>
+<details class="quiz"><summary>How do you remove position bias in pairwise judging?</summary><p>Run each comparison twice with the order swapped, and count a win only when both runs agree. Disagreement is recorded as a tie.</p></details>
+<details class="quiz"><summary>Why gate on a baseline instead of an absolute score?</summary><p>The question that matters is whether a change made things worse. A stored baseline with a small tolerance catches regressions and avoids failing on noise.</p></details>
+<details class="quiz"><summary>Why should a judge be a different model from the generator?</summary><p>The same model tends to prefer its own style, so its scores overstate quality. A different family gives a more independent check.</p></details>
+<details class="quiz"><summary>What should a gate report when the judge is unavailable?</summary><p>Not evaluated, never passed. A missing score must block or flag the change, not silently succeed.</p></details>
+<details class="quiz"><summary>Why evaluate retrieval and generation separately?</summary><p>An end-to-end drop could come from either part. Separate tests tell you which part to fix, and each can use its own labelled data.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://arxiv.org/abs/2309.15217">Es et al., RAGAS: Automated Evaluation of Retrieval Augmented Generation (2023)</a>, arXiv</li>
+<li><a href="https://docs.ragas.io/">Ragas documentation</a>, Ragas</li>
+<li><a href="https://arxiv.org/abs/2303.16634">Liu et al., G-Eval: NLG Evaluation using GPT-4 with Better Human Alignment (2023)</a>, arXiv</li>
+<li><a href="https://arxiv.org/abs/2306.05685">Zheng et al., Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena (2023)</a>, arXiv</li>
+<li><a href="https://github.com/confident-ai/deepeval">DeepEval, open-source LLM evaluation framework</a>, GitHub</li>
+<li><a href="https://arxiv.org/abs/2307.03172">Liu et al., Lost in the Middle (2023)</a>, arXiv</li>
+</ul>

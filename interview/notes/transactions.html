@@ -1,0 +1,232 @@
+<p class="key">Interviewers check that you know what a transaction guarantees (atomic, consistent, isolated, durable), which anomaly each isolation level allows, and how Postgres avoids blocking readers with MVCC. Expect one of two rounds: "explain isolation levels and an anomaly" or "two users are buying the last seat, how do you stop double booking?" The second is a locking and retry answer.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a UPI transfer. Money leaves one account and arrives in another, or neither happens. If the power fails halfway, you must not lose money. A transaction is that all-or-nothing wrapper. Isolation is the rule that two people working on the same account at the same time do not see each other's half-finished work.</div>
+<div class="def"><b>Definition</b> A transaction is a group of statements that the database treats as one unit. It is <b>ACID</b>: <b>Atomicity</b> (all or nothing), <b>Consistency</b> (constraints still hold after commit), <b>Isolation</b> (concurrent transactions behave as if they ran separately, to the level you chose), and <b>Durability</b> (a committed change survives a crash).</div>
+<ul>
+<li><b>Default in Postgres:</b> Read Committed. Each statement sees data committed before that statement started.</li>
+<li><b>Anomalies</b> you should name: dirty read, non-repeatable read, phantom read, lost update and write skew.</li>
+<li><b>MVCC (multi-version concurrency control):</b> an update writes a new row version, so readers do not wait for writers and writers do not block readers.</li>
+<li><b>Locks</b> still happen: two writers to the same row queue up, and <code>SELECT ... FOR UPDATE</code> locks rows you plan to change.</li>
+<li><b>Deadlock:</b> two transactions wait for each other's locks; Postgres detects it and aborts one with error 40P01.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>All or nothing</h3><p>Atomicity means a failed step rolls back every earlier step in the same transaction. In the transfer example, the debit and the credit are one unit. A CHECK constraint that fails on the second statement undoes the first.</p></div>
+<div><h3>Isolation is a menu</h3><p>Isolation levels trade anomalies for concurrency. Read Committed is fast and allows changes between statements. Repeatable Read gives one snapshot for the whole transaction. Serializable behaves as if transactions ran one after another, and asks you to retry when they conflict.</p></div>
+<div><h3>Readers never block writers</h3><p>MVCC keeps old row versions so a long <code>SELECT</code> sees a stable snapshot without locking. Old versions are removed later by VACUUM, so a transaction that stays open for hours holds back cleanup and bloats tables.</p></div>
+<div><h3>Locks for conflicts</h3><p>When two transactions change the same row, the second waits until the first commits or rolls back. <code>FOR UPDATE</code> makes that explicit when you read a row to decide what to write. <code>SKIP LOCKED</code> lets workers take different rows from a queue without waiting.</p></div>
+<div><h3>Durability through the log</h3><p>Postgres writes changes to the write-ahead log (WAL) and flushes it at commit. After a crash it replays the log, so a committed transaction is not lost. Synchronous replication extends that guarantee to a standby.</p></div>
+</div>
+<figure class="dg" data-type="timeline"><pre>
+BEGIN: transaction starts, snapshot taken
+UPDATE: new row version written, old one kept
+COMMIT: new version visible to other sessions
+ROLLBACK: new versions discarded, nothing changed
+VACUUM: old versions removed when no one needs them
+</pre><figcaption>Figure. The life of one transaction in Postgres. Between UPDATE and COMMIT, other sessions still see the old version.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens when two sessions update the same row, which is the case most interview questions are about.</p>
+<ol class="steps">
+<li><b>Session A starts and updates.</b> It takes a row lock on the row it changes. The new version is written, invisible to others until commit.</li>
+<li><b>Session B updates the same row.</b> It finds the row locked and waits. It does not read the old value silently and overwrite it.</li>
+<li><b>Session A commits.</b> The lock is released. Session B re-checks the row: under Read Committed it re-reads the latest committed version and applies its update to that.</li>
+<li><b>Under Repeatable Read,</b> if the row changed after B's snapshot, B gets an error (could not serialize access) and must retry. Serializable works the same way, and can also fail on patterns that are not row conflicts.</li>
+</ol>
+<div class="ex"><b>Example: the last train seat</b> Two users see one seat free. Both run a SELECT and both see it free. Without protection, both insert a booking and the seat is sold twice. The fix is one conditional statement, <code>UPDATE seats SET booked = true WHERE id = ? AND booked = false</code>, and checking that exactly one row changed. The second user's update changes zero rows and they see "sold out". The check and the change happen in one step, so there is no gap for a race.</div>
+<p>The same idea covers most interview answers. If the rule can be written as one conditional UPDATE or one unique constraint, let the database enforce it in a single statement. Reach for explicit locks and higher isolation levels when the rule spans several rows or several statements.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Session A, Row, Session B
+Session A -> Row: UPDATE balance (locks row)
+Session B -> Row: UPDATE balance (same row)
+note Row: Session B waits for A's lock
+Session A -> Row: COMMIT (lock released)
+Row --> Session B: lock granted, re-check
+Session B -> Row: applies its change
+@num
+</pre><figcaption>Figure. Two writers to one row queue on the row lock. Readers in the same time window would not wait at all.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>All or nothing, in Python</h3>
+<p>This uses the built-in <code>sqlite3</code> module with manual transaction control. SQLite and Postgres differ in details, but the atomic-or-nothing rule is the same. The CHECK constraint makes the second transfer fail halfway.</p>
+<pre><code class="py">import sqlite3
+
+db = sqlite3.connect(":memory:", isolation_level=None)  # manual BEGIN
+db.execute("CREATE TABLE accounts (name TEXT PRIMARY KEY, "
+           "balance INTEGER NOT NULL CHECK (balance &gt;= 0))")
+db.execute("INSERT INTO accounts VALUES ('asha', 1000), ('ravi', 200)")
+
+def balances():
+    return dict(db.execute("SELECT name, balance FROM accounts"))
+
+def transfer(src, dst, amount):
+    try:
+        db.execute("BEGIN")
+        db.execute("UPDATE accounts SET balance = balance - ? "
+                   "WHERE name = ?", (amount, src))
+        db.execute("UPDATE accounts SET balance = balance + ? "
+                   "WHERE name = ?", (amount, dst))
+        db.execute("COMMIT")
+        return "committed"
+    except sqlite3.IntegrityError as e:
+        db.execute("ROLLBACK")
+        return f"rolled back: {e}"</code></pre>
+<pre><code class="py">print("start:", balances())
+print(transfer("asha", "ravi", 300))
+print("after:", balances())
+print(transfer("ravi", "asha", 900))
+print("after failed transfer:", balances())
+print("in transaction:", db.in_transaction)</code></pre>
+<pre><code class="txt">start: {'asha': 1000, 'ravi': 200}
+committed
+after: {'asha': 700, 'ravi': 500}
+rolled back: CHECK constraint failed: balance &gt;= 0
+after failed transfer: {'asha': 700, 'ravi': 500}
+in transaction: False</code></pre>
+<p>The second transfer failed on the first UPDATE, so the rollback left both balances unchanged. Without the transaction, a failure after the debit would have destroyed money.</p>
+
+<h3>Locks and retries in Postgres</h3>
+<pre><code class="sql">-- Lock the row you are about to change, then decide
+BEGIN;
+SELECT balance FROM accounts
+WHERE name = 'asha' FOR UPDATE;
+UPDATE accounts SET balance = balance - 300
+WHERE name = 'asha';
+COMMIT;
+
+-- Worker queue: take one unclaimed job, skip rows other workers hold
+SELECT id FROM jobs
+WHERE status = 'queued'
+ORDER BY id
+LIMIT 1
+FOR UPDATE SKIP LOCKED;</code></pre>
+<p>Under Serializable or Repeatable Read, Postgres may fail a transaction with <code>40001</code> (serialization failure). The application must retry the whole transaction, not just the failed statement:</p>
+<pre><code class="py">import time
+
+def run_with_retry(work, attempts=3):
+    for attempt in range(1, attempts + 1):
+        try:
+            return work()
+        except SerializationFailure:      # SQLSTATE 40001
+            if attempt == attempts:
+                raise
+            time.sleep(0.05 * attempt)    # small back-off, then retry</code></pre>
+<p><code>SerializationFailure</code> stands for your driver's exception for SQLSTATE 40001 (in psycopg it is <code>psycopg.errors.SerializationFailure</code>). The point is the loop: retry the whole unit of work with a fresh transaction. The work inside must therefore be safe to run twice: no emails sent and no external calls made before the commit, or those effects repeat on every retry.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Services: Payment API, Order service
+tier Data: Postgres primary
+tier Async: Outbox relay, Message broker
+Payment API -> Postgres primary: BEGIN, write order + outbox row, COMMIT
+Outbox relay -> Postgres primary: read unsent outbox rows
+Outbox relay -> Message broker: publish event
+Message broker --> Order service: consume event
+@hi Outbox relay
+</pre><figcaption>Figure. The outbox pattern: the business row and the event row commit together, and a relay publishes the event later. This avoids "saved the order but never sent the event".</figcaption></figure>
+<ul>
+<li><b>Scaling:</b> keep transactions short. Do network calls, such as a payment gateway, outside the database transaction, or hold locks for seconds and throughput collapses.</li>
+<li><b>Failure:</b> a crash mid-transaction loses nothing committed, and nothing uncommitted is visible. The retry loop handles serialization failures and deadlocks, which are normal under load.</li>
+<li><b>Monitoring:</b> <code>pg_stat_activity</code> for long-running and <code>idle in transaction</code> sessions, <code>pg_locks</code> for lock waits, and the count of rolled-back transactions and deadlocks in the logs.</li>
+</ul>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Deadlock check delay</td><td><code>deadlock_timeout</code>, 1 s</td><td>How long a waiter sleeps before checking for a cycle</td></tr>
+<tr><td>Default isolation</td><td>Read Committed</td><td>Per statement snapshot</td></tr>
+<tr><td>Serialization error code</td><td>40001</td><td>Retry the transaction</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>For a payment or booking flow, the design is the transaction boundary, the lock or constraint that stops double use, and the retry rule. The class diagram shows the service that owns the boundary.</p>
+<figure class="dg" data-type="class"><pre>
+class TransferService
+  + transfer(src, dst, amount): Result
+class AccountRepo
+  + lock_for_update(name): Account
+  + apply(name, delta): void
+class OutboxRepo
+  + add(event): void
+TransferService ..> AccountRepo : uses
+TransferService ..> OutboxRepo : uses
+</pre><figcaption>Figure. One service owns the transaction. Repositories do the locked reads and the writes inside it, and the outbox row is written in the same transaction.</figcaption></figure>
+<pre><code class="py">class TransferService:
+    def __init__(self, db, accounts, outbox):
+        self.db, self.accounts, self.outbox = db, accounts, outbox
+
+    def transfer(self, src, dst, amount):
+        # Lock both rows in a fixed order to avoid deadlocks.
+        first, second = sorted([src, dst])
+        with self.db.transaction():
+            a = self.accounts.lock_for_update(first)
+            b = self.accounts.lock_for_update(second)
+            if (a if first == src else b).balance &lt; amount:
+                raise ValueError("insufficient balance")
+            self.accounts.apply(src, -amount)
+            self.accounts.apply(dst, +amount)
+            self.outbox.add({"type": "transfer", "amount": amount})
+        return "ok"</code></pre>
+<p>Two details interviewers look for: locking the rows in a fixed order (sorted by name) so two opposite transfers cannot deadlock, and writing the outbox row inside the same transaction as the balance change.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Level (Postgres)</th><th>Allows</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Read Committed</td><td>Non-repeatable reads, phantoms, lost updates unless you lock</td><td>Lowest; the default</td></tr>
+<tr><td>Repeatable Read</td><td>Write skew; no phantoms or non-repeatable reads</td><td>Retries on conflicting updates</td></tr>
+<tr><td>Serializable</td><td>Nothing (behaves as if serial)</td><td>Most retries; tracks predicate reads</td></tr>
+</tbody>
+</table>
+<p>To pick, start with Read Committed and make the specific risky step safe with <code>FOR UPDATE</code> or a unique constraint. Move to Repeatable Read or Serializable when the invariant spans several rows that you cannot lock easily, such as "the total of these rows must not exceed a limit", and accept the retry loop.</p>
+
+<h3>Going deeper: write skew</h3>
+<p>Write skew is the anomaly that surprises people, because no single row is written twice. Classic example: a hospital rule says at least one doctor must stay on call. Two doctors each check that the other is on call, see "yes", and both go off call. Each transaction read the same count, wrote a different row, and together they broke the rule.</p>
+<p>Repeatable Read (snapshot isolation) does not catch this. Serializable does, by tracking the reads and failing one of the two transactions with 40001. The cheaper fix many teams choose is to lock a shared row both transactions must touch, so they run one after the other.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: check then act</b> Reading a balance, deciding, then writing is a race: two requests both see 500 and both spend 400. Fix: lock the row with <code>FOR UPDATE</code>, or make the update conditional (<code>UPDATE ... WHERE balance &gt;= 400</code>) and check the row count.</div>
+<div class="trap"><b>Pitfall: locks taken in different orders</b> Transfer A to B and B to A, each locking its first row, can deadlock. Fix: always lock in one global order, such as sorted by key.</div>
+<div class="trap"><b>Pitfall: network calls inside a transaction</b> A call to a payment gateway that takes 10 seconds holds row locks for 10 seconds. Fix: record intent in one transaction, call the gateway, then update in a second short transaction.</div>
+<div class="trap"><b>Pitfall: long idle transactions</b> An open transaction stops VACUUM from removing old versions, and tables bloat. Fix: set <code>idle_in_transaction_session_timeout</code>, and keep transactions short.</div>
+<div class="trap"><b>Pitfall: no retry on serialization failure</b> A transaction that fails with 40001 is not a bug in the data; it must be retried as a whole. Fix: a retry loop around the unit of work.</div>
+<div class="mine"><b>From my projects: HomeKeyy</b> Cron-based bill generation and reminders were in production, and the team fixed duplicate and incorrect bills. Duplicate generation under concurrency is exactly the problem a unique constraint or a locked, idempotent job solves. Say what you actually changed and how you checked it. <a data-proj="homekeyy">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Did the duplicate bills come from two cron runs, a retry, or a race between two requests? What constraint, lock or idempotency key did you add, and how did you verify that no duplicates appeared after the fix?</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>ACID: atomic, consistent, isolated, durable. A transaction is all or nothing.</li>
+<li>Postgres defaults to Read Committed, where each statement sees data committed before it started.</li>
+<li>Name the anomalies: dirty, non-repeatable and phantom reads, lost updates and write skew.</li>
+<li>MVCC lets readers skip locks; writers to the same row still queue on the row lock.</li>
+<li>Use SELECT ... FOR UPDATE for check-then-act, and SKIP LOCKED for work queues.</li>
+<li>Lock rows in a fixed order to prevent deadlocks; Postgres aborts one side with 40P01 when they happen.</li>
+<li>Repeatable Read and Serializable can fail with 40001; retry the whole transaction.</li>
+<li>Keep transactions short: no network calls inside them, and no long idle sessions.</li>
+</ul></div>
+<details class="quiz"><summary>What does ACID stand for?</summary><p>Atomicity, Consistency, Isolation and Durability. Atomicity means all or nothing; consistency means constraints hold after commit; isolation means concurrent transactions behave as if separate, to the chosen level; durability means committed changes survive a crash.</p></details>
+<details class="quiz"><summary>What is the default isolation level in Postgres?</summary><p>Read Committed. Each statement sees the data committed before that statement began, so two statements in one transaction can see different results.</p></details>
+<details class="quiz"><summary>What is a dirty read, and does Postgres allow it?</summary><p>A dirty read is reading another transaction's uncommitted changes. Postgres does not allow it: even Read Uncommitted behaves as Read Committed.</p></details>
+<details class="quiz"><summary>What is a phantom read?</summary><p>A query run twice in one transaction returns a different set of rows because another transaction inserted or deleted rows that match. Repeatable Read in Postgres prevents phantoms.</p></details>
+<details class="quiz"><summary>How does MVCC let readers avoid blocking?</summary><p>Each update writes a new row version and keeps the old one for readers that need it. A reader sees the version that matches its snapshot, so it does not wait for a writer's lock.</p></details>
+<details class="quiz"><summary>What is a write skew?</summary><p>Two transactions read overlapping data, each decides based on it, and they write different rows, so together they break an invariant. Repeatable Read can allow it; Serializable prevents it.</p></details>
+<details class="quiz"><summary>How do you prevent a lost update on a balance?</summary><p>Lock the row with SELECT ... FOR UPDATE before deciding, or make the update conditional and check the affected row count. Either stops two requests from overwriting each other.</p></details>
+<details class="quiz"><summary>How does Postgres handle a deadlock?</summary><p>It detects the cycle of waiting transactions after deadlock_timeout (1 second by default) and aborts one of them with error 40P01. The application should retry that transaction.</p></details>
+<details class="quiz"><summary>Why should a transaction not call an external API?</summary><p>The row locks it holds last for the whole external call, which can take seconds. That blocks other writers and can exhaust the connection pool. Make the call outside the transaction, or split the work into two short transactions.</p></details>
+<details class="quiz"><summary>What is the outbox pattern?</summary><p>Write the business change and an event row in the same database transaction, then have a relay publish the event to a broker later. This avoids saving the change without ever sending the event, or sending an event for a change that rolled back.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.postgresql.org/docs/current/transaction-iso.html">Transaction isolation</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/mvcc.html">Concurrency control (MVCC)</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/explicit-locking.html">Explicit locking</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/sql-select.html">SELECT, including FOR UPDATE and SKIP LOCKED</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/wal-intro.html">Write-ahead logging (WAL)</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/errcodes-appendix.html">Error codes (40001, 40P01)</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/runtime-config-client.html">Client connection defaults (deadlock_timeout, idle timeouts)</a>, PostgreSQL documentation</li>
+<li><a href="https://docs.python.org/3/library/sqlite3.html">sqlite3, Python standard library</a>, Python documentation</li>
+</ul>

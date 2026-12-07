@@ -1,0 +1,232 @@
+<p class="key">Interviewers check three things: that you can model an agent as a state machine with explicit state and reducers, that you can make it survive a crash or a pause for human approval (checkpoints, threads, interrupts), and that you know where it goes wrong in production (state lost between workers, side effects repeated on resume). Expect it as a concept question about graphs and state, then a design question about a multi-step agent that needs approval.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a government file that moves between desks. Each desk (a node) reads the file, adds a note, and passes it on. The file itself (the state) is the only thing that travels, and a clerk can put it in a locked drawer (a checkpoint) and pick it up tomorrow, or stop it at a desk until a senior officer signs (an interrupt). LangGraph is the framework that runs this file-passing for LLM agents.</div>
+<div class="def"><b>Definition</b> LangGraph is a Python and JavaScript library for building stateful, graph-shaped workflows where nodes are functions that read and update a shared <b>state</b>, edges decide the next node, and a <b>checkpointer</b> saves the state after each step so a run can resume, be replayed, or pause for a human.</div>
+<ul>
+<li><b>Why use it:</b> an LLM agent is a loop with branches (call a tool, check the result, maybe retry). A graph makes the loop, the branches and the state explicit, so you can test, stream and resume each step.</li>
+<li><b>Core parts:</b> <b>State</b> (a TypedDict or Pydantic model), <b>nodes</b> (functions), <b>edges</b> (fixed or conditional), and a <b>reducer</b> per state key that says how updates merge.</li>
+<li><b>Durability:</b> compile with a <b>checkpointer</b>. Every run belongs to a <b>thread_id</b>, and the state is saved per thread after each super-step.</li>
+<li><b>Human in the loop:</b> <code>interrupt()</code> inside a node pauses the run and returns a value to the caller. The caller resumes with <code>Command(resume=...)</code>.</li>
+<li><b>When it breaks:</b> state held only in memory on one worker, a thread_id that changes between requests, and nodes with side effects (sending a message, charging a card) that run again when a node restarts.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>State and reducers</h3><p>The state is a schema with one key per value. A node returns only the keys it changes. By default a new value <b>overwrites</b> the old one. A <b>reducer</b> such as <code>operator.add</code> or <code>add_messages</code> <b>merges</b> instead, so a node can append to a log without deleting the log.</p></div>
+<div><h3>Nodes and edges</h3><p>A node is a plain function <code>(state) -> partial update</code>. Edges are fixed (<code>A -> B</code>) or conditional (a router function returns the name of the next node). The special <code>START</code> and <code>END</code> nodes mark the entry and exit.</p></div>
+<div><h3>Super-steps</h3><p>LangGraph runs in discrete <b>super-steps</b>. In one step, every node that is ready runs (possibly in parallel), then the updates are merged with the reducers and the state is checkpointed. A cycle is just another set of steps, bounded by a <b>recursion limit</b> (25 super-steps by default).</p></div>
+<div><h3>Checkpointer and thread</h3><p>A checkpointer writes a snapshot of the state after each super-step, keyed by <b>thread_id</b> and a checkpoint id. It gives you resume after a crash, time travel (replay from an old checkpoint) and the state of a conversation across requests. The InMemory saver is for tests; production uses a database saver such as the Postgres or SQLite savers.</p></div>
+<div><h3>Interrupt and resume</h3><p>Calling <code>interrupt(payload)</code> in a node saves the state, stops the run and hands <code>payload</code> to the caller. Calling <code>graph.invoke(Command(resume=value), config)</code> restarts the <b>same node from its beginning</b> and returns <code>value</code> from the <code>interrupt()</code> call.</p></div>
+<div><h3>Store (long-term memory)</h3><p>A checkpoint belongs to one thread. A <b>store</b> is a key-value memory shared across threads, namespaced by user id. Use it for facts about a user (preferences, past cases) and use the checkpointer for the working state of one run.</p></div>
+</div>
+
+<figure class="dg" data-type="flow"><pre>
+START -> classify: intent
+classify -> approve: needs approval
+classify --> close: no approval needed
+approve -> END
+close -> END
+Checkpointer = saved after every step
+@hi approve
+</pre><figcaption>Figure. A conditional edge routes the run, and the checkpointer saves state at every step, including the pause at approve.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>A reducer runs on every node update. If two parallel branches write to the same key that has no reducer, LangGraph raises an error in that super-step, because it cannot decide which value wins. That is why fan-out branches that write lists use a reducer such as <code>operator.add</code>.</p>
+<p>The <b>Send</b> API lets a router start one node many times with different inputs (map-reduce). Each <code>Send("node", payload)</code> gets its own copy of the input, and a reducer collects the results. Use it when the number of parallel tasks is only known at runtime, such as one job per uploaded page.</p>
+<p><b>Streaming.</b> <code>stream_mode</code> chooses what you see while a run is going. <code>values</code> sends the full state after each step, <code>updates</code> sends only what each node changed, <code>messages</code> streams model tokens, and <code>custom</code> lets a node send its own progress events. For a chat UI, stream <code>messages</code>; for a debugger, stream <code>updates</code> so you can see which node ran and in what order.</p>
+<p><b>Time travel.</b> Each checkpoint has an id. You can read the state at an earlier checkpoint, fork a new run from it with different input, and compare the two. This is how you reproduce a bad answer: load the checkpoint before the bad node and run it again with a fix.</p>
+<p>A <b>subgraph</b> is a compiled graph used as a node. If its state keys match the parent, they share state. If not, wrap the call in a node that maps keys in and out. Keep subgraphs small so each can be tested alone.</p>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Define the state.</b> List every value the workflow needs, and give each list a reducer (<code>Annotated[list[str], operator.add]</code>). Keep it small: IDs and results, not whole documents.</li>
+<li><b>Write the nodes.</b> Each node reads the state, does one job (call the model, run a tool, check a rule) and returns only the keys it changed.</li>
+<li><b>Wire the edges.</b> Add fixed edges for steps that always follow, and a router function for branches. The router must return a node name that exists.</li>
+<li><b>Compile with a checkpointer.</b> <code>graph = builder.compile(checkpointer=saver)</code>. Without a checkpointer, interrupts and resume do not work.</li>
+<li><b>Run per thread.</b> Pass <code>{"configurable": {"thread_id": "..."}}</code> on every call. The same id gives the same conversation or case.</li>
+<li><b>Pause and resume.</b> When a node calls <code>interrupt()</code>, the call returns with <code>__interrupt__</code>. Show the payload to a person, then call <code>invoke(Command(resume=answer), config)</code>.</li>
+<li><b>Stream the output.</b> Use <code>stream_mode</code> with <code>updates</code> (per-node changes), <code>values</code> (full state) or <code>messages</code> (tokens) to show progress.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>A workflow with a reducer, a router, a human approval pause and a resume. It runs as written with LangGraph 0.6 (no model is needed, so it is safe to test).</p>
+<pre><code class="py">import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
+
+class State(TypedDict):
+    grievance: str
+    category: str
+    log: Annotated[list[str], operator.add]  # reducer: append
+
+def classify(state: State) -> dict:
+    cat = "water" if "water" in state["grievance"].lower() else "other"
+    return {"category": cat, "log": [f"classified as {cat}"]}
+
+def approve(state: State) -> dict:
+    answer = interrupt({"ask": "Send to the water department?"})
+    return {"log": [f"officer said {answer}"]}
+
+def route(state: State) -> str:
+    return "approve" if state["category"] == "water" else "close"
+
+def close(state: State) -> dict:
+    return {"log": ["closed without approval"]}
+
+builder = StateGraph(State)
+builder.add_node("classify", classify)
+builder.add_node("approve", approve)
+builder.add_node("close", close)
+builder.add_edge(START, "classify")
+builder.add_conditional_edges("classify", route, ["approve", "close"])
+builder.add_edge("approve", END)
+builder.add_edge("close", END)
+
+graph = builder.compile(checkpointer=InMemorySaver())
+config = {"configurable": {"thread_id": "grievance-42"}}
+
+result = graph.invoke({"grievance": "No water supply for 3 days", "log": []}, config)
+print("paused:", result["__interrupt__"][0].value)
+
+final = graph.invoke(Command(resume="yes"), config)
+print("category:", final["category"])
+print("log:", final["log"])</code></pre>
+<p>Output:</p>
+<pre><code class="txt">paused: {'ask': 'Send to the water department?'}
+category: water
+log: ['classified as water', 'officer said yes']</code></pre>
+<p>Commands people type:</p>
+<pre><code class="sh">pip install -U langgraph langgraph-checkpoint-postgres
+langgraph dev          # local dev server and Studio UI, reads langgraph.json
+pytest tests/ -q       # test nodes as plain functions with fake state</code></pre>
+<p>The <code>approve</code> node has no side effect before the <code>interrupt()</code> call. That matters: on resume, the whole node runs again from its first line, so any call that sends a message or writes a row must come <b>after</b> the interrupt, or be made idempotent.</p>
+
+<h2>In a real system</h2>
+<p>LangGraph is the <b>orchestration layer</b> inside one service. It sits between the API handler and the tools and models.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, WhatsApp webhook
+tier Service: API (FastAPI), LangGraph graph
+tier Tools: LLM API, Vector store, Speech to text, Ticketing system
+tier Data: Checkpoint DB (Postgres), Store (Postgres)
+Web app -> API (FastAPI): POST /cases/{id}/reply
+WhatsApp webhook -> API (FastAPI): inbound message
+API (FastAPI) -> LangGraph graph: invoke with thread_id
+LangGraph graph -> LLM API: classify, draft
+LangGraph graph -> Vector store: retrieve
+LangGraph graph -> Speech to text: transcribe
+LangGraph graph -> Checkpoint DB (Postgres): save per step
+LangGraph graph -> Store (Postgres): user memory
+@hi LangGraph graph
+</pre><figcaption>Figure. Simplified. The graph is one service, and the checkpoint database lets any API worker resume the same thread.</figcaption></figure>
+
+<ul>
+<li><b>Scaling:</b> API workers are stateless. Each request loads the checkpoint for its thread_id from Postgres, so a second worker can continue a case that paused on the first one. Keep the in-memory saver out of production.</li>
+<li><b>Failures:</b> if a worker dies mid-node, the last checkpoint is the restart point, so the failed node runs again. Make tool calls idempotent with an idempotency key (for example the case id plus step name).</li>
+<li><b>Timeouts:</b> a human approval can wait for days. Store the thread_id with the case in your own table, and resume from a webhook or a button, not from a waiting HTTP request.</li>
+<li><b>Monitoring:</b> trace each node (LangSmith or OpenTelemetry), record the step count against the recursion limit, and alert on runs that pause and never resume.</li>
+</ul>
+
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Item</th><th>Default or rule</th></tr></thead>
+<tbody>
+<tr><td>Recursion limit</td><td>25 super-steps per run (raise it on purpose, not by habit)</td></tr>
+<tr><td>Checkpoint</td><td>one per super-step, per thread</td></tr>
+<tr><td>Resume after interrupt</td><td>the node restarts from its first line</td></tr>
+<tr><td>Parallel writes</td><td>same key, no reducer: error in that step</td></tr>
+</tbody>
+</table>
+
+<div class="mine"><b>From my projects: PGRS</b> The grievance platform for the Government of Andhra Pradesh used a multi-input LangGraph pipeline for speech, image and document grievances: each input becomes text, then intent classification, translation and CLIP-based image verification run as nodes over shared state. In an interview, say why one graph was used instead of separate scripts: each step reads what earlier steps wrote. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Design it</h2>
+<p>The LLD view of a case workflow. Each node is a method on a small class, and the state is one typed dictionary.</p>
+<figure class="dg" data-type="class"><pre>
+class CaseState
+  + case_id: str
+  + category: str
+  + log: list
+interface Tool
+  + run(args): dict
+class CaseWorkflow
+  + build(tools: dict): CompiledGraph
+  - classify(state): dict
+  - approve(state): dict
+  - close(state): dict
+  - route(state): str
+CaseWorkflow ..> CaseState : reads
+CaseWorkflow --> Tool : uses
+</pre><figcaption>Figure. The workflow depends on a Tool interface, so tests can inject fakes.</figcaption></figure>
+<pre><code class="py">class CaseWorkflow:
+    def __init__(self, tools: dict[str, "Tool"], saver):
+        self.tools = tools
+        self.graph = self._build().compile(checkpointer=saver)
+
+    def _build(self) -> StateGraph:
+        b = StateGraph(CaseState)
+        b.add_node("classify", self._classify)
+        b.add_node("approve", self._approve)
+        b.add_node("close", self._close)
+        b.add_edge(START, "classify")
+        b.add_conditional_edges("classify", self._route, ["approve", "close"])
+        b.add_edge("approve", END)
+        b.add_edge("close", END)
+        return b
+
+    def run(self, case_id: str, text: str, thread: str) -> dict:
+        cfg = {"configurable": {"thread_id": thread}}
+        return self.graph.invoke({"case_id": case_id, "log": [], "category": "", "text": text}, cfg)</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Plain function calling loop</td><td>one model, a few tools, no pause</td><td>you write retries, resume and state yourself</td></tr>
+<tr><td>LangGraph</td><td>branches, loops, approval, resume after crash</td><td>a new concept (state, reducers) and a dependency</td></tr>
+<tr><td>Workflow engine (Temporal, Step Functions)</td><td>long business processes across many services</td><td>heavier to run; the LLM part is just one activity</td></tr>
+</tbody>
+</table>
+<p>Pick a plain loop for a short chat with one tool. Pick LangGraph when the run must pause, branch, or resume on another worker. Pick a workflow engine when the process spans many services and days, and call the LLM steps from it.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: state lost between requests.</b> The graph was compiled with <code>InMemorySaver</code>, or each request created a new thread_id. Fix: a Postgres saver, one thread_id stored with the case, and a test that resumes after a restart.</div>
+<div class="trap"><b>Pitfall: side effects repeat on resume.</b> An <code>interrupt()</code> sits after a call that sends an SMS. On resume the node restarts, so the SMS goes out twice. Fix: move the side effect after the interrupt, or guard it with an idempotency key stored in state.</div>
+<div class="trap"><b>Pitfall: parallel branches overwrite each other.</b> Two nodes write <code>results</code> in the same step with no reducer. Fix: use a reducer such as <code>operator.add</code>, or give each branch its own key.</div>
+<div class="trap"><b>Pitfall: interrupt without a checkpointer.</b> <code>interrupt()</code> needs a checkpointer to save the pause. Fix: compile with a saver, and always pass a thread_id.</div>
+<div class="trap"><b>Pitfall: infinite loops.</b> A retry edge with no exit hits the recursion limit (25 by default) and fails late. Fix: keep a retry counter in state and route to a failure node when it reaches a small number.</div>
+
+<div class="trap"><b>Pitfall: a new key with no reducer in a list-based flow.</b> A node adds a key that other nodes also append to, but the key was never given a reducer, so the last write silently wins and the earlier steps disappear from the log. Fix: give every list that several nodes write a reducer, and add a test that checks the log length after two nodes have run.</div>
+<div class="trap"><b>Pitfall: reading a key before the node that sets it.</b> A router reads a field that is only set on one branch, so on the other branch it is missing or empty and the route is wrong. Fix: set a default for every key in the first node or in the initial input, and have the router handle the default.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>LangGraph runs a graph of nodes over a shared state. Nodes return partial updates.</li>
+<li>Reducers decide how updates merge. Without one, a new value overwrites the old.</li>
+<li>Conditional edges route on the state. A router returns a node name.</li>
+<li>A checkpointer saves the state after each super-step, keyed by thread_id.</li>
+<li><code>interrupt()</code> pauses a run. Resume with <code>Command(resume=...)</code>. The node restarts from its first line.</li>
+<li>Send fans out work of unknown size. A store holds memory across threads.</li>
+<li>Production risks: in-memory saver, changing thread_id, side effects before an interrupt, parallel writes without reducers.</li>
+</ul></div>
+
+<details class="quiz"><summary>What does a reducer do, and why is it needed?</summary><p>It says how a node's update combines with the existing value of a key. Without one, the new value overwrites the old. <code>operator.add</code> or <code>add_messages</code> append instead, so logs and message lists are kept.</p></details>
+<details class="quiz"><summary>What is a super-step?</summary><p>One round of execution: all ready nodes run, their updates are merged with the reducers, and the state is checkpointed. Cycles are many super-steps, limited by the recursion limit.</p></details>
+<details class="quiz"><summary>What is the recursion limit?</summary><p>The maximum number of super-steps in one run, 25 by default. Hitting it usually means a loop with no exit. Raise it only after you know why the loop is needed.</p></details>
+<details class="quiz"><summary>What does a checkpointer give you?</summary><p>Persisted state after each step: resume after a crash, pause and resume for human input, time travel to an earlier checkpoint, and per-thread memory across requests.</p></details>
+<details class="quiz"><summary>How does interrupt() work?</summary><p>It saves the state, stops the run and returns the payload to the caller. Resume with <code>Command(resume=value)</code>; the node restarts from its beginning and <code>interrupt()</code> returns <code>value</code>.</p></details>
+<details class="quiz"><summary>Why must side effects come after an interrupt?</summary><p>Resume restarts the whole node. Anything before the interrupt call runs again, so an email or a payment before it is sent twice. Put side effects after the interrupt, or make them idempotent.</p></details>
+<details class="quiz"><summary>What is the difference between a checkpointer and a store?</summary><p>A checkpointer holds the working state of one thread, so it is scoped to one run or conversation. A store holds long-term memory shared across threads, usually namespaced by user id.</p></details>
+<details class="quiz"><summary>What does the Send API do?</summary><p>It lets a router start a node many times with different inputs, such as one job per page. The results are collected with a reducer. It suits fan-out whose size is known only at runtime.</p></details>
+<details class="quiz"><summary>When would you use a subgraph?</summary><p>When a set of steps is reusable or needs its own tests. A compiled graph is used as a node. Share state keys with the parent, or map keys in and out in a wrapper node.</p></details>
+<details class="quiz"><summary>When is LangGraph the wrong choice?</summary><p>For a short chat with one model and a few tools, a plain loop is simpler. For a process across many services that runs for days, use a workflow engine and call the model steps from it.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://github.com/langchain-ai/langgraph">LangGraph repository</a>, LangChain AI</li>
+<li><a href="https://docs.langchain.com/oss/python/langgraph/overview">LangGraph overview</a>, LangChain docs</li>
+<li><a href="https://docs.langchain.com/oss/python/langgraph/persistence">LangGraph persistence: checkpoints and threads</a>, LangChain docs</li>
+<li><a href="https://docs.langchain.com/oss/python/langgraph/interrupts">LangGraph interrupts: human in the loop</a>, LangChain docs</li>
+</ul>

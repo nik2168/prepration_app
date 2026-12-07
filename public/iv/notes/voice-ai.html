@@ -1,6 +1,229 @@
+<p class="key">Interviewers check three things: that you can name the parts of a voice agent loop (listen, understand, answer, speak) and what each one adds to the delay, that you can build a latency budget for one turn and say where to cut it, and that you can handle interruptions (barge-in) and silence (endpointing) correctly. Expect it as a design question ("design a voice agent for appointment booking") or a debugging question ("the agent talks over the caller, why?").</p>
+
 <h2>In one minute</h2>
-<p>Voice systems combine media capture, conversation state, response generation, playback, and recovery. Turn detection and interruptions affect perceived speed.</p>
-<div class="ex"><b>Example</b> An agent pauses playback when the caller interrupts, preserves conversation context, and passes a short summary to a human if transfer is needed.</div>
-<figure class="dg" data-type="flow"><pre>Caller audio -&gt; Turn detection and understanding -&gt; Response audio -&gt; Playback or handoff</pre><figcaption>How voice and multimodal pipelines works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Keeping old audio queued after a user interrupts.</div>
+<div class="easy"><b>In simple words</b> A voice agent is a receptionist on the phone. She listens until you stop talking, works out what you want, answers, and speaks. If you start talking while she is answering, she stops and listens. The whole cycle has to feel quick, because a long pause makes people think the line is dead. Every step takes some time, so the engineering is about adding up those times and cutting the biggest ones.</div>
+<div class="def"><b>Definition</b> A voice agent pipeline turns caller audio into text (speech-to-text, STT), sends the text to a language model that decides the reply, turns the reply into audio (text-to-speech, TTS), and streams that audio back, all in a loop that must keep the delay between the caller finishing a sentence and hearing a reply to about one second.</div>
+<ul>
+<li><b>Cascade:</b> separate STT, LLM and TTS services, each swappable. The most common design in production.</li>
+<li><b>Speech-to-speech:</b> one realtime model takes audio in and gives audio out. Lower delay in some cases, less control over each step.</li>
+<li><b>Latency budget:</b> add up the delay of each step, then cut the biggest one first. Users feel the time to first audio.</li>
+<li><b>Endpointing:</b> deciding that the caller has finished. Too short and you cut them off; too long and the agent feels slow.</li>
+<li><b>Barge-in:</b> the caller talks over the agent. The agent must stop speaking at once, drop the audio it has not played, and listen.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The cascade</h3><p>Audio goes to a <b>voice activity detector</b> (which finds speech in the audio), then a <b>streaming STT</b> that gives partial text as the caller speaks and a final text at the end, then the <b>LLM</b>, then <b>streaming TTS</b> that starts speaking the first sentence while the LLM writes the next one.</p></div>
+<div><h3>Time to first audio</h3><p>The number that matters most is the delay from the end of the caller's speech to the first audio the caller hears. Human conversation has short gaps between turns, on average about 200 milliseconds across languages, so anything much longer feels slow.</p></div>
+<div><h3>Endpointing</h3><p>The system must decide when the caller has stopped. Silence alone is a weak signal: people pause to think. Good systems combine silence length, the partial transcript (is the sentence finished?) and, in some cases, a small model that predicts the end of a turn.</p></div>
+<div><h3>Barge-in</h3><p>While the agent speaks, keep listening. When speech is detected, stop playback, cancel the pending TTS and LLM output, and treat the new speech as the next turn. Echo of the agent's own voice must be removed, or the agent will interrupt itself.</p></div>
+<div><h3>Telephony</h3><p>A phone call uses narrowband audio (8 kHz in the classic PSTN codec), often over SIP (the call-setup protocol) and a carrier such as Exotel in India. Browser calls use WebRTC with wider audio. The pipeline must convert between them.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Caller audio -> Voice activity detector: speech or silence
+Voice activity detector -> Streaming STT: audio frames
+Streaming STT -> Endpointing: partial and final text
+Endpointing -> LLM: end of turn
+LLM -> Streaming TTS: first sentence
+Streaming TTS -> Caller audio: first audio out
+Caller audio --> Voice activity detector: barge-in, stop playback
+@hi Endpointing
+</pre><figcaption>Figure. The loop closes on itself: the caller can interrupt at any point, and the agent must stop and listen again.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is one turn, from the caller's last word to the first word of the reply.</p>
+<ol class="steps">
+<li><b>Stream the audio in small frames.</b> Typically 20 to 30 milliseconds per frame, so the system reacts while the caller is still speaking.</li>
+<li><b>Detect speech.</b> A voice activity detector labels each frame as speech or silence. It should be a small, fast model that runs on the CPU.</li>
+<li><b>Transcribe as the caller speaks.</b> Streaming STT returns partial text. The partial text helps endpointing and lets the LLM start early on some systems.</li>
+<li><b>Decide the turn is over.</b> Silence of a few hundred milliseconds, plus a check that the partial sentence looks complete, ends the turn. The final transcript arrives.</li>
+<li><b>Ask the LLM, and stream its answer.</b> Keep the system prompt short and the conversation state small. Use the first complete sentence as soon as it appears.</li>
+<li><b>Speak the first sentence.</b> Streaming TTS starts playback on the first audio chunk while the LLM writes the rest.</li>
+<li><b>Watch for barge-in.</b> If speech is detected during playback, stop, cancel the pending output, and go back to step 1.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, Pipeline, STT, LLM, TTS
+@num
+Caller -> Pipeline: speech frames
+Pipeline -> STT: stream audio
+STT --> Pipeline: final transcript
+== 300 ms silence: turn ends ==
+Pipeline -> LLM: prompt with history
+LLM --> Pipeline: first sentence
+Pipeline -> TTS: speak sentence
+TTS --> Caller: first audio
+Caller -> Pipeline: speech during playback
+Pipeline -> TTS: cancel
+</pre><figcaption>Figure. The first audio reaches the caller before the LLM finishes. A caller who speaks during playback cancels the reply.</figcaption></figure>
+
+<h3>Going deeper: where the turn detector sits</h3>
+<p>Simple endpointing waits a fixed silence, for example 300 milliseconds. Short silences cut callers off mid-thought, and long ones add delay to every turn. Newer systems use a small model that reads the transcript and audio and predicts whether the turn is finished. Some also use semantic cues, such as a trailing number that means the caller is still giving a phone number. The interview answer is the trade-off: a fixed timer is easy to debug, a model is more accurate and harder to reason about.</p>
+
+<h2>Hands-on</h2>
+<h3>A latency budget for one turn</h3>
+<p>Write the budget down before you tune anything. These numbers are illustrative, to show the method.</p>
+<pre><code class="py"># Illustrative latency budget for one turn (milliseconds)
+budget = [
+    ("end-of-speech detection (endpointing)", 300),
+    ("final transcript from streaming STT", 150),
+    ("LLM time to first token", 400),
+    ("first sentence ready for TTS", 100),
+    ("TTS time to first audio", 150),
+    ("network and audio buffers", 100),
+]
+
+total = 0
+for step, ms in budget:
+    total += ms
+    print(f"{ms:>5} ms  {step:<40} running {total:>5} ms")
+print("target: under 1000 ms to first audio")
+print("within target:", total &lt;= 1000)</code></pre>
+<pre><code class="txt"> 300 ms  end-of-speech detection (endpointing)    running   300 ms
+ 150 ms  final transcript from streaming STT      running   450 ms
+ 400 ms  LLM time to first token                  running   850 ms
+ 100 ms  first sentence ready for TTS             running   950 ms
+ 150 ms  TTS time to first audio                  running  1100 ms
+ 100 ms  network and audio buffers                running  1200 ms
+target: under 1000 ms to first audio
+within target: False</code></pre>
+<p>This first draft is 200 ms over. The two biggest items are endpointing and LLM time to first token. The fixes are a shorter endpointing rule (with a completeness check), a smaller model or a shorter prompt for simple turns, and a provider region closer to the caller.</p>
+
+<h3>Endpointing and barge-in in a few lines</h3>
+<p>This simulates 20 ms frames. The agent speaks first, the caller interrupts at frame 5, and the turn ends after 300 ms of silence.</p>
+<pre><code class="py"># Each frame is 20 ms of audio: 'S' speech, '.' silence
+frames = "." * 5 + "SSSSSS" + "." * 9 + "SSSSS" + "." * 40
+END_SILENCE = 15          # 15 frames = 300 ms of silence ends the turn
+agent_speaking = True
+silence = 0
+for i, f in enumerate(frames):
+    if f == "S" and agent_speaking:
+        print(f"frame {i}: user speaks while agent talks -&gt; stop TTS, cancel LLM")
+        agent_speaking = False
+    silence = silence + 1 if f == "." else 0
+    if silence == END_SILENCE:
+        print(f"frame {i}: 300 ms of silence -&gt; end of user turn")
+        break</code></pre>
+<pre><code class="txt">frame 5: user speaks while agent talks -&gt; stop TTS, cancel LLM
+frame 39: 300 ms of silence -&gt; end of user turn</code></pre>
+<p>In a real system the same logic runs on live audio, and the cancel step must also flush the audio already sent to the phone line, or the caller hears a few extra words after interrupting.</p>
+
+<h3>Frameworks and the commands you run</h3>
+<pre><code class="sh"># Run a local voice agent pipeline built on Pipecat (open source)
+pip install pipecat-ai
+python bot.py            # starts the pipeline and a local transport
+
+# Check the number you care about: time to first audio per call
+grep "first_audio_ms" calls.log | awk -F= '{print $2}' | sort -n | tail -5</code></pre>
+<p>Pipecat and LiveKit Agents both model the pipeline as frames passed between processors, so the same design works with different STT, LLM and TTS vendors. Learn the concept, then the framework you will be asked about.</p>
+
+<h2>In a real system</h2>
+<p>The agent loop runs close to the caller, and the slow services (STT, LLM and TTS) can sit behind a stateful orchestrator that keeps the conversation and the call state.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Telephony: Caller phone = PSTN, Carrier = SIP trunk
+tier Media: Media server = audio frames, VAD
+tier Agent: Orchestrator = turn state, barge-in
+tier Services: STT = streaming, LLM = reasoning, TTS = streaming audio
+tier Data: Call store = state, transcripts, metrics
+Caller phone -> Carrier
+Carrier -> Media server: SIP and RTP
+Media server -> Orchestrator: frames and events
+Orchestrator -> STT: stream audio
+Orchestrator -> LLM: prompt
+Orchestrator -> TTS: text to speak
+Orchestrator --> Call store: state and metrics
+@hi Orchestrator
+</pre><figcaption>Simplified. The orchestrator is stateful, so each call's turn and barge-in state must live with it or in a store it can read back.</figcaption></figure>
+<p><b>How it scales.</b> Each call holds a connection and some state for minutes, so capacity is counted in concurrent calls, not requests per second. Run the orchestrator as a stateful service with calls pinned to an instance, and keep the transcript and turn state in a store so a crash can resume the call or hand it over to a person.</p>
+<p><b>How it fails.</b> A slow STT or LLM call makes long silences, which callers hang up on. A dropped socket can cut the call mid-sentence. A duplicate dial creates two calls to one person. Put timeouts on each service, a short spoken filler or a fallback message when a service is late, and idempotent call creation.</p>
+<p><b>How you monitor it.</b> Time to first audio, the endpointing delay, the barge-in rate, the word error rate on a sample of calls, call completion, hang-up in the first ten seconds, and handoff rate to a person.</p>
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Rough value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Human turn gap</td><td>About 200 ms on average</td><td>Replies longer than about a second feel slow</td></tr>
+<tr><td>Endpointing silence</td><td>Often a few hundred ms</td><td>Set per use case; the main delay knob</td></tr>
+<tr><td>Telephone audio</td><td>8 kHz narrowband</td><td>Lower quality than browser audio; STT must handle it</td></tr>
+<tr><td>Audio frame</td><td>20 to 30 ms</td><td>Sets how quickly barge-in is noticed</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The design is a small set of processors passing frames, plus a turn state machine that decides what the caller hears.</p>
+<figure class="dg" data-type="class"><pre>
+abstract Processor
+  + process(frame: Frame)
+class VoiceActivityDetector
+  + detect(audio: bytes): bool
+class STTService
+  + stream(audio: bytes): Transcript
+class LLMService
+  + reply(history: list): Stream
+class TTSService
+  + speak(text: str): AudioStream
+class TurnManager
+  - state: Listening or Speaking
+  + on_speech(frame)
+  + on_silence(ms: int)
+Processor <|-- VoiceActivityDetector
+Processor <|-- STTService
+Processor <|-- LLMService
+Processor <|-- TTSService
+TurnManager o-- Processor
+</pre><figcaption>Simplified. Vendors sit behind the processor interface, so STT, LLM and TTS can be swapped without changing the turn logic.</figcaption></figure>
+<p>The data model is the call record: call ID, carrier call ID, caller number (stored masked), turn list with start and end times, per-turn latency, the state reached (answered, handed off, dropped) and the transcript. Keep the audio only if the policy allows it.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Costs and limits</th></tr></thead>
+<tbody>
+<tr><td>Cascade (STT, LLM, TTS)</td><td>You need control, logging and Indian-language choice</td><td>More hops, so more delay to tune</td></tr>
+<tr><td>Speech-to-speech model</td><td>Low delay and natural turn-taking matter most</td><td>Less control per step; harder to inspect and log</td></tr>
+<tr><td>Fixed endpointing timer</td><td>Simple, predictable calls</td><td>Cuts callers off or waits too long</td></tr>
+<tr><td>Model-based turn detection</td><td>Callers pause mid-sentence often</td><td>More to build and debug</td></tr>
+</tbody>
+</table>
+<p>For a product that must log every word and switch languages, a cascade is the usual choice. Start with a fixed endpointing timer and a measured latency budget, then add a turn model only if the logs show mid-sentence cut-offs.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: the agent interrupts itself.</b> Its own voice comes back through the caller's line and is heard as speech. Use echo cancellation, and mute the input briefly after the agent starts speaking.</div>
+<div class="trap"><b>Pitfall: barge-in plays old audio.</b> The TTS audio already sent to the carrier keeps playing after the caller interrupts. Flush the outbound buffer on barge-in.</div>
+<div class="trap"><b>Pitfall: waiting for the full LLM answer.</b> The caller hears nothing for seconds. Speak the first complete sentence as soon as it exists.</div>
+<div class="trap"><b>Pitfall: one long timeout for everything.</b> A slow service leaves a long silence. Give each service its own short timeout and a spoken fallback.</div>
+<div class="trap"><b>Pitfall: testing only on clean audio.</b> Phone audio is narrowband and noisy, and accents and code-mixed speech (Hindi or Telugu mixed with English) lower accuracy. Test with real call recordings.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> VoiceLens is a multilingual AI voice agent platform for businesses. I built the agent builder, with in-browser test calls, and the live handoff from the AI agent to a person over Exotel. I also added voicemail detection in code and fixed call reliability issues such as early hang-ups, dropped sockets and duplicate dials. The stack used Pipecat, Gemini Live and Sarvam, with Exotel for telephony. In an interview, say that the handoff and call reliability were the hard parts, and explain one of the reliability fixes in detail. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which parts of VoiceLens were the STT, the LLM and the TTS, and what was the delay per turn? If you measured time to first audio, have the numbers and how you measured them. If you did not, say what you would measure first.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A voice agent is a loop: detect speech, transcribe, decide, answer and speak, with barge-in at any point.</li>
+<li>Time to first audio is the number callers feel. Human turn gaps are about 200 ms, so aim for about one second.</li>
+<li>Build a latency budget step by step, and cut the largest step first.</li>
+<li>Stream everything: audio in, transcript, LLM tokens, and TTS audio. Speak the first sentence early.</li>
+<li>Endpointing decides when the caller has finished; a fixed silence timer is simple, a turn model is more accurate.</li>
+<li>Barge-in means stopping playback, flushing queued audio, cancelling the LLM and listening again.</li>
+<li>Cascade (STT, LLM, TTS) gives control and logs; speech-to-speech gives lower delay but less control.</li>
+<li>Telephony uses narrowband audio over SIP and carriers such as Exotel, so test with real call audio.</li>
+<li>Give each service its own short timeout and a spoken fallback, so silence never runs long.</li>
+<li>Monitor time to first audio, barge-in rate, hang-ups in the first ten seconds and handoff rate.</li>
+</ul></div>
+<details class="quiz"><summary>What are the four steps of a voice agent turn?</summary><p>Listen (speech detection and streaming transcription), decide (endpointing and the LLM reply), answer (stream the LLM output), and speak (streaming TTS back to the caller).</p></details>
+<details class="quiz"><summary>What is time to first audio, and why is it the key metric?</summary><p>The delay from the end of the caller's speech to the first audio they hear. It is what the caller feels, and a long gap makes the agent seem slow or dead.</p></details>
+<details class="quiz"><summary>What is the average gap between turns in human conversation?</summary><p>About 200 milliseconds across the languages studied by Stivers and colleagues in 2009, so replies much longer than that feel slow.</p></details>
+<details class="quiz"><summary>What is endpointing?</summary><p>Deciding that the caller has finished speaking. It is usually based on a silence timer and, in better systems, on whether the transcript looks like a complete sentence.</p></details>
+<details class="quiz"><summary>What is barge-in, and what must the system do?</summary><p>The caller speaks while the agent is talking. The system must stop playback, flush queued audio, cancel the pending LLM and TTS output, and treat the new speech as the next turn.</p></details>
+<details class="quiz"><summary>Why can the agent interrupt itself?</summary><p>Its own audio returns through the caller's line and is heard as speech. Echo cancellation and a short input mute after the agent starts speaking prevent it.</p></details>
+<details class="quiz"><summary>What is the difference between a cascade and a speech-to-speech pipeline?</summary><p>A cascade uses separate STT, LLM and TTS services, so each step can be logged and swapped. A speech-to-speech model takes audio in and returns audio out in one model, which can have lower delay but less control.</p></details>
+<details class="quiz"><summary>Why does narrowband telephone audio matter for STT?</summary><p>Phone calls use 8 kHz audio, which carries less detail than wideband audio. Recognition accuracy drops, so test the STT on real call recordings.</p></details>
+<details class="quiz"><summary>What is a voice activity detector?</summary><p>A small, fast model that labels each short audio frame as speech or silence. It tells the pipeline when speech starts and helps endpointing and barge-in.</p></details>
+<details class="quiz"><summary>Which latency items would you cut first from a budget that is 200 ms over?</summary><p>The largest ones: the endpointing silence (with a completeness check), and LLM time to first token by using a smaller model or a shorter prompt for simple turns.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.pnas.org/doi/10.1073/pnas.0903616106">Universals and cultural variation in turn-taking in conversation</a>, Stivers et al., PNAS 2009</li>
+<li><a href="https://docs.pipecat.ai/">Pipecat documentation</a>, open-source voice agent framework</li>
+<li><a href="https://docs.livekit.io/agents/">LiveKit Agents documentation</a></li>
+<li><a href="https://ai.google.dev/gemini-api/docs/live">Live API</a>, Gemini API documentation</li>
+<li><a href="https://platform.openai.com/docs/guides/realtime">Realtime API guide</a>, OpenAI documentation</li>
+<li><a href="https://github.com/snakers4/silero-vad">Silero VAD</a>, voice activity detector</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc3261">RFC 3261: SIP, Session Initiation Protocol</a>, IETF</li>
+</ul>

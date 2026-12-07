@@ -1,0 +1,289 @@
+<p class="key">Interviewers check that you can walk through what happens when a user types a URL (DNS, then TCP, then TLS, then HTTP), that you know what TCP guarantees and what it costs, and that you can say when UDP is the right choice and what you must build yourself on top of it. Expect "why is DNS over UDP but zone transfers over TCP?" as a follow-up.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of sending a parcel across the country. DNS is the directory that tells you which address to send it to. TCP is a registered parcel service: it confirms each piece arrived, puts them back in order, and slows down if the road is crowded, but it first needs a handshake call to set the delivery up. UDP is a postcard: you drop it in the box, it may or may not arrive, and it arrives with no set-up call. Both are useful, depending on whether a lost piece matters more than a delay.</div>
+<div class="def"><b>Definition</b> The <b>Domain Name System (DNS)</b> maps names such as <code>example.com</code> to records such as IP addresses. <b>TCP</b> (Transmission Control Protocol) gives a reliable, ordered byte stream between two ports after a three-way handshake. <b>UDP</b> (User Datagram Protocol) sends independent datagrams with a checksum and no delivery guarantee, ordering or connection.</div>
+<ul>
+<li><b>DNS</b> is mostly UDP on port 53. It falls back to TCP port 53 when a reply is too big, and for zone transfers.</li>
+<li><b>TCP</b> gives reliability, ordering, flow control and congestion control. It costs one round trip to connect before any data moves.</li>
+<li><b>UDP</b> has an 8-byte header and no connection set-up. The application must handle loss, order and retries itself.</li>
+<li><b>Ports</b> (0 to 65535) with an IP address form a socket. A connection is identified by the four values: source IP, source port, destination IP, destination port.</li>
+<li><b>Used for:</b> TCP for web (via HTTP), email and databases; UDP for DNS lookups, video calls, games, and QUIC (which powers HTTP/3).</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Names are a hierarchy</h3><p>DNS names are read right to left: the root (<code>.</code>), the top-level domain (<code>com</code>), then the domain (<code>example</code>), then the host (<code>www</code>). Each level is run by an authority that knows where to find the next one.</p></div>
+<div><h3>Caching with TTL</h3><p>Every DNS answer carries a <b>TTL</b> (time to live) in seconds. Resolvers and browsers keep the answer until it expires. Lower TTLs mean faster failover and more load on the DNS servers.</p></div>
+<div><h3>Reliability, built on TCP</h3><p>TCP numbers each byte. The receiver acknowledges what it got, and the sender resends anything not acknowledged. Out-of-order packets are put back in order before the application sees them.</p></div>
+<div><h3>Flow and congestion</h3><p><b>Flow control</b> stops a fast sender from overwhelming a slow receiver (the receive window). <b>Congestion control</b> stops the sender from overwhelming the network: it starts slow and grows its window until packets are lost.</p></div>
+<div><h3>Datagrams</h3><p>UDP keeps message boundaries: one send is one receive, or the packet is lost whole. That suits request and reply traffic and real-time media, where a late packet is worth less than a lost-then-resent one.</p></div>
+</div>
+<figure class="dg" data-type="seq"><pre>
+participants: Browser, Resolver, Root and TLD, Authoritative DNS
+@num
+Browser -> Resolver: A record for www.example.com?
+Resolver -> Root and TLD: who handles .com?
+Root and TLD --> Resolver: ask the example.com name servers
+Resolver -> Authoritative DNS: A record for www.example.com?
+Authoritative DNS --> Resolver: 104.20.23.154, TTL 300
+Resolver --> Browser: 104.20.23.154 (cached for 300 s)
+note Browser, Resolver: a later lookup within 300 s needs no network
+</pre><figcaption>Figure. A cold DNS lookup walks down the hierarchy; the answer is then cached at each level for its TTL.</figcaption></figure>
+<p>Once the browser has an IP address, TCP takes over. The figure below shows the three-way handshake, which every TCP connection starts with.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Server
+@num
+Client -> Server: SYN, seq = x
+Server --> Client: SYN-ACK, seq = y, ack = x+1
+Client -> Server: ACK, ack = y+1
+== connection open: data can flow ==
+Client -> Server: GET / (bytes x+1 to x+100)
+Server --> Client: ACK up to x+101
+</pre><figcaption>Figure. SYN and SYN-ACK exchange the starting sequence numbers, and the third packet confirms them. That is one round trip before the first data byte.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens when a user types <code>https://www.example.com/cart</code> into a browser, step by step, and what each step costs:</p>
+<ol class="steps">
+<li><b>Check the cache.</b> The browser, the operating system and the router-level resolver each check their caches first. A warm cache costs almost nothing.</li>
+<li><b>Ask a recursive resolver.</b> The ISP or public resolver (for example 8.8.8.8) walks the DNS hierarchy if it has no cached answer. Most queries go out as a single UDP packet to port 53.</li>
+<li><b>Connect with TCP.</b> The client opens a socket to the IP address on port 443. The three-way handshake takes one round trip. If IPv4 and IPv6 both work, <b>Happy Eyeballs</b> (RFC 8305) tries both and keeps the faster one.</li>
+<li><b>Set up TLS.</b> The TLS 1.3 handshake takes one more round trip (see the HTTP page for the detail).</li>
+<li><b>Send the request.</b> HTTP/1.1, HTTP/2 or HTTP/3 carries the request. TCP delivers its bytes in order; if one packet is lost, the receiver waits for it and the sender resends.</li>
+<li><b>Close or reuse.</b> The connection stays open for keep-alive. When it closes, the side that closes first enters TIME_WAIT for about a minute (on Linux, 60 seconds) so late packets are not mistaken for a new connection.</li>
+</ol>
+
+<h3>Going deeper: how TCP recovers from loss</h3>
+<p>TCP detects loss in two ways. A <b>timeout</b> (RTO) is the slow, safe signal. <b>Duplicate ACKs</b> are faster: when three acknowledgements repeat the same number, the sender assumes the next packet was lost and resends it without waiting (fast retransmit). Congestion control then halves the window, so the sender slows down. Modern Linux uses CUBIC by default; QUIC implements its own loss recovery in user space.</p>
+<p>The <b>initial congestion window</b> is 10 segments (RFC 6928), about 14 KB on a 1,500-byte Ethernet link. A page that needs more data than that waits for several round trips while the window grows. This is why small responses and fewer connections matter.</p>
+
+<h2>Hands-on</h2>
+<h3>Ask DNS directly with dig</h3>
+<pre><code class="sh"># Records for a name (the value after IN is the record type)
+dig example.com NS +short
+dig example.com SOA +short
+dig gmail.com MX +short
+
+# Show the TTL, which counts down while your resolver caches it
+dig example.com A +noall +answer +ttl
+
+# Ask a specific resolver, and force TCP instead of UDP
+dig @8.8.8.8 example.com A +short
+dig +tcp example.com A +short</code></pre>
+<pre><code class="txt">hera.ns.cloudflare.com.
+elliott.ns.cloudflare.com.
+elliott.ns.cloudflare.com. dns.cloudflare.com. 2421050422 10000 2400 604800 1800
+20 alt2.gmail-smtp-in.l.google.com.
+10 alt1.gmail-smtp-in.l.google.com.
+5 gmail-smtp-in.l.google.com.
+example.com.		251	IN	A	172.66.147.243
+example.com.		76	IN	A	104.20.23.154     (same query, a few seconds later)
+104.20.23.154
+172.66.147.243
+172.66.147.243
+104.20.23.154</code></pre>
+<p>The MX records show priority numbers: the lowest number (5) is tried first, and the others are backups. The TTL dropped from 251 to 76 between two queries: that is the resolver counting down a cached answer, not a new lookup. The SOA line holds the zone's serial and timing values.</p>
+
+<h3>Build a DNS query by hand</h3>
+<p>A DNS message is a 12-byte header followed by the question. This code builds the query for <code>example.com</code> without touching the network.</p>
+<pre><code class="py">import struct
+
+def build_query(name: str) -> bytes:
+    # Header: id, flags (recursion desired), 1 question, 0 other records
+    header = struct.pack("&gt;HHHHHH", 0x1234, 0x0100, 1, 0, 0, 0)
+    # Name as length-prefixed labels, ended by a zero byte
+    qname = b"".join(bytes([len(p)]) + p.encode()
+                     for p in name.split(".")) + b"\x00"
+    # Type 1 = A (IPv4 address), class 1 = IN (internet)
+    return header + qname + struct.pack("&gt;HH", 1, 1)
+
+query = build_query("example.com")
+print("query bytes:", len(query))
+print("header hex:", query[:12].hex())</code></pre>
+<pre><code class="txt">query bytes: 29
+header hex: 123401000001000000000000</code></pre>
+<p>29 bytes is far below the 512-byte limit of classic DNS over UDP, which is why most answers fit in one packet. Larger answers set the TRUNCATED flag, and the client retries over TCP (the <code>dig +tcp</code> case above).</p>
+
+<h3>A TCP and UDP echo in Python</h3>
+<p>Both sockets run on localhost, so the output is the same on any machine.</p>
+<pre><code class="py">import socket
+import threading
+
+# UDP: one datagram in, one datagram out, no connection
+udp_srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+udp_srv.bind(("127.0.0.1", 0))           # port 0 = any free port
+udp_port = udp_srv.getsockname()[1]
+
+def udp_echo():
+    data, addr = udp_srv.recvfrom(1024)
+    udp_srv.sendto(b"echo:" + data, addr)
+
+threading.Thread(target=udp_echo, daemon=True).start()
+cli = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+cli.settimeout(2)
+cli.sendto(b"ping", ("127.0.0.1", udp_port))
+reply, _ = cli.recvfrom(1024)
+print("UDP reply:", reply)
+
+# TCP: a byte stream; connect() does the three-way handshake
+tcp_srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+tcp_srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+tcp_srv.bind(("127.0.0.1", 0))
+tcp_srv.listen()
+tcp_port = tcp_srv.getsockname()[1]
+
+def tcp_echo():
+    conn, _ = tcp_srv.accept()
+    with conn:
+        conn.sendall(conn.recv(1024).upper())
+
+threading.Thread(target=tcp_echo, daemon=True).start()
+c = socket.create_connection(("127.0.0.1", tcp_port), timeout=2)
+c.sendall(b"hello tcp")
+print("TCP reply:", c.recv(1024))
+c.close()</code></pre>
+<pre><code class="txt">UDP reply: b'echo:ping'
+TCP reply: b'HELLO TCP'</code></pre>
+<p>The UDP side has no connect step, so the server learns the client's address from the packet itself. The TCP side needs <code>accept()</code> on the server and <code>create_connection()</code> on the client; the handshake happens inside <code>create_connection()</code>.</p>
+
+<h3>See the connections your machine holds</h3>
+<pre><code class="sh"># macOS: TCP sockets and their states
+netstat -an -p tcp | head
+
+# Linux: the same, with the process that owns each socket
+ss -tanp state established
+
+# Quick reachability check for a TCP port
+nc -vz example.com 443</code></pre>
+<pre><code class="txt">Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)
+tcp6       0      0  2401:4900:5d1d:9.57842 2606:4700:4700::.53    FIN_WAIT_1
+tcp6       0     31  2401:4900:5d1d:9.57841 2606:4700:91b2:7.443   FIN_WAIT_1</code></pre>
+<p>The state column matters in incidents. Thousands of <b>TIME_WAIT</b> sockets on a server usually mean many short connections are being opened and closed; <b>CLOSE_WAIT</b> piling up means your application forgot to close sockets it has finished with.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Naming: DNS provider, Public resolver
+tier Edge: Load balancer, CDN
+tier Services: API pods, Worker
+tier Data: PostgreSQL, Redis
+Browser -> DNS provider: A record lookup (UDP 53)
+Mobile app -> Public resolver: lookup (UDP 53)
+Browser -> Load balancer: TCP and TLS (443)
+Load balancer -> API pods: TCP (pooled)
+API pods -> PostgreSQL: TCP (pooled)
+Worker -> Redis: TCP
+@hi Load balancer
+</pre><figcaption>Simplified. Every arrow here is a TCP or UDP connection with its own handshake or lookup cost; pools exist to avoid paying those costs per request.</figcaption></figure>
+<p><b>How it scales.</b> Keep connections pooled between services, so the TCP and TLS set-up happens once per connection and not once per request. Run several load balancers behind DNS records, and let clients retry other addresses when one fails. For UDP services, spread load by source address, since there is no connection to keep sticky.</p>
+<p><b>How it fails.</b> A bad DNS change sends traffic to the wrong place for as long as the old TTL, so lower the TTL before a planned move. A SYN flood fills the server's half-open connection queue. A slow dependency leaves connections open and drains the pool. A UDP packet dropped by a firewall means the DNS lookup retries after a timeout, adding seconds of delay.</p>
+<p><b>How you monitor it.</b> Track DNS lookup time and failures, TCP connect time, retransmission rate (a rising rate means loss or congestion), the number of sockets in each TCP state, and the connection pool's wait time.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>UDP header</td><td>8 bytes</td><td>TCP header is at least 20</td></tr>
+<tr><td>Ethernet MTU</td><td>1,500 bytes</td><td>TCP MSS about 1,460 bytes</td></tr>
+<tr><td>Classic DNS over UDP</td><td>512 bytes</td><td>larger answers use EDNS0 or TCP</td></tr>
+<tr><td>TIME_WAIT (Linux)</td><td>60 s</td><td>twice the maximum segment lifetime</td></tr>
+<tr><td>Initial congestion window</td><td>10 segments</td><td>RFC 6928</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>TCP connect + first byte</span> ≈ <b>1 RTT</b> (handshake) + <b>1 RTT</b> (request and response)</p>
+<p class="eq"><span>Max TCP throughput</span> ≈ <b>window ÷ RTT</b>, so 64 KB ÷ 0.2 s ≈ 2.6 Mbit/s without window scaling</p>
+
+<h2>Design it</h2>
+<p>Designing at this layer means designing the client's connection behaviour: how long it waits, how many connections it keeps, and what it does when a name stops resolving. The class view below is for an outbound client that talks to a partner service.</p>
+<figure class="dg" data-type="class"><pre>
+class ResolverCache
+  - ttl_floor: 30 s
+class ConnectionPool
+  - max_size: 50
+  - idle_timeout: 60 s
+class TcpSocket
+  + connect(host, port, timeout)
+  + send(bytes)
+ConnectionPool o-- TcpSocket
+ConnectionPool --> ResolverCache : uses
+</pre><figcaption>Figure. The pool keeps sockets; the resolver cache spares a lookup on each new connection; each socket has a connect timeout.</figcaption></figure>
+<pre><code class="py">import socket
+import time
+
+class Pool:
+    def __init__(self, host, port, max_size=50, idle_s=60):
+        self.addr = (host, port)
+        self.max_size = max_size
+        self.idle_s = idle_s
+        self.free = []                    # (socket, last_used)
+
+    def get(self, connect_timeout=2.0):
+        now = time.monotonic()
+        while self.free:
+            sock, used = self.free.pop()
+            if now - used &lt; self.idle_s:  # still fresh
+                return sock
+            sock.close()                  # too old: let it go
+        return socket.create_connection(self.addr,
+                                        timeout=connect_timeout)
+
+    def put(self, sock):
+        if len(self.free) &lt; self.max_size:
+            self.free.append((sock, time.monotonic()))
+        else:
+            sock.close()</code></pre>
+<p>The two timeouts do different jobs. <code>connect_timeout</code> bounds the handshake; the socket's read timeout bounds each wait for data. Without either, one dead peer can hold a worker forever.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>TCP</td><td>Every byte must arrive in order (web, email, database)</td><td>Handshake; head-of-line stall on loss; more state</td></tr>
+<tr><td>UDP</td><td>Late data is worthless (calls, games) or request-reply is tiny (DNS)</td><td>You build reliability, ordering and congestion control yourself</td></tr>
+<tr><td>DNS over UDP</td><td>Default, one packet each way, fast</td><td>No integrity or privacy; falls back on large answers</td></tr>
+<tr><td>DNS over TLS or HTTPS</td><td>Privacy from the network path (DoT, RFC 7858; DoH, RFC 8484)</td><td>Extra handshake cost; the resolver still sees the name</td></tr>
+</tbody>
+</table>
+<p>To pick a transport, ask what a lost packet costs. If a lost packet means a stale or broken experience, use TCP. If the next packet is already more useful than the lost one, use UDP and build the minimum you need: sequence numbers, a timeout and a retry. Most teams do not write their own transport; they use TCP, or QUIC through HTTP/3.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: "TCP is slow, so use UDP."</b> TCP's delay comes mostly from round trips and loss recovery, and UDP does not remove either: you still need reliability for anything important. Measure the round trips before you switch.</div>
+<div class="trap"><b>Pitfall: DNS changes take effect instantly.</b> Resolvers and browsers keep answers for the old TTL. Lower the TTL a day before a planned migration, then raise it again after.</div>
+<div class="trap"><b>Pitfall: no timeouts on connect.</b> A blackholed address can hang a connect for a long time. Set a connect timeout, and rely on a second address (Happy Eyeballs) when one fails.</div>
+<div class="trap"><b>Pitfall: many TIME_WAIT sockets treated as a bug.</b> TIME_WAIT is normal and protects against late packets. The real risk is running out of ports on a client that opens connections in a loop. Reuse connections instead.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> The voice pipeline had early hang-ups, dropped sockets and duplicate dials, and I fixed those reliability issues. That is a TCP and connection-lifecycle problem: a dropped socket means the peer disappeared without a clean close, so the fix is detecting dead connections quickly and not dialling twice when a retry is ambiguous. Interview answer: I separated "the network dropped" from "the application decided to stop", and made the retry safe. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which socket state did the dropped connections sit in, and what timeout detected them? Have the exact setting from the code ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>DNS maps names to records through a hierarchy; every answer has a TTL that controls caching.</li>
+<li>DNS is mostly one UDP packet each way on port 53; it falls back to TCP for large answers.</li>
+<li>TCP gives reliability, ordering, flow control and congestion control, and costs one round trip to connect.</li>
+<li>UDP is a datagram service with no connection and no guarantees; the application builds what it needs.</li>
+<li>Loss is detected by timeouts and duplicate ACKs; congestion control slows the sender after loss.</li>
+<li>Pool connections, set connect and read timeouts, and read TIME_WAIT and CLOSE_WAIT counts as signals.</li>
+</ul></div>
+<details class="quiz"><summary>What does a DNS TTL control?</summary><p>How long a resolver or client may keep an answer before asking again. It trades freshness (low TTL) against load and lookup latency (high TTL).</p></details>
+<details class="quiz"><summary>Why is DNS mostly UDP?</summary><p>A query and its answer usually fit in one small packet, so UDP needs no handshake and is fast. TCP is used when the answer is too large or for zone transfers.</p></details>
+<details class="quiz"><summary>What are the three steps of the TCP handshake?</summary><p>SYN from the client, SYN-ACK from the server, then ACK from the client. Each side picks a starting sequence number, and the connection is open after the third packet.</p></details>
+<details class="quiz"><summary>What does TCP guarantee that UDP does not?</summary><p>Reliable delivery (lost bytes are resent), in-order delivery, flow control and congestion control. UDP delivers datagrams with a checksum but no such guarantees.</p></details>
+<details class="quiz"><summary>What is flow control, and how does it differ from congestion control?</summary><p>Flow control protects the receiver with a window it advertises. Congestion control protects the network, by slowing the sender when packets are lost or delayed.</p></details>
+<details class="quiz"><summary>What is TIME_WAIT for?</summary><p>After the side that closes first finishes, it waits about twice the maximum segment lifetime (60 s on Linux) so that late packets from the old connection are not mistaken for a new one.</p></details>
+<details class="quiz"><summary>What is Happy Eyeballs?</summary><p>A method (RFC 8305) for dual-stack clients: start IPv6 and, after a short delay, IPv4, then use whichever connects first. It hides a broken IPv6 path from the user.</p></details>
+<details class="quiz"><summary>Why does a UDP server need to handle loss and ordering itself?</summary><p>UDP has no retransmission, sequence numbers or ordering. Any reliability (such as QUIC or a game's acknowledgement scheme) must be added by the application.</p></details>
+<details class="quiz"><summary>What does a large number of CLOSE_WAIT sockets indicate?</summary><p>The remote side closed its end, but the local application has not called close() on its socket. Usually a resource leak in the application code.</p></details>
+<details class="quiz"><summary>Why set a connect timeout on outbound calls?</summary><p>A packet to a dead or filtered address gets no reply, so connect can hang for a long time. A timeout bounds the wait and lets the code try another address or fail fast.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc1034">RFC 1034: Domain Names, Concepts and Facilities</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc1035">RFC 1035: Domain Names, Implementation and Specification</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293: Transmission Control Protocol (TCP)</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc768">RFC 768: User Datagram Protocol</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6928">RFC 6928: Increasing TCP's Initial Window</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc7858">RFC 7858: DNS over TLS</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8484">RFC 8484: DNS Queries over HTTPS (DoH)</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8305">RFC 8305: Happy Eyeballs Version 2</a>, IETF</li>
+<li><a href="https://docs.python.org/3/library/socket.html">socket: Low-level networking interface</a>, Python docs</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/dns-prefetch">DNS lookup and prefetching</a>, MDN Web Docs</li>
+</ul>

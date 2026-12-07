@@ -1,0 +1,200 @@
+<p class="key">Interviewers check three things: that you understand the real-time media path and what makes a phone conversation feel natural (latency, interruption, silence), that you can run thousands of calls at once with rules for who gets called and when, and that you know how a call moves safely from the AI to a person. Expect "design a voice agent platform that handles thousands of concurrent calls" and follow-ups on latency and on what happens when the call drops.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A good phone agent behaves like a receptionist who listens, thinks and answers without long pauses, and who stops talking the moment you start. Behind the voice are three parts: a converter that turns speech into text, a language model that decides what to say, and a converter that turns the reply back into speech. The platform's job is to keep all of that fast for thousands of calls at once, decide which numbers to call and when, and pass the call to a human when the AI should not handle it.</div>
+<div class="def"><b>Definition</b> A voice agent platform runs real-time, two-way audio conversations over telephony (PSTN, SIP) or the web (WebRTC). It streams caller audio to speech-to-text (STT), sends the text to a language model, streams the reply to text-to-speech (TTS), and plays the audio back, while handling interruptions, scheduling outbound calls, and handing over to a person.</div>
+<ul>
+<li><b>Latency is the product.</b> Aim for about one second from the caller finishing a sentence to hearing the first word of the reply. Measure it per turn.</li>
+<li><b>Stream everything:</b> audio in, text tokens, and audio out, so each stage starts before the previous one finishes.</li>
+<li><b>Handle barge-in:</b> when the caller speaks over the agent, stop the speech at once and listen.</li>
+<li><b>Schedule with rules:</b> calling windows, holidays, daily caps per number, minimum gaps between calls, and a dry run before anything dials.</li>
+<li><b>Hand off safely:</b> pass the call to a person with a summary, and detect voicemail before playing a pitch.</li>
+</ul>
+
+<h2>Requirements</h2>
+<div class="cards">
+<div><h3>Functional</h3><p>Operators build an agent: a script, a voice and knowledge documents. The platform places outbound calls from a contact list and takes inbound calls. It records outcomes, supports a live handoff to a person, and detects voicemail. Multiple Indian languages where the speech models support them.</p></div>
+<div><h3>Non-functional</h3><p>Time to first audio about one second at p50. Thousands of concurrent calls. No call dropped silently; a socket or service failure ends in a retry or a clean handoff. No duplicate dials. Consent and calling-hour rules enforced in code, not left to operators.</p></div>
+<div><h3>Out of scope</h3><p>The telephony carrier's internals, the agent's business logic, CRM integration details, and speech model training.</p></div>
+</div>
+
+<h2>Estimates</h2>
+<p>Assume 2,000 calls active at the same time, each lasting about 3 minutes on average.</p>
+<p class="eq"><span>Calls per minute</span> = <span>2,000 concurrent</span> ÷ <span>3 min</span> = <b>about 667 calls starting per minute</b>, or <b>about 11 per second</b> (Little's law: concurrency = rate × time)</p>
+<p class="eq"><span>Audio per call</span> = <span>64 kbps</span> (G.711, 8,000 samples/s × 8 bits) × <span>2 directions</span> = <b>128 kbps</b></p>
+<p class="eq"><span>2,000 calls</span> × <span>128 kbps</span> = <b>256 Mbps</b> of media across the platform at peak</p>
+<p class="eq"><span>2,000 sessions</span> ÷ <span>200 sessions per worker (assumed)</span> = <b>10 media workers</b>, before headroom; plan for 20</p>
+<p>The numbers are modest. What makes voice hard is per-turn latency and the number of stateful connections, not raw bandwidth.</p>
+
+<h2>API</h2>
+<pre><code class="json">POST /v1/agents                 create agent: script, voice, language, documents
+POST /v1/campaigns/{id}/start   queue calls from a contact list (dry run first)
+POST /v1/campaigns/{id}/dry-run returns the planned dials, no calls placed
+
+WebSocket /v1/calls/{id}/media  audio frames in and out, control events
+event: call.answered | voicemail.detected | caller.barge_in | handoff.requested
+event: call.ended { outcome: "booked", duration_s: 182 }</code></pre>
+<ul>
+<li>The media path is a WebSocket or a SIP/RTP leg; the control path is plain HTTP and events.</li>
+<li>Every outbound dial carries an attempt key (contact id plus campaign plus date), so a retry cannot dial twice.</li>
+<li>Campaign start is refused if the dry run has not been reviewed for the current rules.</li>
+</ul>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Table</th><th>Key columns</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>agents</td><td>id, script_version, voice, language, knowledge_ids</td><td>Version the script; a live call keeps its version</td></tr>
+<tr><td>contacts</td><td>id, phone_hash, timezone, consent_status, do_not_call</td><td>Store the number encrypted; index a hash for lookup</td></tr>
+<tr><td>attempts</td><td>attempt_key (unique), contact_id, campaign_id, scheduled_at, state, outcome</td><td>The unique key prevents duplicate dials</td></tr>
+<tr><td>calls</td><td>id, attempt_id, started_at, ended_at, sip_call_id, recording_url, transcript</td><td>One row per call leg; transcript for review</td></tr>
+<tr><td>daily_counters</td><td>contact_id, date, count, last_dialled_at</td><td>Enforces daily caps and minimum gaps</td></tr>
+</tbody>
+</table>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Operator console
+tier Edge: Telephony gateway
+tier Services: Campaign API, Dialer, Call orchestrator
+tier Media: Voice worker, Turn manager
+tier Async: Queue, Outcome writer
+tier Data: Postgres, Redis
+tier External: Telephony provider, STT and TTS, LLM
+Operator console -> Campaign API: start campaign
+Campaign API -> Dialer: due attempts
+Dialer -> Telephony provider: place call
+Telephony provider -> Telephony gateway: SIP and RTP audio
+Telephony gateway -> Voice worker: audio frames
+Voice worker -> Turn manager: speech segments
+Turn manager -> LLM: prompt, streamed
+Turn manager -> STT and TTS: text and audio
+Voice worker -> Telephony gateway: reply audio
+Call orchestrator -> Voice worker: start, handoff
+Voice worker -> Queue: call events
+Queue -> Outcome writer: write result
+Outcome writer -> Postgres: attempts, calls
+Dialer -> Redis: caps, gaps
+Postgres = contacts, attempts, calls
+Redis = daily counters, locks
+@hi Voice worker, Turn manager
+</pre><figcaption>Figure. The dialer decides when to call. Once a call is up, audio flows through a voice worker that streams to speech and language models and back.</figcaption></figure>
+
+<h2>Deep dives</h2>
+
+<h3>1. The turn loop: fast, and interruptible</h3>
+<p>A turn is one caller utterance and one agent reply. The worker must detect that the caller has stopped (voice activity detection, with an end-of-speech timeout), send the words to STT, send the text to the model, and start speaking as soon as the first audio chunk is ready. Each stage streams: STT emits partial text, the model emits tokens, TTS emits audio chunks.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, Voice worker, LLM, TTS
+Caller -> Voice worker: speech audio
+Voice worker -> LLM: final transcript
+LLM --> Voice worker: first tokens
+Voice worker -> TTS: first sentence
+TTS --> Voice worker: first audio chunk
+Voice worker --> Caller: agent speaks
+Caller -> Voice worker: speaks over agent
+note Voice worker, Caller: barge-in: stop playback and cancel generation
+</pre><figcaption>Figure. Playback starts on the first sentence, not the full reply. Barge-in cancels both speech and generation.</figcaption></figure>
+<p>Barge-in is the feature callers notice. While the agent speaks, keep listening on the inbound audio. If the caller speaks for a short, sustained period, stop the playback buffer at once, cancel the pending model stream, and treat the new speech as the next turn. Without this, the agent talks over the caller, which feels broken.</p>
+<p>Latency budget (illustrative numbers; measure your own):</p>
+<table>
+<thead><tr><th>Stage</th><th>Illustrative budget</th><th>Lever</th></tr></thead>
+<tbody>
+<tr><td>End-of-speech detection</td><td>200 to 300 ms</td><td>Shorter silence timeout; risk of cutting the caller off</td></tr>
+<tr><td>Final STT</td><td>100 to 200 ms</td><td>Streaming STT; keep the model close to the worker</td></tr>
+<tr><td>LLM first token</td><td>300 to 500 ms</td><td>Smaller model; short prompt; cached prefix</td></tr>
+<tr><td>TTS first audio</td><td>100 to 200 ms</td><td>Streaming TTS; speak the first sentence early</td></tr>
+</tbody>
+</table>
+<p>The sum is about one second, before the network to the caller. Say that the budget is per turn and is measured at p50 and p95, not as an average.</p>
+<div class="mine"><b>From my projects: PGRS</b> The multilingual voice IVR for the grievance portal ran on Asterisk alongside Exotel, with a call scheduler, sentiment per question and a DeepEval prompt evaluation suite. Be ready to say how you evaluated the IVR and what you would measure per turn. <a data-proj="pgrs">Read the project</a></div>
+
+<h3>2. The dialer: who to call, and when</h3>
+<p>Calling is the risky part. Calling too often annoys people and breaks the rules; calling twice wastes money and makes a second bad impression. The dialer works from contacts, and each contact passes through rules before an attempt is created.</p>
+<ol class="steps">
+<li><b>Eligibility.</b> The contact has consent, is not on a do-not-call list, and is not already in an active call.</li>
+<li><b>Window.</b> The local time for the contact's time zone is inside the calling window, and the date is not a holiday.</li>
+<li><b>Caps and gaps.</b> The number has not reached its daily cap, and the minimum gap since its last dial has passed. Counters live in Redis for speed, with the database as the record.</li>
+<li><b>Attempt key.</b> Insert an attempt with a unique key made of contact, campaign and date. A duplicate insert means the dial already happened, and the dialer skips it.</li>
+<li><b>Dial and track.</b> Place the call, and move the attempt through queued, dialling, answered, ended. If the call never connects, the attempt returns to the queue with a backoff, within the caps.</li>
+</ol>
+<p>Check the rules in India before you build. Promotional calls in India face rules on calling hours and on TRAI's do-not-disturb (DND) registry, so the calling window and consent fields should come from the compliance team, not from a constant in code.</p>
+<div class="mine"><b>From my projects: VoiceLens</b> I built Smart Schedule, a rule engine that queues calls from contact data with calling windows, holidays, per-number daily caps, minimum gaps and a dry-run preview. I also fixed duplicate dials and early hang-ups in the call path. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How many contacts did a typical campaign hold, and what was the dial success rate? Have the numbers from your own records ready; they are not in the summary.</div>
+
+<h3>3. Handoff to a person, and voicemail detection</h3>
+<p>Two decisions happen in the first seconds of a call: is a machine answering, and should a person take over? Voicemail detection, often called answering machine detection (AMD), listens for the long greeting, the beep, or the silence that a machine produces, and classifies the answer as human or machine. If it says machine, the agent leaves a short message or hangs up, instead of starting a sales pitch to a mailbox.</p>
+<p>A handoff moves the caller to a person. The agent says so, sends the summary and the caller's answers to the agent's screen, and bridges the call. A warm transfer means the person hears the summary before the caller joins. If no person is free, offer a callback and create a scheduled attempt, not a dead end.</p>
+<div class="trap"><b>Pitfall: playing a pitch to a voicemail</b> The machine answers, the agent starts talking, and the recording is wasted. Run AMD before the first sentence, and keep the first line short.</div>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Scale media workers by sessions:</b> each worker holds many calls, and a call stays on one worker for its life. Place a call on a worker with headroom and never move it mid-call.</li>
+<li><b>Dropped sockets:</b> the WebSocket or SIP leg can drop. The worker keeps the call state in Redis, so a reconnect can resume the turn. If resume is impossible, end the call cleanly and record the outcome, instead of leaving a silent line.</li>
+<li><b>Duplicate dials:</b> the attempt key and the daily counters prevent a retry from dialling twice. A timeout from the telephony provider is an unknown outcome, the same idea as a payment timeout, so check the provider's call record before retrying.</li>
+<li><b>Model or speech provider slow:</b> set a timeout per stage. On timeout, use a short filler phrase and a fallback model or voice, and log the turn. A long silence is the worst outcome.</li>
+<li><b>Outage:</b> a provider outage stops new dials for that provider. Stop the campaign, keep the queue, and resume when the provider recovers, within the calling window.</li>
+<li><b>Monitoring:</b> time to first audio (p50 and p95), barge-in success, AMD accuracy against sampled labels, answer rate, average duration, handoff rate and handoff wait time, dropped calls per hour, and duplicate-dial count, which should be zero.</li>
+</ul>
+<div class="mine"><b>From my projects: VoiceLens reliability</b> I added live handoff from the AI agent to a person over Exotel, plus code-level voicemail detection. I also fixed call reliability issues: early hang-ups, dropped sockets and duplicate dials. These are the three failure modes above, and they are the ones to name first in an interview. <a data-proj="voicelens">Read the project</a></div>
+<div class="trap"><b>Pitfall: one global concurrency number</b> A single limit cannot protect a provider with a per-account cap and a per-second cap. Keep limits per provider account and per campaign.</div>
+<div class="trap"><b>Pitfall: testing with the happy path only</b> Real calls have silence, noise, interruptions and crosstalk. Test with recorded audio from bad lines, and with scripted barge-ins.</div>
+
+<h3>Going deeper: speech-to-speech models</h3>
+<p>Some newer realtime models accept audio and return audio directly, skipping the separate text step. That can cut latency and keep tone, but you lose the clear text between the stages. Text lets you log, check and redact each turn, validate tool calls, and swap the model. Many production systems keep the cascade for control and try speech-to-speech for specific flows, such as a simple booking. Say which you would pick and why, and name what you would log in either case.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Cascade: STT, LLM, TTS</td><td>You need text logs, checks and model swaps; wide language support</td><td>More hops, so more latency to tune</td></tr>
+<tr><td>Speech-to-speech realtime model</td><td>Lowest latency and natural tone for a narrow flow</td><td>Less control per turn; harder to audit</td></tr>
+<tr><td>Hosted voice platform</td><td>Small team; fast to launch</td><td>Per-minute cost; less control of the pipeline</td></tr>
+<tr><td>Own media stack (SIP, RTP)</td><td>Very high volume; strict cost and control</td><td>Telephony expertise; more to operate</td></tr>
+</tbody>
+</table>
+<p><b>How to pick:</b> start with a cascade on a framework you can read, with a hosted telephony provider. Measure turn latency and call outcomes first; change one stage at a time when the numbers say so.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>Where does the one-second budget go?</b> Use the table: end-of-speech, STT, first token, TTS. Say which you would cut first and what it costs in accuracy.</li>
+<li><b>How do you handle a caller who speaks a language the STT does not support?</b> Detect it early, switch to a supported model or a human, and say so politely rather than guessing.</li>
+<li><b>How do you prevent a campaign from calling someone twice?</b> The attempt key, the daily counters and the minimum gap, all checked before the dial.</li>
+<li><b>What does a SIP call involve?</b> SIP sets up and tears down the call (RFC 3261). Audio flows over RTP (RFC 3550), usually G.711 on the PSTN side. WebRTC covers browser calls with its own media path.</li>
+<li><b>How do you measure voice quality?</b> Word error rate on sampled calls, time to first audio, barge-in success, and human ratings of a few calls each week.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Target about one second from end of speech to first audio, and measure it per turn at p50 and p95.</li>
+<li>Stream audio, text and speech so each stage starts before the last one finishes.</li>
+<li>Barge-in: stop playback and cancel generation as soon as the caller speaks.</li>
+<li>Dial with rules: consent, calling window, holidays, daily caps and minimum gaps, with a dry run first.</li>
+<li>An attempt key with a unique index makes duplicate dials impossible.</li>
+<li>Detect voicemail with AMD before the first pitch.</li>
+<li>Hand off to a person with a summary, and offer a callback if no one is free.</li>
+<li>Keep media workers stateful per call, and never move a live call.</li>
+<li>Monitor time to first audio, AMD accuracy, handoff wait and duplicate dials, which should be zero.</li>
+</ul></div>
+<details class="quiz"><summary>What is the latency target for a voice agent turn?</summary><p>About one second from the caller finishing speech to hearing the first word of the reply, measured per turn at p50 and p95.</p></details>
+<details class="quiz"><summary>What is barge-in?</summary><p>The caller speaks while the agent is talking. The platform stops playback and cancels generation at once, then treats the new speech as the next turn.</p></details>
+<details class="quiz"><summary>Why does the cascade pipeline stream each stage?</summary><p>So speech playback starts on the first sentence before the full reply exists. Streaming hides most of the model time from the caller.</p></details>
+<details class="quiz"><summary>How do you prevent duplicate dials?</summary><p>An attempt key made of contact, campaign and date with a unique index. A repeat insert means the dial already exists, and the dialer skips it.</p></details>
+<details class="quiz"><summary>What does a dialer check before every call?</summary><p>Consent, do-not-call status, the calling window in the contact's time zone, holidays, the daily cap, and the minimum gap since the last dial.</p></details>
+<details class="quiz"><summary>What is answering machine detection (AMD)?</summary><p>Classifying whether a human or a machine answered, so the agent can leave a short message or hang up instead of pitching to a mailbox.</p></details>
+<details class="quiz"><summary>How should a call be handed to a person?</summary><p>Tell the caller, send a summary to the person's screen, and bridge the call. If no one is free, offer a callback as a new scheduled attempt.</p></details>
+<details class="quiz"><summary>Why are media workers stateful per call?</summary><p>The call's audio, turn state and model stream live on one worker. Moving a live call would drop audio or repeat a turn, so calls stay where they start.</p></details>
+<details class="quiz"><summary>What does G.711 at 64 kbps mean for capacity?</summary><p>Each direction needs about 64 kbps, so a two-way call needs about 128 kbps. Two thousand concurrent calls need about 256 Mbps of media.</p></details>
+<details class="quiz"><summary>Why keep text between STT and TTS in a cascade?</summary><p>Text lets you log, check, redact and audit each turn, validate tool calls and swap a model, which speech-to-speech models make harder.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc3261">RFC 3261: SIP, Session Initiation Protocol</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc3550">RFC 3550: RTP, a transport protocol for real-time applications</a>, IETF</li>
+<li><a href="https://www.itu.int/rec/T-REC-G.711">ITU-T Recommendation G.711: pulse code modulation of voice frequencies</a>, ITU</li>
+<li><a href="https://webrtc.org/">WebRTC</a>, WebRTC project</li>
+<li><a href="https://docs.pipecat.ai/">Pipecat documentation</a>, Pipecat project (open-source voice agent framework)</li>
+<li><a href="https://ai.google.dev/gemini-api/docs/live">Gemini Live API documentation</a>, Google</li>
+<li><a href="https://www.twilio.com/docs/voice/answering-machine-detection">Answering machine detection</a>, Twilio documentation</li>
+<li><a href="https://www.trai.gov.in/">Telecom Regulatory Authority of India</a>, TRAI (check current rules for calling hours and the do-not-call registry)</li>
+</ul>

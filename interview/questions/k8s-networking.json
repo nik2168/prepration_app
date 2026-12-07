@@ -1,0 +1,237 @@
+[
+ {
+  "id": "k8s-networking-01",
+  "q": "What is the difference between a Service and an Ingress?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "A Service gives a set of pods a stable name and IP inside the cluster (Layer 4). An Ingress holds HTTP routing rules (host and path) that send traffic to Services, and needs an ingress controller.",
+  "long": "<p>A <b>Service</b> solves the moving-pod problem: its selector finds Ready pods, and traffic is spread across them. It works for any TCP or UDP traffic.</p><p>An <b>Ingress</b> is a set of HTTP rules: \"host api.example.com, path /orders, send to Service orders\". It also terminates TLS. It does nothing on its own; an ingress controller such as NGINX or a cloud controller carries it out.</p><p>So the flow is: Ingress picks the Service by host and path, and the Service picks a pod.</p>",
+  "followups": [
+   "Can you use a Service without an Ingress?"
+  ],
+  "mistakes": [
+   "Saying an Ingress works without a controller"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "k8s-networking-02",
+  "q": "What is the difference between ClusterIP, NodePort and LoadBalancer?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "ClusterIP is reachable only inside the cluster. NodePort also opens a port on every node. LoadBalancer asks the cloud for a load balancer in front of the nodes. Each builds on the one before.",
+  "long": "<ul><li><b>ClusterIP</b> (default): a virtual IP inside the cluster, for service-to-service calls.</li><li><b>NodePort</b>: adds a port in the default 30000 to 32767 range on every node, so the service is reachable at any node's IP.</li><li><b>LoadBalancer</b>: adds a cloud load balancer that points at the nodes' NodePorts, with a public IP.</li></ul><p>In production, one LoadBalancer per service gets expensive. Most teams use one Ingress or Gateway for HTTP and keep the rest internal.</p>",
+  "followups": [
+   "Why is one LoadBalancer per service a cost problem?"
+  ],
+  "mistakes": [
+   "Treating NodePort as a production entry point"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "k8s-networking-03",
+  "q": "Describe the Kubernetes networking model, including CNI and NetworkPolicies.",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 0,
+  "short": "Every pod gets its own IP, and pods reach each other without NAT. A CNI plugin implements that. NetworkPolicies restrict traffic, but only if the CNI enforces them.",
+  "long": "<p>The model has three promises: every pod has a unique IP; pods can talk to any other pod by IP without NAT; and agents on a node can talk to pods on that node. A <b>CNI</b> plugin (Calico, Cilium, Flannel and others) makes this true across nodes.</p><p><b>NetworkPolicy</b> is an allow-list applied to pods selected by labels. Before any policy selects a pod, all traffic is allowed. After, only listed traffic is permitted. Kubernetes stores the policy; the CNI enforces it. A CNI without enforcement silently ignores policies, so check this before relying on them.</p>",
+  "followups": [
+   "What is the difference between ingress and egress policies?"
+  ],
+  "mistakes": [
+   "Assuming NetworkPolicy works on every cluster"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "k8s-networking-04",
+  "q": "How does a network policy work in Kubernetes?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 5,
+  "short": "A policy selects pods by label and lists the allowed sources and ports. Once any policy selects a pod, unlisted ingress is denied. Combine a default-deny with explicit allows.",
+  "long": "<p>A NetworkPolicy has a <code>podSelector</code> (which pods it protects), <code>policyTypes</code> (Ingress, Egress or both) and rules naming allowed peers (pods, namespaces or IP blocks) and ports.</p><p>The usual pattern: a default-deny policy for the namespace, then one allow per flow. Remember DNS: if you restrict egress, allow UDP and TCP port 53 to the DNS pods, or name resolution breaks everywhere.</p>",
+  "followups": [
+   "How do you allow DNS after a default-deny egress?"
+  ],
+  "mistakes": [
+   "Forgetting DNS when restricting egress"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "k8s-networking-05",
+  "q": "How do you troubleshoot a Service that is not accessible?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Walk the path: Service selector and labels, endpoints, pod readiness, targetPort, then NetworkPolicy and DNS. Test from inside the cluster first, then from outside.",
+  "long": "<ol><li>Run <code>kubectl get endpointslices</code> for the Service. No endpoints means a selector mismatch or no Ready pods.</li><li>Compare the Service selector with the pod labels.</li><li>Check the pods are Ready and the readiness probe passes.</li><li>Check <code>targetPort</code> against the port the container listens on, and that the app binds to 0.0.0.0.</li><li>Test from a debug pod: <code>curl http://orders:80</code>, then the pod IP directly. If the pod IP works but the Service does not, look at the Service config. If neither works, look at the app or NetworkPolicy.</li><li>Check DNS resolution with <code>nslookup</code> from the debug pod.</li></ol>",
+  "followups": [
+   "What if the pod IP works but the Service does not?"
+  ],
+  "mistakes": [
+   "Starting at the Ingress and never checking the Service"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "k8s-networking-06",
+  "q": "How do you manage configuration and secrets in Kubernetes?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Use ConfigMaps for plain settings and Secrets for sensitive values, injected as env vars or mounted files. Enable encryption at rest and restrict RBAC. Keep the values out of images and Git.",
+  "long": "<p>A <b>ConfigMap</b> holds non-sensitive key-value config. A <b>Secret</b> holds sensitive values, but it is only base64-encoded by default, not encrypted, so the protection comes from RBAC and from enabling encryption at rest for etcd.</p><p>Injection: <code>envFrom</code> reads values once at start, so a change needs a rollout. A volume mount updates files later, without a restart. For serious credentials, sync from an external secret manager instead of storing them in the cluster as plain manifests.</p>",
+  "followups": [
+   "Why does a changed env var need a restart?"
+  ],
+  "mistakes": [
+   "Committing Secret manifests with real values to Git"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "k8s-networking-07",
+  "q": "What is a headless Service, and when do you use one?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "A Service with clusterIP set to None. DNS returns the individual pod IPs instead of one virtual IP, so clients can reach a specific pod. It suits StatefulSets and client-side load balancing.",
+  "long": "<p>A normal Service gives one virtual IP and load-balances in the data path. A headless Service skips that: a DNS lookup returns the pod IPs (for StatefulSets, each pod also gets a stable DNS name such as <code>db-0.db</code>).</p><p>Use it when the client must choose a pod, such as a database primary, a Kafka broker, or a gRPC client that does its own balancing. A client that ignores DNS changes or caches IPs can break, so pair it with a driver that re-resolves.</p>",
+  "followups": [
+   "How does a client find a StatefulSet pod by name?"
+  ],
+  "mistakes": [
+   "Using a headless Service for a normal stateless API"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "k8s-networking-08",
+  "q": "Walk me through what happens to a request from the internet to a pod.",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "DNS resolves to a cloud load balancer, which forwards to the ingress controller. The controller terminates TLS, matches host and path, and forwards to a Service that picks a Ready pod.",
+  "long": "<ol><li>DNS resolves the host to the load balancer address.</li><li>The load balancer forwards to the ingress controller pods on the nodes.</li><li>The controller decrypts TLS with the certificate from a Secret, matches the host and path rule.</li><li>It forwards to the Service's ClusterIP, and kube-proxy or the eBPF datapath picks a Ready pod IP.</li><li>The response returns the same way.</li></ol><p>Name each hop when you explain it: the interviewer is checking that you know where TLS ends, where routing happens and where health is decided.</p>",
+  "followups": [
+   "Where does TLS end in this path?"
+  ],
+  "mistakes": [
+   "Skipping the ingress controller in the explanation"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "k8s-networking-09",
+  "q": "Why does a Service have no endpoints even though pods are Running?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Running is not Ready. The selector may not match the pod labels, or the readiness probe is failing, so the pod is left out of the endpoints.",
+  "long": "<p>A Service only lists pods that match its selector and are Ready. A pod can be Running with its container up while its readiness probe fails, so it is removed from endpoints and receives no traffic.</p><p>Check in this order: <code>kubectl get pods --show-labels</code> against the Service selector; <code>kubectl get pods</code> for the READY column; <code>kubectl describe pod</code> for probe failures in the events.</p>",
+  "followups": [
+   "What does the READY column 1/1 or 0/1 mean?"
+  ],
+  "mistakes": [
+   "Assuming Running means it receives traffic"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "k8s-networking-10",
+  "q": "What does externalTrafficPolicy change?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 2,
+  "short": "With Cluster (default), traffic can go to any node's pods, and the client IP is rewritten. With Local, the node forwards only to its own pods, keeping the client IP, and nodes without pods are not used by the load balancer.",
+  "long": "<p>This matters for LoadBalancer and NodePort Services.</p><ul><li><b>Cluster:</b> the node can forward to a pod on another node, which adds a hop and rewrites the source IP to the node's.</li><li><b>Local:</b> the node uses only its own pods. The source IP is kept, which helps logs and IP allow-lists. Nodes with no local pod fail the cloud load balancer's health check, so the traffic is spread only across nodes that have pods.</li></ul>",
+  "followups": [
+   "When would you prefer Local?"
+  ],
+  "mistakes": [
+   "Using Local with pods on only one node"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "k8s-networking-11",
+  "q": "What is the Gateway API, and how does it compare with Ingress?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "Gateway API is the newer model that splits routing into GatewayClass, Gateway and HTTPRoute objects, with more expressive rules and clearer roles for platform and app teams. Ingress is simpler but more limited.",
+  "long": "<p>Ingress has one object for everything, and its features vary by controller through annotations. Gateway API splits the job:</p><ul><li><b>GatewayClass:</b> which controller implements it.</li><li><b>Gateway:</b> listeners (ports, TLS) owned by the platform team.</li><li><b>HTTPRoute:</b> routing rules owned by the app team.</li></ul><p>For a new design, prefer Gateway API. For an existing Ingress setup, check which controller is still maintained before you adopt it, because the community ingress-nginx controller has been retired.</p>",
+  "followups": [
+   "Who owns which object in Gateway API?"
+  ],
+  "mistakes": [
+   "Assuming every controller supports every Gateway feature"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

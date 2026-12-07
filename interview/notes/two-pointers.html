@@ -1,0 +1,285 @@
+<p class="key">Interviewers check that you can spot the pattern from the wording, that you know why it is O(n) and not O(n²), and that you can keep the window or the pointers correct at the edges. Expect "find a pair in a sorted array", "longest or shortest substring with a condition", or "remove duplicates in place". Say the invariant out loud: it is what makes the moves safe.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Imagine two people walking along a shelf of numbers, one from each end, looking for two books whose page counts add up to a target. If the total is too small, the person at the left moves right to get a bigger number. If it is too big, the person at the right moves left. Each person only ever moves one way, so they meet after one pass. A sliding window is the same idea with a stretch of the shelf: its right edge grows, and its left edge catches up when the stretch breaks a rule.</div>
+<div class="def"><b>Definition</b> <b>Two pointers</b> are two indices that move through an array or string in a fixed direction, so each element is visited at most once per pointer. A <b>sliding window</b> is a contiguous range [left, right] whose two ends only move forward, used to find the longest or shortest range that meets a condition.</div>
+<ul>
+<li><b>When to spot it:</b> the input is sorted, or the question asks about a contiguous subarray or substring, or it asks for a pair or a run with a property.</li>
+<li><b>Why it is fast:</b> each pointer moves forward only, so the total moves are about 2n, which is O(n). The naive approach checks every pair or range: O(n²) or worse.</li>
+<li><b>Opposite ends:</b> one pointer at the start, one at the end, on sorted data (pair sums, container with most water).</li>
+<li><b>Same direction:</b> a slow pointer writes, a fast pointer reads (remove duplicates, move zeros).</li>
+<li><b>Window:</b> expand the right edge, shrink the left edge while the window is invalid (longest substring without repeats).</li>
+<li><b>The habit:</b> state the invariant first, for example "everything left of l is already ruled out".</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Monotone movement</h3><p>A pointer that never goes backwards cannot revisit work. That is the whole source of the speed-up: the answer is found in one pass instead of by checking every pair.</p></div>
+<div><h3>The invariant</h3><p>A statement that stays true on every step, such as "no valid pair lies outside [l, r]". If you can state it, you can justify each move, and interviewers follow your reasoning much more easily.</p></div>
+<div><h3>Why sorting matters</h3><p>On sorted data, the sum of the two ends tells you which pointer to move. On unsorted data the same trick fails, so either sort first (O(n log n)) or use a hash map (O(n) time, O(n) space).</p></div>
+<div><h3>Window with state</h3><p>The window often needs a count of what is inside it, such as a dict of character counts. Every time the left edge moves, the state must be updated in the same step, or the answer drifts.</p></div>
+<div><h3>Positive numbers</h3><p>Many window rules ("sum at least k") only work when the values are positive. With negative values, shrinking the window can increase the sum, and the rule breaks.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Start = l at 0, r at the last index
+Start -> Compare sum
+Compare sum -> Found pair: return (l, r)
+Compare sum --> Too small: move l right
+Compare sum --> Too big: move r left
+Too small --> Compare sum
+Too big --> Compare sum
+@hi Compare sum
+</pre><figcaption>Figure. Two-sum on a sorted array: each step rules out one row or column of pairs, so the loop ends in at most n steps.</figcaption></figure>
+<figure class="dg" data-type="layers"><pre>
+Opposite ends = l at start, r at end; move the one that helps
+Same direction = slow writes, fast reads each element once
+Sliding window = grow r; shrink l while the window breaks the rule
+Extra memory = O(1) for pointers; O(k) for window state
+@arrows
+@hi Sliding window
+</pre><figcaption>Figure. Three shapes of the pattern. The right one depends on whether the input is sorted and whether the question is about a range or a pair.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p><b>Why two sum on sorted data is correct.</b> Take the pair (i, j) that is the answer, and suppose l has not passed i and r has not passed j. If the sum at (l, r) is too small, then l cannot pair with anything at or left of r: every such partner is no larger than nums[r], so the sum stays too small. Discarding l is therefore safe. If the sum is too big, the same argument discards r. Each step removes a whole row or column of candidate pairs, so the search never misses the answer.</p>
+<p><b>Why a window needs both edges.</b> The right edge alone visits each index once, but the answer depends on what is inside the window. The left edge is what keeps the window valid after the right edge adds an item. Both edges move forward, so the total work is at most 2n steps.</p>
+<p><b>Three pointers.</b> The Dutch national flag problem (sort 0s, 1s and 2s in one pass) uses three indices: a low boundary for 0s, a high boundary for 2s, and a scanner in the middle. Each swap places one value in its final region, which is why it is one pass.</p>
+
+<h2>How it works</h2>
+<p>Here is how to solve a two-pointer or window question in an interview, step by step.</p>
+<ol class="steps">
+<li><b>Recognise the shape.</b> Sorted input, a contiguous subarray or substring, or "longest/shortest run with a property" usually means this pattern.</li>
+<li><b>Pick the pointers.</b> Opposite ends for sorted pairs; slow and fast for in-place edits; left and right for windows.</li>
+<li><b>State the invariant.</b> Say what is true for every value of l and r, and which values are already ruled out.</li>
+<li><b>Write the move rule.</b> For each step, say exactly which pointer moves and why the move cannot skip the answer.</li>
+<li><b>Update the answer and the state.</b> For windows, update counts or sums when you add on the right and when you remove on the left.</li>
+<li><b>Check the edges.</b> Empty input, a single element, a window that never becomes valid, and the last pair (the loop condition is l &lt; r for pairs).</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, Window, State
+@num
+Caller -> Window: right moves: add nums[r]
+Window -> State: count[ch] += 1
+Window -> Window: while invalid: remove nums[l]
+Window -> State: count[ch] -= 1; l += 1
+Window --> Caller: best = max(best, r - l + 1)
+== repeat for every r ==
+</pre><figcaption>Figure. A variable window: each element is added once and removed at most once, so the work is O(n) in total.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Two sum on a sorted array (opposite ends)</h3>
+<p>Two indices start at the ends. The sum decides which one moves. The function returns the indices, or <code>None</code> if no pair works.</p>
+<pre><code class="py">def two_sum_sorted(nums, target):
+    """Indices (i, j) with nums[i] + nums[j] == target, or None."""
+    l, r = 0, len(nums) - 1
+    while l &lt; r:
+        s = nums[l] + nums[r]
+        if s == target:
+            return (l, r)
+        if s &lt; target:
+            l += 1          # sum too small: need a bigger left value
+        else:
+            r -= 1          # sum too big: need a smaller right value
+    return None
+
+print(two_sum_sorted([1, 3, 4, 6, 8, 11], 10))
+print(two_sum_sorted([1, 3, 4], 100))</code></pre>
+<pre><code class="txt">(2, 3)
+None</code></pre>
+
+<h3>Longest substring without repeated characters (window)</h3>
+<p>The window's left edge jumps past the last copy of a repeated character. A dict remembers where each character was last seen, so the left edge never has to step one slot at a time.</p>
+<pre><code class="py">def length_of_longest_unique(s):
+    """Longest substring with no repeated character."""
+    last = {}            # char -&gt; index where it was last seen
+    left = best = 0
+    for right, ch in enumerate(s):
+        if ch in last and last[ch] &gt;= left:
+            left = last[ch] + 1      # jump left past the repeat
+        last[ch] = right
+        best = max(best, right - left + 1)
+    return best
+
+for word in ["abcabcbb", "bbbbb", "pwwkew", ""]:
+    print(repr(word), length_of_longest_unique(word))</code></pre>
+<pre><code class="txt">'abcabcbb' 3
+'bbbbb' 1
+'pwwkew' 3
+'' 0</code></pre>
+
+<h3>Remove duplicates from a sorted list in place (same direction)</h3>
+<p>The slow pointer <code>write</code> marks where the next unique value goes. The fast pointer <code>read</code> scans the rest. Only O(1) extra memory is used.</p>
+<pre><code class="py">def remove_duplicates(nums):
+    """Sorted list in; uniques moved to the front; return count."""
+    if not nums:
+        return 0
+    write = 0                        # next slot for a unique value
+    for read in range(1, len(nums)):
+        if nums[read] != nums[write]:
+            write += 1
+            nums[write] = nums[read]
+    return write + 1
+
+a = [0, 0, 1, 1, 1, 2, 2, 3, 3, 4]
+k = remove_duplicates(a)
+print(k, a[:k])</code></pre>
+<pre><code class="txt">5 [0, 1, 2, 3, 4]</code></pre>
+
+<h3>Shortest subarray with sum at least a target (window, positive numbers)</h3>
+<p>The right edge adds a value. While the sum is large enough, record the length and shrink from the left. The rule only works because every value is positive.</p>
+<pre><code class="py">def min_len_subarray_at_least(nums, target):
+    """Shortest run with sum &gt;= target (positive ints)."""
+    left = 0
+    total = 0
+    best = float("inf")
+    for right, x in enumerate(nums):
+        total += x                    # grow the window on the right
+        while total &gt;= target:        # shrink while still valid
+            best = min(best, right - left + 1)
+            total -= nums[left]
+            left += 1
+    return 0 if best == float("inf") else best
+
+print(min_len_subarray_at_least([2, 3, 1, 2, 4, 3], 7))
+print(min_len_subarray_at_least([1, 4, 4], 4))
+print(min_len_subarray_at_least([1, 1], 11))</code></pre>
+<pre><code class="txt">2
+1
+0</code></pre>
+
+<h3>Run the examples</h3>
+<p>Each script prints its answers on the test inputs. Before you trust a solution, trace one small input by hand, moving the pointers on paper, and check that the printed answer matches.</p>
+<pre><code class="sh">python3 -I tp1.py
+python3 -m doctest -v file.py   # if the file has docstring examples</code></pre>
+
+<h2>In a real system</h2>
+<p>The same pattern runs in production as a moving window over events: the last N minutes of payments, logins or API calls. The service keeps only the events that are still inside the window, and it removes expired ones from the front, so memory stays bounded.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Payment app, Login page
+tier Edge: API gateway
+tier Services: Fraud check, Rate limiter
+tier Data: Redis sorted set, Event log
+Payment app -> API gateway: pay
+API gateway -> Fraud check: payer id, amount
+Fraud check -> Redis sorted set: ZADD, ZREMRANGEBYSCORE
+Rate limiter -> Redis sorted set: count in window
+Fraud check --> Event log: store event
+@hi Fraud check
+</pre><figcaption>Figure. Simplified: a sorted set keyed by time holds the events in the window; old entries are removed from one end on each check.</figcaption></figure>
+<p><b>How it scales.</b> Each key (a payer, an IP) has its own window, so work is per event, not per total traffic. The window state grows with the number of events inside it, not with time, so a busy key uses more memory. Cap it with a count limit or a shorter window.</p>
+<p><b>How it fails.</b> If the window is stored in memory on one server, a restart resets it and an attacker gets a free burst. Keeping the window in Redis fixes that, but then each check is a network call, so set a timeout and decide whether to fail open or closed.</p>
+<p><b>How you monitor it.</b> Track the window size per key (or the 99th percentile of it), the rate of expired removals, and the latency of the check. A growing window size with flat traffic means expiry is not running.</p>
+<p><b>Numbers to know</b></p>
+<table>
+<thead><tr><th>Approach</th><th>Time</th><th>Extra space</th></tr></thead>
+<tbody>
+<tr><td>Check every pair</td><td>O(n²)</td><td>O(1)</td></tr>
+<tr><td>Two pointers, sorted</td><td>O(n)</td><td>O(1)</td></tr>
+<tr><td>Window with counts</td><td>O(n)</td><td>O(alphabet) or O(k)</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>10<sup>5</sup></span> × <span>10<sup>5</sup></span> = <b>10<sup>10</sup> pair checks</b> (brute force, too slow)</p>
+<p class="eq"><span>2 × 10<sup>5</sup></span> pointer moves = <b>about 2 × 10<sup>5</sup> steps</b> (two pointers, fine)</p>
+
+<h2>Design it</h2>
+<p>A sliding-window counter is the smallest useful design: it counts events in the last N seconds and removes the expired ones from the front. The class diagram shows the state and the two operations.</p>
+<figure class="dg" data-type="class"><pre>
+class SlidingWindowCounter
+  - window: int
+  - events: deque~int~
+  + add(ts): None
+  + count(now): int
+</pre><figcaption>Figure. The deque holds timestamps in order; count removes expired ones from the front, so each event is removed once.</figcaption></figure>
+<p><b>Data model.</b> One deque of timestamps per key. The timestamps are added in order, so the oldest is always at the front. <b>API.</b> <code>add</code> on each event, <code>count</code> on each check. The code below is runnable.</p>
+<pre><code class="py">from collections import deque
+
+
+class SlidingWindowCounter:
+    def __init__(self, window_seconds):
+        self.window = window_seconds
+        self.events = deque()           # timestamps, oldest first
+
+    def add(self, ts):
+        self.events.append(ts)
+
+    def count(self, now):
+        cutoff = now - self.window
+        while self.events and self.events[0] &lt;= cutoff:
+            self.events.popleft()       # expire from the left
+        return len(self.events)
+
+
+c = SlidingWindowCounter(60)
+for t in [0, 10, 30, 59]:
+    c.add(t)
+print(c.count(60))
+c.add(75)
+print(c.count(80))
+print(c.count(140))</code></pre>
+<pre><code class="txt">3
+3
+0</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Pattern</th><th>Use when</th><th>Cost</th><th>Watch out</th></tr></thead>
+<tbody>
+<tr><td>Opposite ends</td><td>pair sum on sorted data</td><td>O(n) time, O(1) space</td><td>needs sorted input</td></tr>
+<tr><td>Same direction</td><td>in-place filter or dedupe</td><td>O(n) time, O(1) space</td><td>write must not pass read</td></tr>
+<tr><td>Variable window</td><td>longest or shortest run</td><td>O(n) time</td><td>shrink rule and state update</td></tr>
+<tr><td>Hash map instead</td><td>pair sum, unsorted input</td><td>O(n) time, O(n) space</td><td>more memory</td></tr>
+</tbody>
+</table>
+<figure class="dg" data-type="tree"><pre>
+Is the input sorted, or is there a pair to find?
+  Sorted, looking for a pair
+    Opposite ends
+  Not sorted, looking for a pair
+    Hash set or sort first
+  Contiguous range with a rule
+    Variable window
+  Fixed size k
+    Fixed window
+  Filter or dedupe in place
+    Same direction
+</pre><figcaption>Figure. Decide from the input shape and the question's wording before you choose pointers.</figcaption></figure>
+<p><b>How to pick.</b> Look first at whether the input is sorted and whether the answer is a pair or a range. A pair on sorted data gets opposite ends. A range with a rule gets a variable window, and a fixed size k gets a fixed window that slides one step at a time. If the data is not sorted and you only need a pair, a hash set is usually simpler than sorting.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: moving the wrong pointer.</b> In two sum, if the total is too big you must move the right pointer left, because moving the left one makes the total bigger. <i>Fix:</i> write the rule as a table: too small means l moves right, too big means r moves left.</div>
+<div class="trap"><b>Pitfall: forgetting to update state when the window shrinks.</b> The count of a character stays at 1 after it leaves the window, so the next check is wrong. <i>Fix:</i> every removal on the left must also decrement the counts.</div>
+<div class="trap"><b>Pitfall: window rules with negative numbers.</b> "Sum at least k" with negatives can become true again after shrinking. <i>Fix:</i> check the input constraints; use prefix sums and a dict for negatives.</div>
+<div class="trap"><b>Pitfall: off-by-one at the ends.</b> The window length is right - left + 1 because right is inclusive. Pairs use <code>while l &lt; r</code>, not <code>l &lt;= r</code>, because one index cannot pair with itself.</div>
+<div class="trap"><b>Pitfall: two pointers on unsorted input.</b> The move rule depends on sorted order, so without a sort the answer can be missed. <i>Fix:</i> sort first and say the cost (O(n log n)), or use a hash set.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Two pointers and sliding windows turn O(n²) scans into one O(n) pass, because each pointer only moves forward.</li>
+<li>Spot the pattern from the wording: sorted pair, contiguous range, or in-place filter.</li>
+<li>State the invariant first; it justifies every move.</li>
+<li>Opposite ends need sorted input; the sum tells you which end to move.</li>
+<li>A variable window grows on the right and shrinks on the left, updating state on both moves.</li>
+<li>Positive values are usually required for "sum at least k" windows; negatives need prefix sums.</li>
+<li>Check the edges: empty input, a single item, and the loop condition for pairs.</li>
+</ul></div>
+
+<details class="quiz"><summary>When can you use opposite-end pointers?</summary><p>When the input is sorted (or can be sorted at a cost you accept) and you need a pair or a condition that the sum of the ends can decide.</p></details>
+<details class="quiz"><summary>Why is two sum on a sorted array O(n)?</summary><p>Each step moves one pointer one place in one direction, so the pointers cross after at most n moves in total.</p></details>
+<details class="quiz"><summary>What is the invariant in the longest-unique-substring window?</summary><p>The window [left, right] has no repeated character. When a repeat appears, left jumps past the previous copy, so the invariant holds again.</p></details>
+<details class="quiz"><summary>How do you remove duplicates from a sorted array in place?</summary><p>A write pointer marks the next unique slot, and a read pointer scans the array. When the read value differs from the last unique value, copy it to the write slot and advance the write pointer.</p></details>
+<details class="quiz"><summary>Why does the minimum-length subarray problem need positive numbers?</summary><p>Shrinking the window from the left must reduce the sum. With negative values it might not, so the greedy shrink rule can skip the best window.</p></details>
+<details class="quiz"><summary>What is the time and space of a sliding window with a character-count dict?</summary><p>O(n) time, because each index enters and leaves the window once. The space is the size of the alphabet or the number of distinct keys in the window.</p></details>
+<details class="quiz"><summary>When is a hash set better than two pointers for a pair sum?</summary><p>When the input is unsorted and you do not want to pay O(n log n) to sort it. A set gives O(n) time with O(n) extra space.</p></details>
+<details class="quiz"><summary>Why does the container-with-most-water move the shorter line?</summary><p>The area is capped by the shorter line. Moving the taller line inward only narrows the width while the height stays capped by the shorter line, so that move can never help. Moving the shorter line is the only move that might find a larger area.</p></details>
+<details class="quiz"><summary>What is a fixed-size window used for?</summary><p>Questions that ask about every block of k consecutive items, such as the maximum sum of k items or the average of each block. Add the new item and remove the old one each step.</p></details>
+<details class="quiz"><summary>Where does the window pattern appear in production?</summary><p>In counting events over the last N minutes, such as payment checks or rate limits, usually with a sorted set or deque so expired events leave from one end.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/collections.html#collections.deque">collections.deque</a>, Python docs (O(1) at both ends)</li>
+<li><a href="https://docs.python.org/3/library/collections.html#collections.Counter">collections.Counter</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/howto/sorting.html">Sorting HOW TO</a>, Python docs (cost of sort)</li>
+<li><a href="https://docs.python.org/3/library/stdtypes.html#dict">Built-in types: dict</a>, Python docs</li>
+<li><a href="https://redis.io/docs/latest/develop/data-types/sorted-sets/">Redis sorted sets</a>, Redis docs (time-ordered windows)</li>
+<li><a href="https://redis.io/docs/latest/commands/zremrangebyscore/">ZREMRANGEBYSCORE</a>, Redis docs (expiring old entries)</li>
+<li><a href="https://wiki.python.org/moin/TimeComplexity">TimeComplexity</a>, Python wiki</li>
+</ul>

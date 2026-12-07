@@ -1,0 +1,246 @@
+<p class="key">Interviewers check that you know a heap is a complete binary tree stored in an array with the parent-before-child rule, that you can give the cost of push, pop and peek, and that you can solve top-k problems with a heap of size k instead of sorting everything. They also check that you know Python's <code>heapq</code> is a min-heap only, and that you can say how to change a priority, which heaps do not do well.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a hospital emergency desk. Patients do not wait in arrival order; the most serious case goes first, whenever a new patient arrives. A heap is the structure that keeps the most urgent item at the top, so you can serve it quickly and add new patients without re-sorting the whole queue.</div>
+<div class="def"><b>Definition</b> A <b>heap</b> is a complete binary tree in which every parent is no bigger than its children (a <b>min-heap</b>), or no smaller (a <b>max-heap</b>). It is usually stored in an array with no pointers: the children of index i sit at 2i + 1 and 2i + 2. A <b>priority queue</b> is the abstract idea; a heap is the usual way to build one.</div>
+<ul>
+<li><b>Peek</b> (the smallest item in a min-heap) costs O(1). <b>Push</b> and <b>pop</b> cost O(log n), about 20 steps for a million items.</li>
+<li><b>Top-k</b> problems use a heap of size k: keep only the k best seen so far, and drop the worst when a new item beats it. That costs O(n log k), better than sorting the whole list when k is small.</li>
+<li><b>Python's heapq</b> is a min-heap. For a max-heap, store negated values, or negated priorities in a tuple.</li>
+<li><b>Median from a stream</b> uses two heaps: a max-heap for the lower half and a min-heap for the upper half.</li>
+<li><b>Limit:</b> a heap finds the top item fast, but it cannot find an arbitrary item or change its priority cheaply. For that, use lazy deletion or a different structure.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The heap property</h3><p>Every parent is smaller than or equal to its children in a min-heap. This is a <b>local</b> rule. It does not say the children are sorted, so only the top is known to be the smallest. That is why a heap is not a sorted list.</p></div>
+<div><h3>The array layout</h3><p>A complete tree fills each level from left to right, so it fits in a list with no gaps. Index 0 is the root. The parent of index i is (i - 1) // 2. There are no pointers, so a heap is cache-friendly and cheap to copy.</p></div>
+<div><h3>Sift up and sift down</h3><p><b>Push</b> adds the item at the end and <b>sifts up</b>: it swaps with its parent while it is smaller. <b>Pop</b> takes the root, moves the last item to the root, and <b>sifts down</b>: it swaps with its smaller child while a child is smaller than it. Each swap moves one level, so the cost is the height, log n.</p></div>
+<div><h3>Heapify</h3><p>Turning an unordered list into a heap takes O(n), not O(n log n). Most nodes are near the bottom, and sifting them down costs little. Use <code>heapq.heapify</code> on a list you already have, and push one at a time only when items arrive over time.</p></div>
+<div><h3>Top-k with a size-k heap</h3><p>To keep the k largest, use a <b>min-heap</b> of size k: its top is the smallest of the winners, so it is the one to remove when something bigger arrives. The naming looks backwards at first, and that is the common mistake.</p></div>
+<div><h3>Two heaps for a median</h3><p>Keep the smaller half in a max-heap and the larger half in a min-heap, with sizes differing by at most one. The median is then at the two tops. Each new number costs O(log n).</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+1
+  3
+    7
+    4
+  2
+    5
+    6
+@hi 1
+</pre><figcaption>Figure. A min-heap. Stored as the list 1, 3, 2, 7, 4, 5, 6. Every parent is at most its children, and the root is the minimum.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Push and pop look simple in code, but they are two small loops of swaps. Learn the shape once and you can derive the rest.</p>
+<ol class="steps">
+<li><b>Push.</b> Append the new item at the end of the list. It keeps the tree complete.</li>
+<li><b>Sift up.</b> While the item is smaller than its parent, swap them. Stop at the root or when the parent is smaller.</li>
+<li><b>Pop.</b> Save the root to return. Move the last item to the root and remove the last slot.</li>
+<li><b>Sift down.</b> Look at the two children. If the smaller child is smaller than the item, swap with it and repeat from the child's position.</li>
+<li><b>Top-k.</b> For k largest in a stream, push each item; when the heap is bigger than k, pop once. Equal items and ties need a tie-breaker in the tuple.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Push 0 = append at end
+Sift up: swap with parent while smaller
+Pop = take root, move last to root
+Sift down: swap with smaller child
+Top-k = size-k heap, pop when too big
+@hi Sift down
+</pre><figcaption>Figure. Push works upward and pop works downward, each one level per swap.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>Python first. The four problems below use <code>heapq</code>, and each block was run with <code>python3 -I</code>. Outputs are shown after each program. Before you start, remember the two rules: <code>heapq</code> is a min-heap, and any tuple you put in it must have comparable items after the priority (or a unique tie-breaker).</p>
+<pre><code class="sh">python3 -I hp.py     # runs problems 1 to 4 and the pitfall demos</code></pre>
+<pre><code class="py">import heapq
+
+h = []
+for x in [5, 1, 4, 2]:
+    heapq.heappush(h, x)
+print(h[0])            # peek the smallest: 1
+print(heapq.heappop(h))  # 1
+print(heapq.nsmallest(2, [5, 1, 4, 2]))  # [1, 2]
+</code></pre>
+
+<h3>Problem 1: Kth largest element (LeetCode 215)</h3>
+<p><b>Statement.</b> Given an unsorted list of numbers and k, return the k-th largest value.</p>
+<p><b>Idea.</b> Keep a min-heap of at most k items. Its top is the smallest of the k largest seen so far. When a new number arrives, push it; if the heap has k+1 items, pop the smallest. At the end, the top is the k-th largest. Sorting would also work in O(n log n), but this needs only O(k) memory and handles a stream.</p>
+<pre><code class="py">def kth_largest(nums, k):
+    """Keep a min-heap of the k biggest values seen so far."""
+    heap = []
+    for x in nums:
+        heapq.heappush(heap, x)
+        if len(heap) &gt; k:
+            heapq.heappop(heap)  # drop the smallest of k+1
+    return heap[0]</code></pre>
+<pre><code class="txt">kth largest k=2: 5
+kth largest k=3: 4
+nlargest(2): [6, 5]</code></pre>
+<p><b>Complexity.</b> O(n log k) time, O(k) space. For k much smaller than n, that is close to O(n).</p>
+
+<h3>Problem 2: Merge k sorted lists (LeetCode 23)</h3>
+<p><b>Statement.</b> You have k sorted lists. Merge them into one sorted list.</p>
+<p><b>Idea.</b> Put the first item of every list into a min-heap, as a tuple (value, list index, position). Pop the smallest, output it, and push the next item from the same list. The list index and position are the tie-breakers, so Python never has to compare two lists. The heap always holds at most one item per list, so its size is k.</p>
+<pre><code class="py">def merge_k(lists):
+    heap = []  # (value, list index, position in that list)
+    for i, lst in enumerate(lists):
+        if lst:
+            heapq.heappush(heap, (lst[0], i, 0))
+    out = []
+    while heap:
+        val, i, j = heapq.heappop(heap)
+        out.append(val)
+        if j + 1 &lt; len(lists[i]):
+            heapq.heappush(heap, (lists[i][j + 1], i, j + 1))
+    return out</code></pre>
+<pre><code class="txt">merge: [0, 1, 2, 3, 4, 5, 6, 7, 8]</code></pre>
+<p><b>Complexity.</b> O(N log k) time for N items in total, O(k) extra space. A plain sort of all items is O(N log N), which is worse when k is small.</p>
+
+<h3>Problem 3: K closest points to the origin (LeetCode 973)</h3>
+<p><b>Statement.</b> Given points (x, y), return the k points closest to (0, 0) by Euclidean distance. Any order is fine.</p>
+<p><b>Idea.</b> Compare squared distances, which avoids a square root and keeps numbers exact. Keep a heap of size k of the closest points so far. The heap must throw away the farthest one, so store the negated distance: the min-heap top is then the farthest point. Pop it when the heap is bigger than k.</p>
+<pre><code class="py">def k_closest(points, k):
+    heap = []  # store -distance so the heap top is the farthest
+    for x, y in points:
+        d = x * x + y * y
+        heapq.heappush(heap, (-d, x, y))
+        if len(heap) &gt; k:
+            heapq.heappop(heap)
+    return sorted((x, y) for _, x, y in heap)</code></pre>
+<pre><code class="txt">closest 2: [(-2, 2), (1, 3)]</code></pre>
+<p><b>Complexity.</b> O(n log k) time, O(k) space. Sorting all points by distance would be O(n log n).</p>
+
+<h3>Problem 4: Find median from a data stream (LeetCode 295)</h3>
+<p><b>Statement.</b> Numbers arrive one at a time. After each one, return the median of all numbers so far.</p>
+<p><b>Idea.</b> Two heaps. <code>low</code> is a max-heap (stored negated) with the smaller half. <code>high</code> is a min-heap with the larger half. Keep len(low) equal to len(high), or one more. Adding a number: push it into low, move low's top into high, then if high is bigger, move high's top back. The median is low's top when low has one more item, or the average of both tops when the sizes are equal.</p>
+<pre><code class="py">class MedianFinder:
+    def __init__(self):
+        self.low = []   # max-heap of the smaller half (negated)
+        self.high = []  # min-heap of the larger half
+
+    def add(self, x):
+        heapq.heappush(self.low, -x)
+        heapq.heappush(self.high, -heapq.heappop(self.low))
+        if len(self.high) &gt; len(self.low):
+            heapq.heappush(self.low, -heapq.heappop(self.high))
+
+    def median(self):
+        if len(self.low) &gt; len(self.high):
+            return float(-self.low[0])
+        return (-self.low[0] + self.high[0]) / 2</code></pre>
+<pre><code class="txt">medians: [5.0, 3.5, 5.0, 3.5, 5.0, 4.5]
+matches statistics.median: True</code></pre>
+<p><b>Complexity.</b> O(log n) per add, O(1) for the median. A sorted list with insort is also correct, but each insert shifts items, which is O(n) per add.</p>
+
+<h3>Going deeper</h3>
+<p><code>heapq.heappushpop(h, x)</code> pushes and pops in one step and is faster than doing both; <code>heapq.heapreplace(h, x)</code> pops first and then pushes. Use them in top-k loops. <code>heapq.merge</code> merges sorted inputs lazily, and <code>nlargest</code> and <code>nsmallest</code> are built on the same idea. Dijkstra's algorithm uses a heap with <b>lazy deletion</b>: instead of changing a key, push the new (distance, node) pair and skip old entries when they come off the heap. That is the standard answer to "how do you decrease a key in Python".</p>
+
+<h2>In a real system</h2>
+<p>Priority queues sit behind most schedulers. An operating system picks the next process by priority. A job queue such as Celery or Sidekiq can send urgent jobs to a queue that workers serve first. Routing protocols and maps use Dijkstra's algorithm, which is a heap in a loop. A "top 10 this hour" feed keeps the best items in a heap of size 10, so it never holds the whole stream. An alert system can serve the highest-severity alert first.</p>
+<p><b>Scaling.</b> One heap lives in one process, so it is fast but not shared. When many workers need the same ordered set (a live leaderboard, a shared job queue), the ordering moves into a service. Redis sorted sets store members with a score, <code>ZADD</code> adds or updates a member in O(log N), and <code>ZRANGE</code> with <code>REV</code> reads the top items. For a queue shared by many workers, a broker with priority support (for example RabbitMQ priority queues) plays the same role across machines.</p>
+<p><b>Failure modes.</b> A heap in memory is lost when the process crashes. Lazy deletion lets the heap grow with stale entries, so track the count and rebuild the heap when stale entries pile up. Items with equal priority have no guaranteed order unless you add a counter, so two jobs can swap places after a restart.</p>
+<p><b>Monitoring.</b> Track queue depth, the age of the oldest item, and the time it takes to serve an urgent item. A growing oldest-item age with a stable depth means the high-priority work is starving the low-priority work.</p>
+<table>
+<thead><tr><th>Operation</th><th>Heap</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Peek the top</td><td>O(1)</td><td>h[0] in heapq</td></tr>
+<tr><td>Push or pop</td><td>O(log n)</td><td>About 20 steps at a million items</td></tr>
+<tr><td>Build from a list</td><td>O(n)</td><td>heapify, not n pushes</td></tr>
+<tr><td>Find or change an arbitrary item</td><td>O(n)</td><td>Use lazy deletion</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>A small priority queue class hides the tuple and the tie-breaker. The counter makes equal priorities leave in first-in, first-out order, and it stops Python from comparing the items themselves.</p>
+<figure class="dg" data-type="class"><pre>
+class PriorityQueue
+  - heap: list
+  - seq: int
+  + push(item, priority)
+  + pop(): item
+  + peek(): item
+  + is_empty(): bool
+</pre><figcaption>Figure. One class. Callers never see the tuples or the tie-breaker.</figcaption></figure>
+<pre><code class="py">import heapq
+from itertools import count
+
+
+class PriorityQueue:
+    def __init__(self):
+        self._heap = []
+        self._seq = count()  # tie-breaker: first in, first out
+
+    def push(self, item, priority):
+        heapq.heappush(self._heap,
+                       (priority, next(self._seq), item))
+
+    def pop(self):
+        return heapq.heappop(self._heap)[2]
+
+    def peek(self):
+        return self._heap[0][2]
+
+    def is_empty(self):
+        return not self._heap
+</code></pre>
+<p>The run in the Hands-on section used this design with <code>push("low", 5)</code>, <code>push("urgent", 1)</code> and <code>push("also low", 5)</code>, and it popped <code>urgent</code>, then <code>low</code>, then <code>also low</code>. The two items with priority 5 came out in the order they went in.</p>
+<pre><code class="txt">pq order: ['urgent', 'low', 'also low']</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Choose it when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>heapq on a list</td><td>In-process top-k, streams, Dijkstra</td><td>No arbitrary delete; min-heap only</td></tr>
+<tr><td>Sorted list + bisect</td><td>Small data, need the whole order</td><td>Insert shifts items, O(n)</td></tr>
+<tr><td>Redis sorted set</td><td>Shared leaderboard across servers</td><td>Network round trip, memory in Redis</td></tr>
+<tr><td>Full sort</td><td>You need every item in order once</td><td>O(n log n) even for top 10</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with how many items you need back. Top 10 out of a million: a heap of size 10. The whole list in order, once: sort it. A shared, live ranking across machines: a sorted set in a store that every server can reach. If the question says "priorities change after insertion", say that heapq cannot change a key in place, and propose lazy deletion or a structure with an index.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: heapq is a min-heap only</b> Pushing numbers and popping expects the largest first, but you get the smallest. Fix: push negated values for a max-heap, and negate again when you read them back.</div>
+<div class="trap"><b>Pitfall: a tuple tie compares the second item</b> The run above printed <code>tie on dict: '&lt;' not supported between instances of 'dict' and 'dict'</code>. Two tuples with the same priority compare the next field. Fix: add a unique counter, as in the PriorityQueue class.</div>
+<div class="trap"><b>Pitfall: the wrong heap for top-k</b> For the k largest, a max-heap of everything is the wrong size and too slow. Fix: keep a min-heap of size k and pop when it grows past k.</div>
+<div class="trap"><b>Pitfall: reading an empty heap</b> <code>heap[0]</code> or <code>heappop</code> on an empty list raises an error; the run printed <code>pop empty: index out of range</code>. Fix: check is_empty before you peek or pop.</div>
+<div class="trap"><b>Pitfall: changing a priority in place</b> Editing an item inside the list breaks the heap property, and the top is no longer the minimum. Fix: push a new entry, mark the old one as removed, and skip removed entries when they reach the top.</div>
+<p>Output of the two pitfall demos from <code>hp.py</code>:</p>
+<pre><code class="txt">tie on dict: '&lt;' not supported between instances of 'dict' and 'dict'
+pop empty: index out of range</code></pre>
+<div class="mine"><b>From my projects: Vision Intelligence</b> I built the FastAPI backend and Next.js console for CCTV video analytics, with response priority levels, WhatsApp alerts and an option to run all models at once. The decision to make in an interview is how alerts of different severity are ordered; a priority queue with a tie-breaker is the answer that matches the topic. The sources give no queue size or latency figure, so do not add one. <a data-proj="vision-intel">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How were the priority levels stored and served: a database column, an in-memory queue, or the order of a query? Which level served first when two alerts were due at once?</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A heap is a complete binary tree stored in an array; each parent is no bigger than its children in a min-heap.</li>
+<li>Push and pop cost O(log n); peek costs O(1); heapify builds a heap from a list in O(n).</li>
+<li>For the k largest, keep a min-heap of size k. For the k smallest, keep a max-heap of size k (negated values).</li>
+<li>Python heapq is a min-heap only. Negate values for a max-heap.</li>
+<li>Add a counter to tuples so equal priorities never compare the items themselves.</li>
+<li>The median of a stream uses two heaps that stay balanced in size.</li>
+<li>heapq cannot change or delete an arbitrary item cheaply; use lazy deletion.</li>
+<li>Dijkstra's algorithm and job schedulers are heaps in a loop.</li>
+</ul></div>
+<details class="quiz"><summary>What is the heap property?</summary><p>In a min-heap, every parent is less than or equal to each of its children. Only the root is known to be the smallest; the children are not sorted with each other.</p></details>
+<details class="quiz"><summary>How do you find the children of index i in an array-based heap?</summary><p>At indexes 2i + 1 and 2i + 2. The parent of index i is (i - 1) // 2.</p></details>
+<details class="quiz"><summary>What does heappush cost, and what does heappop cost?</summary><p>Both are O(log n), because a sift moves an item up or down one level of a tree with about log n levels.</p></details>
+<details class="quiz"><summary>Why is heapify O(n) and not O(n log n)?</summary><p>Most nodes sit near the bottom, and a node only sifts down as far as its height. The total work adds up to a linear amount, not n times log n.</p></details>
+<details class="quiz"><summary>How do you find the k largest items in a stream with a heap?</summary><p>Keep a min-heap of size k. Push each item, and pop when the size passes k. The heap then holds the k largest, and its top is the smallest of them.</p></details>
+<details class="quiz"><summary>How do you make heapq behave as a max-heap?</summary><p>Push negated values (or put negated priorities in a tuple), and negate again when you read them back. heapq has no max-heap mode.</p></details>
+<details class="quiz"><summary>Why add a counter to the tuples in a priority queue?</summary><p>Equal priorities would make Python compare the next field, which may be an object with no ordering, and raise a TypeError. A unique counter also gives first-in, first-out order for ties.</p></details>
+<details class="quiz"><summary>How does the two-heap median work?</summary><p>A max-heap holds the smaller half and a min-heap holds the larger half, with sizes differing by at most one. The median is the top of the larger heap when sizes differ, or the average of both tops when they are equal.</p></details>
+<details class="quiz"><summary>How do you change the priority of an item already in a heap?</summary><p>heapq cannot change a key in place. Push a new entry with the new priority, mark the old one as stale, and skip stale entries when they reach the top. This is lazy deletion.</p></details>
+<details class="quiz"><summary>When is a sorted list with bisect better than a heap?</summary><p>When you need the whole ordered sequence, or you need to find items by value and range, and the data is small. Inserts into a sorted list cost O(n) because items shift, so a heap is better for repeated push and pop.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/heapq.html">heapq: Heap queue algorithm</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/itertools.html#itertools.count">itertools.count</a>, Python documentation</li>
+<li><a href="https://en.wikipedia.org/wiki/Heap_(data_structure)">Heap (data structure)</a>, Wikipedia</li>
+<li><a href="https://en.wikipedia.org/wiki/Priority_queue">Priority queue</a>, Wikipedia</li>
+<li><a href="https://wiki.python.org/moin/TimeComplexity">Time Complexity of Python operations</a>, Python wiki</li>
+<li><a href="https://redis.io/docs/latest/commands/zadd/">ZADD, Redis documentation</a></li>
+<li><a href="https://redis.io/docs/latest/commands/zrange/">ZRANGE, Redis documentation</a></li>
+<li><a href="https://leetcode.com/problems/find-median-from-data-stream/">Find Median from Data Stream (LeetCode 295)</a>, LeetCode</li>
+<li><a href="https://leetcode.com/problems/kth-largest-element-in-an-array/">Kth Largest Element in an Array (LeetCode 215)</a>, LeetCode</li>
+</ul>

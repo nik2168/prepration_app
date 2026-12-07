@@ -1,0 +1,193 @@
+<p class="key">Interviewers check that you can pick between ECS, Fargate and EKS for a given service and say why, that you know how a container gets its image, secrets and IAM permissions, and that you can explain a zero-downtime deploy and what to check when a task keeps stopping. Expect a scenario ("ECS or EKS for this service?") and a follow-up on networking: why the task cannot pull its image.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A shipping container is a standard box that fits any ship, crane or lorry. A container image is the same idea for software: the app and everything it needs, packed into one box that runs the same way on any machine. Container orchestration is the port manager. It decides which ship each box goes on, starts more boxes when the queue grows, replaces boxes that fall over, and swaps in a new version without closing the port.</div>
+<div class="def"><b>Definition</b> AWS runs containers in three ways. <b>ECS</b> (Elastic Container Service) is AWS's own orchestrator. <b>EKS</b> (Elastic Kubernetes Service) is managed Kubernetes. <b>Fargate</b> is serverless compute: it runs the containers for ECS or EKS so you do not manage the EC2 hosts underneath.</div>
+<ul>
+<li><b>Image and registry:</b> the image is built by CI and pushed to <b>ECR</b> (Elastic Container Registry), AWS's private registry.</li>
+<li><b>ECS vocabulary:</b> a <b>task definition</b> is the blueprint (image, CPU, memory, ports, environment, logs, roles); a <b>task</b> is one running copy; a <b>service</b> keeps a desired number of tasks running and connects them to a load balancer.</li>
+<li><b>Fargate:</b> you give each task a CPU and memory size and AWS finds the capacity. No instances to patch, no cluster capacity to plan.</li>
+<li><b>EKS:</b> pick it when you need the Kubernetes API, Helm charts or operators, or a team that already runs Kubernetes.</li>
+<li><b>Default for a new service in a small team:</b> ECS on Fargate behind an Application Load Balancer (ALB).</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Image and registry</h3><p>An <b>image</b> is a read-only template built from a Dockerfile. A <b>container</b> is a running instance of it. ECR stores images; tags such as <code>v1.4.2</code> or a git SHA let you roll back. Tag mutability and image scanning are ECR settings worth knowing.</p></div>
+<div><h3>Task definition</h3><p>A versioned JSON document. Each new revision is a new blueprint. The service points at a revision, so a deploy is "start tasks from revision 42", and a rollback is "start tasks from revision 41".</p></div>
+<div><h3>Service</h3><p>Holds the <b>desired count</b>, the subnets and security groups, the target group on the ALB, and the deployment settings. If a task dies, the service starts another one. The service is what makes the app self-healing.</p></div>
+<div><h3>Two roles, two jobs</h3><p>The <b>task execution role</b> is used by the ECS agent to pull the image from ECR, write logs and fetch secrets. The <b>task role</b> is what your code uses when it calls AWS, for example reading S3 or sending to SQS. Mixing them up is a classic bug.</p></div>
+<div><h3>Capacity: EC2 or Fargate</h3><p>With the <b>EC2 launch type</b> (or a capacity provider on EC2) you manage the instances: sizing, patching, bin-packing tasks onto them. With <b>Fargate</b> AWS manages that. You pay for the vCPU and memory a task asks for, while it runs.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: Route 53, Application Load Balancer
+tier Services: ECS service on Fargate
+tier Data: RDS PostgreSQL, ElastiCache
+Browser -> Route 53: HTTPS
+Route 53 -> Application Load Balancer: DNS alias
+Application Load Balancer -> ECS service on Fargate: target group
+ECS service on Fargate -> RDS PostgreSQL: SQL
+ECS service on Fargate --> ElastiCache: cache
+Mobile app -> Route 53
+@hi ECS service on Fargate
+</pre><figcaption>Figure. Simplified. The load balancer is the only public entry point; the tasks and the database sit behind it in private subnets.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens from a git push to a running new version on ECS with Fargate.</p>
+<ol class="steps">
+<li><b>CI builds and pushes the image.</b> The pipeline builds the Docker image, tags it with the commit SHA and pushes it to ECR.</li>
+<li><b>CI registers a new task definition revision.</b> The same image tag, new environment values or new limits, all in a new revision.</li>
+<li><b>CI updates the service.</b> The service now points at the new revision. ECS starts new tasks next to the old ones (the rolling update). By default the service keeps at least 100% of the desired count healthy and can run up to 200% during the change.</li>
+<li><b>Fargate places each task.</b> In <code>awsvpc</code> network mode every task gets its own elastic network interface (ENI) and private IP inside your VPC. The task pulls the image, starts the container and sends logs to CloudWatch Logs.</li>
+<li><b>The load balancer checks health.</b> The ALB target group runs a health check on each new task. Only healthy tasks receive traffic.</li>
+<li><b>Old tasks drain and stop.</b> ECS deregisters old tasks from the target group. The target group waits for in-flight requests to finish (the deregistration delay, 300 seconds by default) before the task is stopped.</li>
+<li><b>Failure path.</b> If new tasks never become healthy, the deployment circuit breaker (optional) marks the deployment failed and can roll back to the last working revision.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: CI, ECR, ECS, Task, ALB
+CI -> ECR: push image sha-9f3c
+CI -> ECS: register revision 42, update service
+ECS -> Task: start task (revision 42)
+Task -> ECR: pull image
+Task -> ALB: health check passes
+ECS -> Task: stop old task (revision 41)
+note ALB: sends traffic only to healthy tasks
+@num
+</pre><figcaption>Figure. The deploy is a sequence of starts and health checks. The old tasks stop only after the new ones are healthy.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A small Python check that a service has finished its rollout. It uses boto3, the AWS SDK for Python. The names are placeholders.</p>
+<pre><code class="py">import boto3
+
+ecs = boto3.client("ecs", region_name="ap-south-1")
+
+def service_health(cluster: str, service: str) -> dict:
+    resp = ecs.describe_services(cluster=cluster, services=[service])
+    svc = resp["services"][0]
+    primary = next(d for d in svc["deployments"] if d["status"] == "PRIMARY")
+    return {
+        "desired": svc["desiredCount"],
+        "running": svc["runningCount"],
+        "pending": svc["pendingCount"],
+        "rollout": primary["rolloutState"],  # IN_PROGRESS, COMPLETED or FAILED
+    }
+
+if __name__ == "__main__":
+    print(service_health("prod", "api"))
+</code></pre>
+<p>Example output for a service whose rollout has finished:</p>
+<pre><code class="txt">{'desired': 3, 'running': 3, 'pending': 0, 'rollout': 'COMPLETED'}</code></pre>
+<p>The commands people type when they debug a service:</p>
+<pre><code class="sh"># Why did the last deployment fail? Recent service events.
+aws ecs describe-services --cluster prod --services api \
+  --query 'services[0].events[:5].message'
+
+# Why did a stopped task stop? Shows stoppedReason and exit code.
+aws ecs describe-tasks --cluster prod --tasks &lt;task-arn&gt; \
+  --query 'tasks[0].{reason:stoppedReason,containers:containers[].{name:name,exit:exitCode}}'
+
+# Force a new deployment with the same revision (for example after a secret changed).
+aws ecs update-service --cluster prod --service api --force-new-deployment
+
+# Open a shell in a running task (needs ECS Exec enabled on the service).
+aws ecs execute-command --cluster prod --task &lt;task-id&gt; \
+  --container api --interactive --command "/bin/sh"
+
+# Follow the logs the awslogs driver sent to CloudWatch.
+aws logs tail /ecs/api --follow</code></pre>
+<h3>Going deeper</h3>
+<p>Two things interviewers probe. First, the <b>task scheduler</b> places tasks across Availability Zones (AZs) with a spread strategy, so one AZ failing removes only part of the capacity. Second, <b>Service Auto Scaling</b> uses Application Auto Scaling: a target tracking policy keeps average CPU or memory near a target, or keeps ALB requests per target near a number. Scaling out is quick; scaling in is deliberately slower.</p>
+<p>A third topic is <b>service-to-service calls</b>. Services inside the cluster find each other either through an internal load balancer, or through ECS Service Connect and AWS Cloud Map, which give each service a stable internal name. The interview answer is the trade-off: a load balancer in the middle adds a hop and cost, while name-based discovery keeps traffic inside the cluster but needs you to manage the names and the health of each endpoint. Either way, the calling service needs retries with backoff and timeouts, because a task can be replaced at any moment during a deploy.</p>
+<p>Finally, <b>secrets rotation</b> and <b>image hygiene</b> come up in security questions. Scan images in ECR on push, pin base images to a digest for reproducible builds, and keep the image small so pulls are quick during scale-out. A large image slows every new task, which matters most when traffic spikes and the service is already short of capacity.</p></p>
+
+<h2>In a real system</h2>
+<p>In a typical VPC the ALB sits in public subnets, and the Fargate tasks sit in private subnets with no public IP. Outbound calls (to a payment API, say) go through a NAT gateway. Calls to AWS services such as ECR, S3 and CloudWatch Logs can avoid NAT by using VPC endpoints. The database sits in its own subnets, reachable only from the task security group.</p>
+<p><b>How it scales.</b> Run at least two tasks across two AZs for anything customer-facing. Add service auto scaling on a request or CPU metric. Size each task for its real load: a task that needs 2 GB of memory will be killed by the scheduler the moment it passes that limit.</p>
+<p><b>How it fails.</b> A crashed task is replaced by the service. A bad deploy is stopped by health checks and, if enabled, the circuit breaker. An AZ outage leaves the tasks in other AZs running, provided the desired count was spread. A missing image, a missing secret or a wrong security group shows up as a task that never reaches RUNNING, which is why the service events and stopped reasons matter.</p>
+<p><b>How you monitor it.</b> CloudWatch Container Insights for CPU, memory and task counts; ALB metrics for 5xx errors, target response time and healthy host count; CloudWatch Logs for application errors; alarms on "running tasks below desired" and on deployment failures.</p>
+<table>
+<thead><tr><th>Setting</th><th>Default or typical</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Rolling update: minimum healthy</td><td>100% of desired</td><td>Old tasks keep running until new ones are healthy</td></tr>
+<tr><td>Rolling update: maximum</td><td>200% of desired</td><td>Room for new tasks during a deploy; cost spikes briefly</td></tr>
+<tr><td>ALB deregistration delay</td><td>300 seconds</td><td>Long requests can get cut off if you shorten it carelessly</td></tr>
+<tr><td>Fargate network</td><td>One ENI and private IP per task</td><td>Security groups apply per task; ENIs count against subnet IPs</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>The low-level design here is the service spec and the task definition, not classes. The skeleton of a container definition shows the parts an interviewer asks about: image, port, logs, environment and secrets, and which role the app gets.</p>
+<pre><code class="json">{
+  "family": "api",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "arn:aws:iam::123456789012:role/api-execution",
+  "taskRoleArn": "arn:aws:iam::123456789012:role/api-task",
+  "containerDefinitions": [{
+    "name": "api",
+    "image": "123456789012.dkr.ecr.ap-south-1.amazonaws.com/api:sha-9f3c",
+    "portMappings": [{"containerPort": 8000}],
+    "secrets": [{"name": "DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:...:db-url"}],
+    "logConfiguration": {"logDriver": "awslogs",
+      "options": {"awslogs-group": "/ecs/api", "awslogs-region": "ap-south-1",
+                  "awslogs-stream-prefix": "api"}}
+  }]
+}</code></pre>
+<p>Note the account ID and ARNs are placeholders. The secret is injected from Secrets Manager at start, so it never sits in the image or in plain environment variables.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost and limits</th><th>Ops effort</th></tr></thead>
+<tbody>
+<tr><td>ECS on Fargate</td><td>Most web APIs and workers; small or medium team</td><td>Pay per task vCPU and memory; no host access</td><td>Low</td></tr>
+<tr><td>ECS on EC2</td><td>Steady high load where cheaper instances or GPUs matter; need host-level tuning</td><td>You pay for instances, even idle capacity</td><td>Medium: patching and sizing</td></tr>
+<tr><td>EKS (Kubernetes)</td><td>You need Kubernetes APIs, Helm, operators or portability</td><td>Per-cluster control plane fee plus nodes; more moving parts</td><td>High</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with ECS on Fargate. It has the fewest moving parts and the AWS-native integrations (ALB, IAM, CloudWatch, Secrets Manager). Move to EKS only when a concrete requirement needs Kubernetes, and say that requirement out loud in the interview. Move to EC2 capacity only when the Fargate cost or a host requirement shows up in the bill or the design.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: the task never starts, with "CannotPullContainerError".</b> A Fargate task in a private subnet with no NAT and no VPC endpoints cannot reach ECR. Fix: NAT gateway, or VPC endpoints for ECR (both API and Docker endpoints), S3 (gateway endpoint, since image layers live there) and CloudWatch Logs.</div>
+<div class="trap"><b>Pitfall: the app gets AccessDenied to S3 even though the execution role has access.</b> The execution role is for ECS itself. Your code uses the task role. Fix: attach the permission to the task role.</div>
+<div class="trap"><b>Pitfall: a restart loop after deploy.</b> The health check starts before the app is ready, or the health check path needs a database that is down. ECS kills the task and starts another. Fix: set a health check grace period, make the health check path cheap and check dependencies separately.</div>
+<div class="trap"><b>Pitfall: secrets in plain environment variables in the task definition.</b> The values are visible to anyone who can read the task definition. Fix: use the <code>secrets</code> field pointing to Secrets Manager or SSM Parameter Store.</div>
+<div class="trap"><b>Pitfall: one task, one AZ.</b> A desired count of 1 means every deploy and every host or AZ issue causes downtime. Fix: at least two tasks spread across two AZs, with a health check and a deployment circuit breaker.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> On VoiceLens I worked on the AWS infrastructure with Terraform: ECS Fargate, a load balancer, a VPC, RDS and CloudWatch logs, with Docker images and GitHub Actions CI. In an interview, say that the containers ran on Fargate so the team did not manage hosts, that Terraform described the whole stack so it could be rebuilt, and that CloudWatch logs were the first place to look when a task failed. Do not claim numbers for this part; the sources do not give any. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How many tasks ran for each service, and how many AZs they were spread across? What CPU and memory size did you choose, and why? Did the ALB terminate HTTPS, and which subnets were private? Did you use ECS Exec or only CloudWatch logs for debugging? Have the answers ready before the interview, from your Terraform files.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>ECS is AWS's orchestrator; EKS is managed Kubernetes; Fargate runs the containers without you managing EC2 hosts.</li>
+<li>Images live in ECR. A task definition is the blueprint; a task is one running copy; a service keeps the desired count running.</li>
+<li>The execution role is for ECS (pull image, logs, secrets). The task role is for your code's AWS calls.</li>
+<li>Rolling deploys start new tasks, wait for health checks, then drain and stop old ones. Defaults are 100% minimum healthy and 200% maximum.</li>
+<li>Each Fargate task gets its own ENI and private IP, so it needs subnet IPs and endpoints or NAT to reach ECR and logs.</li>
+<li>Choose ECS on Fargate by default; choose EKS only for a Kubernetes requirement; choose EC2 capacity for cost or host needs.</li>
+<li>Secrets come from Secrets Manager or SSM via the task definition, never from the image.</li>
+</ul></div>
+<details class="quiz"><summary>What is a task definition, and how does it differ from a task?</summary><p>The task definition is the versioned blueprint (image, CPU, memory, ports, roles, logs). A task is one running copy started from a revision of that blueprint.</p></details>
+<details class="quiz"><summary>What is the difference between the task execution role and the task role?</summary><p>The execution role is used by ECS to pull the image, write logs and fetch secrets. The task role is what your application code uses when it calls AWS APIs.</p></details>
+<details class="quiz"><summary>When would you pick ECS over EKS?</summary><p>When you do not need the Kubernetes API or its ecosystem and want less to operate. ECS is simpler and integrates directly with ALB, IAM and CloudWatch. Pick EKS when Kubernetes itself is a requirement.</p></details>
+<details class="quiz"><summary>What does the service's desired count do?</summary><p>It is the number of tasks the service keeps running. If a task stops or fails its health check, the service starts a replacement to get back to the desired count.</p></details>
+<details class="quiz"><summary>Describe a zero-downtime rolling deploy on ECS.</summary><p>Register a new revision and update the service. ECS starts new tasks, waits for ALB health checks to pass, then drains and stops old tasks. Minimum healthy percent keeps old capacity up during the change.</p></details>
+<details class="quiz"><summary>A Fargate task in a private subnet cannot pull its image. Why?</summary><p>It has no route to ECR. Fix it with a NAT gateway, or with VPC endpoints for ECR (API and Docker), S3 (gateway endpoint) and CloudWatch Logs.</p></details>
+<details class="quiz"><summary>What does awsvpc network mode give each task?</summary><p>Its own elastic network interface and private IP inside the VPC, so security groups apply per task.</p></details>
+<details class="quiz"><summary>How do you get a database password into a container safely?</summary><p>Store it in Secrets Manager or SSM Parameter Store and reference it in the task definition's secrets field. ECS injects it at start, so it is not in the image or in plain environment values.</p></details>
+<details class="quiz"><summary>What is the trade-off of Fargate against EC2 launch type?</summary><p>Fargate removes host management and charges per task size, which can cost more per unit of compute at steady high load. EC2 gives host control and cheaper steady capacity, but you patch and size the instances.</p></details>
+<details class="quiz"><summary>A task keeps stopping and restarting after a deploy. Where do you look first?</summary><p>The service events and the task's stoppedReason and exit code, then the CloudWatch logs. Common causes are a failing health check during startup, a missing secret or image, or a crash on boot.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/what-is-amazon-elastic-container-service.html">What is Amazon Elastic Container Service</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html">AWS Fargate for Amazon ECS</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html">Amazon ECS task definition parameters</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/update-service.html">Rolling update deployments in Amazon ECS</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-networking.html">Task networking with the awsvpc network mode</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html">Amazon ECS task IAM role</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">What is Amazon EKS</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/what-is-ecr.html">What is Amazon Elastic Container Registry</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html">Target groups for Application Load Balancers</a>, AWS documentation</li>
+</ul>

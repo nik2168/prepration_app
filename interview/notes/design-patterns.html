@@ -1,0 +1,286 @@
+<p class="key">Interviewers check that you can name the common patterns and say what problem each solves, that you can pick one for a concrete change (and say why not another), and that you know when a pattern is not worth it. The bar is a named pattern, a short Python sketch, and one sentence on the trade-off. Expect "which pattern fits here?" in a low-level design round.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a mithai shop with a standard box. The shop does not reinvent the box for every sweet; it has a few known layouts, and the customer picks one. A design pattern is a named, tested layout for a recurring problem in code. Saying "this is a Strategy" tells the interviewer the shape of your solution in one word.</div>
+<div class="def"><b>Definition</b> A design pattern is a reusable solution to a recurring design problem in a given context, described by its participants and how they collaborate. The 23 classic patterns in the Gang of Four book fall into three categories: <b>creational</b> (how objects are made), <b>structural</b> (how objects are combined) and <b>behavioural</b> (how objects share work and talk).</div>
+<ul>
+<li><b>Name the problem first:</b> "I have three ways to calculate shipping" is a Strategy problem. Name the pattern after the problem.</li>
+<li><b>Most-used in interviews:</b> Strategy, Factory Method, Observer, Decorator, Singleton, Adapter, Builder and Command.</li>
+<li><b>Patterns are not goals.</b> A pattern earns its place when a variation is real. Without one, it is extra indirection.</li>
+<li><b>Python note:</b> many patterns are built into the language. First-class functions replace small Strategy classes, and modules are already singletons.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Creational</h3><p>Plain words: how the object gets made. <b>Factory Method</b> picks a class by input; <b>Builder</b> assembles a complex object step by step; <b>Singleton</b> allows only one instance.</p></div>
+<div><h3>Structural</h3><p>Plain words: how pieces fit together. <b>Adapter</b> turns one interface into another; <b>Decorator</b> wraps an object to add behaviour; <b>Facade</b> gives one simple entry to a messy subsystem.</p></div>
+<div><h3>Behavioural</h3><p>Plain words: who does what, and who is told. <b>Strategy</b> swaps an algorithm; <b>Observer</b> notifies subscribers; <b>Command</b> wraps a request as an object so it can be queued or undone.</p></div>
+<div><h3>Choosing</h3><p>Plain words: match the pain. Many <b>if/elif</b> branches on type suggest Strategy or Factory. Many <b>callers</b> that must react suggest Observer. A class that must be wrapped with extra features suggests Decorator.</p></div>
+<div><h3>Trade-off</h3><p>Every pattern adds classes and indirection. The benefit is a clear seam where change happens. Say the cost too: more files, harder first read, and a risk of over-engineering.</p></div>
+</div>
+
+<figure class="dg" data-type="class"><pre>
+interface ShippingStrategy
+  + cost(weight_kg: float): int
+class Standard
+  + cost(weight_kg: float): int
+class Express
+  + cost(weight_kg: float): int
+class Cart
+  - strategy: ShippingStrategy
+  + set_strategy(s: ShippingStrategy): None
+  + shipping(weight_kg: float): int
+ShippingStrategy <|.. Standard
+ShippingStrategy <|.. Express
+Cart o-- ShippingStrategy : uses
+</pre><figcaption>Figure. Cart holds a strategy and asks it for the price. The same shape appears in payment methods, discount rules and notification channels.</figcaption></figure>
+<p class="eq"><span>Strategy</span> = <span>one interface</span> + <span>several interchangeable classes</span> + <span>a caller that holds the interface</span></p>
+
+<h2>How it works</h2>
+<p>Use this sequence to pick and apply a pattern in an interview. It takes about two minutes once you practise it.</p>
+<ol class="steps">
+<li><b>State the variation.</b> Say what changes: the algorithm, the object type, the listener list, the wrapping features.</li>
+<li><b>Match the category.</b> Algorithm varies: Strategy. Object creation varies: Factory. Many listeners react: Observer. Features are stacked: Decorator.</li>
+<li><b>Draw the interface.</b> One method or two, named for the caller, not the implementation.</li>
+<li><b>Write two implementations.</b> If you can name only one, you do not need the pattern yet.</li>
+<li><b>Inject the choice.</b> The caller receives the strategy, the listener or the wrapped object. Creation happens once, outside.</li>
+<li><b>Say the cost out loud.</b> One extra class per variant, and the indirection a new reader must follow.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Order service, Event bus, Email handler, Warehouse handler
+@num
+Order service -> Event bus: publish order_paid
+Event bus -> Email handler: on order_paid
+Event bus -> Warehouse handler: on order_paid
+== the publisher does not know who listens ==
+Email handler --> Event bus: done
+Warehouse handler --> Event bus: done
+</pre><figcaption>Figure. Observer in one picture: the order service publishes an event and never names its listeners. Adding a fraud check later needs no change to the publisher.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Strategy: shipping cost</h3>
+<pre><code class="py">from typing import Protocol
+
+class ShippingStrategy(Protocol):
+    def cost(self, weight_kg: float) -&gt; int: ...
+
+class Standard:
+    def cost(self, weight_kg: float) -&gt; int:
+        return 40 + round(15 * weight_kg)      # Rs
+
+class Express:
+    def cost(self, weight_kg: float) -&gt; int:
+        return 120 + round(30 * weight_kg)
+
+class Cart:
+    def __init__(self, strategy: ShippingStrategy):
+        self.strategy = strategy
+
+    def shipping(self, weight_kg: float) -&gt; int:
+        return self.strategy.cost(weight_kg)
+
+print(Cart(Standard()).shipping(2))
+print(Cart(Express()).shipping(2))</code></pre>
+<pre><code class="txt">70
+180</code></pre>
+<p>In Python, for a one-line rule, a plain function is a Strategy too: pass <code>def standard(w): return 40 + round(15 * w)</code> and the caller stays the same. Use classes when a strategy needs state or several methods.</p>
+
+<h3>Factory Method: create by key, not by if-chain</h3>
+<pre><code class="py">class SmsNotifier:
+    def send(self, msg: str) -&gt; None:
+        print("SMS:", msg)
+
+class EmailNotifier:
+    def send(self, msg: str) -&gt; None:
+        print("Email:", msg)
+
+_REGISTRY = {"sms": SmsNotifier, "email": EmailNotifier}
+
+def make_notifier(channel: str):
+    try:
+        return _REGISTRY[channel]()
+    except KeyError:
+        raise ValueError(f"unknown channel: {channel}") from None
+
+make_notifier("email").send("Order 1001 shipped")
+try:
+    make_notifier("pigeon")
+except ValueError as e:
+    print(e)</code></pre>
+<pre><code class="txt">Email: Order 1001 shipped
+unknown channel: pigeon</code></pre>
+<p>The factory is the only place that knows the concrete classes. Adding WhatsApp means one registry entry. The caller still gets a Notifier. The classic version uses subclasses that each override a <code>create()</code> method; the registry is the Python-friendly form.</p>
+
+<h3>Singleton: one shared object, thread-safe</h3>
+<pre><code class="py">import threading
+
+class Config:
+    _instance = None
+    _lock = threading.Lock()
+
+    def __new__(cls):
+        if cls._instance is None:                  # first check, no lock
+            with cls._lock:
+                if cls._instance is None:          # second check, locked
+                    cls._instance = super().__new__(cls)
+        return cls._instance
+
+a = Config()
+b = Config()
+print(a is b)</code></pre>
+<pre><code class="txt">True</code></pre>
+<p>The double check avoids taking the lock on every call after the first. In Python, a module-level object (for example <code>settings = Settings()</code> in <code>config.py</code>) already gives one instance per process, which is usually the simpler answer. A singleton is one instance per process, not one per cluster: two servers hold two.</p>
+
+<h3>Decorator: stack features around an object</h3>
+<pre><code class="py">class Coffee:
+    def cost(self) -&gt; int:
+        return 60
+    def label(self) -&gt; str:
+        return "Coffee"
+
+class Milk:                                   # wraps any drink
+    def __init__(self, inner):
+        self.inner = inner
+    def cost(self) -&gt; int:
+        return self.inner.cost() + 15
+    def label(self) -&gt; str:
+        return self.inner.label() + " + milk"
+
+order = Milk(Milk(Coffee()))
+print(order.label(), order.cost())</code></pre>
+<pre><code class="txt">Coffee + milk + milk 90</code></pre>
+<p>Each wrapper has the same interface as the thing it wraps, so wrappers stack in any order. Python's <code>@decorator</code> syntax is this pattern applied to functions. Prefer it over subclassing when the combinations are many (milk, sugar, extra shot), since subclasses would explode.</p>
+
+<h3>Observer: publish, do not call</h3>
+<pre><code class="py">class EventBus:
+    def __init__(self):
+        self._subs = {}
+
+    def subscribe(self, topic, handler):
+        self._subs.setdefault(topic, []).append(handler)
+
+    def publish(self, topic, payload):
+        for handler in self._subs.get(topic, []):
+            handler(payload)
+
+bus = EventBus()
+bus.subscribe("order_paid", lambda e: print("receipt", e["id"]))
+bus.subscribe("order_paid", lambda e: print("pack", e["id"]))
+bus.publish("order_paid", {"id": 1001})</code></pre>
+<pre><code class="txt">receipt 1001
+pack 1001</code></pre>
+<p>This in-process bus is synchronous: a slow handler delays the publisher. A message broker such as Kafka or RabbitMQ is the distributed version, with the same publish and subscribe shape but durable queues.</p>
+
+<h2>In a real system</h2>
+<p>Patterns sit inside services, not across them. A payment module uses Strategy to choose a gateway, Factory to build it from config, and an Adapter to hide the vendor SDK. Events leave the module through a broker, which is Observer across processes.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Callers: Checkout API
+tier Core: Payment service, Gateway factory
+tier Adapters: Razorpay adapter, Stripe adapter
+tier Async: Event broker
+Checkout API -> Payment service: pay
+Payment service -> Gateway factory: get gateway
+Gateway factory -> Razorpay adapter: build
+Gateway factory --> Stripe adapter: build
+Payment service -> Event broker: payment_done
+@hi Gateway factory
+</pre><figcaption>Figure. Factory chooses an adapter, the adapter hides the vendor, and the event leaves through a broker for other subscribers.</figcaption></figure>
+<ul>
+<li><b>Failure:</b> a wrapped adapter can fail in its own way. Put the retry and timeout in one place, not in every decorator.</li>
+<li><b>Monitoring:</b> log the strategy or adapter name with each call so you can see which variant ran.</li>
+<li><b>Scale:</b> patterns do not change throughput. The Observer's in-process cost is a function call; across services it is a broker with lag and retries.</li>
+</ul>
+<div class="mine"><b>From my projects: Vision Intelligence</b> The CCTV video analytics project has more than 10 detection use cases (face recognition, fire and smoke, violence, weapons, crashes and more) behind one FastAPI backend, with an option to run all models at once. That shape is a Strategy: one detector interface, several detectors, and a runner that picks one or runs all. <i>How to say it:</i> "Each use case is a detector behind the same interface, so the runner does not care which model it calls." <a data-proj="vision-intel">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How did the detectors share an interface, and how were the ONNX models loaded (once at startup, or per request)? Have the answer ready for a follow-up on memory.</div>
+
+<h2>Design it</h2>
+<p>The LLD view of a payment module: an interface the business code depends on, adapters for each vendor, a factory that builds the right one, and a bus that announces the result. This is the pattern set the Factory, Adapter and Observer examples above combine into.</p>
+<figure class="dg" data-type="class"><pre>
+interface PaymentGateway
+  + charge(order_id: str, amount_paise: int): str
+class RazorpayGateway
+  - client: object
+  + charge(order_id: str, amount_paise: int): str
+class StripeGateway
+  - client: object
+  + charge(order_id: str, amount_paise: int): str
+class GatewayFactory
+  + for_region(code: str): PaymentGateway
+class PaymentService
+  - gateway: PaymentGateway
+  - bus: EventBus
+  + pay(order_id: str, amount_paise: int): str
+class EventBus
+  + publish(topic: str, payload: dict): None
+PaymentGateway <|.. RazorpayGateway
+PaymentGateway <|.. StripeGateway
+GatewayFactory ..> PaymentGateway : creates
+PaymentService o-- PaymentGateway : uses
+PaymentService o-- EventBus : uses
+</pre><figcaption>Figure. Business code sees PaymentGateway and EventBus. The factory and the adapters are the only parts that know vendors.</figcaption></figure>
+<pre><code class="py">class PaymentService:
+    def __init__(self, gateway: PaymentGateway, bus: EventBus):
+        self.gateway = gateway
+        self.bus = bus
+
+    def pay(self, order_id: str, amount_paise: int) -&gt; str:
+        ref = self.gateway.charge(order_id, amount_paise)
+        self.bus.publish("payment_done", {"order": order_id, "ref": ref})
+        return ref</code></pre>
+<p>Money is an integer in the smallest unit (paise), which avoids float rounding. The gateway reference is returned to the caller and also published. The skeleton leaves out retries and idempotency keys, which belong in the charge call itself.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Pattern</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Strategy</td><td>One algorithm varies by case</td><td>One class per variant</td></tr>
+<tr><td>Factory</td><td>Creation depends on input or config</td><td>Indirection; one more place to look</td></tr>
+<tr><td>Decorator</td><td>Features stack in many combinations</td><td>Many small wrappers; order matters</td></tr>
+<tr><td>Observer</td><td>Many parties react to one event</td><td>Hidden flow; slow handler blocks publisher</td></tr>
+<tr><td>Singleton</td><td>One shared resource per process</td><td>Global state; hard to test</td></tr>
+</tbody>
+</table>
+<p>Start with the simplest code: a function, an if, or a plain object. Introduce a pattern when the second variant shows up, not before. Singleton is the one to be wary of: it is often a global in disguise. Prefer injecting the one instance, so tests can pass another.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a pattern for every class.</b> Factories that build one class, strategies with one strategy. Why it bites: the code is harder to read and nothing varies. Fix: delete the indirection until a second variant exists.</div>
+<div class="trap"><b>Pitfall: a singleton that holds request state.</b> A shared object stores the current user, and two requests overwrite each other. Why it bites: data leaks between users under load. Fix: keep request state in the call, or in a request-scoped object.</div>
+<div class="trap"><b>Pitfall: Observer loops.</b> A handler publishes an event that triggers itself. Why it bites: infinite recursion or a stuck queue. Fix: track the event chain, and keep handlers free of side effects that re-publish.</div>
+<div class="trap"><b>Pitfall: Decorator order.</b> Caching is applied outside the retry, so retries never run for cached misses. Why it bites: silent behaviour change. Fix: write the order down, and test the stacked result.</div>
+<div class="trap"><b>Pitfall: naming the pattern, not the problem.</b> "I'll use a factory" with no variation to create. Why it bites: the interviewer hears a buzzword. Fix: start with the variation, then the name.</div>
+
+<h3>Going deeper</h3>
+<p>Dependency injection is often confused with the Factory pattern. Dependency injection gives an object its collaborators from outside; a factory creates the object. Often you use both: a factory at the composition root builds the adapter, and the service receives it through its constructor. The Gang of Four book does not cover DI; Martin Fowler's article on it (in the sources) explains the difference.</p>
+<p>Patterns repeat across languages but their Python forms differ. Where Java needs an interface and a class for a strategy, Python passes a function. Where Java needs a Singleton class, Python uses a module. Answer in terms of the problem, then show the form that fits the language in the interview.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A design pattern is a named, reusable solution to a recurring design problem.</li>
+<li>Categories: creational (making objects), structural (combining them), behavioural (how they interact).</li>
+<li>Strategy swaps an algorithm behind one interface; use it when an if/elif on type keeps growing.</li>
+<li>Factory Method (or a registry) picks the concrete class from input or config; the caller gets an interface.</li>
+<li>Observer lets publishers announce events without knowing listeners; across services it becomes a broker.</li>
+<li>Decorator wraps an object with the same interface, so features stack in any combination.</li>
+<li>Singleton gives one instance per process; prefer module-level objects or injection, and avoid global request state.</li>
+<li>Adapter hides a vendor's interface behind your own. Use it to keep SDKs out of business code.</li>
+<li>Start with the simplest code. Add a pattern when the second variant appears.</li>
+</ul></div>
+<details class="quiz"><summary>What are the three categories of design patterns?</summary><p>Creational patterns (how objects are created), structural patterns (how objects are composed into larger structures) and behavioural patterns (how objects communicate and share responsibility).</p></details>
+<details class="quiz"><summary>When would you use the Strategy pattern?</summary><p>When an algorithm varies by case and you want to swap it without changing the caller, for example shipping cost or discount rules. The signal is an if/elif chain on type that keeps growing.</p></details>
+<details class="quiz"><summary>How does Factory Method differ from Abstract Factory?</summary><p>Factory Method lets a method or registry choose one concrete product. Abstract Factory creates a family of related products that must match (for example, a UI kit with buttons and dialogs for one theme).</p></details>
+<details class="quiz"><summary>How do you implement a thread-safe Singleton in Python?</summary><p>Use a class-level lock and double-checked creation in __new__, or a module-level instance, which Python imports only once. The module form is usually simpler and sufficient.</p></details>
+<details class="quiz"><summary>What are the downsides of the Singleton pattern?</summary><p>It is global state in disguise, which makes tests share state and hides dependencies. It is also one instance per process, not per cluster. Injecting a single instance is usually better.</p></details>
+<details class="quiz"><summary>What problem does the Observer pattern solve?</summary><p>It lets a publisher notify many subscribers without knowing them, so new listeners can be added without changing the publisher. The cost is hidden control flow and possible slow handlers.</p></details>
+<details class="quiz"><summary>How does Decorator differ from inheritance for extending behaviour?</summary><p>A decorator wraps an object at runtime and keeps the same interface, so features combine freely. Inheritance fixes the extension at class definition, and combinations multiply into many subclasses.</p></details>
+<details class="quiz"><summary>What does the Adapter pattern do?</summary><p>It converts one interface into another that the client expects. Use it to wrap a vendor SDK behind your own interface, so business code does not depend on the vendor's methods.</p></details>
+<details class="quiz"><summary>What is the difference between dependency injection and the Factory pattern?</summary><p>Dependency injection passes collaborators into an object from outside. A factory creates an object. A common design uses both: a factory builds the adapter at startup, and the service receives it by injection.</p></details>
+<details class="quiz"><summary>When should you not use a design pattern?</summary><p>When there is one implementation, no expected variation and no test that needs a seam. A pattern then adds files and indirection with no benefit. Add it when the variation is real.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/functools.html">functools: singledispatch and wraps</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading: Lock</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/typing.html#typing.Protocol">typing.Protocol</a>, Python documentation</li>
+<li><a href="https://martinfowler.com/articles/injection.html">Inversion of Control Containers and the Dependency Injection pattern</a>, Martin Fowler</li>
+<li><a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/">Cloud design patterns</a>, Microsoft Azure Architecture Center</li>
+</ul>

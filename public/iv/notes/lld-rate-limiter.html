@@ -1,0 +1,294 @@
+<p class="key">Interviewers check that you put the algorithm behind one interface so it can change, that the per-key state stays correct when many threads call the limiter, and that you can say how idle keys are cleaned up. This is the single-process class design; the distributed version (Redis, many servers) is a separate question, covered in the rate limiting topic.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A rate limiter is a bouncer with a clicker. Each caller gets a quota, say 10 entries a minute. Every time someone arrives, the bouncer checks the clicker for that person: if there is quota left, they go in and the count goes down; if not, they wait outside and are told when to come back. The rule (how many, how fast) is one thing, and the way the bouncer counts is another.</div>
+<div class="def"><b>Definition</b> A rate limiter class answers allow(key) for one process: it returns whether a request from that key is allowed now, how much quota is left, and how long to wait if it is not. Algorithms such as token bucket and sliding window log are interchangeable behind one interface.</div>
+<ul>
+<li><b>Interface first:</b> every algorithm exposes allow(key) and returns the same Decision object.</li>
+<li><b>Per-key state:</b> a dict from key to the algorithm's state (tokens, or a list of timestamps).</li>
+<li><b>Atomic check and update:</b> read, refill, decide and write happen under a lock, so two threads never both spend the last token.</li>
+<li><b>Injected time:</b> the limiter takes now as an argument, so tests control the clock.</li>
+<li><b>Idle cleanup:</b> keys nobody uses are removed, so memory does not grow without limit.</li>
+</ul>
+
+<h2>Requirements</h2>
+<ul>
+<li><b>Functional:</b> allow(key) returns a Decision with allowed, remaining and retry_after. Limits can differ per caller tier (free, paid).</li>
+<li><b>Algorithms:</b> at least token bucket (allows bursts) and sliding window log (exact count over a window). New algorithms plug in without changing callers.</li>
+<li><b>Non-functional:</b> thread-safe; O(1) or O(log n) work per call; memory bounded for idle keys.</li>
+<li><b>Out of scope (say so):</b> shared state across servers, persistence, HTTP headers. Each one is an extension.</li>
+</ul>
+<h3>Clarifying questions to ask</h3>
+<ul>
+<li>Per key, per route, or both?</li>
+<li>Is a burst allowed, or must every window be smooth?</li>
+<li>Should a denied call still count against the quota? (Usually no.)</li>
+</ul>
+
+<h3>Edge cases to name</h3>
+<ul>
+<li><b>Rate or capacity of zero:</b> reject at construction; a zero rate divides by zero when computing retry_after.</li>
+<li><b>Clock moving backwards:</b> if now is earlier than the stored time, the elapsed time is negative and tokens would drop. Clamp the elapsed time at zero.</li>
+<li><b>A call more expensive than the capacity:</b> it can never pass, so refuse it with a clear error instead of making the caller wait forever.</li>
+<li><b>An unknown tier:</b> fail at set_tier, not on the first request.</li>
+</ul>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+class Decision
+- allowed: bool
+- remaining: int
+- retryAfter: float
+interface RateLimiter
++ allow(key, now): Decision
+class TokenBucketLimiter
+- rate: float
+- capacity: int
+- state: dict
+- lock: Lock
++ allow(key, now): Decision
++ sweep(now): int
+class SlidingWindowLogLimiter
+- limit: int
+- window: float
+- logs: dict
++ allow(key, now): Decision
+class RateLimitService
+- limiters: dict
+- tierOf: dict
++ setTier(key, tier): None
++ check(key, now): Decision
+RateLimiter &lt;|.. TokenBucketLimiter
+RateLimiter &lt;|.. SlidingWindowLogLimiter
+RateLimitService o-- RateLimiter : one per tier
+RateLimiter ..> Decision : returns
+</pre><figcaption>Figure. Each algorithm implements RateLimiter, so the service holds a map from tier to limiter and never knows which algorithm it calls.</figcaption></figure>
+<p>The service is a thin router. Its only job is to find the caller's tier and ask that tier's limiter. All the counting lives in the limiter classes, so each algorithm can be tested alone.</p>
+
+<h2>Patterns used and why</h2>
+<table>
+<thead><tr><th>Pattern or choice</th><th>Where</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Strategy</td><td>RateLimiter and its two classes</td><td>Algorithms differ in state and maths; swapping one must not touch callers</td></tr>
+<tr><td>Value object</td><td>Decision (frozen dataclass)</td><td>An answer that cannot be changed after it is returned</td></tr>
+<tr><td>Router</td><td>RateLimitService</td><td>Tier rules live in one map, not spread across endpoints</td></tr>
+<tr><td>Injected clock</td><td>now argument</td><td>Tests set exact times; no sleeping</td></tr>
+</tbody>
+</table>
+<h3>Why a token bucket is the default</h3>
+<p>A bucket holds up to capacity tokens and refills at rate tokens a second. Each call takes one token. Bursts up to the capacity pass at once, and the long-run average is held at the rate. The sliding log is exact, but it stores one timestamp per request, so memory grows with the limit.</p>
+<h3>Going deeper: the refill arithmetic</h3>
+<p>The whole token bucket is one line: tokens = min(capacity, tokens + elapsed times rate). Trace it for rate 2 and capacity 5, starting full:</p>
+<table>
+<thead><tr><th>Time (s)</th><th>Before refill</th><th>After refill</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>0.0</td><td>5.0 (full)</td><td>5.0</td><td>Five calls at time 0 are allowed; tokens drop to 0.0</td></tr>
+<tr><td>0.25</td><td>0.0</td><td>0.5</td><td>Denied; 0.25 more seconds gives the one token needed</td></tr>
+<tr><td>5.0</td><td>0.5</td><td>5.0</td><td>Refill would be 9.5, capped at 5: the burst is full again</td></tr>
+</tbody>
+</table>
+<p>The cap in min() is the detail interviewers listen for: without it, a key idle for an hour would build up an hour's worth of tokens and send a huge burst.</p>
+
+<div class="viz" data-viz="ratelimit"></div>
+
+<h2>Code</h2>
+<p>The code is split into five parts. Put them in one file, in order, and run it. It is complete, uses only the standard library, and is under 150 lines.</p>
+
+<h3>Part 1: the interface and the answer</h3>
+<pre><code class="py">from __future__ import annotations
+import threading
+import time
+from abc import ABC, abstractmethod
+from collections import deque
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Decision:
+    allowed: bool
+    remaining: int          # whole requests (or tokens) left after this call
+    retry_after: float      # seconds until a call would pass; 0 when allowed
+
+
+class RateLimiter(ABC):
+    """Strategy: one limit, many keys. Each subclass picks the algorithm."""
+
+    @abstractmethod
+    def allow(self, key: str, now: float | None = None) -&gt; Decision:
+        ...</code></pre>
+
+<h3>Part 2: token bucket, with idle cleanup</h3>
+<pre><code class="py">class TokenBucketLimiter(RateLimiter):
+    def __init__(self, rate: float, capacity: int):
+        self.rate = rate                  # tokens added per second
+        self.capacity = capacity          # the largest burst allowed
+        self._state = {}                  # key -&gt; (tokens, last_time)
+        self._lock = threading.Lock()
+
+    def allow(self, key, now=None):
+        now = time.monotonic() if now is None else now
+        with self._lock:                  # refill and spend as one step
+            tokens, last = self._state.get(key, (float(self.capacity), now))
+            tokens = min(self.capacity, tokens + max(0.0, now - last) * self.rate)
+            if tokens &gt;= 1:
+                tokens -= 1
+                self._state[key] = (tokens, now)
+                return Decision(True, int(tokens), 0.0)
+            self._state[key] = (tokens, now)
+            return Decision(False, 0, (1 - tokens) / self.rate)
+
+    def sweep(self, now=None):
+        """Drop keys idle long enough to refill. A missing key and a full bucket
+        behave the same, so dropping them changes nothing a caller can see."""
+        now = time.monotonic() if now is None else now
+        idle_needed = self.capacity / self.rate
+        with self._lock:
+            dead = [k for k, (_, last) in self._state.items()
+                    if now - last &gt;= idle_needed]
+            for k in dead:
+                del self._state[k]
+        return len(dead)</code></pre>
+
+<h3>Part 3: sliding window log</h3>
+<pre><code class="py">class SlidingWindowLogLimiter(RateLimiter):
+    def __init__(self, limit: int, window: float):
+        self.limit = limit
+        self.window = window              # seconds
+        self._logs = {}                   # key -&gt; deque of request times
+        self._lock = threading.Lock()
+
+    def allow(self, key, now=None):
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            log = self._logs.setdefault(key, deque())
+            while log and log[0] &lt;= now - self.window:
+                log.popleft()             # forget requests outside the window
+            if len(log) &lt; self.limit:
+                log.append(now)
+                return Decision(True, self.limit - len(log), 0.0)
+            return Decision(False, 0, log[0] + self.window - now)</code></pre>
+
+<h3>Part 4: the service that routes by tier</h3>
+<pre><code class="py">class RateLimitService:
+    """Routes each call to the limiter for the caller's tier."""
+
+    def __init__(self, limiters: dict[str, RateLimiter], default_tier: str):
+        self._limiters = limiters
+        self._default = default_tier
+        self._tier_of = {}                # key -&gt; tier name
+        self._lock = threading.Lock()
+
+    def set_tier(self, key, tier):
+        if tier not in self._limiters:
+            raise KeyError(f"unknown tier {tier}")
+        with self._lock:
+            self._tier_of[key] = tier
+
+    def check(self, key, now=None):
+        with self._lock:
+            tier = self._tier_of.get(key, self._default)
+        return self._limiters[tier].allow(key, now)</code></pre>
+
+<h3>Part 5: a demo you can run</h3>
+<pre><code class="py">if __name__ == "__main__":
+    free = TokenBucketLimiter(rate=2, capacity=5)
+    paid = SlidingWindowLogLimiter(limit=3, window=10)
+    svc = RateLimitService({"free": free, "paid": paid}, default_tier="free")
+    svc.set_tier("acme", "paid")
+
+    print([svc.check("u1", now=0.0).allowed for _ in range(7)])
+    d = svc.check("u1", now=0.0)
+    print(d.allowed, d.retry_after)
+    print([svc.check("acme", now=t).allowed for t in (0, 1, 2, 3, 10, 10.5)])
+    print(free.sweep(now=100.0))              # u1 is idle and full again</code></pre>
+<pre><code class="txt">[True, True, True, True, True, False, False]
+False 0.5
+[True, True, True, False, True, False]
+1</code></pre>
+<p>Read the output out loud. The first five calls use the burst of 5. The next call waits 0.5 seconds, because one token takes 1 divided by 2 seconds to refill. For the paid tier, the third request at time 2 is the third in the window; the one at time 3 is refused; at time 10 the request at time 0 has left the window, so one more is allowed.</p>
+
+<h2>Concurrency</h2>
+<p>Every allow call is a check and an update on shared state for one key. Two threads must not both see one token left and both spend it.</p>
+<ul>
+<li><b>The lock covers read, refill, decide and write.</b> Splitting them into two locked blocks reintroduces the race: both threads read "1 token" before either writes.</li>
+<li><b>One lock per limiter is simple and correct.</b> The critical section is a few arithmetic operations and a dict write, so the lock is brief.</li>
+<li><b>Hot limiter:</b> under very high traffic, one lock becomes the bottleneck. Shard the state by hash of the key into N dicts with N locks, as in the LRU design. Keys never cross shards, so correctness is unchanged.</li>
+<li><b>Clock:</b> use time.monotonic() inside one process. It never jumps backwards when the system clock is adjusted. Across machines, use one shared clock (Redis TIME inside a script), not each server's clock.</li>
+<li><b>The service's tier lock</b> guards only the small map. It is released before the limiter is called, so a slow limiter never blocks tier changes.</li>
+<li><b>Sweep and allow</b> share the limiter's lock, so a key cannot be removed while another thread is spending from it.</li>
+</ul>
+<figure class="dg" data-type="seq"><pre>
+participants: Thread A, Limiter, Thread B
+Thread A -> Limiter: allow u1: lock, tokens 1, spend to 0
+Thread B -> Limiter: allow u1: waits for lock
+Limiter --> Thread A: allowed, remaining 0
+Limiter --> Thread B: lock free: tokens 0, denied
+</pre><figcaption>Figure. With one lock per limiter, the last token goes to exactly one thread.</figcaption></figure>
+<div class="trap"><b>Pitfall: check outside the lock</b> <code>if limiter.tokens_left(key) &gt; 0: limiter.spend(key)</code> is two calls, so another thread can spend in between. Keep the whole decision in one method under one lock.</div>
+
+<h3>Test plan to say out loud</h3>
+<ul>
+<li><b>Exact burst:</b> with capacity 5 and no time passing, exactly 5 of 7 calls pass.</li>
+<li><b>Refill:</b> after the time needed for one token, exactly one more call passes.</li>
+<li><b>Window edge:</b> in the sliding log, a request exactly one window old has left the window; one a moment younger has not.</li>
+<li><b>Sweep is invisible:</b> a key removed by sweep gets the same answers as a fresh key.</li>
+<li><b>Concurrency:</b> 50 threads race for 10 tokens with no refill; exactly 10 are allowed, every time. Run it many times, because a race may pass once and fail later.</li>
+</ul>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Other algorithms:</b> a fixed window counter or a leaky bucket is one more subclass of RateLimiter. Callers do not change.</li>
+<li><b>Cost per call:</b> allow(key, cost) takes several tokens for an expensive call, such as an LLM request with a large prompt. Reject when cost exceeds tokens left.</li>
+<li><b>Limits per route:</b> use a composite key such as user plus route. Keep the number of keys in mind: one key per route per user multiplies the state.</li>
+<li><b>Distributed:</b> move the state to Redis and run the same read, refill and spend as one Lua script. Then every server shares the counts.</li>
+<li><b>Headers:</b> return remaining and retry_after to the HTTP layer, so clients can back off (the standard 429 response with Retry-After).</li>
+<li><b>Reloading rules:</b> store tier limits in config and build new limiters when it changes; in-flight calls finish on the old object.</li>
+<li><b>Fail open or closed:</b> if the distributed store is down, choose per rule whether to allow traffic. Put the choice in the service, not in each limiter.</li>
+</ul>
+<div class="mine"><b>From my projects: VoiceLens</b> Smart Schedule is a rule engine that queues outbound calls, with per-number daily caps and minimum gaps between calls to the same number. It is the same idea as a rate limit, keyed by phone number instead of API key, and it has a dry-run preview. Say that clearly: "caps are rate limits on the number". <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> EXPERIENCE.md does not give the cap values or the traffic numbers. Have the rule you used (for example, how a cap and a gap were set) ready to explain.</div>
+
+<h3>Going deeper: other algorithms behind the same interface</h3>
+<table>
+<thead><tr><th>Algorithm</th><th>Bursts</th><th>State per key</th><th>Use when</th></tr></thead>
+<tbody>
+<tr><td>Token bucket</td><td>Yes, up to capacity</td><td>Two numbers</td><td>Default for APIs</td></tr>
+<tr><td>Sliding window log</td><td>No, exact count</td><td>One timestamp per call</td><td>Small, exact limits such as OTP sends</td></tr>
+<tr><td>Fixed window counter</td><td>Up to 2x at the boundary</td><td>One counter and a window start</td><td>Daily quotas where boundary bursts are fine</td></tr>
+<tr><td>Leaky bucket</td><td>No, smooths output</td><td>A queue length and a last-drain time</td><td>Protecting a slow downstream service</td></tr>
+</tbody>
+</table>
+<p>Each row is one subclass of RateLimiter. The Decision type and the service do not change, which is the reason for the interface.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Put every algorithm behind one interface with allow(key) returning a Decision.</li>
+<li>Token bucket: bursts up to capacity, average held at the rate. The default.</li>
+<li>Sliding window log: exact, but memory grows with the limit.</li>
+<li>The check and the spend are one locked step, or two threads can both spend the last token.</li>
+<li>Inject time (now) so tests are exact; use monotonic time in one process.</li>
+<li>Sweep idle keys; a key idle long enough to refill is the same as a missing key.</li>
+<li>Route by tier in one service; keep the algorithm out of the router.</li>
+<li>Shard the state for a hot limiter; keys never cross shards.</li>
+</ul></div>
+<details class="quiz"><summary>What does allow return, and why an object and not a bool?</summary><p>A Decision with allowed, remaining and retry_after. Callers need the wait time and the remaining quota for headers and back-off, not just yes or no.</p></details>
+<details class="quiz"><summary>What does a token bucket allow that a fixed window does not?</summary><p>Bursts up to the capacity, while holding the average rate. A fixed window can also let up to twice the limit through around its boundary.</p></details>
+<details class="quiz"><summary>What is the memory cost of the sliding window log?</summary><p>One timestamp per allowed request inside the window, so it grows with the limit. A 1,000 per hour limit can keep up to 1,000 timestamps per key.</p></details>
+<details class="quiz"><summary>Why must refill and spend happen under one lock?</summary><p>Otherwise two threads can both read one token left, both spend it, and both are allowed.</p></details>
+<details class="quiz"><summary>Why pass now into allow?</summary><p>So tests can set exact times and check refill and expiry without sleeping. Production passes nothing and gets the monotonic clock.</p></details>
+<details class="quiz"><summary>Why monotonic time instead of wall-clock time?</summary><p>The wall clock can jump backwards when it is adjusted, which would give negative elapsed times. The monotonic clock only moves forward.</p></details>
+<details class="quiz"><summary>How does the sweep avoid changing behaviour?</summary><p>A key idle for capacity divided by rate seconds has refilled to full. A new key starts full too, so removing it changes nothing a caller can see.</p></details>
+<details class="quiz"><summary>Where do tier rules belong?</summary><p>In the service, as a map from tier to limiter. The algorithms do not know about tiers, and the service does not know about algorithms.</p></details>
+<details class="quiz"><summary>How would you add a new algorithm?</summary><p>Write one subclass of RateLimiter that implements allow and returns a Decision. Register it under a tier name; no caller changes.</p></details>
+<details class="quiz"><summary>What changes when the limiter must work across many servers?</summary><p>The state moves to a shared store such as Redis, and the read, refill and spend run as one atomic script, using the store's clock.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/time.html#time.monotonic">time.monotonic</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/threading.html">threading: Lock</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/collections.html#collections.deque">collections.deque</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses: frozen data classes</a>, Python Software Foundation</li>
+<li><a href="https://docs.python.org/3/library/abc.html">abc: abstract base classes</a>, Python Software Foundation</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429">429 Too Many Requests</a>, MDN Web Docs</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6585">RFC 6585: Additional HTTP Status Codes</a>, IETF</li>
+</ul>

@@ -1,0 +1,212 @@
+<p class="key">Interviewers check whether you know what "consistent" means before you argue about it: that CAP is about what a system does during a network partition, that consistency comes in levels (from strong to eventual), and that replication lag, quorums and leader election are the mechanisms behind each choice. Expect "CAP for this database" or "does this need strong consistency", then a follow-up on what a user sees when a replica is behind.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Two bank branches share one ledger. When the phone line between them is cut, each branch must choose: either it answers customers with what it knows, even if the other branch may have changed things (available, but possibly out of date), or it refuses to answer until the line comes back (consistent, but unavailable). A distributed database makes the same choice every time its copies cannot talk to each other.</div>
+<div class="def"><b>Definition</b> Consistency is the guarantee about what a read returns after writes, across copies of the data. <b>CAP</b> says that during a network partition, a system must give up either consistency (C) or availability (A). <b>Eventual consistency</b> means that if writes stop, all copies converge to the same value.</div>
+<ul>
+<li><b>Partitions happen,</b> so the real choice is C or A when they do. Choosing "CA" for a distributed system is not an option.</li>
+<li><b>Consistency is a spectrum:</b> linearizable (strongest), sequential, causal, read-your-writes, monotonic reads, eventual (weakest).</li>
+<li><b>Replication is the cause:</b> copies on several machines must agree, and async copies lag behind the leader.</li>
+<li><b>PACELC</b> extends CAP: if there is a partition, choose A or C; else, choose latency or consistency.</li>
+<li><b>Match the level to the data:</b> a bank balance needs strong reads; a like count can be eventual.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>CAP</h3><p>Consistency (every read sees the latest write, in the strict sense), Availability (every request gets a non-error response), and Partition tolerance (the system keeps working when messages are lost between nodes). Since partitions happen, pick C or A for the duration of the partition.</p></div>
+<div><h3>PACELC</h3><p>Daniel Abadi's extension: even without a partition, replication forces a choice between latency (answer from the nearest copy) and consistency (wait for the others). Name both halves when you describe a database.</p></div>
+<div><h3>Read-your-writes</h3><p>After you save a change, your next read returns it. This is what users notice first. An async replica that lags breaks it: you post a comment, refresh, and it is gone for a second.</p></div>
+<div><h3>Quorums</h3><p>With N copies, a write must reach W of them and a read must ask R. If R + W is greater than N, every read overlaps the latest write in at least one copy. Tune R and W for latency and safety.</p></div>
+<div><h3>Consensus</h3><p>Raft and Paxos let a majority of nodes agree on one leader and one log, so the system keeps going if a minority fails. A 3-node group tolerates 1 failure; a 5-node group tolerates 2.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+Strong = linearizable reads, one leader, waits for replicas
+Read-your-writes = your own writes are visible to you
+Causal = cause comes before effect, others may lag
+Eventual = copies converge when writes stop
+@arrows
+@hi Strong
+</pre><figcaption>Figure. The consistency levels from strongest at the top to weakest at the bottom; each step down buys latency or availability.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens when a user writes and then reads, in a system with one leader and one async replica.</p>
+<ol class="steps">
+<li><b>Write to the leader.</b> The client sends the change to the primary. The primary applies it to its log and commits it locally.</li>
+<li><b>Acknowledge.</b> With async replication the primary replies at once. With synchronous replication it waits for at least one replica to confirm, so the write survives the leader's failure.</li>
+<li><b>Replicate.</b> The replica receives the log records later. The gap in time is the <b>replication lag</b>: typically milliseconds in one region, and seconds or more under heavy load or a slow network.</li>
+<li><b>Read from a replica.</b> A read sent to a lagging replica returns the old value. The user sees their write missing: a read-your-writes violation.</li>
+<li><b>Fix it per use case.</b> Send the user's own reads to the leader for a few seconds after a write, track a version or log position the client must have reached, or read from the leader for critical data.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Leader, Replica
+Client -> Leader: write cart = tea
+Leader -> Leader: commit to log
+Leader --> Client: ok (async, no wait)
+Leader --> Replica: ship log record
+Client -> Replica: read cart
+Replica --> Client: old value (lag)
+Replica -> Replica: apply record
+Client -> Replica: read cart (later)
+Replica --> Client: tea
+</pre><figcaption>Figure. The client reads from the replica before the record arrives; the fix is to read from the leader or track the position the client has written to.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A runnable check of the quorum rule and of read-your-writes with a lagging replica. The first part prints which (R, W) pairs overlap for three copies. The second shows a stale read before replication catches up.</p>
+<pre><code class="py">N = 3  # replicas holding each row
+for R, W in [(1, 1), (2, 2), (1, 3), (3, 1)]:
+    kind = "quorum overlap" if R + W &gt; N else "may read stale"
+    print(f"N={N} R={R} W={W}: R+W={R+W} -&gt; {kind}")
+
+leader, replica = {}, {}
+def write(key, value):
+    leader[key] = value           # acknowledged now
+    # replication to the replica happens later (lag)
+
+def read_from_replica(key):
+    return replica.get(key)
+
+write("cart", ["tea"])
+print("replica read before lag clears:", read_from_replica("cart"))
+replica.update(leader)            # replication catches up
+print("replica read after catch-up:  ", read_from_replica("cart"))</code></pre>
+<p>Output:</p>
+<pre><code>N=3 R=1 W=1: R+W=2 -&gt; may read stale
+N=3 R=2 W=2: R+W=4 -&gt; quorum overlap
+N=3 R=1 W=3: R+W=4 -&gt; quorum overlap
+N=3 R=3 W=1: R+W=4 -&gt; quorum overlap
+replica read before lag clears: None
+replica read after catch-up:   ['tea']
+</code></pre>
+<p>The quorum rule covers the write and read sets only. It does not make a write atomic across keys, and sloppy quorums (which store hints on other nodes during failures) weaken it. Say both if asked.</p>
+<p>Checking replication lag on PostgreSQL, run on the primary and the replica:</p>
+<pre><code class="sql">-- on the primary: one row per standby, with lag in time
+SELECT client_addr, state, replay_lag FROM pg_stat_replication;
+
+-- on a replica: how far behind the last replayed transaction is
+SELECT now() - pg_last_xact_replay_timestamp() AS replay_delay;</code></pre>
+<p>DynamoDB, from the AWS CLI, asking for a strongly consistent read of one item:</p>
+<pre><code class="sh">aws dynamodb get-item --table-name Carts \
+  --key '{"userId": {"S": "u-42"}}' --consistent-read</code></pre>
+
+<h2>In a real system</h2>
+<p>Most systems mix levels: strong consistency for the few operations where a wrong answer costs money (balances, inventory, seat booking), and eventual consistency for the many where a slightly old value is harmless (follower counts, search indexes, feeds). Name the operations in the design, not just the system.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app
+tier Services: Orders service, Feed service
+tier Data: Leader DB, Read replica, Search index
+Web app -> Orders service: place order
+Orders service -> Leader DB: write, sync commit
+Leader DB --> Read replica
+Feed service -> Read replica: reads
+Leader DB --> Search index: change events
+Orders service -> Leader DB: read own order
+</pre><figcaption>Figure. Order writes and the user's own reads go to the leader; the feed and search tolerate lag from the replica and the index.</figcaption></figure>
+<p><b>How it scales.</b> Read replicas scale reads but not writes; sharding scales writes but makes cross-shard transactions hard. Quorum systems (Dynamo-style) scale by adding nodes, with consistency tuned per request.</p>
+<p><b>How it fails.</b> Leader failure: a replica is promoted. With async replication, writes the leader had not yet shipped can be lost on failover, so check the lost-write window. Network partition: the minority side stops accepting writes (CP) or keeps writing and reconciles later (AP). Split brain, two leaders at once, is prevented by consensus and by fencing tokens that reject writes from an old leader.</p>
+<p><b>How you monitor it.</b> Replication lag in seconds per replica, the number of leader changes, quorum failures, and conflicts resolved (for multi-leader and leaderless systems). A rising lag often comes before a read-your-writes complaint.</p>
+<div class="cards">
+<div><h3>Same region lag</h3><p>Typically milliseconds for async replicas when the system is healthy.</p></div>
+<div><h3>Majority of 3</h3><p>2 nodes: a 3-node consensus group survives 1 failure.</p></div>
+<div><h3>Majority of 5</h3><p>3 nodes: a 5-node group survives 2 failures.</p></div>
+<div><h3>DynamoDB reads</h3><p>Eventually consistent by default. A strongly consistent read costs twice the read capacity.</p></div>
+</div>
+<p class="eq"><span>N = 3</span>, <span>W = 2</span>, <span>R = 2</span>: <b>R + W = 4 &gt; 3</b>, so a read always overlaps the latest successful write</p>
+
+<h2>Design it</h2>
+<p>A consistency-aware data access layer. The service chooses the consistency level per operation, and the replica routing is hidden behind it.</p>
+<figure class="dg" data-type="class"><pre>
+interface ReadPolicy
+  + choose(operation): Consistency
+enum Consistency
+  STRONG
+  SESSION
+  EVENTUAL
+class Router
+  - leader: DataSource
+  - replicas: DataSource[]
+  + read(key, level): Value
+  + write(key, value): Version
+class SessionToken
+  - lastWriteVersion: long
+Router ..&gt; ReadPolicy : asks
+Router o-- SessionToken : tracks per user
+</pre><figcaption>Figure. The router sends each read to the leader or a replica based on the level chosen for that operation, and a session token tracks the user's own last write.</figcaption></figure>
+<p><b>Data model.</b> Each row carries a version or log position. The client keeps the highest version it has written (the session token) and sends it with reads; a replica that has not reached it is skipped.</p>
+<p><b>API.</b> Writes return the new version. Reads take a level or a session token: <code>GET /carts/u-42?min_version=17</code> returns the value only if the replica has version 17 or later, and otherwise falls back to the leader.</p>
+<pre><code class="py">class Router:
+    def __init__(self, leader, replicas):
+        self.leader, self.replicas = leader, replicas
+
+    def write(self, key, value):
+        version = self.leader.write(key, value)   # sync commit on the leader
+        return version
+
+    def read(self, key, min_version=None):
+        if min_version is None:                    # eventual read is fine
+            return self.replicas[0].get(key)
+        for replica in self.replicas:              # read-your-writes
+            row = replica.get(key)
+            if row and row.version &gt;= min_version:
+                return row
+        return self.leader.get(key)                # fall back to the source</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Model</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Strong (single leader, sync)</td><td>Money, inventory, bookings, unique usernames</td><td>Writes wait for replicas; unavailable if the leader is cut off</td></tr>
+<tr><td>Session (read-your-writes)</td><td>Users see their own changes: profiles, carts, posts</td><td>Client or router must track versions</td></tr>
+<tr><td>Eventual (async replicas)</td><td>Feeds, counts, search, analytics</td><td>Stale reads; conflicts if writes come from several places</td></tr>
+<tr><td>Consensus (Raft, Paxos, Spanner)</td><td>Config stores, leader election, globally ordered transactions</td><td>Several round trips per write; majority must be up</td></tr>
+</tbody>
+</table>
+<p>To pick, ask what a wrong answer costs and for how long. If a stale read costs money, pay the latency for strong reads on that path. If it costs only a little confusion, use replicas, and give the user their own writes back with a session guarantee. Name the level per operation, not for the whole system.</p>
+
+<h3>Going deeper</h3>
+<p><b>Linearizability versus serializability.</b> Linearizability is about one object: once a write completes, every later read sees it, and operations appear in real-time order. Serializability is about transactions: the result equals some serial order of them. Strict serializability has both. The CAP "C" means linearizability.</p>
+<p><b>Multi-leader and leaderless.</b> Multi-leader systems accept writes in several regions and must resolve conflicts (last-write-wins, merge rules, or CRDTs). Leaderless systems such as Dynamo-style stores use quorums and read repair. Both are eventually consistent unless configured for quorum reads and writes.</p>
+<p><b>Google Spanner.</b> A globally distributed SQL database that gives external consistency (a strong, real-time order across regions), using Paxos groups per shard and TrueTime clock bounds. Mention it as the example of strong consistency at scale, and as the cost: clock hardware and latency across regions.</p>
+
+<p><b>Clocks and ordering.</b> Wall clocks on different machines drift, so "last write wins" by timestamp can drop the newer write. Logical clocks fix the order: a Lamport clock gives a total order consistent with causality, and a vector clock detects when two writes were concurrent, so the system knows a conflict exists. Use these when you need ordering across nodes without a single leader.</p>
+<p><b>Across services.</b> A database transaction cannot span two services. Keep consistency inside one database where you can, and across services use a saga (a sequence of local steps with compensations) or an outbox that publishes events from the same transaction. The <a data-topic="idempotency">idempotency</a> topic covers those patterns in detail.</p>
+<p><b>Monotonic reads and consistent prefix.</b> Two weaker guarantees users notice. Monotonic reads: once you have seen a value, you never see an older one. Without it, a page that loads from replica A and then replica B can show a comment, then hide it. Consistent prefix: if a question is written before its answer, every reader sees them in that order, not the answer alone. Session stickiness (always reading from the same replica) gives monotonic reads cheaply, until that replica fails.</p>
+<p><b>Choosing without fear.</b> Many candidates freeze at the word consistency. A practical rule: write down each operation, its tolerance for staleness, and the user-visible symptom if it is wrong. A cart can show a line late; a payment cannot show a charge twice. The design follows from that list, and the list is what the interviewer wants to hear.</p>
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: saying CA is a choice.</b> A distributed system faces partitions, so it must pick C or A when one happens. Fix: say "CP or AP, during a partition", and name which one.</div>
+<div class="trap"><b>Pitfall: reading from a replica right after a write.</b> The user sees their own change missing. Fix: read from the leader for a short window, or use a version check.</div>
+<div class="trap"><b>Pitfall: assuming a quorum gives atomic multi-key writes.</b> R + W &gt; N covers one key's overlap, not a transaction across keys. Fix: use a transaction protocol, or design so each operation touches one key.</div>
+<div class="trap"><b>Pitfall: async replication and failover.</b> The leader acknowledged writes that never reached the replica, and failover drops them. Fix: synchronous replication for critical data, and an explicit loss window in the design.</div>
+<div class="trap"><b>Pitfall: lag measured in the wrong place.</b> The app reports healthy because the replica responds, while it is minutes behind. Fix: monitor the replay delay, and alert on it.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>CAP: during a partition, a system chooses consistency or availability. P is not optional.</li>
+<li>PACELC adds the everyday trade-off: latency versus consistency when nothing is broken.</li>
+<li>Consistency is a spectrum; name the level each operation needs.</li>
+<li>Replication lag causes read-your-writes problems on async replicas.</li>
+<li>Quorums: with R + W greater than N, a read overlaps the latest successful write.</li>
+<li>Consensus (Raft, Paxos) needs a majority: 3 nodes tolerate 1 failure, 5 tolerate 2.</li>
+<li>Synchronous replication protects acknowledged writes; async risks a loss window on failover.</li>
+<li>Use strong reads for money and inventory; eventual reads for feeds and counts.</li>
+</ul></div>
+<details class="quiz"><summary>What does CAP actually say?</summary><p>When a network partition splits the nodes, a system must give up either consistency (every read sees the latest write) or availability (every request gets a response). It does not say you choose two of three at all times.</p></details>
+<details class="quiz"><summary>What does PACELC add to CAP?</summary><p>Even without a partition (the Else case), replication forces a trade-off between latency and consistency. A system that answers from the nearest copy is faster but may be stale.</p></details>
+<details class="quiz"><summary>What is read-your-writes consistency?</summary><p>After a user writes a value, their later reads return that value or a newer one. Async replicas that lag can break it, which users notice first.</p></details>
+<details class="quiz"><summary>What does R + W greater than N guarantee?</summary><p>With N copies, a read of R copies and a write to W copies must overlap in at least one copy, so the read sees the latest successful write.</p></details>
+<details class="quiz"><summary>What is replication lag?</summary><p>The delay between a write being committed on the leader and being applied on a replica. It is small in a healthy region but can grow under load.</p></details>
+<details class="quiz"><summary>Why does consensus need a majority?</summary><p>Two majorities always overlap, so only one group can make progress or elect a leader at a time. That is how split brain is avoided.</p></details>
+<details class="quiz"><summary>How many failures does a 5-node Raft group survive?</summary><p>Two. A majority of 3 nodes must stay up to commit, so losing 2 of 5 still leaves a majority.</p></details>
+<details class="quiz"><summary>Is DynamoDB reads consistent by default?</summary><p>No. Reads are eventually consistent by default. A strongly consistent read (ConsistentRead true) returns the latest write and costs twice the read capacity.</p></details>
+<details class="quiz"><summary>Why does synchronous replication matter for failover?</summary><p>Acknowledged writes exist on the replica too, so a promoted replica does not lose them. With async replication, writes not yet shipped can be lost.</p></details>
+<details class="quiz"><summary>What is a fencing token?</summary><p>A number that increases with each new leader. Storage rejects writes carrying an older token, so a leader that was cut off cannot write after its successor is chosen.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.cs.berkeley.edu/~brewer/cs262b-2004/PODC-keynote.pdf">Towards Robust Distributed Systems (CAP conjecture keynote)</a>, Eric Brewer, PODC 2000</li>
+<li><a href="https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf">Consistency Tradeoffs in Modern Distributed Database System Design</a>, Daniel Abadi, IEEE Computer 2012</li>
+<li><a href="https://raft.github.io/raft.pdf">In Search of an Understandable Consensus Algorithm (Raft)</a>, Ongaro and Ousterhout</li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html">Read consistency, Amazon DynamoDB</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html">Amazon S3 user guide (data consistency)</a>, AWS docs</li>
+<li><a href="https://www.postgresql.org/docs/current/warm-standby.html">High availability, load balancing and replication</a>, PostgreSQL docs</li>
+<li><a href="https://cloud.google.com/spanner/docs/true-time-external-consistency">TrueTime and external consistency</a>, Google Cloud Spanner docs</li>
+</ul>

@@ -1,0 +1,353 @@
+[
+ {
+  "id": "sql-vs-nosql-01",
+  "q": "Which database would you use for a given workload, and why?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Start from the access pattern: the top queries, whether multi-record transactions are needed, the data size and write rate, and what must survive a failure. For most product teams, PostgreSQL for the records that must be correct, plus Redis for fast expiring state. Name the store you would not use and why.",
+  "long": "<p>Ask first, then choose. <b>Queries:</b> list the five most frequent reads and writes. A query that needs a join across entities points to a relational store; a fetch of one nested record by ID points to a document or key-value store.</p><p><b>Transactions:</b> if an order and a payment must succeed or fail together, a relational database or a store with real multi-record transactions is the safe choice.</p><p><b>Scale:</b> estimate rows, documents and writes per second. A few hundred writes a second is easy for one PostgreSQL primary with replicas. Hundreds of thousands per second across regions points to a partitioned store such as Cassandra or DynamoDB.</p><p><b>Failure:</b> decide what a lost write or a stale read costs.</p><p>Close by naming the simplest choice that meets all four, and say why the alternatives fail one of them.</p>",
+  "followups": [
+   "What would change your answer if writes grew 100 times?",
+   "Would you use more than one store?"
+  ],
+  "mistakes": [
+   "Choosing NoSQL because it scales, without numbers",
+   "Not naming the trade-off of the chosen store"
+  ],
+  "sources": [
+   {
+    "label": "SQL vs NoSQL interview questions",
+    "url": "https://www.techinterview.org/post/3233459967/sql-vs-nosql/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-02",
+  "q": "How does MongoDB differ from a relational database?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "MongoDB stores flexible JSON-like documents (BSON) in collections instead of fixed-schema rows in tables. A document can hold nested arrays and objects, so related data is often read in one fetch. Relational databases enforce schema and join across tables; MongoDB favours embedding and offers joins through aggregation with $lookup when needed.",
+  "long": "<p>In MongoDB the unit of storage is a document, a BSON (binary JSON) object, grouped in collections. Documents in one collection can have different fields, so the schema is enforced by the application or by an optional validator rather than by the table definition.</p><p>A relational database stores rows in tables with a fixed column list, uses foreign keys and joins to relate tables, and checks constraints on every write.</p><p><b>Practical difference.</b> In MongoDB you model for the read: an order with its items embedded is one read. In a relational database you normalise to avoid duplicates, then join at read time.</p><p><b>What it costs.</b> Joins are possible with the aggregation pipeline's $lookup, but they are slower and more awkward than SQL joins, and duplicated embedded data must be kept in sync by the application.</p>",
+  "followups": [
+   "When do you embed versus reference?",
+   "Does MongoDB support transactions?"
+  ],
+  "mistakes": [
+   "Saying MongoDB has no schema at all, when a schema validator can enforce one",
+   "Calling MongoDB a key-value store"
+  ],
+  "sources": [
+   {
+    "label": "MongoDB interview questions",
+    "url": "https://nitinkc.github.io/MongoDBLeaning/interview-prep",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-03",
+  "q": "When should you not use MongoDB?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Avoid MongoDB when the workload is mostly joins across many entities, when many multi-record transactions are the normal path, or when ad hoc reporting over many relations is the main job. A relational database, or PostgreSQL with JSONB for the flexible part, is the better fit there.",
+  "long": "<p>MongoDB is a good fit for entities read as a whole: a product with variants, a user profile with settings, an event with its payload. It is a weak fit in three situations.</p><p><b>Heavy relations.</b> If most queries join five or six entities, the joins happen in application code or in slow $lookup stages. A relational schema does this in one optimised query.</p><p><b>Many multi-document transactions.</b> MongoDB supports multi-document ACID transactions on replica sets and sharded clusters, but they carry more overhead than single-document writes. If most writes span several records, a relational database is simpler.</p><p><b>Ad hoc analytics.</b> Reports that slice data in many ways are easier in SQL, or in a columnar store for large volumes.</p><p>Also mention the document size limit (16 MB) for unbounded growth.</p>",
+  "followups": [
+   "What would you use for the flexible part of the data?",
+   "How do you migrate from MongoDB to PostgreSQL?"
+  ],
+  "mistakes": [
+   "Saying MongoDB does not support transactions",
+   "Choosing it for a model with many joins"
+  ],
+  "sources": [
+   {
+    "label": "MongoDB interview questions",
+    "url": "https://nitinkc.github.io/MongoDBLeaning/interview-prep",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-04",
+  "q": "When do you embed data in a document versus reference it?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 1,
+  "short": "Embed data that is read with its parent, belongs to it only, and changes rarely, such as order line items. Reference data that is shared, changes often, or grows without limit, such as a product record or a user's full history. Watch for unbounded arrays and duplicated copies that must be updated.",
+  "long": "<p><b>Embed when</b> the child is read together with the parent almost every time, belongs to one parent only, is bounded in size, and changes rarely. An order's line items are the classic case: one read returns the whole order, and the item price is a snapshot that should not change anyway.</p><p><b>Reference when</b> the child is shared by many parents, changes often (a product's current price), or can grow without limit (a user's activity log). A reference costs an extra read or a $lookup, but avoids copies that go stale.</p><p><b>Bucket the outliers.</b> For a one-to-many relation where most parents have few children but some have many, embed a bounded number and reference the rest, or bucket by time.</p><p><b>Say the rule out loud:</b> model for the read pattern, and check the write pattern and the size growth before you decide.</p>",
+  "followups": [
+   "How do you handle a user with millions of events?",
+   "What is the bucket pattern?"
+  ],
+  "mistakes": [
+   "Embedding everything because one read is attractive",
+   "Ignoring the document size limit"
+  ],
+  "sources": [
+   {
+    "label": "MongoDB interview questions",
+    "url": "https://nitinkc.github.io/MongoDBLeaning/interview-prep",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-05",
+  "q": "What is the CAP theorem, and where does MongoDB sit?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "CAP says that when a network partition happens, a distributed system must choose between consistency (every read sees the latest write) and availability (every request gets a response). MongoDB defaults to consistency for a single primary: writes go to one primary, and you tune read and write concerns to trade latency and durability against availability.",
+  "long": "<p><b>CAP.</b> Consistency, availability and partition tolerance: you cannot have all three during a partition. Partitions happen on real networks, so the practical choice is consistency or availability while a partition lasts.</p><p><b>PACELC.</b> The extension says that without a partition, the choice is between latency and consistency. Most day-to-day trade-offs sit there.</p><p><b>MongoDB.</b> A replica set has one primary that takes writes. With the default write concern of majority, a write is acknowledged only after a majority of nodes have it, so it survives a failover. A read from a secondary can be stale. During a partition, the side without a majority cannot accept writes, so MongoDB leans toward consistency.</p><p><b>Interview tip.</b> Say what you set: write concern majority, read concern majority or primary for reads that must be current.</p>",
+  "followups": [
+   "What is readConcern majority?",
+   "How does DynamoDB differ?"
+  ],
+  "mistakes": [
+   "Calling a database CP or AP without naming the setting",
+   "Forgetting the no-partition case (PACELC)"
+  ],
+  "sources": [
+   {
+    "label": "MongoDB interview questions",
+    "url": "https://nitinkc.github.io/MongoDBLeaning/interview-prep",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-06",
+  "q": "When would you use JSONB, separate columns, or an EAV model in PostgreSQL?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use separate columns for fields you always query, index and constrain. Use JSONB for attributes that vary by record and are read as a whole, with a GIN index for containment queries. Avoid an EAV (entity-attribute-value) table for anything you must query often; it turns every filter into a join and is hard to type-check.",
+  "long": "<p><b>Separate columns</b> give types, constraints, statistics and the best query plans. Use them for the fields that every record has and that you filter or sort on, such as status or created_at.</p><p><b>JSONB</b> stores a binary form of JSON that PostgreSQL can index. A GIN index supports containment (<code>attrs @&gt; '{...}'</code>) and key existence queries. Use it for attributes that differ by product category or by a form version, as long as the key set is not wildly large.</p><p><b>EAV</b> stores one row per attribute: entity, name, value. It is flexible but turns each attribute filter into a join or a pivot, has no per-attribute types, and performs badly at scale. It is usually a sign that JSONB or a few typed columns would be better.</p><p><b>Good answer:</b> a mix. Typed columns for the core, JSONB for the variable part, and an index on the JSONB keys you actually search.</p>",
+  "followups": [
+   "How do you index a JSONB key used in a range query?",
+   "When does JSONB become a problem?"
+  ],
+  "mistakes": [
+   "Recommending EAV for flexible schemas without naming its cost",
+   "Using JSONB for fields that need constraints"
+  ],
+  "sources": [
+   {
+    "label": "PostgreSQL JSONB interview questions",
+    "url": "https://datadriven.io/tools/postgres-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "PostgreSQL JSON and JSONB interview questions",
+    "url": "https://www.wecreateproblems.com/interview-questions/postgresql-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "sql-vs-nosql-07",
+  "q": "What is the difference between SQL and a database like MySQL or PostgreSQL?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "SQL is the language for querying and changing relational data. MySQL and PostgreSQL are database systems that understand SQL, store the data, and enforce rules, transactions and indexes. The language is a standard; the database is the software that runs it, with its own features and dialects.",
+  "long": "<p><b>SQL</b> (Structured Query Language) is a declarative language for defining tables and querying or changing rows. It is a standard with dialects.</p><p><b>MySQL and PostgreSQL</b> are relational database management systems. They store data, run SQL, keep indexes, enforce constraints, handle concurrency and provide transactions. Each has its own dialect extensions, data types and tuning.</p><p><b>Practical differences.</b> PostgreSQL offers a richer type system (arrays, JSONB, extensions such as pgvector), while MySQL is common in web stacks and has its own storage engines. Both support ACID transactions in their default storage engines.</p><p><b>Answer shape.</b> Define SQL as the language, the database as the engine, and then name one or two features that matter for the job.</p>",
+  "followups": [
+   "What is the difference between a schema and a database?",
+   "What is a transaction?"
+  ],
+  "mistakes": [
+   "Using SQL and PostgreSQL as if they were interchangeable terms",
+   "Ignoring dialect differences"
+  ],
+  "sources": [
+   {
+    "label": "SQL interview questions",
+    "url": "https://www.interviewkickstart.com/interview-questions/sql-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-08",
+  "q": "When would you use Redis instead of MongoDB?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use Redis for data that is read and written very often by key, needs to expire, and can be rebuilt or lost without disaster: sessions, carts, leaderboards, counters, rate limits. Use MongoDB for documents that are the record of truth and need rich queries and durability.",
+  "long": "<p>Redis keeps its data in memory and offers data structures per key: strings, hashes, sorted sets, lists and streams. Operations are very fast and keys can expire with a TTL, which suits sessions, carts and rate limits.</p><p>MongoDB stores documents on disk with indexes, supports rich queries, aggregation and multi-document transactions. It suits records of truth such as orders or profiles.</p><p><b>Decision questions.</b> Is the data the only copy? If yes, durability matters and MongoDB or PostgreSQL is the answer. Is it a cache, a counter, a leaderboard or a session? Then Redis fits, with a durable source behind it. Is memory the limit? Redis is bounded by RAM, so estimate the data size.</p><p><b>Common pattern.</b> MongoDB or PostgreSQL holds the record; Redis holds the hot copy and the counters, with expiry.</p>",
+  "followups": [
+   "How do you keep the Redis cache and the database in sync?",
+   "What happens when Redis restarts?"
+  ],
+  "mistakes": [
+   "Using Redis as the only copy of important records",
+   "Forgetting the RAM limit"
+  ],
+  "sources": [],
+  "freq": 0,
+  "reported": false
+ },
+ {
+  "id": "sql-vs-nosql-09",
+  "q": "Is the data a cache, a session store, a leaderboard, or a rate limiter? How does that change the store?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Each has a different shape. A cache and a session store want key lookups with expiry. A leaderboard wants sorted sets with ranks. A rate limiter wants atomic counters with a time window. Redis covers all four well; the durable record of who owns the session or the score still lives in the primary database.",
+  "long": "<p><b>Cache:</b> key to value with a TTL and an eviction policy. A key-value store is the natural fit.</p><p><b>Session store:</b> a key per session, written on each request, expiring after idle time. Same fit, plus the need to survive a restart if sessions must persist.</p><p><b>Leaderboard:</b> a ranked list with frequent score updates and top-N queries. Sorted sets in Redis give rank lookups in logarithmic time.</p><p><b>Rate limiter:</b> an atomic counter or token bucket per caller, with a window. Atomic increments and scripts make it safe across servers.</p><p><b>Where the record lives.</b> The score, the session owner and the account limit are the source of truth in the primary database. Redis holds the fast copy and is rebuilt from it when lost.</p>",
+  "followups": [
+   "How do you make a rate limiter atomic across servers?",
+   "How do you rebuild a leaderboard after a Redis loss?"
+  ],
+  "mistakes": [
+   "Storing the only copy of a score in Redis",
+   "Ignoring expiry or eviction"
+  ],
+  "sources": [
+   {
+    "label": "SQL vs NoSQL interview questions",
+    "url": "https://www.techinterview.org/post/3233459967/sql-vs-nosql/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-10",
+  "q": "What is the 16 MB document size limit in MongoDB, and how do you handle outliers?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "A MongoDB document must fit in 16 MB of BSON. Outliers appear when an array or sub-document grows without limit, such as one user with a million events. Fix it by moving the unbounded part into its own collection, referencing it, or bucketing it by time, and by adding an index for the common query.",
+  "long": "<p>The 16 MB limit is per document. Most documents are far smaller, but a document that grows through an unbounded array keeps growing. Symptoms: write errors when the limit is reached, slow updates because each write rewrites more data, and a working set that does not fit in memory.</p><p><b>Diagnose.</b> Find the largest documents and the fields that grow. Check which array is unbounded.</p><p><b>Fix patterns.</b> Reference: store child events in their own collection with a parent ID and an index. Bucket: group events into one document per user per day, with a capped array inside. Subset: keep only the latest N items embedded and move older ones out.</p><p><b>Trade-off.</b> References cost extra reads; buckets make queries by time simpler but writes slightly more complex. Pick the one that matches the read pattern.</p>",
+  "followups": [
+   "What is the bucket pattern?",
+   "How do you migrate existing oversized documents?"
+  ],
+  "mistakes": [
+   "Raising the limit in the application without changing the model",
+   "Not indexing the new collection for the common query"
+  ],
+  "sources": [
+   {
+    "label": "MongoDB interview questions",
+    "url": "https://nitinkc.github.io/MongoDBLeaning/interview-prep",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-11",
+  "q": "Does MongoDB support ACID transactions?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Yes. Every single-document write is atomic. Multi-document transactions are supported on replica sets (from MongoDB 4.0) and on sharded clusters (from 4.2), with ACID guarantees. They cost more than single-document writes, so models keep related changes inside one document where they can.",
+  "long": "<p><b>Single document.</b> A write to one document is atomic, including its embedded sub-documents. This is why embedding is attractive: the common update is one atomic write.</p><p><b>Multi-document.</b> Transactions across several documents or collections are supported with ACID semantics on replica sets, and later on sharded clusters. They need a session, and a transaction that runs too long or touches too many documents is costly.</p><p><b>Good answer.</b> Yes, with versions and costs. Then say how you design around it: keep invariants inside one document where possible, and use transactions for the few flows that must span documents, such as moving money between two accounts.</p>",
+  "followups": [
+   "What is the cost of a multi-document transaction?",
+   "What is writeConcern majority?"
+  ],
+  "mistakes": [
+   "Saying MongoDB has no transactions",
+   "Using transactions for everything, and paying for it"
+  ],
+  "sources": [
+   {
+    "label": "MongoDB interview questions",
+    "url": "https://www.datacamp.com/blog/mongodb-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-12",
+  "q": "Is the workload time-series, an event log, or write-heavy at extreme scale? What store do you pick?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Choose a store built for append-heavy writes and range reads by time: a wide-column store such as Cassandra for very high write rates across nodes, a time-series extension or columnar store for analytics over time, or a log such as Kafka for the event stream feeding them. Model the table around the time-range query and the partition key.",
+  "long": "<p><b>Shape of the load.</b> Appends are the common write; reads are mostly ranges by time for one device, user or account. Updates are rare.</p><p><b>Fit.</b> Wide-column stores (Cassandra and similar) partition by a key and sort by time within each partition, so a range read for one key is one partition read. They scale writes across nodes. A columnar or time-series engine suits aggregations over long ranges. A log (Kafka) suits the stream itself, with consumers writing to the store.</p><p><b>Design the key.</b> Partition by a key plus a time bucket (for example device and day), so no partition grows without limit and hot keys are spread out.</p><p><b>Trade-off.</b> These stores give up ad hoc queries and cross-partition joins. Name the query that justifies each table, and keep a separate analytics store if the reports need other slices.</p>",
+  "followups": [
+   "How do you avoid a hot partition?",
+   "Where does a columnar store fit?"
+  ],
+  "mistakes": [
+   "Choosing a relational table with an ever-growing single partition",
+   "Partitioning only by device, so one partition grows forever"
+  ],
+  "sources": [
+   {
+    "label": "SQL vs NoSQL interview questions",
+    "url": "https://www.techinterview.org/post/3233459967/sql-vs-nosql/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "sql-vs-nosql-13",
+  "q": "How would you design the database for a large-scale application?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Start with the access patterns and the write rate, then pick a primary store for the records of truth, add caches for hot reads, and partition by a key that matches the main query. Add replicas for reads and plan a path to shards. Be explicit about consistency and the failure you accept.",
+  "long": "<p><b>Requirements first.</b> The top queries, the data size in five years, the write rate at peak, and the consistency each feature needs (a payment is not the same as an eventually consistent like count).</p><p><b>Primary store.</b> A relational database is the default, with a partition key chosen so the main queries touch one shard. If the data is naturally keyed and the write rate is very high, a partitioned key-value or wide-column store fits.</p><p><b>Reads.</b> Add read replicas for reporting and browsing, and a cache for hot entities with a clear invalidation rule.</p><p><b>Scale path.</b> Start with one primary and replicas, then shard by tenant or a hash of the key when a single node is the limit. Plan the shard key early, because changing it later is hard.</p><p><b>Failures.</b> Say what happens on failover, what replication lag means for users, and how you back up and restore.</p>",
+  "followups": [
+   "What is a good shard key?",
+   "What do you do when a replica lags?"
+  ],
+  "mistakes": [
+   "Starting with a sharded design for a small load",
+   "Never stating the consistency guarantee"
+  ],
+  "sources": [
+   {
+    "label": "System design interview questions",
+    "url": "https://interviewkickstart.com/blogs/interview-questions/system-design-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

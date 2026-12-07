@@ -1,0 +1,239 @@
+<p class="key">Interviewers check that you can place a load balancer in the request path and justify the layer (L4 or L7), the algorithm, and the health-check design. They also check that you do not forget the load balancer itself: it must be redundant, and it must not hide a failing backend or break sessions.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a bank with six counters and one queue. A staff member at the door sends each customer to a counter that is open and not busy, and skips any counter that has closed for lunch. The customers never need to know which counter they got. A load balancer does the same for web requests.</div>
+<div class="def"><b>Definition</b> A load balancer is a component that accepts client connections and forwards each request to one of several backend servers, choosing by an algorithm and skipping servers that fail their health checks. An API gateway is a load balancer at Layer 7 that also handles authentication, rate limiting and routing rules.</div>
+<ul>
+<li><b>Why:</b> spread load across servers, remove a failed server from rotation without the client noticing, and let you add capacity by adding servers.</li>
+<li><b>Layer 4 or Layer 7:</b> L4 routes by IP address and port (TCP or UDP) and is fast; L7 reads the HTTP request (host, path, headers, cookies) and can route by content.</li>
+<li><b>Algorithms:</b> round robin for equal servers, least connections when requests take different times, hashing when the same key must reach the same server.</li>
+<li><b>Health checks:</b> active probes (for example, GET /health every few seconds) and passive ones (count errors from real traffic). Both are needed to remove a bad server quickly.</li>
+<li><b>The load balancer is a single point of failure too,</b> so it runs as a redundant pair or a managed service spread across zones.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Layer 4 versus Layer 7</h3><p><b>L4</b> sees the connection: source and destination address and port. It forwards packets quickly and does not read the HTTP content, so it cannot route by path. <b>L7</b> terminates the HTTP connection, reads the request, and can route <code>/api/orders</code> to one pool and <code>/images</code> to another. L7 costs more CPU per request.</p></div>
+<div><h3>Choosing an algorithm</h3><p><b>Round robin</b> hands requests out in turn. It works when servers and requests are alike. <b>Least connections</b> sends work to the server with the fewest open connections, which suits uneven request times. <b>Hashing</b> on a key (a user id, for example) keeps the same client on the same server, which helps caches.</p></div>
+<div><h3>Health checks</h3><p>An <b>active</b> check asks each server a question on a timer, such as GET /health, and marks it down after several misses. A <b>passive</b> check watches real responses and takes a server out after repeated errors or timeouts. The check should test that the server can do its job, not only that the process is alive.</p></div>
+<div><h3>Sticky sessions</h3><p>A load balancer can keep a client on one server using a cookie or an IP hash. This is simple, but it hurts when a server dies (the session is lost) and when traffic is uneven. The better fix is to keep session state in a shared store such as Redis and make servers stateless.</p></div>
+<div><h3>Gateway versus balancer</h3><p>A balancer moves traffic. A gateway is the single entry point for many services and adds authentication, rate limits, request transforms and routing rules. Many systems have both: a managed L7 balancer in front, and a gateway behind it or in front of the services.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Client -> DNS: resolve api.example.com
+DNS --> Client: balancer IP
+Client -> Load balancer: HTTPS request
+Load balancer -> App 1: healthy
+Load balancer -> App 2: healthy
+Load balancer --> App 3: skipped, failed check
+Load balancer -> Health checker: probes
+@hi Load balancer
+</pre><figcaption>Figure. The request path. The balancer sends traffic only to servers that pass the health checks, and the client sees one address.</figcaption></figure>
+<figure class="dg" data-type="layers"><pre>
+Clients = browsers, apps, partners
+Edge = DNS, CDN, WAF, TLS
+Balancer = L4 or L7, health checks
+Gateway = auth, rate limits, routing
+Services = stateless app instances
+Data = databases, caches
+@arrows
+@hi Balancer
+</pre><figcaption>Figure. Where the balancer sits in a typical stack. Each layer can be scaled and replaced on its own.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is the life of one request through an L7 balancer, and then what happens when a server fails.</p>
+<ol class="steps">
+<li><b>Terminate TLS.</b> The balancer holds the certificate, decrypts the request and reads the HTTP headers. Many designs terminate TLS here so backends do not each handle certificates.</li>
+<li><b>Match a route.</b> The balancer looks at the host and path and picks a target group, for example "orders" for <code>/orders</code>.</li>
+<li><b>Pick a healthy server.</b> The algorithm chooses among the servers that passed their last health check. A server marked down gets no new requests.</li>
+<li><b>Forward and add headers.</b> The request goes to the backend with <code>X-Forwarded-For</code> and the protocol, so the app knows the real client. Only trust those headers from your own balancer.</li>
+<li><b>Return the response.</b> The backend replies to the balancer, which returns it to the client. Timeouts apply at each hop.</li>
+<li><b>Retry carefully.</b> If a backend fails before responding, the balancer may send a safe request (a GET) to another server. It should not retry unsafe writes unless the API uses idempotency keys.</li>
+<li><b>Drain on removal.</b> When a server is deployed or scaled in, the balancer stops sending it new requests and lets the in-flight ones finish before the server is removed.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Balancer, App 1, App 2
+@num
+Client -> Balancer: GET /orders
+Balancer -> App 1: forward
+App 1 --> Balancer: 200 OK
+Balancer --> Client: 200 OK
+Balancer -> App 1: GET /health
+App 1 --> Balancer: timeout
+Balancer -> App 1: GET /health
+App 1 --> Balancer: timeout
+note Balancer: 2 misses, mark App 1 down
+Client -> Balancer: GET /orders
+Balancer -> App 2: forward
+App 2 --> Client: 200 OK
+== later ==
+Balancer -> App 1: GET /health
+App 1 --> Balancer: 200 OK
+note Balancer: 2 passes, App 1 back in rotation
+</pre><figcaption>Figure. A failed server is removed after a few missed checks and returns after a few passes. Clients see no error in the second request.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>Here is an NGINX upstream block, the config most people write for a small service. It sends requests to two app servers with the least-connections rule, and keeps a backup server that takes traffic only when both fail.</p>
+<pre><code class="sh">upstream orders_api {
+    least_conn;
+    server 10.0.1.11:8080 max_fails=2 fail_timeout=10s;
+    server 10.0.1.12:8080 max_fails=2 fail_timeout=10s;
+    server 10.0.1.13:8080 backup;
+}
+
+server {
+    listen 80;
+    server_name api.example.com;
+
+    location /orders {
+        proxy_pass http://orders_api;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_next_upstream error timeout http_502 http_503;
+    }
+}</code></pre>
+<p>Check the file and reload without dropping connections:</p>
+<pre><code class="sh">nginx -t && nginx -s reload</code></pre>
+<p>The rule <code>max_fails=2 fail_timeout=10s</code> is passive health checking: after two failed attempts, NGINX stops sending to that server for 10 seconds. Open-source NGINX does not send active probes by itself, which is a fact worth stating if asked.</p>
+<p>The next script compares round robin with least connections. One server is four times slower, which is common when one instance has a cold cache or a noisy neighbour.</p>
+<pre><code class="py">import itertools
+
+SERVERS = ["app1", "app2", "app3"]
+SLOW = {"app1": 1, "app2": 1, "app3": 4}   # app3 takes 4x longer per request
+
+def run(pick, requests=300):
+    open_until = {s: [] for s in SERVERS}   # finish time of each open request
+    served = {s: 0 for s in SERVERS}
+    for t in range(requests):
+        for s in SERVERS:
+            open_until[s] = [end for end in open_until[s] if end > t]
+        s = pick(open_until)
+        served[s] += 1
+        open_until[s].append(t + 3 * SLOW[s])
+    return served, {s: len(v) for s, v in open_until.items()}
+
+rr = itertools.cycle(SERVERS)
+print("round robin:      ", run(lambda _: next(rr)))
+print("least connections:", run(lambda o: min(SERVERS, key=lambda s: len(o[s]))))</code></pre>
+<pre><code class="py">round robin:       ({'app1': 100, 'app2': 100, 'app3': 100}, {'app1': 1, 'app2': 1, 'app3': 4})
+least connections: ({'app1': 175, 'app2': 100, 'app3': 25}, {'app1': 2, 'app2': 1, 'app3': 1})</code></pre>
+<p>The output is the point. Round robin gives every server the same count, so the slow server builds a queue of four open requests at the end. Least connections sends fewer requests to the slow server and keeps the queues short.</p>
+
+<h2>In a real system</h2>
+<p>In a managed cloud the balancer is a service: AWS Application Load Balancer for L7 and Network Load Balancer for L4, Google Cloud and Azure have equivalents. The service runs across zones, and you configure target groups, listeners and health checks. Behind it, the app runs as several stateless tasks or instances, often in containers.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app, Partner API
+tier Edge: DNS, WAF, CDN
+tier Balancer: Load balancer (L7), Target group
+tier Services: Orders task 1, Orders task 2, Auth service
+tier Data: Primary DB, Redis
+Web app -> DNS: resolve
+Mobile app -> Load balancer: HTTPS
+Partner API -> WAF: HTTPS
+WAF -> Load balancer: filtered
+Load balancer -> Target group
+Target group -> Orders task 1: healthy
+Target group -> Orders task 2: healthy
+Orders task 1 -> Redis: session, cache
+Orders task 2 -> Primary DB: writes
+@hi Target group
+</pre><figcaption>Figure. Simplified: a managed balancer routes to a target group, and the health checks decide which tasks receive traffic.</figcaption></figure>
+<p><b>How it scales.</b> The balancer scales itself in the managed case. The backend scales by adding tasks, and an autoscaling policy watches CPU, request count per target or latency to decide when. Balancers do not fix a slow database, so check the backend first.</p>
+<p><b>How it fails.</b> A failed task is removed after missed health checks. A failed zone is handled by the balancer's multi-zone design. If every backend fails health checks, the balancer returns errors, so the health check must be realistic and should not depend on a database that is merely slow. Connection draining protects in-flight requests during deploys.</p>
+<p><b>How you monitor it.</b> Request count, latency at p50 and p99, 5xx rate from the balancer and from the targets, healthy host count, and rejected or timed-out connections. A drop in healthy hosts is an alert before users complain.</p>
+<table>
+<thead><tr><th>Number to know</th><th>Value (about)</th></tr></thead>
+<tbody>
+<tr><td>Default health-check interval (AWS ALB)</td><td>30 seconds</td></tr>
+<tr><td>Default deregistration delay (AWS)</td><td>300 seconds</td></tr>
+<tr><td>NGINX upstream default max_fails</td><td>1 failed attempt</td></tr>
+<tr><td>NGINX upstream default fail_timeout</td><td>10 seconds</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> My resume says I worked on AWS infrastructure with Terraform, including ECS Fargate, a load balancer, VPC, RDS and CloudWatch logs. Which balancer type did you use, what did the health check path test, and how long did a deploy take to drain? Have those three answers ready before you claim the design.</div>
+
+<h2>Design it</h2>
+<p>The balancer has two small pieces of logic that interviewers like to see: the picker that chooses a backend, and the health checker that decides which backends are eligible. Keeping them apart lets you swap the algorithm without changing the health logic.</p>
+<figure class="dg" data-type="class"><pre>
+interface Balancer
+  + pick(): Backend
+  + report(b: Backend, ok: bool)
+class RoundRobin
+  - next: int
+class LeastConnections
+  - open: Map
+class Backend
+  + address: String
+  + healthy: bool
+  + open_connections: int
+class HealthChecker
+  + interval_s: int
+  + fail_threshold: int
+  + probe(b: Backend): bool
+Balancer <|.. RoundRobin
+Balancer <|.. LeastConnections
+Balancer o-- Backend
+HealthChecker ..> Backend : marks healthy
+</pre><figcaption>Figure. The picker and the health checker are separate. New algorithms are new picker classes, and the health checker does not change.</figcaption></figure>
+<pre><code class="py">class LeastConnections:
+    def __init__(self, backends):
+        self.backends = backends          # list of Backend objects
+
+    def pick(self):
+        live = [b for b in self.backends if b.healthy]
+        if not live:
+            raise RuntimeError("no healthy backend")
+        return min(live, key=lambda b: b.open_connections)
+
+    def report(self, backend, ok):
+        # passive check: count failures from real traffic
+        if not ok:
+            backend.healthy = False       # the health checker restores it later</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>L4 balancer</td><td>Raw TCP or UDP, very high throughput, no routing by path</td><td>Cannot route by URL, no HTTP health check</td></tr>
+<tr><td>L7 balancer</td><td>HTTP routing, TLS, header-based rules</td><td>More CPU per request, more to configure</td></tr>
+<tr><td>Gateway</td><td>Many services need auth, rate limits, one entry point</td><td>Another hop, a shared failure point to protect</td></tr>
+</tbody>
+</table>
+<p>Start with a managed L7 balancer and round robin or least connections. Add hashing only when a cache or a session needs it, and prefer a shared session store over sticky sessions. Choose a gateway when the same policies repeat across services, not before.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a health check that only tests the process.</b> The server answers /health with 200 while its database connection is dead, so the balancer keeps sending it traffic. Fix: the check should test the dependencies the request needs, with a short timeout, and the endpoint should stay cheap.</div>
+<div class="trap"><b>Pitfall: one balancer for everything.</b> A single instance is a single point of failure. Fix: use a managed multi-zone balancer, or a pair with a floating IP, and test the failover.</div>
+<div class="trap"><b>Pitfall: sticky sessions hiding a bug.</b> Sessions pin users to one server, so one server gets most of the load and a crash logs out its users. Fix: keep sessions in Redis or a database and make servers stateless.</div>
+<div class="trap"><b>Pitfall: retrying unsafe requests.</b> A balancer that retries a payment POST after a timeout can charge the customer twice. Fix: retry only idempotent methods, or send an idempotency key with the request.</div>
+<div class="trap"><b>Pitfall: forgetting connection draining.</b> A deploy kills in-flight requests and users see errors. Fix: set a deregistration delay long enough for the slowest common request.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A load balancer spreads requests across healthy servers and hides failures from clients.</li>
+<li>L4 routes by address and port and is fast; L7 reads HTTP and can route by path and header.</li>
+<li>Round robin suits equal work; least connections suits uneven work; hashing suits cache and session affinity.</li>
+<li>Use both active and passive health checks, and test the dependencies a real request needs.</li>
+<li>The balancer is itself redundant: a managed multi-zone service or a pair with failover.</li>
+<li>Sticky sessions are a shortcut; a shared session store is the fix.</li>
+<li>A gateway adds auth, rate limits and routing for many services, on top of the balancing.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between a Layer 4 and a Layer 7 load balancer?</summary><p>L4 routes by IP address and port without reading the HTTP content. L7 reads the request, so it can route by host, path, header or cookie, at more CPU cost.</p></details>
+<details class="quiz"><summary>When is round robin a poor choice?</summary><p>When requests take very different times or servers differ in speed. Requests pile up on the slow server, so least connections is usually better.</p></details>
+<details class="quiz"><summary>What is the difference between active and passive health checks?</summary><p>An active check sends probes on a timer, such as GET /health. A passive check watches real responses and marks a server down after repeated errors or timeouts.</p></details>
+<details class="quiz"><summary>How does a load balancer know a server has failed?</summary><p>Through health checks: several consecutive failed probes or failed real requests mark the server unhealthy, and it gets no new traffic until it passes again.</p></details>
+<details class="quiz"><summary>What are sticky sessions and what is the risk?</summary><p>They keep a client on the same server, usually with a cookie or IP hash. The risk is uneven load and lost sessions when that server fails. A shared session store is the better fix.</p></details>
+<details class="quiz"><summary>Is the load balancer itself a single point of failure?</summary><p>It can be, so it must be redundant: a managed balancer spread across zones, or a pair with a floating address and tested failover.</p></details>
+<details class="quiz"><summary>What does connection draining do?</summary><p>It stops new requests going to a server being removed, and lets the in-flight requests finish before it is taken out of service.</p></details>
+<details class="quiz"><summary>Why should a balancer not retry every failed request?</summary><p>Retrying a non-idempotent write, such as a payment, can run it twice. Retry only safe methods, or use idempotency keys.</p></details>
+<details class="quiz"><summary>How is an API gateway different from a load balancer?</summary><p>A load balancer distributes traffic across servers. A gateway is the single entry point for many services and adds authentication, rate limits and routing rules.</p></details>
+<details class="quiz"><summary>What does X-Forwarded-For tell the backend, and when can you trust it?</summary><p>It carries the original client address added by the proxy. Trust it only when it was written by your own balancer, because clients can send a fake value.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html">How Elastic Load Balancing works</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html">What is an Application Load Balancer?</a>, AWS documentation</li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html">What is a Network Load Balancer?</a>, AWS documentation</li>
+<li><a href="https://nginx.org/en/docs/http/ngx_http_upstream_module.html">Module ngx_http_upstream_module</a>, NGINX documentation</li>
+<li><a href="https://sre.google/sre-book/load-balancing-datacenter/">Load Balancing in the Datacenter</a>, Google, Site Reliability Engineering book</li>
+<li><a href="https://research.google/pubs/maglev-a-fast-and-reliable-software-network-load-balancer/">Maglev: A Fast and Reliable Software Network Load Balancer</a>, Google, NSDI 2016</li>
+</ul>

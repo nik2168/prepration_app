@@ -1,0 +1,274 @@
+[
+ {
+  "id": "rag-chunking-01",
+  "q": "What is chunking, and why do we chunk our data?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Chunking splits a document into passages that can be embedded and retrieved one at a time. Retrieval returns passages, and models have input limits, so a small, self-contained chunk gives a precise match that fits in the prompt.",
+  "long": "<p>A whole manual cannot be embedded as one vector without losing its detail, and it cannot fit in a prompt with other context. Splitting it gives many vectors, each about one topic. A query matches the topic, and the model gets only the relevant part.</p><p>The cost is that every cut can separate a fact from its context. Good chunking keeps each fact whole and labelled.</p>",
+  "followups": [
+   "What is the main risk of chunking?",
+   "How is chunking different from indexing?"
+  ],
+  "mistakes": [
+   "Saying chunks are just pages of a PDF"
+  ],
+  "sources": [
+   {
+    "label": "LLM interview questions (SimranAnand1 on GitHub)",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-chunking-02",
+  "q": "What factors influence chunk size?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "The document type, the kind of question (one fact or a whole section), the embedding model's input limit, and how many chunks fit in the prompt. Size is a trade-off between precision and context.",
+  "long": "<p><b>Document.</b> Policies and FAQs have different natural units. A FAQ answer is short; a policy clause may run for pages.</p><p><b>Question.</b> A single number needs a small chunk. A how-to needs a section.</p><p><b>Model.</b> The input limit caps the chunk, and token counts differ from word counts.</p><p><b>Budget.</b> With five chunks of 1,000 tokens, the prompt holds 5,000 tokens of context before the question.</p>",
+  "followups": [
+   "How do tokens differ from words for size?",
+   "Would you use the same size for every corpus?"
+  ],
+  "mistakes": [
+   "Choosing a size from a blog post instead of your own questions"
+  ],
+  "sources": [
+   {
+    "label": "LLM interview questions (SimranAnand1 on GitHub)",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-chunking-03",
+  "q": "How do you find the ideal chunk size?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Build a set of real questions with the passage that answers each, index two or three sizes, and compare how often the right chunk is in the top results. Pick the size that retrieves well and keeps the prompt small.",
+  "long": "<p><b>Test set.</b> A few dozen questions, each with the expected chunk or fact.</p><p><b>Sweep.</b> Index sizes such as 200, 400 and 800 tokens with the same overlap, then measure recall at 5.</p><p><b>Check the answers.</b> Recall alone can mislead: a small chunk can match and still lack the rule. Read the answers for the top three sizes.</p><p><b>Decide per document type.</b> The best size for FAQs may not suit policies.</p>",
+  "followups": [
+   "How many questions do you need?",
+   "How do you avoid overfitting to the test set?"
+  ],
+  "mistakes": [
+   "Trusting one size because it worked on three questions"
+  ],
+  "sources": [
+   {
+    "label": "LLM interview questions (SimranAnand1 on GitHub)",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-chunking-04",
+  "q": "What are the different chunking techniques for breaking down documents, and what are their pros and cons?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Fixed size is simple but cuts facts. Sentence or recursive splitting keeps sentences whole. Structure-aware splitting follows headings and tables. Semantic splitting cuts at topic changes but costs more. Parent-child indexes small chunks and returns larger parents.",
+  "long": "<p><b>Fixed size with overlap.</b> Easy and predictable; cuts through sentences and tables.</p><p><b>Recursive or sentence aware.</b> Good default for prose; needs tuning of the separators.</p><p><b>Structure aware.</b> Best for manuals and Markdown, but needs a parser for each format.</p><p><b>Semantic.</b> Splits where embeddings change; more compute, and results vary with the threshold.</p><p><b>Parent-child.</b> Precise matches with full context in the answer; two levels to store and keep in sync.</p>",
+  "followups": [
+   "Which would you start with and why?",
+   "Which one suits a table-heavy PDF?"
+  ],
+  "mistakes": [
+   "Presenting semantic chunking as always better"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-chunking-05",
+  "q": "What are the trade-offs between chunking documents into larger versus smaller chunks?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Larger chunks keep context and reduce the number of pieces, but their embeddings are blurred and more text goes to the model. Smaller chunks match precisely, but may not contain enough to answer.",
+  "long": "<p><b>Large.</b> Good for summaries and questions that need a whole section. The embedding averages many topics, so a precise question can match weakly. Each chunk costs more tokens in the prompt.</p><p><b>Small.</b> Good for single facts. The match is sharp, but the answer can lack the rule, the exception or the heading that gives it meaning.</p><p><b>Middle ground.</b> Small children for matching, parents for answering.</p>",
+  "followups": [
+   "How do you measure which side is better for you?",
+   "What does overlap change?"
+  ],
+  "mistakes": [
+   "Saying small chunks are always better for retrieval"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-chunking-06",
+  "q": "What is late chunking, and how is it different from traditional chunking?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "Traditional chunking embeds each chunk alone. Late chunking embeds the whole document first with a long-context model, then pools the token vectors for each chunk, so each chunk vector reflects the rest of the document.",
+  "long": "<p>In the traditional way, a chunk that says \"it must be renewed yearly\" has an embedding that does not know what \"it\" is. With late chunking the token vectors were computed with the full document in view, so the pronoun's meaning is carried in.</p><p>The costs: the model must take long inputs, the whole document is processed for each change, and it needs testing against your own questions, because gains vary by corpus.</p>",
+  "followups": [
+   "Does late chunking replace the heading prefix?",
+   "What model would you need?"
+  ],
+  "mistakes": [
+   "Claiming late chunking always beats prefixing headings"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-chunking-07",
+  "q": "What are some techniques for handling long documents or large knowledge bases in RAG?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Split by structure, index with metadata so you can filter first, use hybrid search and a reranker, and keep the originals so you can re-chunk. For very large sets, shard the index by tenant or collection.",
+  "long": "<p><b>Ingest.</b> Structure-aware chunks with headings and page numbers, and a document-level summary chunk for broad questions.</p><p><b>Search.</b> Filter by metadata (collection, date, tenant) before ranking. Use hybrid search so exact terms are not lost in a large index.</p><p><b>Scale.</b> Partition or shard the index by tenant or collection. Batch embedding, and skip unchanged files by hash.</p><p><b>Operate.</b> Version the index, so a new chunking strategy can be built beside the old one.</p>",
+  "followups": [
+   "How do you avoid one huge document dominating results?",
+   "What is a document summary chunk for?"
+  ],
+  "mistakes": [
+   "Indexing a million documents with no metadata to filter on"
+  ],
+  "sources": [
+   {
+    "label": "RAG interview questions (DataCamp)",
+    "url": "https://www.datacamp.com/blog/rag-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "rag-chunking-08",
+  "q": "How would you chunk a policy PDF that has tables and numbered clauses?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Parse the PDF with structure kept, split by clause or heading, keep each table row with its header, and prefix every chunk with the policy name and clause number. Check ten real questions against the chunks before you index.",
+  "long": "<p><b>Parse.</b> Check that headings, clause numbers and tables come out as text. A scanned page needs OCR, and the output needs a read-through.</p><p><b>Split.</b> One chunk per clause. A long clause splits by sub-point, with the clause number repeated.</p><p><b>Tables.</b> Convert each row to a sentence with its column names, or repeat the header in every chunk.</p><p><b>Labels.</b> Store the policy name, version, clause number and page.</p>",
+  "followups": [
+   "What if a clause refers to another clause?",
+   "How do you handle a table that spans pages?"
+  ],
+  "mistakes": [
+   "Splitting by a fixed token count that cuts a clause in half"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "rag-chunking-09",
+  "q": "What metadata would you store with each chunk, and why?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "The document id, version and date, the source and page, the section path, the tenant or access list, and the name of the embedding model for the index. These drive filters, citations, deletes and safe re-indexing.",
+  "long": "<p><b>Filters.</b> Tenant and access list, so users only see what they may. Date or version, so answers use the current rule.</p><p><b>Citations.</b> Source, page and section, so the answer can point to the place.</p><p><b>Maintenance.</b> Document id and version, so a re-index can delete old chunks exactly.</p><p><b>Model.</b> The embedding model name, so you never mix vectors from two models.</p>",
+  "followups": [
+   "Which fields must be indexed for filters?",
+   "What do you do with a field that changes often?"
+  ],
+  "mistakes": [
+   "Storing only the text and the vector"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "rag-chunking-10",
+  "q": "A RAG answer missed a fact that is clearly in the PDF. How do you debug it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Find the chunk that holds the fact and check three things: did the parser keep the text, did the split keep the fact with its context, and did retrieval rank that chunk in the top results for this question.",
+  "long": "<p><b>Step 1, parse.</b> Open the stored text for that page. If the fact is missing or garbled, the parser or OCR is the cause.</p><p><b>Step 2, split.</b> Look at the chunk around the fact. If the rule and exception are in different chunks, change the split rule.</p><p><b>Step 3, retrieve.</b> Run the question and print the top candidates. If the chunk is missing, check the filters and the query wording, then add hybrid search or a reranker.</p><p><b>Step 4, add the case.</b> Put the question in the test set, so the fix stays fixed.</p>",
+  "followups": [
+   "What if the fact is in a table?",
+   "How do you find all the missed facts at once?"
+  ],
+  "mistakes": [
+   "Changing the prompt before checking the chunk"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "rag-chunking-11",
+  "q": "How do you re-index when the embedding model changes?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Build a new index with the new model beside the old one, embed all chunks, run the test set on both, and switch the query path when recall is equal or better. Keep the old index until the switch is confirmed, then delete it.",
+  "long": "<p><b>Why not mix.</b> Vectors from two models are not comparable, so a query against a mixed index returns nonsense.</p><p><b>Plan.</b> Store the model name with each index. Embed from the stored text, so you do not re-parse the files. Run the batch in the background with a rate limit.</p><p><b>Switch.</b> Flip an alias or a config value. Keep the rollback path for a day or two.</p><p><b>Cost.</b> Estimate the embedding cost from the token count before you start.</p>",
+  "followups": [
+   "How long does a full re-embed take?",
+   "Can you keep both models in one query?"
+  ],
+  "mistakes": [
+   "Overwriting vectors in place while queries are running"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "rag-chunking-12",
+  "q": "Design an ingestion pipeline that indexes a million documents and keeps them fresh.",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "Use a queue of changed files, parse and chunk in parallel workers, embed in batches, and write to the index in one transaction per document. Skip unchanged files with a content hash, and track every document's version and status.",
+  "long": "<p><b>Trigger.</b> Upload, sync or a scheduled scan puts a message on a queue with the document id and hash.</p><p><b>Work.</b> Workers parse and chunk. Keep the original in object storage. Failed files go to a dead-letter queue with the reason.</p><p><b>Embed.</b> Batch requests to the embedding API, respect its rate limit, and store the model name with each chunk.</p><p><b>Write.</b> Delete the old version and insert the new one in one transaction, so queries never see both.</p><p><b>Observe.</b> Count documents by status, chunks per document, parse warnings and the age of the oldest unindexed file.</p>",
+  "followups": [
+   "How do you handle a file that fails every time?",
+   "How do you backfill after a model change?"
+  ],
+  "mistakes": [
+   "Re-embedding every file on each sync, even when nothing changed"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

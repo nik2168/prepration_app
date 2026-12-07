@@ -1,0 +1,201 @@
+<p class="key">Interviewers check that you can split data across machines by a key you choose on purpose, that you know why plain modulo hashing breaks when servers change, and that you know consistent hashing and virtual nodes fix it. They also check that you spot the hot key, which sharding alone does not solve, and that you name what you give up: cross-shard joins and transactions.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a big sweet shop with one counter. The queue is too long, so you open several counters and split the customers: surnames A to H go to counter one, I to P to counter two, and so on. Each counter serves only its share. Sharding a database is the same: each machine holds a share of the rows, chosen by a rule on a key such as the user id.</div>
+<div class="def"><b>Definition</b> Sharding (horizontal partitioning) splits a dataset into parts, called shards, that live on different machines. Each row belongs to one shard, chosen by a shard key through a rule such as a range, a hash, or a lookup table. Consistent hashing is a hashing scheme that keeps most keys on the same shard when shards are added or removed.</div>
+<ul>
+<li><b>Why:</b> one machine has limits on storage, writes per second and memory. Sharding lets you add machines instead of buying one bigger one.</li>
+<li><b>The key decides everything:</b> a good shard key spreads reads and writes evenly and matches the common queries.</li>
+<li><b>Plain modulo breaks on resize:</b> going from 4 to 5 servers with hash mod N moves about 80 percent of keys.</li>
+<li><b>Consistent hashing fixes it:</b> adding one node of five moves about one fifth of the keys, and virtual nodes even out the load.</li>
+<li><b>Sharding does not fix a hot key:</b> one key that gets most of the traffic lands on one shard however you split.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Shard key</h3><p>The column or value you split on, such as <code>user_id</code> or <code>tenant_id</code>. A good key has high cardinality (many distinct values), spreads load evenly, and appears in most queries so each query hits one shard. A bad key, such as a timestamp, sends all new writes to the newest shard.</p></div>
+<div><h3>Range, hash and directory</h3><p><b>Range</b> keeps neighbours together (users 1 to 1 million on shard A), so range scans are easy, but hot spots form at the edges. <b>Hash</b> spreads keys evenly, but a range query touches every shard. <b>Directory</b> looks up the shard in a table, which is flexible, but the table becomes a dependency you must keep fast and available.</p></div>
+<div><h3>Modulo hashing</h3><p><code>shard = hash(key) mod N</code> is simple and balanced. Its weakness: change N and almost every key changes shard, so you must move most of the data at once.</p></div>
+<div><h3>Consistent hashing</h3><p>Hash both keys and nodes onto a ring of positions. A key belongs to the first node clockwise from its position. A new node takes only the keys in its arc from its neighbour, so about 1 in N+1 keys move when a node joins.</p></div>
+<div><h3>Virtual nodes</h3><p>Each physical machine owns many points on the ring, for example 100 or 256. Load then averages out, and a machine with more capacity can own more points. Dynamo's paper describes this approach, and Cassandra's vnodes use the same idea.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Client -> Router: key = user:42
+Router -> Shard A: hash(key) in A's range
+Router --> Shard B: not this key
+Router --> Shard C: not this key
+Shard A -> Replica A1: copy
+@hi Router
+</pre><figcaption>Figure. The router maps a key to one shard, and only that shard serves the request. Replicas copy the shard for safety, not for splitting data.</figcaption></figure>
+<figure class="ch" data-type="bar" data-x="Scheme" data-y="Keys moved (%)"><pre>
+x: Modulo, Consistent ring
+Keys moved: 80, 20
+</pre><figcaption>Figure. Keys that move when the cluster grows from 4 to 5 nodes (illustrative, from a simulation of 100,000 keys). Modulo moves about 80 percent, the ring about 20 percent.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is how a consistent-hashing router places and finds a key, step by step.</p>
+<ol class="steps">
+<li><b>Choose the shard key.</b> Pick the key that most queries filter on, such as <code>user_id</code>, and check it spreads evenly. Write down the queries that will now touch one shard and the ones that will touch all of them.</li>
+<li><b>Hash the node names.</b> For each physical node, create 100 or more virtual points by hashing its name with a counter, for example <code>nodeA#0</code> to <code>nodeA#99</code>. Place each point on a ring of hash values.</li>
+<li><b>Hash the key.</b> Compute the same hash of the key to get its position on the ring.</li>
+<li><b>Walk clockwise.</b> The owner is the first point after the key's position. Wrap around to the start of the ring if there is none.</li>
+<li><b>Replicate.</b> To keep copies, store the key on the next R distinct physical nodes clockwise, skipping virtual points of a node already chosen. Dynamo calls this the preference list.</li>
+<li><b>Add a node.</b> Only the keys between the new node's points and their predecessors move, about 1 in N+1 of the keys. Copy them, then switch reads to the new owner.</li>
+<li><b>Remove a node.</b> Its keys go to the next node clockwise. Their share spreads over the remaining nodes, not all to one neighbour, because of the virtual points.</li>
+</ol>
+<div class="ex"><b>Example</b> Four servers, A to D, each with 100 virtual points. The key <code>user:42</code> hashes to a position just after a point owned by C, so C serves it. When server E joins, roughly one fifth of all keys move to E, and the rest stay exactly where they were. A modulo scheme with five servers would move about 80 percent of the keys, which is why a cache or database would suffer a storm of misses during a resize.</div>
+<div class="viz" data-viz="hashring"></div>
+
+<h2>Hands-on</h2>
+<p>This script builds a ring of four nodes with 100 virtual points each, places 100,000 keys, adds a fifth node, and counts how many keys moved. It then does the same with modulo hashing for comparison.</p>
+<pre><code class="py">import bisect, hashlib
+from collections import Counter
+
+def h(s):
+    return int(hashlib.md5(s.encode()).hexdigest(), 16)
+
+class HashRing:
+    def __init__(self, nodes, vnodes=100):
+        self.ring = []   # sorted (point, node) pairs
+        for n in nodes:
+            for i in range(vnodes):
+                bisect.insort(self.ring, (h(f"{n}#{i}"), n))
+
+    def get(self, key):
+        i = bisect.bisect(self.ring, (h(key), ""))
+        return self.ring[i % len(self.ring)][1]
+
+keys = [f"user:{i}" for i in range(100_000)]
+ring = HashRing(["A", "B", "C", "D"])
+before = {k: ring.get(k) for k in keys}
+print("load per node:", dict(sorted(Counter(before.values()).items())))
+ring2 = HashRing(["A", "B", "C", "D", "E"])
+moved = sum(before[k] != ring2.get(k) for k in keys)
+print(f"ring: {moved / len(keys):.0%} of keys moved when E joined")
+print(f"mod N: {sum(h(k) % 4 != h(k) % 5 for k in keys) / len(keys):.0%} of keys moved going 4 -&gt; 5 nodes")</code></pre>
+<pre><code class="py">load per node: {'A': 25720, 'B': 24845, 'C': 25154, 'D': 24281}
+ring: 20% of keys moved when E joined
+mod N: 80% of keys moved going 4 -&gt; 5 nodes</code></pre>
+<p>The first line shows the balance: with 100 virtual points each, every node holds within about 3 percent of the average of 25,000 keys. The second and third lines are the whole argument for consistent hashing.</p>
+<p>Redis Cluster uses a fixed set of hash slots rather than a ring. You can see the slot a key maps to from the command line:</p>
+<pre><code class="sh">redis-cli cluster keyslot "user:1001"
+redis-cli cluster keyslot "{user:1001}:cart"</code></pre>
+<p>The number printed is a slot from 0 to 16,383. The braces are a hash tag: only the text inside them is hashed, so <code>{user:1001}:cart</code> and <code>{user:1001}:profile</code> land in the same slot. Multi-key operations work only inside one slot, so the tag is how you keep related keys together.</p>
+
+<h2>In a real system</h2>
+<p>A sharded store has a router layer, a shard map, and shards that are themselves replicated. The router may be in the client library, a proxy such as Vitess or a cluster-aware driver, or the database's own coordinator.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web API, Worker jobs
+tier Routing: Shard router, Shard map
+tier Data: Shard A, Shard B, Shard C
+tier Replicas: Replica A, Replica B, Replica C
+Web API -> Shard router: key = user_id
+Worker jobs -> Shard router: key = user_id
+Shard router -> Shard map
+Shard router -> Shard A: query
+Shard router --> Shard B: query
+Shard router --> Shard C: query
+Shard A -> Replica A: replicate
+Shard B -> Replica B: replicate
+Shard C -> Replica C: replicate
+@hi Shard router
+</pre><figcaption>Figure. Simplified: a router picks the shard for each key, and each shard has its own replica. Queries that span shards go to several shards and merge the results.</figcaption></figure>
+<p><b>How it scales.</b> Add shards when one primary cannot take the writes or the storage. Use consistent hashing or a directory with many logical shards mapped to fewer machines, so that moving a logical shard is a small, planned copy. Watch per-shard load, not only the total.</p>
+<p><b>How it fails.</b> One shard going down affects only the keys on it, which is the point, but a query that spans all shards fails if any one of them is down. Keep a replica per shard and promote it on failure. Resharding during a failure is the risk to avoid, so plan moves for quiet periods.</p>
+<p><b>How you monitor it.</b> Keys, storage, writes per second and latency per shard, plus the ratio of the busiest shard to the average. A ratio above about 1.5 to 2 means the shard key or the data distribution needs attention.</p>
+<table>
+<thead><tr><th>Number to know</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Redis Cluster hash slots</td><td>16,384</td></tr>
+<tr><td>Keys moved, modulo, 4 to 5 nodes</td><td>about 80 percent</td></tr>
+<tr><td>Keys moved, consistent ring, 4 to 5 nodes</td><td>about 1 in 5 (20 percent)</td></tr>
+<tr><td>Keys moved when one of N ring nodes joins</td><td>about 1 in N+1</td></tr>
+</tbody>
+</table>
+<span class="fx">Modulo hashing moves about N out of N+1 keys when N grows by one; consistent hashing moves about 1 in N+1.</span>
+
+<h2>Design it</h2>
+<p>The design has four parts: the router that maps keys to shards, the shard map that records which node owns which range or slot, the physical shards, and the replicas. Keep the map small and cached, and version it, so that a stale router can be detected and corrected.</p>
+<figure class="dg" data-type="class"><pre>
+class ShardRouter
+  + shard_for(key: String): Shard
+  + refresh_map()
+class HashRing
+  + add_node(name: String)
+  + remove_node(name: String)
+  + owner(key: String): String
+class ShardMap
+  + version: Int
+  + owner_of(slot: Int): String
+class Shard
+  + name: String
+  + primary: String
+  + replicas: Int
+ShardRouter *-- HashRing
+ShardRouter o-- ShardMap
+ShardMap o-- Shard
+</pre><figcaption>Figure. The router uses the ring to place a key, the shard map records the current owners and their version, and each shard has its own replicas.</figcaption></figure>
+<pre><code class="yaml">shard_map:
+  version: 42
+  slots:            # logical slots, fixed count
+    0-4095:      node-a
+    4096-8191:   node-b
+    8192-12287:  node-c
+    12288-16383: node-d
+  replicas:
+    node-a: [node-a-r1, node-a-r2]
+  migrating:        # set while a slot range moves
+    slots: 4096-4199
+    from: node-b
+    to: node-e</code></pre>
+<p>The fixed set of logical slots is the design choice that makes resharding cheap: moving a slot range changes one line of the map, and the data moves in a planned copy.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Scheme</th><th>Good for</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Range sharding</td><td>Range scans, time windows, ordered data</td><td>Hot spots at the newest range</td></tr>
+<tr><td>Hash sharding (modulo)</td><td>Even spread, simple code</td><td>Resizing moves most keys</td></tr>
+<tr><td>Consistent hashing or fixed slots</td><td>Even spread, cheap resizing</td><td>Range scans touch many shards</td></tr>
+<tr><td>Directory lookup</td><td>Any placement rule, easy moves</td><td>The lookup table must be fast and kept up to date</td></tr>
+<tr><td>Geographic sharding</td><td>Data residency, latency by region</td><td>Global queries and rebalancing across regions</td></tr>
+</tbody>
+</table>
+<p>Pick the scheme from the query pattern. Range sharding fits data you read in order, such as logs by day. Hash-based placement fits lookups by one key, such as user profiles. A directory is the escape hatch when you need custom placement, such as a large tenant on its own shard. Say what you give up, usually cross-shard joins, global transactions and simple range queries.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: sharding by timestamp.</b> Every new write goes to the newest range, so one shard takes all the writes while the others sit idle. Fix: hash the key, or put a random or tenant prefix before the timestamp.</div>
+<div class="trap"><b>Pitfall: a hot key.</b> One celebrity account or one product gets most of the traffic, and its shard saturates even though the data is spread. Fix: cache the hot key, split it into sub-keys (for example <code>product:42:1</code> to <code>:8</code>) and sum them on read, or replicate reads for it.</div>
+<div class="trap"><b>Pitfall: resizing with modulo.</b> Going from 4 to 5 shards moves about 80 percent of the keys at once, and the migration takes the system down. Fix: use consistent hashing or a fixed set of logical slots.</div>
+<div class="trap"><b>Pitfall: cross-shard joins and transactions.</b> A query that needs rows from two shards loses the single-database guarantee and gets slow. Fix: pick a shard key that keeps related rows together (the same user or tenant), and design the rare cross-shard case as a background job.</div>
+<div class="trap"><b>Pitfall: a shard key you cannot change.</b> Some databases do not let you change the shard key in place, so a poor choice is expensive to undo. Fix: choose it on the query patterns you have, check the current docs for the database's resharding support, and test the migration before launch.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Sharding splits data across machines by a shard key; each row lives on one shard.</li>
+<li>The shard key decides balance and which queries touch one shard. Avoid timestamps and low-cardinality keys.</li>
+<li>Range sharding keeps neighbours together but creates hot spots; hashing spreads load but loses range scans.</li>
+<li>Modulo hashing moves about N out of N+1 keys when N grows by one.</li>
+<li>Consistent hashing with virtual nodes moves about 1 in N+1 keys when one node joins.</li>
+<li>A hot key is not fixed by sharding: cache it, split it, or replicate reads.</li>
+<li>Sharding costs you cross-shard joins and transactions, so keep related data on one shard.</li>
+</ul></div>
+<details class="quiz"><summary>What is a shard key, and what makes a good one?</summary><p>The value you split data on, such as user id. A good one has many distinct values, spreads reads and writes evenly, and appears in most queries so each query touches one shard.</p></details>
+<details class="quiz"><summary>What are the trade-offs of range sharding?</summary><p>It keeps neighbouring keys together, so range scans are easy. But new data often lands on the newest range, creating a hot spot.</p></details>
+<details class="quiz"><summary>Why does hash mod N break when you add a server?</summary><p>Because the shard for most keys changes when N changes. Going from 4 to 5 nodes moves about 80 percent of the keys, which means a large, risky migration.</p></details>
+<details class="quiz"><summary>How does consistent hashing limit the movement of keys?</summary><p>Keys and nodes sit on a ring, and each key belongs to the next node clockwise. Adding a node takes keys only from its neighbour's arc, about 1 in N+1 of all keys.</p></details>
+<details class="quiz"><summary>What are virtual nodes for?</summary><p>Each physical machine owns many points on the ring, which evens out the load and lets bigger machines own more points.</p></details>
+<details class="quiz"><summary>Does sharding fix a hot key?</summary><p>No. The key still lands on one shard. Fix it with caching, by splitting the key into sub-keys, or by replicating reads.</p></details>
+<details class="quiz"><summary>How does Redis Cluster place keys?</summary><p>Each key maps to one of 16,384 hash slots, and slots are assigned to nodes. Hash tags in braces make related keys share a slot.</p></details>
+<details class="quiz"><summary>What does sharding cost you?</summary><p>Queries and transactions that span shards become slower and harder to keep consistent. You also need a router, a shard map and a plan for resharding.</p></details>
+<details class="quiz"><summary>How is database partitioning different from sharding?</summary><p>Partitioning splits a table into parts, often on one server, for management and speed. Sharding places the parts on different machines. Some products use the words loosely, so say which one you mean.</p></details>
+<details class="quiz"><summary>Why keep a fixed set of logical slots instead of mapping keys straight to machines?</summary><p>Moving a slot range is a one-line change in the map plus a planned copy, so you can rebalance without rehashing every key.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf">Dynamo: Amazon's Highly Available Key-value Store</a>, DeCandia et al., SOSP 2007</li>
+<li><a href="https://dl.acm.org/doi/10.1145/258533.258660">Consistent Hashing and Random Trees</a>, Karger et al., ACM STOC 1997</li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis Cluster specification</a>, Redis documentation</li>
+<li><a href="https://www.mongodb.com/docs/manual/sharding/">Sharding</a>, MongoDB documentation</li>
+<li><a href="https://github.com/donnemartin/system-design-primer">System Design Primer</a>, Donne Martin (GitHub)</li>
+</ul>

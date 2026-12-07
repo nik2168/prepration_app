@@ -1,0 +1,271 @@
+<p class="key">Interviewers check that you measure before you optimise, that you can name the cause of a slow page (too much JavaScript on load, too many re-renders, or a huge list in the DOM), and that you pick the matching fix: code splitting for load time, memoisation for repeated renders, virtualisation for long lists, and transitions for input lag. Expect a "this page is slow, what do you do?" scenario and a question on when <code>useMemo</code> or <code>React.memo</code> hurts.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A wedding caterer who serves 500 people from one kitchen has three problems. The van arrives late because it is overloaded (too much JavaScript to download). The cooks re-plate the same dish for every guest even when nothing changed (re-renders). And the tables have 5,000 plates on them at once, so nobody can find the one they want (a huge list). Fix the van first, then the repeated work, then the table layout. Time each step, or you are guessing.</div>
+<div class="def"><b>Definition</b> React performance is the work of making a page load quickly and respond quickly: send less JavaScript up front (code splitting), do less work on each update (memoisation, state placement, transitions), and keep fewer DOM nodes on screen (virtualisation). Its metrics are the Core Web Vitals and the time a click takes to show a change.</div>
+<ul>
+<li><b>Measure first.</b> Use the browser Performance panel, React DevTools Profiler and Lighthouse before you change code.</li>
+<li><b>Load time is usually the biggest win.</b> Fewer bytes of JavaScript, lazy routes, optimised images and fonts.</li>
+<li><b>Memoisation is not free.</b> <code>React.memo</code>, <code>useMemo</code> and <code>useCallback</code> cost comparisons and memory; they help only when the skipped work is expensive or the child is expensive to render.</li>
+<li><b>Long lists need windowing.</b> Render only the rows near the viewport.</li>
+<li><b>Keep input responsive.</b> Use <code>useDeferredValue</code> or <code>startTransition</code> to let typing win over a heavy update.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Load cost</h3><p>Before any React code runs, the browser must download, parse and execute the JavaScript. On a mid-range Android phone on a patchy network this can take seconds. <b>Code splitting</b> sends each route's code only when the user opens it.</p></div>
+<div><h3>Render cost</h3><p>Re-renders are the function calls React makes. Calling a component is cheap; the cost comes from heavy calculations, large subtrees and DOM writes. Memoisation skips work when inputs are equal.</p></div>
+<div><h3>Reference equality</h3><p>Objects, arrays and functions are new every render, so <code>React.memo</code> sees "changed props" even when the content is the same. That is why memoised children often need <code>useCallback</code> and stable objects, and why the fix can be a pair of hooks rather than one.</p></div>
+<div><h3>DOM size</h3><p>The browser must lay out and paint every node. A list of 10,000 rows with four elements each is 40,000 nodes. Rendering 20 at a time keeps the DOM small whatever the data size.</p></div>
+<div><h3>Priority</h3><p>Some updates are urgent (a keypress shows in the input), others can wait (filtering a list of 10,000 items). Marking the second kind as a transition lets React keep the first responsive.</p></div>
+<div><h3>Measured outcomes</h3><p>The numbers users feel are Core Web Vitals: LCP (largest content loads), INP (how fast a click shows a response) and CLS (layout shifts). Optimise for these, not for render counts alone.</p></div>
+</div>
+
+<figure class="dg" data-type="tree"><pre>
+Problem
+  Slow first load
+    Too much JavaScript: code splitting
+    Large images or fonts: optimise, lazy load
+  Slow clicks and typing
+    Expensive child re-renders: memo, state placement
+    Heavy update on each keystroke: transition, defer
+  Janky long list
+    Too many DOM nodes: windowing
+@hi Problem
+</pre><figcaption>Figure. Match the symptom to the fix. Each branch needs a measurement that confirms it before you act.</figcaption></figure>
+
+<figure class="ch" data-type="bar" data-x="Load strategy" data-y="JS downloaded before first paint (KB, illustrative)"><pre>
+x: All routes, Route split, Route split + lazy modals
+JS: 900, 420, 310
+</pre><figcaption>Figure. Illustrative numbers. The idea to notice: splitting by route, then lazy-loading heavy modals, cuts the code the first screen needs.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>A repeatable process for a slow screen, the way a senior engineer would explain it in an interview.</p>
+<ol class="steps">
+<li><b>Reproduce and name the metric.</b> Is it a slow first load (LCP), a laggy click (INP), or a jump while loading (CLS)? Write the number down before you change anything.</li>
+<li><b>Profile the cause.</b> Open the Performance panel in Chrome for a slow interaction, and the React Profiler for re-renders. Look for long tasks (over 50 ms) and components that render on every keystroke.</li>
+<li><b>Fix the biggest cost first.</b> If the bundle is 900 KB, split it before you memoise anything. If one list rebuilds 2,000 rows on each keystroke, memoise the rows or window the list.</li>
+<li><b>Apply the matching tool.</b> <code>React.lazy</code> with <code>Suspense</code> for routes and heavy components; <code>React.memo</code> with stable props for expensive children; windowing for long lists; <code>useDeferredValue</code> for filtered views.</li>
+<li><b>Measure again and guard it.</b> Compare the same metric under the same throttled setup, and add a budget in CI (bundle size limit, Lighthouse score) so the regression is caught next time.</li>
+</ol>
+
+<figure class="dg" data-type="seq"><pre>
+participants: User, Input, React, Filter list
+@num
+User -> Input: types "dos"
+Input -> React: setQuery("dos") as urgent update
+React --> Input: paint the letters now
+== deferred ==
+React -> Filter list: render list for deferred value
+Filter list --> React: 40 rows, one commit
+</pre><figcaption>Figure. The input updates at once; the heavy list catches up in a lower-priority render, so typing does not stall.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Route-level code splitting with React.lazy</h3>
+<pre><code class="js">import { lazy, Suspense } from "react";
+import { Routes, Route } from "react-router-dom";
+
+// Each import() becomes its own chunk, downloaded on first visit
+const Reports = lazy(() =&gt; import("./pages/Reports"));
+const Settings = lazy(() =&gt; import("./pages/Settings"));
+
+export function AppRoutes() {
+  return (
+    &lt;Suspense fallback={&lt;p&gt;Loading...&lt;/p&gt;}&gt;
+      &lt;Routes&gt;
+        &lt;Route path="/reports" element={&lt;Reports /&gt;} /&gt;
+        &lt;Route path="/settings" element={&lt;Settings /&gt;} /&gt;
+      &lt;/Routes&gt;
+    &lt;/Suspense&gt;
+  );
+}</code></pre>
+<p>Vite and webpack create a separate file for each <code>import()</code>. Check the result with <code>npm run build</code> and the list of files in <code>dist/assets</code>. Next.js does this for each route automatically.</p>
+
+<h3>Memoised rows and stable callbacks</h3>
+<pre><code class="js">import { memo, useCallback, useState } from "react";
+
+// Re-renders only when its own props change (shallow compare)
+const Row = memo(function Row({ item, onSelect }) {
+  return &lt;li onClick={() =&gt; onSelect(item.id)}&gt;{item.name}&lt;/li&gt;;
+});
+
+export function Catalogue({ items }) {
+  const [selected, setSelected] = useState(null);
+  // Same function identity across renders, so memo(Row) can skip
+  const onSelect = useCallback(id =&gt; setSelected(id), []);
+  return (
+    &lt;&gt;
+      &lt;p&gt;Selected: {selected ?? "none"}&lt;/p&gt;
+      &lt;ul&gt;
+        {items.map(it =&gt; &lt;Row key={it.id} item={it} onSelect={onSelect} /&gt;)}
+      &lt;/ul&gt;
+    &lt;/&gt;
+  );
+}</code></pre>
+<p>Without <code>useCallback</code>, <code>onSelect</code> is a new function on every render of <code>Catalogue</code>, so every <code>Row</code> re-renders and <code>memo</code> does nothing. The memo only pays off if all its props are stable.</p>
+
+<h3>The windowing maths for a fixed-height list</h3>
+<pre><code class="js">// Which rows to render for a fixed-height list
+function visibleRange({ scrollTop, rowHeight, viewportHeight,
+                        count, overscan = 3 }) {
+  const first = Math.floor(scrollTop / rowHeight);
+  const visible = Math.ceil(viewportHeight / rowHeight);
+  const start = Math.max(0, first - overscan);
+  const end = Math.min(count, first + visible + overscan);
+  return { start, end, rendered: end - start };
+}
+
+console.log(visibleRange({ scrollTop: 0, rowHeight: 48,
+  viewportHeight: 720, count: 10000 }));
+console.log(visibleRange({ scrollTop: 4800, rowHeight: 48,
+  viewportHeight: 720, count: 10000 }));
+console.log(visibleRange({ scrollTop: 479000, rowHeight: 48,
+  viewportHeight: 720, count: 10000 }));</code></pre>
+<pre><code class="txt">{ start: 0, end: 18, rendered: 18 }
+{ start: 97, end: 118, rendered: 21 }
+{ start: 9976, end: 9997, rendered: 21 }</code></pre>
+<p>Ten thousand rows, but only 21 are rendered at any scroll position. The overscan of 3 rows above and below hides the gap while scrolling fast. Libraries such as TanStack Virtual and react-window do this for variable row heights too; the hand-written version is the one to explain in an interview.</p>
+
+<h3>Deferring a heavy filter</h3>
+<pre><code class="js">import { useDeferredValue, useMemo, useState } from "react";
+
+export function Search({ items }) {
+  const [query, setQuery] = useState("");
+  const deferred = useDeferredValue(query);   // lags behind on purpose
+  const shown = useMemo(
+    () =&gt; items.filter(i =&gt; i.name.includes(deferred)),
+    [items, deferred]
+  );
+  return (
+    &lt;&gt;
+      &lt;input value={query} onChange={e =&gt; setQuery(e.target.value)} /&gt;
+      &lt;p&gt;{shown.length} results&lt;/p&gt;
+    &lt;/&gt;
+  );
+}</code></pre>
+<p>The input is updated with the urgent value, so typing is smooth. The list uses the deferred value and may show slightly older results for a moment. <code>useMemo</code> here avoids re-filtering on renders caused by something else.</p>
+
+<h3>Tools you will use</h3>
+<pre><code class="sh">npx vite-bundle-visualizer           # what is in the bundle
+npx lighthouse https://example.com --view   # Core Web Vitals report
+# React DevTools: Profiler tab, "Record", then interact</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, React app
+tier Edge: CDN, Image optimiser
+tier Services: Backend API
+tier Monitoring: RUM collector, Lighthouse CI
+Browser -> CDN: JS chunks, images
+CDN -> Image optimiser: resize on miss
+Browser -> Backend API: JSON
+Browser -> RUM collector: web-vitals
+Lighthouse CI -> CDN: budget check
+@hi CDN
+</pre><figcaption>Simplified. Performance is shaped by the CDN (how fast chunks arrive), the browser (how much it must run) and monitoring that reports what real users see.</figcaption></figure>
+<p><b>How it scales.</b> The cost grows with the amount of JavaScript each user downloads and the size of the data on screen, not with the number of users. A chunk served from a CDN costs the server nothing per download. Long lists and big dashboards are where a single user's device becomes the limit.</p>
+<p><b>How it fails.</b> A lazy chunk fails to load after a deploy, because the user still has the old HTML that names old file hashes. Handle this with a retry or a reload prompt and a long cache on hashed files. Memoised components that receive new objects on every render quietly stop helping, so the page is slower with no error to show it.</p>
+<p><b>How you monitor it.</b> Collect field data with the <code>web-vitals</code> library and send LCP, INP and CLS per route. Set a bundle-size budget in CI, and run Lighthouse on key pages. Use the Profiler for regressions that the field numbers reveal.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Metric</th><th>Good</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>LCP</td><td>2.5 s or less</td><td>Time until the largest visible element loads</td></tr>
+<tr><td>INP</td><td>200 ms or less</td><td>Delay from a click or keypress to the next paint</td></tr>
+<tr><td>CLS</td><td>0.1 or less</td><td>How much content shifts while loading</td></tr>
+<tr><td>Frame</td><td>16.7 ms</td><td>Budget for work at 60 frames per second</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Design the product list page of a shop app to meet the metrics above. It has a filter bar, a long list, and a heavy image gallery in a modal.</p>
+<figure class="dg" data-type="class"><pre>
+class ProductPage
+  + route: "/products"
+class FilterBar
+  + onChange(filters)
+class ProductList
+  + window: start, end
+  + renders: ProductRow
+class ProductRow
+  + memo props: product, onOpen
+class GalleryModal
+  + lazy loaded on open
+ProductPage *-- FilterBar
+ProductPage *-- ProductList
+ProductList *-- ProductRow
+ProductPage ..> GalleryModal : lazy import
+</pre><figcaption>Simplified. The list is windowed, the rows are memoised, and the gallery is outside the first bundle.</figcaption></figure>
+<pre><code class="ts">// Props contract that keeps rows memoisable
+type Product = { id: string; name: string; price: number; imageUrl: string };
+type RowProps = { product: Product; onOpen: (id: string) =&gt; void };
+
+// The list owns scroll state; rows get only what they show
+type ListProps = {
+  products: Product[];
+  rowHeight: 56;
+  onOpen: (id: string) =&gt; void;   // parent keeps this stable
+};
+
+// Gallery loaded only when the user opens it
+const Gallery = lazy(() =&gt; import("./GalleryModal"));</code></pre>
+<p>Data model: one <code>Product</code> with an <code>id</code> for keys. API: a paged list endpoint, so the client never holds all 10,000 products at once. The key trade-off is between fetching pages and windowing a full list; with a paged API, the windowing can stay small.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Technique</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Code splitting</td><td>Routes or modals the first screen does not need</td><td>A loading state; a failed chunk needs handling</td></tr>
+<tr><td><code>React.memo</code></td><td>Expensive child, stable props</td><td>Compare cost; useless with new props each time</td></tr>
+<tr><td><code>useMemo</code>/<code>useCallback</code></td><td>Expensive calculation or a value passed to memo</td><td>Memory and dependency bugs; often unneeded</td></tr>
+<tr><td>Windowing</td><td>Lists with hundreds of rows or more</td><td>Harder find-in-page, focus and accessibility</td></tr>
+<tr><td>Transitions</td><td>Heavy update driven by typing</td><td>Results can lag a little</td></tr>
+</tbody>
+</table>
+<p>Pick by the measured cause. Start with splitting and fixing state placement, because they remove work for every user. Add memoisation to the one child that the profiler shows is expensive, and window only lists that are long enough to matter. Adding these everywhere makes the code harder to read and rarely speeds it up.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: memoising everything</b> Each <code>memo</code> and <code>useMemo</code> compares dependencies on every render. If the child is cheap or its props change every time, you pay the cost with no benefit. Profile first.</div>
+<div class="trap"><b>Pitfall: new objects in props</b> <code>style={{ color: "red" }}</code> or <code>filters={{ a: 1 }}</code> in a parent makes a memoised child re-render every time. Move constants out of the component, or memoise the object.</div>
+<div class="trap"><b>Pitfall: a context value that changes often</b> Every consumer re-renders on each change. Split the context or move the state closer to its readers.</div>
+<div class="trap"><b>Pitfall: importing a whole library for one function</b> <code>import _ from "lodash"</code> pulls in most of the library. Import the one function or use a smaller alternative, and check with the bundle visualiser.</div>
+<div class="trap"><b>Pitfall: lazy-loading above the fold</b> Lazy-loading the hero component delays the largest element and hurts LCP. Lazy-load only what the first screen does not show.</div>
+<div class="mine"><b>From my projects: Codespark</b> As a Jr. Software Engineer on contract at Codespark Labs (January to May 2025), I resolved circular dependencies between React components and cut page load times by 60% through memoisation, lazy loading and asset optimisation. Say it as: the fix combined three techniques (memoisation, lazy loading and asset optimisation), and the result was a 60% cut in page load time.<div class="ex"><b>Prepare</b> Which pages were slow, which component cycle you broke, and which tool measured the before and after times. Those details are not in the project notes, so have them ready from memory.</div> <a data-proj="codespark">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Measure first with the Performance panel, the React Profiler and Lighthouse.</li>
+<li>Load time is usually the largest cost: split routes and lazy-load heavy parts that the first screen does not need.</li>
+<li>Memoisation helps only when the child is expensive and its props are stable.</li>
+<li>Stable props need stable references: <code>useCallback</code> for functions, memoised objects for values.</li>
+<li>Window long lists so only the rows near the viewport are in the DOM.</li>
+<li>Use transitions or deferred values to keep typing responsive during heavy updates.</li>
+<li>Track LCP, INP and CLS in the field, and set a bundle budget in CI.</li>
+</ul></div>
+<details class="quiz"><summary>How would you investigate a slow React page?</summary><p>Reproduce the slow action, record it in the Performance panel and React Profiler, find long tasks and the components that re-render, then fix the largest cost first and measure again.</p></details>
+<details class="quiz"><summary>What does React.memo do, and when does it not help?</summary><p>It skips re-rendering a component when its props are shallowly equal to the last render. It does not help when props are new objects or functions every time, or when the component is cheap.</p></details>
+<details class="quiz"><summary>Why do you need useCallback along with React.memo?</summary><p>A function defined in the parent is a new object on each render, so a memoised child sees a changed prop. useCallback keeps the same function identity between renders.</p></details>
+<details class="quiz"><summary>What is code splitting and what does it improve?</summary><p>Dividing the bundle so each route or heavy component loads on demand with import(). It reduces the JavaScript needed before the first paint, which helps LCP.</p></details>
+<details class="quiz"><summary>What is windowing?</summary><p>Rendering only the rows near the viewport and using padding or a spacer for the rest. It keeps the DOM small for very long lists.</p></details>
+<details class="quiz"><summary>What does useDeferredValue do?</summary><p>It gives you a value that can lag behind the latest one, so React can render an urgent update (such as typing) first and the heavy work afterward.</p></details>
+<details class="quiz"><summary>What is INP and what is a good value?</summary><p>Interaction to Next Paint, the delay between a user input and the next visual update. A good value is 200 ms or less. It replaced First Input Delay as a Core Web Vital in 2024.</p></details>
+<details class="quiz"><summary>Why can a lazy chunk fail after a deploy?</summary><p>The open page still references the old file names with hashes, which the new deploy removed. Handle the failure with a retry or a reload prompt.</p></details>
+<details class="quiz"><summary>Is useMemo always good for performance?</summary><p>No. It adds a dependency comparison and memory use. It helps when the computed value is expensive or passed to a memoised child.</p></details>
+<details class="quiz"><summary>What is a useful first step before adding memoisation?</summary><p>Measure with the Profiler to find the components that actually render too often and how long they take. Memoise only those.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://react.dev/reference/react/memo">memo</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/useMemo">useMemo</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/useCallback">useCallback</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/lazy">lazy</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/useDeferredValue">useDeferredValue</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/useTransition">useTransition</a>, react.dev</li>
+<li><a href="https://react.dev/reference/react/Profiler">Profiler</a>, react.dev</li>
+<li><a href="https://web.dev/articles/vitals">Web Vitals</a>, web.dev</li>
+<li><a href="https://web.dev/articles/inp">Interaction to Next Paint (INP)</a>, web.dev</li>
+<li><a href="https://web.dev/articles/lcp">Largest Contentful Paint (LCP)</a>, web.dev</li>
+<li><a href="https://web.dev/articles/cls">Cumulative Layout Shift (CLS)</a>, web.dev</li>
+<li><a href="https://developer.chrome.com/docs/lighthouse">Lighthouse</a>, Chrome for Developers</li>
+</ul>

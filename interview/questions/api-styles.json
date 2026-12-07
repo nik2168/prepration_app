@@ -1,0 +1,166 @@
+[
+ {
+  "id": "api-styles-01",
+  "q": "REST, gRPC or GraphQL: how would you choose for a new product?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Start from the clients and the caching story. Public or partner APIs get REST (universal, cacheable). Internal service-to-service calls with streaming and typed contracts get gRPC. Many clients needing different shapes of one graph suit GraphQL, if the team can manage query cost. Add WebSockets only where the server must push.",
+  "long": "<p>Answer in three steps.</p><ol><li><b>Who calls it?</b> Browsers and third parties favour REST or GraphQL over HTTP. Internal services favour gRPC for speed and contracts.</li><li><b>What shape do clients need?</b> One fixed shape per resource suits REST. Many screens needing different slices suit GraphQL, but only with batching, depth and cost limits, and persisted queries for caching.</li><li><b>What must be live?</b> Server push needs WebSockets (or Server-Sent Events for one-way updates).</li></ol><p>Most products end up with two or three styles: REST at the public edge, gRPC between services, and WebSockets for live updates. Say that, and say which one you would not add yet.</p>",
+  "followups": [
+   "What would change your answer for a mobile app on slow networks?",
+   "Would you expose gRPC to partners?"
+  ],
+  "mistakes": [
+   "Choosing GraphQL by default",
+   "Ignoring who the clients are"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-02",
+  "q": "What is the difference between PUT and PATCH, and which are idempotent?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "PUT replaces the whole resource at a URL, so repeating it gives the same result (idempotent). PATCH sends a partial change, and whether it is idempotent depends on the operation (setting a field is; incrementing a counter is not). GET, PUT and DELETE are idempotent; POST is not.",
+  "long": "<p>Idempotent means doing a request twice leaves the server in the same state as doing it once.</p><ul><li><b>GET</b> reads: safe and idempotent.</li><li><b>PUT</b> sends the full new representation: idempotent, because the second call writes the same values.</li><li><b>DELETE</b>: idempotent in state, though the second call may return 404.</li><li><b>PATCH</b>: depends. <code>{\"status\": \"paid\"}</code> is idempotent; <code>{\"balance\": \"+100\"}</code> is not.</li><li><b>POST</b>: creates or triggers work; not idempotent unless you add an idempotency key.</li></ul>",
+  "followups": [
+   "How do you make a payment POST safe to retry?"
+  ],
+  "mistakes": [
+   "Calling PUT and PATCH interchangeable"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-03",
+  "q": "What is an idempotency key, and how would you implement one?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 7,
+  "short": "The client sends a unique key with a POST. The server stores the key with the result in a table with a unique constraint, in the same transaction as the write. A retry with the same key returns the stored result instead of creating a second order. Keys expire after a window.",
+  "long": "<p>Steps:</p><ol><li>Client generates a UUID per logical action and sends it in a header such as <code>Idempotency-Key</code>.</li><li>Server inserts <code>(key, request_hash, status, response)</code> with a unique key. Two concurrent requests with the same key cannot both insert.</li><li>If the key exists with the same request hash, return the stored response. If the hash differs, return 422 (the same key was used for different data).</li><li>Do the business write and the key insert in one transaction, so a crash cannot leave a charge without a record.</li><li>Expire keys after a window (for example 24 hours).</li></ol><p>This is the pattern payment APIs document publicly.</p>",
+  "followups": [
+   "What if two requests with the same key arrive at the same moment?",
+   "Where do you store the keys?"
+  ],
+  "mistakes": [
+   "Checking for the key and inserting in two separate steps"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-04",
+  "q": "What are the most important HTTP status codes for an API, and how do you choose one?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "200 OK for reads and updates, 201 Created with a Location header for new resources, 204 No Content for deletes, 400 for malformed requests, 401 when not authenticated, 403 when authenticated but not allowed, 404 when the resource is not there, 409 for conflicts, 422 for invalid values, 429 when rate limited, 5xx for server faults.",
+  "long": "<p>Choose by who needs to act. A 4xx tells the client it must change the request; a 5xx tells it the server failed and a retry may work.</p><ul><li><b>401 vs 403:</b> 401 means no valid credentials; 403 means the user is known but may not do this.</li><li><b>400 vs 422:</b> 400 for broken syntax; 422 for valid JSON with bad values.</li><li><b>409</b> for a state conflict, such as booking a seat already taken.</li><li><b>429</b> with <code>Retry-After</code> for rate limits.</li></ul><p>Never return 200 with an error in the body: caches, monitors and retry logic read the status.</p>",
+  "followups": [
+   "When would you return 404 instead of 403?"
+  ],
+  "mistakes": [
+   "Using 200 for every response"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-05",
+  "q": "What is the N+1 query problem, and how do you fix it in GraphQL?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 3,
+  "short": "Fetching a list (1 query) and then one related item per row (N queries) costs 1 + N round trips to the database. In GraphQL it happens when each item's field resolver runs its own query. The fix is batching: collect the keys during the request and fetch them together (a DataLoader), or use a SQL join.",
+  "long": "<p>The problem is not GraphQL-specific. An ORM loop that touches <code>book.author</code> without eager loading does the same.</p><ul><li>Detect it: count queries per request in the database log or with a query counter in tests.</li><li>Fix in REST: join or eager-load in the list query.</li><li>Fix in GraphQL: a DataLoader per request collects the author ids and runs one <code>WHERE id IN (...)</code> query. The Hands-on section shows counts of 4 queries against 2.</li></ul><p>Add a test that asserts the query count for a list request, so the problem does not come back.</p>",
+  "followups": [
+   "What is a DataLoader?"
+  ],
+  "mistakes": [
+   "Caching across requests, which can leak data between users"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-06",
+  "q": "What is a gRPC deadline, and why does it matter?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A deadline is an absolute time by which a call must finish. It is sent with the request, so every server in the chain knows how long the caller will wait. Without it, work keeps running after the caller gave up, which wastes capacity and can overload downstream services.",
+  "long": "<p>When a client sets a deadline, gRPC sends it in the request metadata. The server checks it, and when it passes, the call is cancelled, and any downstream calls made with the same context are cancelled too.</p><p>Good practice: set a deadline on every outbound call, and propagate the remaining time to downstream calls rather than resetting it. Retries should respect the same overall deadline.</p>",
+  "followups": [
+   "What is the difference between a deadline and a timeout?"
+  ],
+  "mistakes": [
+   "Setting no deadline on internal calls"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-07",
+  "q": "How does a WebSocket connection start, and why is it not just HTTP?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "The client sends a normal HTTP GET with Upgrade: websocket and a random Sec-WebSocket-Key. The server replies 101 Switching Protocols with a hashed Sec-WebSocket-Accept. After that the same TCP connection carries frames in both directions with no per-message headers like HTTP has.",
+  "long": "<p>HTTP is request then response. A WebSocket is a full-duplex channel: either side may send at any time. The upgrade reuses port 80 or 443, so proxies and firewalls see ordinary HTTP at the start (RFC 6455).</p><p>Frames are small, with a short header. Use <code>wss://</code> (WebSocket over TLS) in production. Check the Origin header on the server, because browsers send cookies on the handshake and a site can open a socket to your server from another origin (cross-site WebSocket hijacking).</p>",
+  "followups": [
+   "What is Server-Sent Events?",
+   "How do you scale WebSockets across servers?"
+  ],
+  "mistakes": [
+   "Forgetting origin checks"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-08",
+  "q": "How do you scale a WebSocket service to many instances?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "Each server holds its own sockets, so a message for a user may land on the wrong instance. Put a pub/sub layer (such as Redis) between instances: publish the event, and each instance forwards it to the sockets it holds. Use a sticky load balancer or a stateless handshake, and reconnect with backoff.",
+  "long": "<p>Steps in the answer:</p><ul><li>Keep the connection state small: user id, room, last event id.</li><li>Route by user or room with a pub/sub channel (Redis, NATS or Kafka). Each instance subscribes to the channels its sockets need.</li><li>Use a heartbeat (ping/pong) so dead connections are found, and a load balancer idle timeout longer than the heartbeat interval.</li><li>On reconnect, the client sends its last event id and the server replays missed events, so the client does not lose updates.</li><li>Cap connections per instance and measure memory per socket.</li></ul>",
+  "followups": [
+   "What happens when an instance crashes?"
+  ],
+  "mistakes": [
+   "Keeping the only copy of state in one instance"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-09",
+  "q": "What is the difference between a REST resource and an RPC endpoint?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 0,
+  "short": "A REST API names nouns (resources) and uses a small set of standard methods. An RPC API names actions (verbs) such as CreateOrder or CancelOrder, often on one endpoint. REST gets HTTP caching and standard tools; RPC makes the call feel like a function and fits commands better.",
+  "long": "<p>Both can run over HTTP. The difference is in how the interface is shaped.</p><ul><li><b>REST:</b> <code>POST /orders/42/cancellation</code> or <code>PATCH /orders/42</code>. The resource is the centre.</li><li><b>RPC:</b> <code>CancelOrder(order_id=42)</code>. The action is the centre; gRPC is the most common RPC style.</li></ul><p>Many good APIs mix them: resources for data, and named actions for commands that do not fit a method, such as <code>/orders/42/cancel</code>. Be consistent and document the choice.</p>",
+  "followups": [
+   "Is a POST to /cancel RESTful?"
+  ],
+  "mistakes": [
+   "Calling every HTTP API REST"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "api-styles-10",
+  "q": "How do you version an API without breaking clients?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Add fields, do not remove or rename them, and make new behaviour opt-in. For breaking changes, publish a new version (URL path such as /v2, or a header), keep the old one running for a published deprecation period, and tell clients with Deprecation and Sunset headers.",
+  "long": "<p>Compatibility rules that most teams use:</p><ul><li><b>Safe:</b> adding an optional field, a new endpoint or a new enum value clients can ignore (check that clients ignore unknown fields).</li><li><b>Breaking:</b> removing or renaming a field, changing a type or meaning, or making an optional field required.</li><li><b>Process:</b> version the URL or the media type, keep both versions, measure who still calls the old one, then set a sunset date.</li></ul><p>For protobuf, never reuse a field number. For GraphQL, deprecate fields rather than remove them.</p>",
+  "followups": [
+   "How do you find out who still calls the old version?"
+  ],
+  "mistakes": [
+   "Changing the meaning of a field without changing its name"
+  ],
+  "freq": 0
+ }
+]

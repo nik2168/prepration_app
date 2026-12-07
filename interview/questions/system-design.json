@@ -1,0 +1,284 @@
+[
+ {
+  "id": "system-design-01",
+  "q": "How would you run a 45-minute system design interview?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "I would spend the first five minutes on requirements and scale, then estimate, sketch the API and data, and draw a simple high-level design. After that I go deep on the hardest part and close with bottlenecks and trade-offs. I check in with the interviewer every few minutes.",
+  "long": "<p>The order matters because each step uses the output of the one before it. <b>Requirements (about 5 minutes):</b> who the users are, the three to five core use cases, the scale, and the non-functional targets such as latency and availability. I write the list down and say what is out of scope.</p><p><b>Estimates (about 3 minutes):</b> daily actions divided by 86,400 gives average QPS, and a peak factor of 2 to 3 gives the busy hour. Storage is items times size times retention. The numbers decide whether I need a cache, sharding or just a good database.</p><p><b>API and data (about 5 minutes):</b> five to eight endpoints, and the main entities with their keys and access patterns, such as 'timeline by user, newest first'.</p><p><b>High-level design (about 10 minutes):</b> clients, load balancer, stateless services, cache, database and a queue for slow work. I explain one request end to end.</p><p><b>Deep dive (about 15 minutes):</b> I offer the interviewer two hard parts and let them choose. I draw the chosen one in detail and cover failure.</p><p><b>Close (about 5 minutes):</b> the bottleneck, single points of failure, monitoring, and what I would build next. Throughout, I say the trade-off for each choice.</p>",
+  "followups": [
+   "Which part would you skip if you ran out of time?",
+   "What would you change if the scale were ten times bigger?"
+  ],
+  "mistakes": [
+   "Starting to draw boxes before asking about scale",
+   "Spending 20 minutes on one component and no time on the rest",
+   "Presenting one design as the only option"
+  ],
+  "sources": [
+   {
+    "label": "Step-by-step framework to ace a system design interview",
+    "url": "https://www.educative.io/blog/step-by-step-framework-to-ace-a-system-design-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-02",
+  "q": "What is system design and why is it important?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "System design is the process of defining the architecture, components, interfaces and data flow of a system before or while building it. It matters because the early choices decide cost, scale, reliability and how hard the system is to change later.",
+  "long": "<p>System design answers how a product is put together: which services exist, how they talk to each other, where data lives, and what happens when a part fails. At the high level this is called HLD (high-level design). It is different from LLD (low-level design), which covers classes, methods and the code inside one component.</p><p>It matters because a wrong early choice is expensive. A single database that works for 10,000 users can block growth at 10 million. A design that ignores failure causes outages that cost money and trust. In an interview, system design shows that you can reason about trade-offs under uncertainty, which is most of the job for a senior engineer.</p><p>A good answer starts from requirements and scale, then proposes components with reasons, and then names the risks. An answer that lists technologies without linking them to requirements sounds like a memorised list.</p>",
+  "followups": [
+   "What is the difference between HLD and LLD?",
+   "When is a design good enough to ship?"
+  ],
+  "mistakes": [
+   "Treating system design as a list of technology names",
+   "Confusing HLD with the code-level LLD"
+  ],
+  "sources": [
+   {
+    "label": "What is system design and why is it important?",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-03",
+  "q": "What is the difference between HLD and LLD?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "HLD shows the big parts of the system and how they interact: services, databases, queues, and the flow between them. LLD goes inside those parts: the classes, interfaces, data structures and algorithms in one component.",
+  "long": "<p>High-level design is about architecture. You draw the clients, the load balancer, the services, the storage and the messages between them. You talk about scale, availability, data placement and failure. The audience is an architect or a product lead, and the output is a diagram and a list of decisions.</p><p>Low-level design is about the code. You pick the classes, their methods, the relationships between them, the data structures, and sometimes the concurrency rules. The audience is the engineer who writes the component. A typical LLD question is 'design a parking lot' or 'design an LRU cache' and it ends in code.</p><p>In a senior interview the two meet: you draw the HLD, then zoom into one service and show its LLD. The mistake to avoid is drawing classes in the first ten minutes of a system design round, because it hides the architecture the interviewer wants to see.</p>",
+  "followups": [
+   "Which one do you start with in an interview, and why?",
+   "Give an example of a decision that belongs to HLD and one that belongs to LLD."
+  ],
+  "mistakes": [
+   "Drawing classes in an HLD round",
+   "Staying at boxes and arrows when the question asks for code"
+  ],
+  "sources": [
+   {
+    "label": "High-level design (HLD) interview questions",
+    "url": "https://www.geeksforgeeks.org/system-design/high-level-design-hld-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-04",
+  "q": "What are functional and non-functional requirements, and why do you ask both?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Functional requirements say what the system does, such as 'a user can post and read messages'. Non-functional requirements say how well it does it: latency, availability, durability, consistency and cost. I ask both because the non-functional numbers usually decide the design.",
+  "long": "<p>Functional requirements are the features: create an order, search products, send a notification. They define the APIs and the data model. Non-functional requirements are the quality targets, and they are written as numbers where possible: 'reads under 200 ms at p99', '99.9 percent availability', 'no lost payments', 'data kept for five years'.</p><p>The non-functional part changes the design. A feed that can be a few seconds stale can use caching and replicas. A payment that must never be double-charged needs idempotency keys, transactions and strong consistency for that write. Two products with the same features can need very different systems because of these targets.</p><p>In the interview I restate both lists in one or two lines each and ask the interviewer to confirm. I also say what is out of scope, which is a sign of good judgement.</p>",
+  "followups": [
+   "Give a non-functional requirement that changes the database choice.",
+   "How do you turn a vague target like 'fast' into a number?"
+  ],
+  "mistakes": [
+   "Listing features and skipping latency and availability",
+   "Leaving targets as adjectives such as fast or reliable"
+  ],
+  "sources": [
+   {
+    "label": "What are functional vs non-functional requirements?",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-05",
+  "q": "Are deletes and analytics in scope for this session?",
+  "kind": "behavioural",
+  "level": "mid",
+  "sec": 2,
+  "short": "I ask this during clarification to cut scope on purpose. Deletes change the data model and the retention rules, and analytics needs a separate pipeline. If they are out of scope I say so, and I note them as a follow-up.",
+  "long": "<p>This is a scope question, and asking it early is a strength. In the first five minutes I list the core use cases and then ask what is excluded. Deletes are easy to forget: they affect soft-delete flags, backups, legal retention and cache invalidation. Analytics is a different system: it usually reads from event streams or a warehouse, not from the serving database.</p><p>A good way to ask is to offer a default: 'I will assume deletes are soft deletes and analytics is out of scope, and I will come back to them if we have time. Does that work?' This shows that you have a view and that you respect the interviewer's time.</p><p>Once the scope is agreed, I write it on the board and refer back to it. If the interviewer adds analytics later, I can say how I would add an event stream without changing the core path.</p>",
+  "followups": [
+   "How would you add analytics without slowing the main write path?",
+   "What does a soft delete cost you in queries and indexes?"
+  ],
+  "mistakes": [
+   "Never asking, then designing a system that cannot delete data",
+   "Designing analytics into the serving database"
+  ],
+  "sources": [
+   {
+    "label": "System design interview framework",
+    "url": "https://spawn08.github.io/system-design-interview/basics/interview_framework",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-06",
+  "q": "I can go deeper on the database schema or on cache invalidation. Which is more useful?",
+  "kind": "behavioural",
+  "level": "mid",
+  "sec": 2,
+  "short": "I pick the one that carries the hardest trade-off for this product, say why in one sentence, and ask whether the interviewer wants the other one after. The choice itself is a signal, so I justify it.",
+  "long": "<p>Interviewers often offer a choice to see whether you know where the difficulty lies. The right answer depends on the product. For a read-heavy feed, cache invalidation is usually the hard part, because a wrong cache entry is visible to many users. For a booking system, the schema and its constraints matter more, because double booking is a correctness bug.</p><p>A strong answer sounds like this: 'The cache invalidation is the riskier part here, because the timeline is read by millions and a stale entry is visible. I will go there first, then the schema if we have time.' This names the risk, makes a decision, and leaves room to change course.</p><p>If you have no strong view, say so and pick the one that touches more of the requirements. Then offer the other at the end. Do not answer 'both' and spend the whole remaining time on the first.</p>",
+  "followups": [
+   "What is the simplest correct cache invalidation strategy for this?",
+   "Which schema constraint would prevent double booking?"
+  ],
+  "mistakes": [
+   "Refusing to choose",
+   "Going deep on the easy part because it is more familiar"
+  ],
+  "sources": [
+   {
+    "label": "System design interview framework",
+    "url": "https://spawn08.github.io/system-design-interview/basics/interview_framework",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-07",
+  "q": "What is the most important failure mode to avoid in a design?",
+  "kind": "behavioural",
+  "level": "senior",
+  "sec": 7,
+  "short": "The failure that causes the most damage to users or money in this product, usually data loss, a double charge, or a total outage from one shared dependency. I name it first, then the design choice that prevents it, and what I accept as a cost.",
+  "long": "<p>The most important failure depends on the product. For a payment system it is a double charge or a lost payment, so the design needs idempotency keys, a durable ledger and reconciliation. For a chat app it is lost messages or messages delivered out of order. For a catalogue it may be stale prices shown to users.</p><p>A good structure is: name the failure, say how it would happen (for example, a retry after a timeout sends the request twice), then the prevention (an idempotency key stored with the first result), and then the cost (an extra write and a window of storage per key).</p><p>Senior candidates also name the blast radius. One shared dependency, such as an auth service or a single database, can take down every feature. Saying how you would isolate that dependency shows judgement.</p>",
+  "followups": [
+   "How do idempotency keys work when the first request is still in progress?",
+   "What is the blast radius of your auth service, and how do you limit it?"
+  ],
+  "mistakes": [
+   "Listing many small risks and never naming the critical one",
+   "Naming a failure but no prevention"
+  ],
+  "sources": [
+   {
+    "label": "System design interview framework",
+    "url": "https://spawn08.github.io/system-design-interview/basics/interview_framework",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-08",
+  "q": "An interviewer says they think MySQL is the wrong database for this design. How do you reply?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "I ask what they are worried about (scale, write rate, flexible schema, or latency), then answer that concern directly. MySQL with proper indexes and replicas handles a lot, so I explain what would make me switch and what I would switch to.",
+  "long": "<p>Do not defend a technology for its own sake, and do not give in immediately. First ask the reason. Typical concerns are write throughput beyond one primary, a schema that changes often, large volumes of time-series events, or a need for global distribution. Each concern points to a different answer.</p><p>If the concern is scale, I show the numbers. A single MySQL primary can take thousands of writes a second on modest hardware, and read replicas and caching handle heavier reads. If the concern is a sharded write load, I say that sharding is possible in MySQL with a shard key, but it moves the joins and transactions into the application, and I would consider a database built for that.</p><p>If the concern is flexibility, a relational model with a JSON column may be enough. The answer I want to give is 'I would keep MySQL for orders because they need transactions, and use a different store for the event log, and here is the trade-off'. That is a decision, not a debate.</p>",
+  "followups": [
+   "At what write rate would you move off a single primary?",
+   "What do you lose when you shard a relational database?"
+  ],
+  "mistakes": [
+   "Arguing a technology without checking the concern",
+   "Switching databases the moment someone questions the first choice"
+  ],
+  "sources": [
+   {
+    "label": "Back-of-envelope estimation for system design interviews",
+    "url": "https://www.educative.io/blog/back-of-envelope-estimation-system-design-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-09",
+  "q": "Walk through how you would answer 'design Twitter' in 45 minutes.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Clarify posting, following and the home timeline, and estimate reads far above writes. Draw posts in a store, a fan-out service that writes to followers' timelines, and a timeline cache. Go deep on fan-out for celebrity accounts, and name the timeline cache as the first bottleneck.",
+  "long": "<p><b>Requirements.</b> Post a tweet, follow a user, read the home timeline, and search later. Non-functional: timeline reads under a few hundred milliseconds, high availability, and eventual consistency is acceptable for the timeline.</p><p><b>Estimates.</b> Say 300 million users with a fraction active each day, a few tweets per active user, and far more timeline reads than writes. Reads dominate, so the design favours cheap reads.</p><p><b>Design.</b> Tweets go to a tweet store keyed by author. A fan-out service pushes each new tweet id into the timeline cache of every follower. Reading the timeline is then one cache lookup, and hydrating the tweets is a batch read.</p><p><b>Deep dive.</b> Fan-out on write is fast to read but expensive for an account with millions of followers. A common answer is a hybrid: push for normal accounts, pull at read time for celebrity accounts and merge the two.</p><p><b>Bottlenecks.</b> The timeline cache memory, the fan-out queue during spikes, and hot celebrity accounts. Name one, then the fix.</p>",
+  "followups": [
+   "What happens when a celebrity posts and 30 million followers need the update?",
+   "How do you order the timeline and handle deleted tweets?"
+  ],
+  "mistakes": [
+   "Designing the storage before the read pattern",
+   "Ignoring the celebrity case in fan-out"
+  ],
+  "sources": [
+   {
+    "label": "Rate limiter and system design problem breakdowns (research source for Twitter design question)",
+    "url": "https://www.aced.io/blog/rate-limiter-system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "system-design-10",
+  "q": "The interviewer says the peak load is ten times what you estimated. What do you change?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "I first check that the new number is right and what the peak factor assumes. Then I find the component that breaks first, usually the database writes or one hot key, and add a queue, caching, partitioning or read replicas where the numbers demand them. I say what stays the same.",
+  "long": "<p>Start by checking the assumption. Is the new number daily or per second? Is it the peak or the average? A ten times error in units is common, and the right move is to confirm it aloud.</p><p>Then recompute: ten times the write QPS, ten times the read QPS, and the storage growth if it is daily volume. Look for the component whose limit is first crossed. A single database primary has a write ceiling; a cache has a memory ceiling; a single consumer has a throughput ceiling.</p><p>The usual changes, in order of cost: add caching for reads, move slow work to a queue with workers that scale out, add read replicas, then partition the data by a shard key when one primary cannot take the writes. Each step adds complexity, so I stop at the first one that meets the numbers.</p><p>I also say what does not change. The API can stay, the stateless services scale out, and the rate limit protects the system from the spike. Ending with 'and here is how I would load test it' shows that the answer is an engineering plan, not a guess.</p>",
+  "followups": [
+   "How would you load test the design before launch?",
+   "Which of your changes would you make first, and why?"
+  ],
+  "mistakes": [
+   "Jumping to sharding without checking the numbers",
+   "Scaling every tier equally instead of the one that breaks"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "system-design-11",
+  "q": "How do you close a system design interview well?",
+  "kind": "behavioural",
+  "level": "mid",
+  "sec": 2,
+  "short": "In the last five minutes I summarise the design in three sentences, name the bottleneck and the single points of failure, say how I would monitor it, and list what I would build next. I leave the interviewer with a clear picture.",
+  "long": "<p>The close is often where the score is decided, because it shows whether you know the weak spots of your own design. A good close has four parts. First, a short summary: the clients, the main path, and the storage. Second, the bottleneck: the one component that breaks first, with the number that makes it so. Third, the failure and monitoring plan: what alerts you would set and the one dashboard you would look at first. Fourth, next steps: what you would add with more time, such as analytics, a second region, or a better ranking model.</p><p>Keep it short and spoken, not a list read aloud. Use the interviewer's own words for the requirements. If they interrupt, let them.</p><p>Avoid starting new deep dives in the last minutes. If something was left out, say that it was out of scope or that you would cover it next, and move on.</p>",
+  "followups": [
+   "What would you monitor first?",
+   "If you had one more week, what would you build?"
+  ],
+  "mistakes": [
+   "Starting a new component in the last two minutes",
+   "Ending without naming the weak spot"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

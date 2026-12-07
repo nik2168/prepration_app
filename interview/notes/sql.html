@@ -1,0 +1,276 @@
+<p class="key">Interviewers check that you can read a join and predict its rows, that you know the difference between <code>GROUP BY</code> and a window function, and that you avoid the NULL and duplicate-row traps that give wrong numbers without any error. Expect a live query on a shared screen, usually with two or three tables and one aggregation.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a ration shop register. One book lists the cardholders (name, address). Another lists the purchases (card number, items, amount). SQL is how you ask a question across both books at once: "for each cardholder, how much did they buy this month?" A join pairs rows from the two books. A group sums the pairs for each cardholder.</div>
+<div class="def"><b>Definition</b> SQL (Structured Query Language) is the standard language for reading and changing data in relational databases. A <b>JOIN</b> combines rows from two or more tables using a condition; <b>GROUP BY</b> collapses rows that share a value into one row each; a <b>window function</b> computes across related rows but keeps every row.</div>
+<ul>
+<li><b>Joins:</b> <code>INNER JOIN</code> keeps only matches; <code>LEFT JOIN</code> keeps every row from the left table and fills the right side with NULL when nothing matches.</li>
+<li><b>Aggregates:</b> <code>COUNT</code>, <code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code>. Use <code>GROUP BY</code> for one row per group, and <code>HAVING</code> to filter groups after they form.</li>
+<li><b>Window functions:</b> <code>ROW_NUMBER()</code>, <code>RANK()</code>, running <code>SUM() OVER (...)</code>. They keep the detail rows, which <code>GROUP BY</code> does not.</li>
+<li><b>NULL means unknown,</b> not zero and not empty. Comparisons with NULL are never true, so <code>NOT IN</code> over a list with a NULL returns no rows.</li>
+<li><b>Logical order:</b> FROM and JOIN, then WHERE, GROUP BY, HAVING, SELECT, ORDER BY and LIMIT. Aliases from SELECT cannot be used in WHERE.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Join by a key</h3><p>A join says which column in one table matches which column in the other, for example <code>orders.customer_id = customers.id</code>. The <code>ON</code> clause is the join condition. Listing two tables with a comma and no condition gives a <b>cross join</b>: every row paired with every row, a common silent bug.</p></div>
+<div><h3>Outer keeps the unmatched</h3><p>A <b>LEFT JOIN</b> is for "show me everyone, even those with no orders". Put a filter on the right-hand table in <code>WHERE</code> and the NULL rows vanish again, so the join quietly becomes an inner join. Put that filter in <code>ON</code> instead.</p></div>
+<div><h3>Group collapses, window keeps</h3><p><b>GROUP BY</b> returns one row per customer. A <b>window function</b> with <code>OVER (PARTITION BY customer_id ...)</code> returns every order and adds a column computed over its customer's orders, such as a running total.</p></div>
+<div><h3>Duplicates multiply</h3><p>If one customer has three addresses and you join to addresses, each order appears three times. Totals then come out too big. Check the row count at each join before you sum anything.</p></div>
+<div><h3>Three-valued logic</h3><p>SQL has TRUE, FALSE and <b>UNKNOWN</b>. <code>WHERE</code> keeps only TRUE rows. So <code>x = NULL</code> never matches; use <code>x IS NULL</code>. <code>COUNT(*)</code> counts rows, while <code>COUNT(col)</code> skips NULLs.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+FROM and JOIN = build the row set
+WHERE = drop single rows
+GROUP BY = one row per group
+HAVING = drop groups
+SELECT = pick columns and expressions
+ORDER BY = sort, then LIMIT
+FROM and JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY
+@hi GROUP BY
+</pre><figcaption>Figure. The order the database logically evaluates a query. It explains why WHERE cannot see a SELECT alias and why HAVING can filter on SUM().</figcaption></figure>
+
+<h2>How it works</h2>
+<p>When you send a query, the database does four things before a single row comes back. Knowing them helps you explain why the same query can be fast on one table and slow on another.</p>
+<ol class="steps">
+<li><b>Parse.</b> The text is checked for syntax and every table and column name is resolved against the catalogue. A typo in a column name fails here.</li>
+<li><b>Plan.</b> The planner chooses the join order and the join method (nested loop, hash join or merge join) and whether to use an index. It bases this on table statistics. Postgres calls the result a plan and you can see it with <code>EXPLAIN</code>.</li>
+<li><b>Execute.</b> Rows flow through the plan operators. A hash join builds a hash table on the smaller input, probes it with the larger one, and emits matches.</li>
+<li><b>Return.</b> Rows are sent to the client as they are produced, or buffered for a sort or an aggregate that needs all of them first.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+SQL text -> Parser: syntax and names
+Parser -> Planner: query tree
+Planner -> Executor: plan with join order
+Executor -> Rows: results
+Statistics --> Planner: row counts, value spread
+Statistics = updated by ANALYZE
+@hi Planner
+</pre><figcaption>Figure. The planner's choices depend on statistics. Stale statistics give a bad plan even when the SQL is correct.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>The planner picks a join method for each join. A <b>nested loop</b> suits a small outer input with an indexed inner side. A <b>hash join</b> builds a hash table on one input and suits large unsorted inputs. A <b>merge join</b> suits inputs already sorted on the join key. The planner estimates row counts from statistics, so a wrong estimate can pick a nested loop over millions of rows.</p>
+<p>Write joins and aggregations as ordinary SQL first. Then check the row count after each join, because that is where most wrong totals come from.</p>
+
+<h2>Hands-on</h2>
+<h3>Joins, grouping and a running total</h3>
+<p>This runs with Python's built-in <code>sqlite3</code> module, so you can paste it into a terminal. SQLite supports the same join and window syntax you would write in Postgres.</p>
+<pre><code class="py">import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY,
+                     customer_id INTEGER, amount INTEGER);
+INSERT INTO customers VALUES (1,'Asha'),(2,'Ravi'),(3,'Meera');
+INSERT INTO orders VALUES (10,1,500),(11,1,300),(12,2,900);
+""")
+
+print("INNER JOIN:")
+for row in db.execute("""
+    SELECT c.name, o.amount
+    FROM customers c JOIN orders o ON o.customer_id = c.id
+    ORDER BY o.id"""):
+    print(" ", row)</code></pre>
+<pre><code class="txt">INNER JOIN:
+  ('Asha', 500)
+  ('Asha', 300)
+  ('Ravi', 900)</code></pre>
+<p>Meera has no orders, so an inner join drops her. The next query keeps her with a total of 0.</p>
+<pre><code class="py">print("LEFT JOIN, total per customer:")
+for row in db.execute("""
+    SELECT c.name, COALESCE(SUM(o.amount), 0) AS total
+    FROM customers c LEFT JOIN orders o ON o.customer_id = c.id
+    GROUP BY c.id, c.name
+    ORDER BY c.id"""):
+    print(" ", row)
+
+print("Running total per customer (window function):")
+for row in db.execute("""
+    SELECT c.name, o.amount,
+           SUM(o.amount) OVER (PARTITION BY c.id ORDER BY o.id)
+               AS running
+    FROM customers c JOIN orders o ON o.customer_id = c.id
+    ORDER BY c.id, o.id"""):
+    print(" ", row)</code></pre>
+<pre><code class="txt">LEFT JOIN, total per customer:
+  ('Asha', 800)
+  ('Ravi', 900)
+  ('Meera', 0)
+Running total per customer (window function):
+  ('Asha', 500, 500)
+  ('Asha', 300, 800)
+  ('Ravi', 900, 900)</code></pre>
+<p><code>COALESCE</code> turns the NULL sum for Meera into 0. The window query keeps all three order rows, which <code>GROUP BY</code> could not do.</p>
+
+<h3>The NULL trap</h3>
+<pre><code class="py">print(db.execute(
+    "SELECT 1 WHERE 1 NOT IN (2, NULL)").fetchall())
+print(db.execute(
+    "SELECT COUNT(*), COUNT(NULL) FROM orders").fetchall())</code></pre>
+<pre><code class="txt">[]
+[(3, 0)]</code></pre>
+<p>The first query returns no rows: <code>1 NOT IN (2, NULL)</code> is UNKNOWN, not TRUE. In a real system this shows up as a report that silently shows nothing. Use <code>NOT EXISTS</code> for anti-joins.</p>
+
+<h3>Commands and queries you type on Postgres</h3>
+<pre><code class="sql">-- Anti-join: customers with no orders
+SELECT c.id, c.name
+FROM customers c
+WHERE NOT EXISTS (
+  SELECT 1 FROM orders o WHERE o.customer_id = c.id
+);
+
+-- Top 3 customers by spend, using a window for the rank
+SELECT name, total, rnk
+FROM (
+  SELECT c.name,
+         SUM(o.amount) AS total,
+         RANK() OVER (ORDER BY SUM(o.amount) DESC) AS rnk
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  GROUP BY c.name
+) t
+WHERE rnk &lt;= 3;
+
+-- Read the plan (the actual run happens with ANALYZE)
+EXPLAIN ANALYZE
+SELECT * FROM orders WHERE customer_id = 1;</code></pre>
+<p>In the top-3 query the window runs after <code>GROUP BY</code>, so <code>RANK()</code> can see the sums. That is why it sits in an outer query or in <code>SELECT</code> with the aggregate inside. You cannot put a window function in <code>WHERE</code>.</p>
+
+<h3>Latest row per group</h3>
+<p>"Give me each customer's latest order" is one of the most common SQL interview tasks. A window function with <code>ROW_NUMBER()</code> answers it, and the extra <code>id</code> in the ORDER BY makes the result deterministic when two orders share a timestamp.</p>
+<pre><code class="sql">SELECT customer_id, id, amount_paise, created_at
+FROM (
+  SELECT o.*,
+         ROW_NUMBER() OVER (
+           PARTITION BY o.customer_id
+           ORDER BY o.created_at DESC, o.id DESC
+         ) AS rn
+  FROM orders o
+) t
+WHERE rn = 1;</code></pre>
+<p>Using <code>DISTINCT ON (customer_id)</code> with the same ORDER BY is a Postgres-only shortcut that does the same job. Mention it, but write the window version in an interview, because it works on any database.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Dashboard, Mobile app
+tier Services: Reports API
+tier Data: Postgres primary, Read replica
+Dashboard -> Reports API: GET /summary
+Reports API -> Postgres primary: writes, short reads
+Reports API -> Read replica: heavy aggregates
+Postgres primary --> Read replica
+@hi Read replica
+</pre><figcaption>Figure. Heavy GROUP BY reports are often sent to a read replica so they do not slow down the writes that serve customers.</figcaption></figure>
+
+<p>In production the SQL is rarely the whole story. Three things decide whether a query stays fast:</p>
+<ul>
+<li><b>Indexes on join and filter columns.</b> A foreign key such as <code>orders.customer_id</code> should have an index, because Postgres does not create one for you. See the Indexes page.</li>
+<li><b>Row counts.</b> A query that is fine on 10,000 rows can scan 14 million rows on a dashboard. The fix is usually an index, a pre-aggregated table or a cache, not a cleverer join.</li>
+<li><b>Monitoring.</b> Track slow queries with <code>pg_stat_statements</code>, and check plans with <code>EXPLAIN (ANALYZE, BUFFERS)</code> when one gets slower after a data change.</li>
+</ul>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Rough value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Default Postgres isolation</td><td>Read Committed</td><td>Each statement sees a fresh snapshot</td></tr>
+<tr><td>Autovacuum analyse trigger</td><td>10% of rows changed plus 50</td><td>Stale stats lead to bad plans</td></tr>
+<tr><td>Default <code>work_mem</code></td><td>4 MB per sort or hash</td><td>Large sorts spill to disk</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>autovacuum analyse trigger</span> = <b>0.1 × rows + 50</b> changed rows (defaults, approximate)</p>
+
+<h3>Going deeper: paging without OFFSET</h3>
+<p>A list page that uses <code>LIMIT 20 OFFSET 100000</code> must read and throw away 100,000 rows before it returns 20. Each later page is slower than the one before. <b>Keyset pagination</b> fixes this by remembering the last row seen and asking for the rows after it, which an index on the sort key can serve directly.</p>
+<pre><code class="sql">-- Next page after the last row we showed (created_at, id)
+SELECT id, customer_id, amount_paise, created_at
+FROM orders
+WHERE (created_at, id) &lt; ($1, $2)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;</code></pre>
+<p>The row-value comparison and the matching index on <code>(created_at, id)</code> let Postgres jump straight to the place. The cost is that you cannot jump to "page 500" directly, which is usually fine for feeds and dashboards.</p>
+
+<h2>Design it</h2>
+<p>For a small reporting schema, the design is the tables, their keys and the indexes that the main queries need. Write the data model first, then the queries it must answer.</p>
+<figure class="dg" data-type="class"><pre>
+class customers
+  + id: bigint
+  + name: text
+class orders
+  + id: bigint
+  + customer_id: bigint
+  + amount_paise: integer
+  + created_at: timestamptz
+customers *-- orders : places
+</pre><figcaption>Figure. One customer places many orders. Money is stored in paise (integers), not floats.</figcaption></figure>
+<pre><code class="sql">CREATE TABLE customers (
+  id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL
+);
+
+CREATE TABLE orders (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id bigint NOT NULL REFERENCES customers(id),
+  amount_paise integer NOT NULL CHECK (amount_paise &gt;= 0),
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- The FK does not index itself. Index it for joins and filters.
+CREATE INDEX orders_customer_created
+  ON orders (customer_id, created_at);</code></pre>
+<p>The composite index starts with <code>customer_id</code>, so it serves "orders for one customer" and "orders for one customer in a date range". It is the wrong index for a query that filters only on <code>created_at</code>; that needs its own index on <code>created_at</code>.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>JOIN</td><td>You need columns from both tables in the result</td><td>Duplicates if the join key is not unique</td></tr>
+<tr><td>EXISTS / NOT EXISTS</td><td>You only check that a match exists</td><td>Slightly less direct to read; avoids NULL traps</td></tr>
+<tr><td>Window function</td><td>You need per-row results plus a group-level value</td><td>Heavier sort; not allowed in WHERE</td></tr>
+</tbody>
+</table>
+<p>To pick, start from the result you need. One row per group means <code>GROUP BY</code>. Every detail row with a group value means a window function. A yes-or-no check means <code>EXISTS</code>. Write the simplest form first, then measure it with <code>EXPLAIN</code> before you rewrite it for speed.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: LEFT JOIN turned into INNER JOIN</b> A filter like <code>WHERE o.status = 'paid'</code> removes the NULL rows that the LEFT JOIN created. Fix: move the condition into <code>ON</code>, or accept that the query is an inner join and say so.</div>
+<div class="trap"><b>Pitfall: NOT IN with a NULL</b> One NULL in the list makes every <code>NOT IN</code> UNKNOWN, so the query returns no rows and no error. Fix: use <code>NOT EXISTS</code>.</div>
+<div class="trap"><b>Pitfall: totals inflated by a join</b> Joining orders to a one-to-many table repeats each order. Fix: check counts before and after the join, or aggregate the other table first in a subquery.</div>
+<div class="trap"><b>Pitfall: DISTINCT hides the bug</b> Adding <code>DISTINCT</code> to stop duplicates often removes real rows too. Fix: find the join that multiplies the rows and fix its condition.</div>
+<div class="trap"><b>Pitfall: UNION when you meant UNION ALL</b> <code>UNION</code> removes duplicates and sorts, which costs time. Use <code>UNION ALL</code> when the sets cannot overlap or duplicates are fine.</div>
+<div class="mine"><b>From my projects: PGRS</b> The grievance dashboards aggregate over a 14M+ record dataset, and the API time came down from 90s to 4s through database indexing and caching. In an interview, say that the gain came from indexes and caching around the aggregate queries, and name the query shape that was slow. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which dashboard queries were the slowest, and which GROUP BY or JOIN was in each? Have the before and after EXPLAIN plans ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A JOIN pairs rows by a condition; LEFT JOIN keeps unmatched left rows with NULLs.</li>
+<li>Put filters on the outer table in ON, not WHERE, to keep LEFT JOIN semantics.</li>
+<li>GROUP BY gives one row per group; a window function keeps every row and adds a group-level value.</li>
+<li>Check row counts after each join. A one-to-many join repeats the rows you sum.</li>
+<li>NULL is unknown. Use IS NULL, not = NULL, and NOT EXISTS, not NOT IN, when NULLs may appear.</li>
+<li>WHERE runs before GROUP BY; HAVING filters groups; window functions cannot appear in WHERE.</li>
+<li>Index the foreign keys you join on. Postgres does not index them for you.</li>
+<li>Use EXPLAIN ANALYZE to see what the database actually did, not what you expect it did.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between INNER JOIN and LEFT JOIN?</summary><p>INNER JOIN returns only pairs where the join condition matches on both sides. LEFT JOIN returns every row from the left table, and fills the right-hand columns with NULL when nothing matches.</p></details>
+<details class="quiz"><summary>Why does a WHERE filter on the right table undo a LEFT JOIN?</summary><p>The NULL-filled rows have NULL in the right-hand columns, and a condition like <code>o.status = 'paid'</code> is not true for NULL, so those rows are removed. Put the condition in ON to keep them.</p></details>
+<details class="quiz"><summary>How is GROUP BY different from a window function?</summary><p>GROUP BY collapses rows into one row per group. A window function computes over a set of related rows but returns every input row, with the computed value added as a column.</p></details>
+<details class="quiz"><summary>Why can WHERE not use a window function?</summary><p>WHERE is evaluated before window functions are computed. Wrap the query in a subquery or CTE and filter on the window result in the outer query.</p></details>
+<details class="quiz"><summary>What does NOT IN return when the list contains NULL?</summary><p>No rows for that comparison, because the result is UNKNOWN rather than TRUE. Use NOT EXISTS to avoid this.</p></details>
+<details class="quiz"><summary>What is a cross join and how does it happen by accident?</summary><p>A join with no matching condition, so every row on one side pairs with every row on the other. It happens when the ON clause is missing or wrong, and it multiplies row counts silently.</p></details>
+<details class="quiz"><summary>When would you use UNION ALL instead of UNION?</summary><p>When the two result sets cannot overlap or duplicates are acceptable. UNION ALL skips the duplicate removal and the sort, so it is faster.</p></details>
+<details class="quiz"><summary>What is the logical order of a SELECT?</summary><p>FROM and JOIN, then WHERE, GROUP BY, HAVING, SELECT, ORDER BY and LIMIT. This is why SELECT aliases cannot be used in WHERE.</p></details>
+<details class="quiz"><summary>Why does a foreign key not automatically speed up joins?</summary><p>In Postgres a foreign key constraint does not create an index on the referencing column. You must create one yourself to make joins and lookups on that column fast.</p></details>
+<details class="quiz"><summary>What does HAVING do that WHERE cannot?</summary><p>HAVING filters groups after aggregation, so it can use aggregate functions such as SUM() or COUNT(). WHERE filters individual rows before grouping.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.postgresql.org/docs/current/tutorial-join.html">Joins between tables</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/queries-table-expressions.html">Table expressions and joins</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/functions-aggregate.html">Aggregate functions</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/tutorial-window.html">Window functions</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/functions-comparison.html">Comparison functions and operators (NULL and IN)</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/sql-select.html">SELECT</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/using-explain.html">Using EXPLAIN</a>, PostgreSQL documentation</li>
+<li><a href="https://docs.python.org/3/library/sqlite3.html">sqlite3, Python standard library</a>, Python documentation</li>
+</ul>

@@ -1,0 +1,279 @@
+<p class="key">Interviewers check that you can say what a promise represents, why a rejected promise with no handler is a bug, and when to run async work in parallel rather than one await after another. Expect a question on <code>Promise.all</code> versus <code>allSettled</code>, <code>race</code> and <code>any</code>, a retry with backoff, and how to cancel a request. Name the trade-off, not just the API.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A promise is a receipt. At the counter you do not get the food yet; you get a receipt that says "order 42, ready later". The receipt is always in one of three states: waiting, served, or cancelled because the kitchen failed. You can attach a "when ready" note to it, and the note runs once the outcome is known. <code>await</code> is a way to say "pause this function until my receipt is ready" without blocking anyone else.</div>
+<div class="def"><b>Definition</b> A Promise is an object that represents the eventual result of an asynchronous operation. It is pending until it settles, and then it is fulfilled with a value or rejected with a reason. Once settled it never changes state.</div>
+<ul>
+<li><b>States:</b> pending, then exactly one of fulfilled or rejected. Settled is the umbrella word for both.</li>
+<li><b>Chaining:</b> <code>then</code>, <code>catch</code> and <code>finally</code> return a new promise, so errors flow down the chain until something handles them.</li>
+<li><b>async and await:</b> an <code>async</code> function always returns a promise; <code>await</code> pauses that function until the promise settles and throws if it rejected.</li>
+<li><b>Combinators:</b> <code>all</code> waits for everything and fails fast; <code>allSettled</code> waits for everything and reports each outcome; <code>race</code> takes the first settled; <code>any</code> takes the first fulfilled.</li>
+<li><b>Cancellation:</b> a promise cannot be cancelled. You cancel the work it represents with an <code>AbortSignal</code>, and the operation rejects.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The three states</h3><p>A promise starts <b>pending</b> and moves once to <b>fulfilled</b> or <b>rejected</b>. Handlers attached after it settles still run, which is why you can await the same promise twice and get the same answer.</p></div>
+<div><h3>Errors travel down the chain</h3><p>A rejection skips <code>then</code> callbacks until a <code>catch</code> handles it. A <code>catch</code> that returns a value turns the chain back into a success. Forgetting the <code>catch</code> leaves the rejection with nobody to receive it.</p></div>
+<div><h3>Sequential versus parallel</h3><p>Two <code>await</code> lines run one after the other. Start both promises first, then await them with <code>Promise.all</code>, and the total time becomes the slower of the two, not their sum.</p></div>
+<div><h3>Combinators</h3><p><b>all</b>: every value or the first rejection. <b>allSettled</b>: every outcome, never rejects. <b>race</b>: first to settle, success or failure. <b>any</b>: first success, or an AggregateError if all fail.</p></div>
+<div><h3>Cancellation</h3><p>An <code>AbortController</code> gives a signal. Pass the signal to <code>fetch</code> or to your own code, which listens for the <code>abort</code> event. <code>AbortSignal.timeout(ms)</code> builds a signal that aborts after a delay.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Caller = await or then
+Promise = pending
+Work = I/O or timer
+Fulfilled = value
+Rejected = reason
+Caller -> Promise: attach handler
+Promise --> Work: runs
+Work -> Fulfilled: resolve
+Work --> Rejected: reject or throw
+Rejected -> Caller: catch or throw
+@hi Promise
+</pre><figcaption>Figure. A promise is the handle to work in progress. Each outcome reaches the caller through then, catch or await.</figcaption></figure>
+
+<h3>Going deeper</h3>
+<p>A promise handler is always run as a microtask, after the current code finishes. A promise that was rejected but has no handler by the end of the current microtask queue is an <b>unhandled rejection</b>. Browsers report it in the console. Node 15 and later terminate the process by default, so a forgotten <code>catch</code> in a background job takes the whole server down. Use <code>process.on('unhandledRejection')</code> only to log and shut down cleanly, not to hide the bug.</p>
+<p>The spec also defines <i>thenables</i>: any object with a <code>then</code> method works with <code>await</code>. That is how libraries from before native promises still interoperate. ES2024 added <code>Promise.withResolvers()</code>, which returns the promise with its resolve and reject functions, handy for bridging callbacks.</p>
+
+<h2>How it works</h2>
+<p>Here is what happens when an <code>async</code> function awaits a value, step by step, using the event loop from the runtime topic.</p>
+<ol class="steps">
+<li><b>The async function starts.</b> It runs synchronously until its first <code>await</code>.</li>
+<li><b>The await hands back control.</b> The function returns a pending promise to its caller; the stack empties.</li>
+<li><b>The awaited work runs outside JavaScript.</b> A timer, socket or file read runs in the host (the browser or libuv).</li>
+<li><b>The promise settles.</b> Its reactions are queued as microtasks.</li>
+<li><b>The microtask resumes the function.</b> If the promise was fulfilled, <code>await</code> returns the value. If it was rejected, <code>await</code> throws at that line, so <code>try</code> and <code>catch</code> work as usual.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, async fn, Host
+Caller -> async fn: call
+async fn -> Host: await fetch(url)
+async fn --> Caller: pending promise
+Host --> async fn: settles later
+Caller -> Caller: stack empties, loop runs
+note async fn: resumes as a microtask
+</pre><figcaption>Figure. The caller gets a promise at the first await. The function resumes later, once the host reports the result.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>The first snippet runs the four combinators on small timers. Each line of output maps to one combinator you can explain in one sentence.</p>
+<pre><code class="js">const sleep = (ms, v) =&gt;
+  new Promise((r) =&gt; setTimeout(() =&gt; r(v), ms));
+const fail = (ms) =&gt; new Promise((_, rej) =&gt;
+  setTimeout(() =&gt; rej(new Error('boom ' + ms)), ms));
+
+(async () =&gt; {
+  console.log(await Promise.all([sleep(30, 'a'), sleep(10, 'b')]));
+  const race = [sleep(50, 'slow'), sleep(5, 'fast')];
+  console.log(await Promise.race(race));
+  const r = await Promise.allSettled([sleep(5, 'ok'), fail(5)]);
+  console.log(r.map((x) =&gt; x.status));
+  try {
+    await Promise.any([fail(5), fail(6)]);
+  } catch (e) {
+    console.log(e.constructor.name, e.errors.length, 'errors');
+  }
+})();</code></pre>
+<p>Output:</p>
+<pre><code class="txt">[ 'a', 'b' ]
+fast
+[ 'fulfilled', 'rejected' ]
+AggregateError 2 errors</code></pre>
+<p>Second, sequential against parallel. The code is the same except for where the promises start.</p>
+<pre><code class="js">const delay = (ms, v) =&gt;
+  new Promise((r) =&gt; setTimeout(() =&gt; r(v), ms));
+
+async function sequential() {
+  const t = Date.now();
+  const a = await delay(100, 'user');   // waits 100 ms
+  const b = await delay(100, 'orders'); // then waits another 100 ms
+  return [a, b, Math.round((Date.now() - t) / 100)];
+}
+
+async function parallel() {
+  const t = Date.now();
+  const [a, b] = await Promise.all([ // both start now
+    delay(100, 'user'),
+    delay(100, 'orders'),
+  ]);
+  return [a, b, Math.round((Date.now() - t) / 100)];
+}
+
+(async () =&gt; {
+  console.log('sequential', await sequential(), '(about 2 x 100 ms)');
+  console.log('parallel  ', await parallel(), '(about 1 x 100 ms)');
+})();</code></pre>
+<p>Output:</p>
+<pre><code class="txt">sequential [ 'user', 'orders', 2 ] (about 2 x 100 ms)
+parallel   [ 'user', 'orders', 1 ] (about 1 x 100 ms)</code></pre>
+<p>Third, cancellation. The promise does not know it is cancelled; the code listening to the signal rejects it.</p>
+<pre><code class="js">const ctrl = new AbortController();
+const slow = new Promise((resolve, reject) =&gt; {
+  const t = setTimeout(() =&gt; resolve('done'), 1000);
+  ctrl.signal.addEventListener('abort', () =&gt; {
+    clearTimeout(t);
+    reject(ctrl.signal.reason);
+  });
+});
+setTimeout(() =&gt; ctrl.abort(new Error('client gave up')), 20);
+slow.catch((e) =&gt; console.log('cancelled:', e.message));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">cancelled: client gave up</code></pre>
+<p>Fourth, a timeout on a real HTTP call. The signal aborts the request and <code>fetch</code> rejects with a <code>TimeoutError</code>.</p>
+<pre><code class="js">const http = require('node:http');
+const server = http.createServer((req, res) =&gt; {
+  setTimeout(() =&gt; res.end('slow reply'), 500);
+});
+server.listen(0, async () =&gt; {
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  try {
+    await fetch(url, { signal: AbortSignal.timeout(100) });
+  } catch (err) {
+    console.log(err.name, '-', err.cause?.name ?? err.message);
+  }
+  server.closeAllConnections();
+  server.close();
+});</code></pre>
+<p>Output:</p>
+<pre><code class="txt">TimeoutError - The operation was aborted due to timeout</code></pre>
+<p>Fifth, an unhandled rejection. The function is not awaited, so the rejection has no handler. Node prints the stack trace on stderr and exits with code 1.</p>
+<pre><code class="js">async function charge() {
+  throw new Error('payment gateway down');
+}
+charge(); // nobody awaits or catches this promise
+console.log('script finished');</code></pre>
+<p>Output (stdout, the stack trace goes to stderr):</p>
+<pre><code class="txt">script finished</code></pre>
+<p>Retry with exponential backoff and a concurrency limit, in one file. This is a common coding question.</p>
+<pre><code class="js">// Retry with exponential backoff and a per-batch concurrency limit.
+const sleep = (ms) =&gt; new Promise((r) =&gt; setTimeout(r, ms));
+let calls = 0;
+async function flaky(id) {
+  calls++;
+  if (id === 2 &amp;&amp; calls &lt; 3) throw new Error(`fail ${id}`);
+  return `ok ${id}`;
+}
+async function withRetry(fn, tries = 3, base = 10) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (i + 1 &gt;= tries) throw err;
+      await sleep(base * 2 ** i);
+    }
+  }
+}
+async function mapLimit(items, limit, fn) {
+  const out = [];
+  let next = 0;
+  const worker = async () =&gt; {
+    while (next &lt; items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+  return out;
+}
+mapLimit([1, 2, 3, 4], 2, (id) =&gt; withRetry(() =&gt; flaky(id)))
+  .then((r) =&gt; console.log(r, 'calls:', calls));</code></pre>
+<p>Output:</p>
+<pre><code class="txt">[ 'ok 1', 'ok 2', 'ok 3', 'ok 4' ] calls: 5</code></pre>
+<pre><code class="sh">node --version                 # Node 15+ exits on unhandled rejections
+node --unhandled-rejections=warn app.js   # log instead of crashing (debug only)
+node --test                    # built-in test runner, async tests work</code></pre>
+
+<h2>In a real system</h2>
+<p>An async service spends most of its time waiting on other services. The promises in the code mirror the calls on the wire. Every outbound call needs a timeout, a retry policy that only retries safe operations, and a limit on how many run at once. Without those three, one slow dependency fills your connection pool and every request waits behind it.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: Load balancer
+tier Services: Node API, Payments client
+tier External: Payment gateway, SMS provider
+tier Data: Postgres
+Browser -> Load balancer: HTTPS
+Load balancer -> Node API: request
+Node API -> Postgres: query, timeout 2 s
+Node API -> Payments client: await with signal
+Payments client --> Payment gateway: HTTPS, timeout
+Node API --> SMS provider: fire and forget, logged
+</pre><figcaption>Simplified. Each outbound await has a deadline; the fire-and-forget call must catch its own errors, or it becomes an unhandled rejection.</figcaption></figure>
+<p><b>Scaling.</b> Concurrency inside one process is bounded by the event loop and by your sockets, not by threads. Limit parallel calls per downstream service, for example 10 at a time, so a burst does not exhaust the gateway's connection limit.</p>
+<p><b>Failing.</b> A timeout turns a slow dependency into a fast failure. Retries must use backoff and jitter, and only for idempotent calls: retrying a payment without an idempotency key can charge the customer twice.</p>
+<p><b>Monitoring.</b> Track promise-based call latency per dependency, timeouts and aborts separately, the number of in-flight calls, and unhandled rejection count. A rising in-flight count with flat throughput is the early sign of a stuck dependency.</p>
+<table>
+<thead><tr><th>Setting</th><th>Typical value</th></tr></thead>
+<tbody>
+<tr><td>Outbound call timeout</td><td>1 to 3 s for user-facing calls; choose from the dependency's p99</td></tr>
+<tr><td>Retry attempts</td><td>2 to 3 total, with exponential backoff and jitter</td></tr>
+<tr><td>In-flight limit per dependency</td><td>A fixed number per downstream, set by load tests</td></tr>
+<tr><td><code>AbortSignal.timeout</code></td><td>Available in Node 17.3 and later</td></tr>
+</tbody>
+</table>
+<div class="mine"><b>From my projects: VoiceLens</b> I built live handoff from the AI agent to a person over Exotel and fixed call reliability issues such as early hang-ups, dropped sockets and duplicate dials. They sit in the same area as promises: one action can run twice if two events arrive, and a socket can close while a promise is still pending. Be ready to say which event ordering caused the duplicate and how you guarded against it. <a data-proj="voicelens">Read the project</a></div>
+
+<h2>Design it</h2>
+<p>The one reusable piece of async design is a limiter that runs at most N tasks at once and queues the rest. The class below is the interface you would write on a whiteboard; the code in the retry example implements the same idea as a function.</p>
+<figure class="dg" data-type="class"><pre>
+class ConcurrencyLimiter
+  + run(task): Promise~T~
+  - limit: number
+  - active: number
+  - queue: Task[]
+interface Task
+  + call(signal): Promise~T~
+ConcurrencyLimiter ..> Task : runs
+</pre><figcaption>Simplified. The limiter holds a queue; each task receives an AbortSignal so it can be cancelled.</figcaption></figure>
+<p>Interface rules: <code>run</code> returns a promise that settles with the task's own outcome, so callers use the same <code>await</code> and <code>catch</code> as for any other call. The signal comes from the caller, so a cancelled request also cancels the queued work.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Tool</th><th>Use when</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td><code>Promise.all</code></td><td>All results are needed; one failure means the batch failed</td><td>Rejects on the first error; other work keeps running</td></tr>
+<tr><td><code>Promise.allSettled</code></td><td>Partial success is fine; you want every outcome</td><td>You must check each status yourself</td></tr>
+<tr><td><code>Promise.race</code></td><td>First answer wins, or a timeout wrapper</td><td>Losers are not cancelled automatically</td></tr>
+</tbody>
+</table>
+<p>Start with <code>Promise.all</code> when the whole batch is one unit of work. Use <code>allSettled</code> for a batch of independent notifications or lookups where some may fail. Use <code>race</code> with a timer for a simple deadline, and remember to abort the loser. For many tasks, add a limiter rather than starting thousands at once.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: await inside forEach.</b> <code>arr.forEach(async x =&gt; await save(x))</code> does not wait, because forEach ignores the promises. Why it bites: the function returns before the saves finish, and their errors are unhandled. Fix: <code>for (const x of arr) await save(x)</code> for sequential work, or <code>await Promise.all(arr.map(save))</code> for parallel work.</div>
+<div class="trap"><b>Pitfall: a missing await.</b> Calling an async function without <code>await</code> and without <code>catch</code> starts the work and drops its result. Why it bites: the response goes out before the write finishes, and a failure is silent or crashes the process. Fix: await it, or attach a <code>catch</code> that logs and decides.</div>
+<div class="trap"><b>Pitfall: retrying a non-idempotent call.</b> A retry after a timeout may run the operation twice, because the first attempt may have succeeded. Why it bites: duplicate charges or duplicate messages. Fix: send an idempotency key, and retry only operations the server can deduplicate.</div>
+<div class="trap"><b>Pitfall: a promise that never settles.</b> A socket that never answers keeps the promise pending forever, and so does the memory it holds. Why it bites: slow leaks and stuck requests. Fix: always pass a timeout or a signal to network and queue calls.</div>
+<div class="trap"><b>Pitfall: try and catch around a promise without await.</b> <code>try { return promise; } catch</code> does not catch a rejection, because the function returns before it settles. Fix: write <code>return await promise</code> inside the try.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A promise is pending, then fulfilled or rejected, and then it never changes.</li>
+<li>An async function returns a promise; await pauses it and throws on rejection.</li>
+<li>Start independent promises before awaiting them; use Promise.all to run them in parallel.</li>
+<li>Promise.all fails fast; allSettled reports every outcome; race takes the first; any takes the first success.</li>
+<li>Promises cannot be cancelled; abort the underlying work with an AbortSignal.</li>
+<li>An unhandled rejection crashes Node 15 and later by default.</li>
+<li>Retry only idempotent calls, with backoff, jitter and a cap on attempts.</li>
+<li>Bound concurrency per dependency so bursts do not exhaust connections.</li>
+</ul></div>
+<details class="quiz"><summary>What are the three states of a promise?</summary><p>Pending, fulfilled and rejected. A promise moves from pending to exactly one of the other two and then never changes.</p></details>
+<details class="quiz"><summary>What is the difference between Promise.all and Promise.allSettled?</summary><p>Promise.all rejects as soon as one input rejects. allSettled waits for all of them and returns an array of status objects, so it never rejects.</p></details>
+<details class="quiz"><summary>When would you use Promise.race?</summary><p>When the first settled result is what you need, for example to add a deadline to a call. The slower promises keep running unless you abort them.</p></details>
+<details class="quiz"><summary>What does Promise.any return when every promise rejects?</summary><p>An AggregateError whose errors property lists every rejection reason.</p></details>
+<details class="quiz"><summary>Why does await inside forEach not wait?</summary><p>forEach ignores the return values of its callback, so the async callbacks run in the background and the loop ends at once. Use for...of or Promise.all with map.</p></details>
+<details class="quiz"><summary>How do you cancel a fetch call?</summary><p>Pass an AbortSignal, for example from AbortController or AbortSignal.timeout. Aborting rejects the fetch promise with the abort reason.</p></details>
+<details class="quiz"><summary>What happens to a rejected promise with no handler in Node?</summary><p>Since Node 15 the process exits with an error by default, because it is an unhandled rejection.</p></details>
+<details class="quiz"><summary>What does await do to the rest of the program?</summary><p>It pauses only the enclosing async function. The event loop keeps running other callbacks until the awaited promise settles.</p></details>
+<details class="quiz"><summary>Why is retry dangerous for payments?</summary><p>The first attempt may have succeeded before the timeout. A retry then charges twice, unless the server deduplicates with an idempotency key.</p></details>
+<details class="quiz"><summary>How do you limit concurrency for a batch of 1,000 calls?</summary><p>Run them through a limiter or worker pool that holds at most N in flight and starts the next as each finishes, instead of starting all 1,000 at once.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise">Promise, MDN reference</a>, Mozilla Developer Network</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function">async function, MDN reference</a>, Mozilla Developer Network</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortController">AbortController, MDN reference</a>, Mozilla Developer Network</li>
+<li><a href="https://nodejs.org/api/process.html#event-unhandledrejection">Process: unhandledRejection event</a>, Node.js API docs</li>
+<li><a href="https://nodejs.org/api/globals.html#fetch">Globals: fetch</a>, Node.js API docs</li>
+<li><a href="https://nodejs.org/en/blog/release/v15.0.0">Node.js 15 release notes</a>, Node.js blog</li>
+<li><a href="https://tc39.es/ecma262/#sec-promise-objects">ECMAScript: Promise objects</a>, TC39</li>
+</ul>

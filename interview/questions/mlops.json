@@ -1,0 +1,247 @@
+[
+ {
+  "id": "mlops-01",
+  "q": "What are some challenges of deploying LLMs in production?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Latency and cost per request, output quality that is hard to test, safety and prompt injection, rate limits and provider outages, and keeping prompts and models versioned and monitored.",
+  "long": "<p>I group the challenges by what breaks and who notices. <b>Cost and latency:</b> every request is paid for in tokens and waiting time, so long prompts and retries multiply both. <b>Quality:</b> outputs vary between runs and between model versions, so a regression test needs a fixed evaluation set and a scoring method, not a single example. <b>Safety:</b> users can inject instructions, and outputs can leak data or make claims the business cannot back, so guardrails and logging are part of the design.</p>\n<p><b>Dependencies:</b> rate limits, outages and model deprecations from a provider. Retries with back-off and a fallback model help, and so does pinning a version. <b>Versioning:</b> prompt text, model name, tool definitions and retrieval settings all change behaviour, so they must be versioned together and logged with each response.</p>",
+  "followups": [
+   "How would you test prompt changes?"
+  ],
+  "mistakes": [
+   "Shipping a prompt change without an evaluation set"
+  ],
+  "sources": [
+   {
+    "label": "What are some challenges associated with deploying LLMs in production?",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mlops-02",
+  "q": "How do you handle model degradation over time in deployed LLMs?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Monitor quality on a sampled, labelled or judged set over time, track input drift such as new topics or languages, pin model versions so changes are deliberate, and re-evaluate on a schedule before moving to a new version.",
+  "long": "<p>Degradation has three common sources. The provider can update a model behind the same name. The inputs can drift, for example new products or a new language. The prompt can stop fitting the data as the business changes.</p>\n<ol>\n<li><b>Pin the version</b> where the provider allows it, so a change is a decision you made.</li>\n<li><b>Sample and score</b> a fraction of real traffic every day, with an automatic judge or human review, and chart the score per version and per segment.</li>\n<li><b>Track inputs</b>: topic mix, length, language. A shift shows up here before the scores fall.</li>\n<li><b>Keep a regression set</b> of past failures and run it on every candidate model or prompt.</li>\n<li><b>Gate the change</b>: a new version goes to a canary, and the old one stays one switch away.</li>\n</ol>",
+  "followups": [
+   "How do you detect the drop without labels?"
+  ],
+  "mistakes": [
+   "Judging quality only by user complaints"
+  ],
+  "sources": [
+   {
+    "label": "How do you handle model degradation over time in deployed LLMs?",
+    "url": "https://www.datacamp.com/blog/llm-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mlops-03",
+  "q": "What techniques improve inference throughput for an LLM?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 4,
+  "short": "Batch requests with continuous batching, use a KV cache so prior tokens are not recomputed, quantise the weights, use a faster runtime or hardware kernels, and cap output length. Trade latency for throughput consciously.",
+  "long": "<p>Throughput is tokens per second across all requests. The big levers:</p>\n<ul>\n<li><b>Batching.</b> Serve many requests in one GPU pass. Continuous batching adds and removes requests between token steps, so short answers do not wait for long ones.</li>\n<li><b>KV cache.</b> Store the attention keys and values of earlier tokens, so each new token costs one step instead of recomputing the whole prefix. Memory for the cache limits how many requests fit.</li>\n<li><b>Quantisation.</b> Store weights in 8-bit or 4-bit form. Less memory means more batch room and faster memory reads, with some accuracy risk that you must measure.</li>\n<li><b>Runtime and kernels.</b> Use an optimised serving engine and an efficient attention implementation.</li>\n<li><b>Output caps and prompt length.</b> Shorter prompts and capped outputs are the cheapest speed-up, and often the one that matters most.</li>\n</ul>\n<p>Always state what you traded: batching raises time-to-first-token for each request, and quantisation can change answers slightly.</p>",
+  "followups": [
+   "What is a KV cache?",
+   "Batching or latency?"
+  ],
+  "mistakes": [
+   "Measuring only average throughput, not time-to-first-token"
+  ],
+  "sources": [
+   {
+    "label": "What are the techniques by which you can optimize the inference of LLM for higher throughput?",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mlops-04",
+  "q": "How does AWS SageMaker perform inference, and which endpoint type would you pick?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "SageMaker offers real-time endpoints for low-latency requests, serverless endpoints for spiky traffic, asynchronous endpoints for large payloads or long jobs, and batch transform for offline scoring of a dataset. I pick by latency need, traffic shape and cost.",
+  "long": "<p>A SageMaker model is packaged with its inference container and artifact. The endpoint type decides how requests reach it.</p>\n<ul>\n<li><b>Real-time:</b> an always-on instance (or several) answers synchronous calls. Best for a user waiting on a response; you pay for the instances while they run.</li>\n<li><b>Serverless:</b> capacity is provisioned on demand, with some cold-start delay. Good for spiky or low traffic.</li>\n<li><b>Asynchronous:</b> requests queue, results are written to storage. Good for big payloads or slow models.</li>\n<li><b>Batch transform:</b> a job reads a dataset from storage, scores it and writes the output. Good for nightly scoring.</li>\n</ul>\n<p>I would check the current AWS documentation for limits and pricing before quoting numbers, since they change.</p>",
+  "followups": [
+   "How do you roll out a new model on an endpoint?"
+  ],
+  "mistakes": [
+   "Choosing real-time for a nightly job"
+  ],
+  "sources": [
+   {
+    "label": "How does AWS SageMaker perform inference?",
+    "url": "https://projectpro.io/article/aws-sagemaker-interview-questions-and-answers/739",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mlops-05",
+  "q": "A model upgrade improves average latency, but user complaints rise. What happened?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "The average hid a worse tail, such as p99 latency or timeouts for one segment, or the new model changed answer quality in a way users notice. I would compare percentiles and error rates per segment and per version, and check the canary and the output samples.",
+  "long": "<p>I would not argue from the average. Averages hide the slow requests that users remember. I would look at:</p>\n<ol>\n<li><b>Percentiles</b>: p95 and p99 by version, and the share of requests above the client timeout.</li>\n<li><b>Segments</b>: long prompts, one region, one device or one customer may be slower, and the average is dominated by the majority.</li>\n<li><b>Quality</b>: a faster model may answer shorter or less accurately. Sample complaint transcripts and compare with the old version.</li>\n<li><b>Rollout</b>: was the canary big enough and long enough to show the tail?</li>\n</ol>\n<p>The fix depends on the cause: roll back, raise the timeout or cap for the slow segment, or fix the quality regression before the next promotion.</p>",
+  "followups": [
+   "Which percentile would you put on the dashboard?"
+  ],
+  "mistakes": [
+   "Reading the average only"
+  ],
+  "sources": [
+   {
+    "label": "A model upgrade improves average latency, but complaints rise. What happened?",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "mlops-06",
+  "q": "What is the difference between data drift and concept drift?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Data drift means the input distribution changed, P(x). Concept drift means the link between inputs and the right output changed, P(y given x). Data drift can be seen without labels; concept drift usually needs labels to confirm.",
+  "long": "<p>Think of a spam filter. If customers start writing in a new language, the input distribution changed: data drift. If the same kinds of emails are now judged differently by users, the meaning of the label changed: concept drift.</p>\n<p>The practical difference is detection. Data drift is found by comparing recent inputs with the training data, using tests such as PSI or the KS test, so it is an early warning. Concept drift needs fresh labels, so you measure accuracy on delayed ground truth and compare with the baseline. Both can happen together, and both are answered by retraining, but only after the labels confirm the cause.</p>",
+  "followups": [
+   "Which one can you detect without labels?"
+  ],
+  "mistakes": [
+   "Calling every change in accuracy data drift"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "mlops-07",
+  "q": "How would you detect drift in a production model?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Log the features and predictions per version, compare recent windows with a baseline from training, use PSI for binned features and a KS test for numeric ones, and alert on sustained breaches, not single spikes. Confirm with labelled quality once labels arrive.",
+  "long": "<p>Start with a baseline: the feature distributions from the training data, saved with the model version. Each day or hour, take the recent window and compare each important feature.</p>\n<ul>\n<li><b>PSI</b> on binned features; a common rule of thumb is that values above 0.1 deserve a look and above 0.25 are a large shift.</li>\n<li><b>KS test</b> on numeric features; the p-value gets very small for large samples, so also look at the size of the shift.</li>\n<li><b>Categorical features</b>: compare category shares, and watch for new categories.</li>\n<li><b>Outputs</b>: the score or class distribution can shift even when inputs look stable.</li>\n</ul>\n<p>Alert on a breach that lasts, for example three windows in a row, and link the alert to a runbook: check the data pipeline first, then the labels, then the model.</p>",
+  "followups": [
+   "How do you choose the window size?"
+  ],
+  "mistakes": [
+   "Alerting on one noisy day"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "mlops-08",
+  "q": "What is training-serving skew, and how do you prevent it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "It is a difference between the features computed during training and at serving time, usually from duplicated preprocessing code. Prevent it with one shared feature function, or by logging training features and comparing them with serving features.",
+  "long": "<p>Common causes: the training script fills nulls with zero and the API fills them with the mean; a timestamp is parsed in UTC in one place and local time in another; a library default changed between versions; or a feature is computed from data that is not yet available at prediction time.</p>\n<p>The model looks fine offline and is wrong online, which is hard to see without a check. Prevent it by putting the feature code in one package used by both jobs, testing it with shared fixtures, and logging the serving features so you can compare the distributions with the training set.</p>",
+  "followups": [
+   "What is a feature store?"
+  ],
+  "mistakes": [
+   "Writing preprocessing twice"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "mlops-09",
+  "q": "Write a FastAPI endpoint that serves a model and loads it only once.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Use the lifespan hook to load the model into app state at startup, then read it in the endpoint. Avoid loading inside the request handler.",
+  "long": "<p>Loading per request is the most common mistake: it adds latency, uses memory and can exhaust a worker. The lifespan context loads the artifact once and clears it on shutdown. The endpoint takes a validated request body, so bad input is rejected before the model runs.</p>\n<pre><code class=\"py\">from contextlib import asynccontextmanager\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel\nimport joblib\n\nstate = {}\n\n@asynccontextmanager\nasync def lifespan(app):\n    state[\"model\"] = joblib.load(\"model.joblib\")\n    yield\n    state.clear()\n\napp = FastAPI(lifespan=lifespan)\n\nclass Req(BaseModel):\n    features: list[float]\n\n@app.post(\"/predict\")\ndef predict(req: Req):\n    return {\"label\": int(state[\"model\"].predict([req.features])[0])}</code></pre>\n<p>Mention the readiness check and the worker count: each worker process holds its own copy of the model.</p>",
+  "followups": [
+   "How do you check readiness?"
+  ],
+  "mistakes": [
+   "Loading in the handler"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "mlops-10",
+  "q": "How many replicas do you need for 1000 requests a second at 50 ms each?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Little's law gives 1000 times 0.05, about 50 requests in flight. Each replica or worker can hold some number of concurrent requests, so divide by that and add headroom. Confirm with a load test.",
+  "long": "<p>Little's law says the average number of requests in the system equals the arrival rate times the average time each one spends. Here 1000 × 0.05 = 50 requests in flight on average.</p>\n<p>If one replica handles 10 concurrent requests safely, I need about five, and with headroom for peaks and a failed replica, six or seven. The per-replica concurrency comes from a load test, not from the CPU count, because a model that releases the GIL, a model on a GPU, and a model that blocks all behave differently.</p>",
+  "followups": [
+   "What if p99 is 500 ms?"
+  ],
+  "mistakes": [
+   "Sizing by average latency only"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "mlops-11",
+  "q": "How would you monitor a model in production end to end?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 5,
+  "short": "Three layers: system metrics per version (latency percentiles, errors, saturation), input and output distributions compared with a training baseline, and quality on labelled samples as labels arrive. Alerts on changes between versions, each with a runbook.",
+  "long": "<p>I would build it in layers, so a failure at one layer is visible.</p>\n<ol>\n<li><b>System:</b> request rate, p50, p95 and p99 latency, errors and timeouts, CPU, memory and GPU use, all tagged with the model version. Prometheus style metrics with dashboards are the usual choice.</li>\n<li><b>Data and predictions:</b> sampled logs of features and outputs, with PSI or KS checks against the training baseline, and nulls and range checks.</li>\n<li><b>Quality:</b> labels joined by request id once they arrive, with precision, recall or the business metric, per segment, and the label delay shown on the dashboard.</li>\n<li><b>Actions:</b> alerts on sustained breaches, a runbook for each, and an automatic rollback only for system failures, not for drift, which needs a person or a gated retrain.</li>\n</ol>\n<p>Privacy matters too: log hashes or redacted features where the data is personal.</p>",
+  "followups": [
+   "What do you log per request?"
+  ],
+  "mistakes": [
+   "Only system metrics"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "mlops-12",
+  "q": "How do you release a new model version without risking users?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 4,
+  "short": "Register the version, run it in shadow mode against the production model, check the quality gate on slices, release to a small canary, compare with the control, then promote through an alias. Keep the old version for a one-step rollback.",
+  "long": "<p>The release is a sequence of cheap checks before expensive exposure. Shadow mode shows the candidate's latency and outputs on real traffic with no user impact. The gate compares quality on the held-out set and on the slices that matter, with a rule that no slice drops by more than an agreed amount. The canary sends a small share of real requests and compares error rate, latency and business metrics with the control group over a window long enough to see the tail.</p>\n<p>Promotion is a change to an alias, so it is fast and reversible. Rollback points the alias back to the previous version. The rule I would state in the interview: nothing reaches all users without passing the gate and the canary, and a rollback never needs a rebuild.</p>",
+  "followups": [
+   "How long should a canary run?"
+  ],
+  "mistakes": [
+   "Promoting by overwriting the old artifact"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

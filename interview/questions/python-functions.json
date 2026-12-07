@@ -1,0 +1,296 @@
+[
+ {
+  "id": "python-functions-01",
+  "q": "What is a Python decorator and how does it work under the hood?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "A decorator is a callable that takes a function and returns a replacement, usually a wrapper that runs code before and after the original. @deco above def f is the same as f = deco(f), run once when the def executes.",
+  "long": "<p>A decorator is just a function that takes a function and returns something to take its place. The <code>@</code> syntax is sugar for the rebinding.</p>\n<pre><code class=\"py\">def logged(func):\n    def wrapper(*args, **kwargs):\n        print(\"calling\", func.__name__)\n        return func(*args, **kwargs)\n    return wrapper\n\n@logged\ndef add(a, b):\n    return a + b\n\n# exactly the same as: add = logged(add)\nprint(add(2, 3))   # prints \"calling add\", then 5</code></pre>\n<p><b>Under the hood.</b> The decorator expression is evaluated when the <code>def</code> runs, once per import. The result is bound to the name. Every later call goes through the wrapper, which closes over <code>func</code>.</p>\n<p><b>What to add.</b> Use <code>functools.wraps</code> so the name and docstring are kept. A decorator with arguments needs one more level of nesting. Mention that decorators stack: the bottom one is applied first.</p>",
+  "followups": [
+   "What does functools.wraps do?",
+   "How do you write a decorator that takes arguments?"
+  ],
+  "mistakes": [
+   "Forgetting that decoration runs at import time, not on each call"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "python-functions-02",
+  "q": "What are the most common real-world uses for decorators beyond a timer?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Authentication checks, retries with backoff, caching (functools.lru_cache), rate limiting, input validation, registering routes or plugins, and transaction handling. Each keeps the business function clean.",
+  "long": "<p>Decorators earn their place when the same behaviour applies to many functions and should not be copied into each one.</p>\n<ul>\n<li><b>Routing:</b> <code>@app.get(\"/items\")</code> registers a function as an endpoint (FastAPI, Flask).</li>\n<li><b>Auth and permissions:</b> a wrapper checks the caller before the handler runs.</li>\n<li><b>Retries and timeouts:</b> a wrapper repeats a call that fails with a transient error.</li>\n<li><b>Caching:</b> <code>functools.lru_cache</code> memoises pure functions.</li>\n<li><b>Transactions:</b> a wrapper opens a database transaction, commits on success and rolls back on error.</li>\n</ul>\n<p><b>How to answer.</b> Give two examples you have used, then the trade-off: a decorator hides control flow, so the stack trace and the debugger show the wrapper first. Keep wrappers thin and document what they do.</p>",
+  "followups": [
+   "How would you test a decorated function?"
+  ],
+  "mistakes": [
+   "Hiding business rules inside a decorator where readers cannot see them"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-functions-03",
+  "q": "What are *args and **kwargs in Python and how do you use them?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "*args collects extra positional arguments into a tuple, and **kwargs collects extra keyword arguments into a dict. Use them to pass arguments through a wrapper or to accept a flexible signature. The names are conventions; the * and ** do the work.",
+  "long": "<pre><code class=\"py\">def show(a, *args, sep=\",\", **kwargs):\n    print(a, args, sep, kwargs)\n\nshow(1, 2, 3, sep=\"|\", color=\"red\")\n# 1 (2, 3) | {'color': 'red'}\n\nnums = [4, 5]\nopts = {\"sep\": \"-\"}\nshow(0, *nums, **opts)   # unpacking at the call site\n# 0 (4, 5) - {}</code></pre>\n<p>Put <code>*args</code> before keyword-only parameters such as <code>sep</code>. A keyword-only parameter cannot be filled by position. Unpacking with <code>*</code> and <code>**</code> at the call site works the same way in reverse.</p>",
+  "followups": [
+   "Why do decorators almost always use *args and **kwargs?"
+  ],
+  "mistakes": [
+   "Passing a list where *args unpacking was intended"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-functions-04",
+  "q": "What is the LEGB rule and how does Python resolve a variable name?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Python searches Local, then Enclosing function scopes, then Global (module), then Built-in names, and uses the first match. Assignment makes a name local unless it is declared global or nonlocal.",
+  "long": "<p>When Python reads a name inside a function, it looks in four places, in order:</p>\n<ol>\n<li><b>Local:</b> names assigned in the current function.</li>\n<li><b>Enclosing:</b> names in any function that contains this one.</li>\n<li><b>Global:</b> names at module level.</li>\n<li><b>Built-in:</b> names such as <code>len</code>, <code>print</code> and <code>range</code>.</li>\n</ol>\n<p>The trap: if a function assigns a name anywhere in its body, that name is local for the whole body. Reading it before the assignment raises <code>UnboundLocalError</code>, even when a global of the same name exists. Use <code>global</code> to rebind a module name, and <code>nonlocal</code> for an enclosing function's name.</p>",
+  "followups": [
+   "What does nonlocal change?"
+  ],
+  "mistakes": [
+   "Expecting a read before assignment to see the global value"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-functions-05",
+  "q": "What is a closure, and what do the variables inside one look like?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "A closure is an inner function that keeps access to variables of its enclosing function after the outer call has returned. The variables live in cells that the closure shares, not copies of their values.",
+  "long": "<pre><code class=\"py\">def make_multiplier(k):\n    def mul(x):\n        return x * k      # k lives on in the closure\n    return mul\n\ndouble = make_multiplier(2)\ntriple = make_multiplier(3)\nprint(double(5), triple(5))   # 10 15\nprint(double.__closure__[0].cell_contents)   # 2</code></pre>\n<p>Each call of <code>make_multiplier</code> creates a new cell, so <code>double</code> and <code>triple</code> do not interfere. The <code>__closure__</code> attribute exposes the cells, which is a good way to show the idea concretely.</p>\n<p><b>How to answer.</b> Give the definition, a small example, and what it is used for: callbacks, factories, and state without a class.</p>",
+  "followups": [
+   "What is the late-binding closure problem in a loop?"
+  ],
+  "mistakes": [
+   "Thinking the closure copies the value when it is created"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-functions-06",
+  "q": "What is a Python generator and how does it differ from a list comprehension in terms of memory?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "A generator produces values one at a time, on demand, and holds only its current state. A list comprehension builds the whole list in memory before you use it. For large or endless sequences the generator uses almost no memory.",
+  "long": "<pre><code class=\"py\">import sys\nlst = [x * x for x in range(1000)]     # built now\ngen = (x * x for x in range(1000))     # built lazily\nprint(sys.getsizeof(lst))              # several KB, grows with n\nprint(sys.getsizeof(gen))              # about 200 bytes, the same at any n</code></pre>\n<p>A generator expression looks like a list comprehension with round brackets. The cost is that a generator is single use, and it has no <code>len()</code> or indexing. Choose the list when you need random access or several passes, and the generator when you stream through once.</p>",
+  "followups": [
+   "Can a generator be used twice?",
+   "When would you still choose a list?"
+  ],
+  "mistakes": [
+   "Saying generators are always faster; they trade memory for per-item overhead"
+  ],
+  "sources": [
+   {
+    "label": "techinterview.org: Python interview questions 2025",
+    "url": "https://www.techinterview.org/post/3233474450/python-interview-questions-2025-generators-decorators-async-await-type-hints-dataclasses-concurrency-gil-memory-management/",
+    "company": "",
+    "year": 2025,
+    "reported": false
+   },
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "python-functions-07",
+  "q": "What is the difference between an iterable and an iterator?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "An iterable is anything iter() accepts, such as a list, string or dict; it can give you a fresh iterator. An iterator has __next__ and keeps its position, so it can be consumed only once. Every iterator is iterable, because iter() returns itself.",
+  "long": "<pre><code class=\"py\">nums = [1, 2, 3]          # iterable, not an iterator\nit = iter(nums)           # a new iterator with its own position\nprint(next(it), next(it))   # 1 2\nprint(list(nums))           # the list is unchanged: [1, 2, 3]\nprint(list(it))             # only what is left: [3]</code></pre>\n<p>A <code>for</code> loop calls <code>iter()</code> on the object, then <code>next()</code> until <code>StopIteration</code>. Generators are iterators, so they are also single use.</p>",
+  "followups": [
+   "Why is a file object an iterator?"
+  ],
+  "mistakes": [
+   "Calling next() on a list"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-functions-08",
+  "q": "What is the yield keyword and how does it work?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "yield hands a value to the caller and pauses the function, keeping its local state. The next call to next() resumes right after the yield. A function that contains yield returns a generator when called.",
+  "long": "<pre><code class=\"py\">def countdown(n):\n    while n &gt; 0:\n        yield n          # pause here and hand out n\n        n -= 1           # resumes here on the next call\n\nc = countdown(3)\nprint(next(c), next(c), next(c))   # 3 2 1\nprint(list(countdown(2)))          # [2, 1]</code></pre>\n<p>Trace it in order: calling <code>countdown(3)</code> runs no code; <code>next</code> runs to the first <code>yield</code>; the local <code>n</code> survives between calls; when the body ends, <code>StopIteration</code> is raised for you.</p>",
+  "followups": [
+   "What is yield from?",
+   "What does return inside a generator do?"
+  ],
+  "mistakes": [
+   "Thinking yield runs the whole function at once"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-functions-09",
+  "q": "How does a with statement use a context manager, and when would you use contextlib.contextmanager instead of a class?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 3,
+  "short": "A with statement calls __enter__ on entry and __exit__ on exit, even when an error happens. contextlib.contextmanager lets you write that pair as one generator, with yield marking the body. Use a class when the manager has state or many methods.",
+  "long": "<pre><code class=\"py\">from contextlib import contextmanager\n\n@contextmanager\ndef open_tx(name):\n    print(\"begin\", name)\n    try:\n        yield name           # the with-block runs here\n    except Exception:\n        print(\"rollback\")\n        raise\n    else:\n        print(\"commit\")\n\nwith open_tx(\"order-1\"):\n    print(\"writing\")\n# begin order-1 / writing / commit</code></pre>\n<p>The generator version is shorter for a single setup-and-cleanup pair. A class with <code>__enter__</code> and <code>__exit__</code> is clearer when the object is also a resource with more methods, such as a connection pool.</p>",
+  "followups": [
+   "What does __exit__ receive when an exception happens?"
+  ],
+  "mistakes": [
+   "Forgetting try/finally, so cleanup is skipped on errors"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-functions-10",
+  "q": "Why does a lambda capture the wrong value in a loop, and how do you fix it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "A lambda or closure reads its enclosing variable when it is called, not when it was created. After the loop ends, every closure sees the final value. Bind the current value with a default argument, lambda i=i: i.",
+  "long": "<pre><code class=\"py\">funcs = [lambda: i for i in range(3)]\nprint([f() for f in funcs])        # [2, 2, 2]\n\nfuncs = [lambda i=i: i for i in range(3)]\nprint([f() for f in funcs])        # [0, 1, 2]</code></pre>\n<p>The default is evaluated when the lambda is created, so each one keeps its own copy of the value. A <code>functools.partial</code> works too. Say the root cause first: closures capture variables, not values.</p>",
+  "followups": [
+   "How would you fix it with a factory function instead?"
+  ],
+  "mistakes": [
+   "Trying to fix it with a copy of the list"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "python-functions-11",
+  "q": "What is a generator used twice, and what does it print?",
+  "kind": "debug",
+  "level": "junior",
+  "sec": 7,
+  "short": "A generator is exhausted after one full pass. The second list() or for loop gets nothing, and no error is raised. Build a list if you need two passes, or create a new generator.",
+  "long": "<pre><code class=\"py\">def g():\n    yield 1\n    yield 2\n\ngen = g()\nprint(list(gen), list(gen))   # [1, 2] []   the second pass is empty</code></pre>\n<p>The silent empty result makes this a classic bug. Fix it by storing a list when the data is small, or by calling the generator function again to get a fresh one.</p>",
+  "followups": [
+   "How can you tell a generator is exhausted?"
+  ],
+  "mistakes": [
+   "Expecting an error from the second loop"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "python-functions-12",
+  "q": "What do global, local and nonlocal mean, and what goes wrong without them?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "global declares that an assignment rebinds a module-level name. nonlocal does the same for the nearest enclosing function's name. Without them, assignment creates a new local name, so the outer name never changes.",
+  "long": "<pre><code class=\"py\">count = 0\n\ndef bump_global():\n    global count\n    count += 1\n\ndef make():\n    total = 0\n    def bump():\n        nonlocal total\n        total += 1\n        return total\n    return bump\n\nbump_global(); bump_global()\nprint(count)              # 2\nf = make()\nprint(f(), f())           # 1 2</code></pre>\n<p>Without <code>global</code>, <code>count += 1</code> inside the function fails with <code>UnboundLocalError</code>, because the name is treated as local. Prefer passing values and returning results over either keyword; they are a sign of hidden state.</p>",
+  "followups": [
+   "Why avoid global state in a service?"
+  ],
+  "mistakes": [
+   "Assuming a plain assignment updates a module variable"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

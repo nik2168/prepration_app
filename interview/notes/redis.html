@@ -1,0 +1,246 @@
+<p class="key">Interviewers check that you know Redis is an in-memory data store with a few well-chosen data structures, that you can use it for caching with a sensible expiry and a plan for misses, that you know what persistence and eviction really guarantee, and that you can write a safe lock with an expiry. Expect "what is Redis used for?" in the first minute, then "what happens when the cache is full, or Redis goes down?".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a tea stall's board of today's orders, written in chalk on a big board right next to the counter. Looking at the board is much quicker than walking to the godown (the warehouse) every time. The board is small, so when it fills up you rub out the least-used orders. Redis is that board for your app: a fast shared store in memory where you keep answers you would otherwise compute or fetch again.</div>
+<div class="def"><b>Definition</b> <b>Redis</b> is an open-source in-memory data store that holds keys mapped to typed values (strings, hashes, lists, sets, sorted sets, streams and more). It runs commands on one thread, serves them in well under a millisecond on a local network, and can persist data to disk and replicate it to other servers.</div>
+<ul>
+<li><b>Common uses:</b> a cache in front of a database, sessions, rate-limit counters, leaderboards (sorted sets), job queues (lists or streams) and short-lived locks.</li>
+<li><b>Fast because</b> data is in RAM and each command is a small, atomic operation.</li>
+<li><b>Not a primary database by default:</b> memory is limited and cost per GB is high. Persistence exists, but its guarantees are weaker than a database's.</li>
+<li><b>Always set a TTL</b> (time to live) on cache keys, so stale data expires on its own.</li>
+<li><b>Know what happens when it fills up</b> (eviction policy) and when it is down (your app must fall back to the database).</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Data structures</h3><p>Not only strings. A <b>hash</b> holds fields of one object, a <b>sorted set</b> keeps members ordered by score (a leaderboard), a <b>list</b> or <b>stream</b> is a queue, a <b>set</b> holds unique members, and <b>HyperLogLog</b> counts unique items in a fixed small size, with a small error.</p></div>
+<div><h3>Single-threaded commands</h3><p>Redis runs commands one at a time on its main thread, so each command is atomic and there are no locks inside a command. Since version 6 it can use I/O threads for reading and writing sockets, but command execution is still one thread per instance. This is why a slow command, such as <code>KEYS *</code> on a big database, blocks everyone.</p></div>
+<div><h3>Expiry and TTL</h3><p>Any key can have a time to live with <code>EXPIRE</code>, or <code>SET key value EX 300</code>. Expired keys are removed lazily on access and by a background sampling process. Add random jitter to TTLs so that many keys do not expire together.</p></div>
+<div><h3>Persistence</h3><p><b>RDB</b> takes point-in-time snapshots by forking a child process. <b>AOF</b> (append-only file) logs every write; with <code>appendfsync everysec</code>, the default, you can lose about one second of writes after a crash. Recent versions combine both with a multi-part AOF.</p></div>
+<div><h3>Eviction</h3><p>When memory reaches <code>maxmemory</code>, the <b>eviction policy</b> decides what to remove. The default <code>noeviction</code> returns errors on writes instead. For a cache, <code>allkeys-lru</code> or <code>allkeys-lfu</code> is common.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+App = reads and writes through a client library
+Cache = Redis, keys with TTL, eviction on full
+Database = source of truth, PostgreSQL or MongoDB
+Replica = asynchronous copy for read scaling and failover
+@hi Cache
+</pre><figcaption>Figure. Redis sits beside the database as a fast copy, and the database stays the source of truth.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li>The app asks Redis for a key with <code>GET</code>. If it exists (a <b>hit</b>), the app returns it.</li>
+<li>On a <b>miss</b>, the app reads the database, writes the result back with <code>SET ... EX</code>, and returns it. This is the <b>cache-aside</b> pattern.</li>
+<li>On an update, the app writes the database and then deletes the cache key, so the next read reloads the new value.</li>
+<li>When memory is full, Redis evicts keys by the policy. An evicted key is just a miss the next time.</li>
+<li>If Redis is down, the client times out quickly and the app reads the database, which must be able to take the extra load.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: App, Redis, Database
+App -> Redis: GET product:7
+Redis --> App: nil (miss)
+App -> Database: SELECT product 7
+Database --> App: row
+App -> Redis: SET product:7 ... EX 300
+Redis --> App: OK
+note App: later reads hit Redis until the TTL ends
+</pre><figcaption>Figure. Cache-aside: one miss pays the database cost, and later reads are served from memory until the TTL expires.</figcaption></figure>
+<h3>Going deeper</h3>
+<p><b>Cache stampede.</b> When a hot key expires, many requests miss at once and all hit the database. Fixes: a short lock so only one request reloads (the lock below), refreshing the key before it expires, or serving the slightly old value while one request refreshes it.</p>
+<p><b>Write-through and write-behind.</b> Write-through writes the cache and the database together in the request. Write-behind queues the database write and can lose it if Redis fails before the queue is flushed. Cache-aside with delete-on-write is the safe default for most apps.</p>
+<p><b>Replication</b> is asynchronous: a primary sends its command stream to replicas, which may lag. <code>WAIT numreplicas timeout</code> blocks until that many replicas have acknowledged the last write, which narrows the window but does not make it atomic across a failover.</p>
+
+<h2>Hands-on</h2>
+<p><b>1. Core commands people type</b> (<code>redis-cli</code>):</p>
+<pre><code class="sh">SET product:7 '{"name":"Keyboard"}' EX 300   # string with a 300 s TTL
+TTL product:7                              # seconds left
+HSET cart:42 sku:9 2 sku:3 1               # hash: one cart, many lines
+ZADD leaderboard 980 asha 870 ravi         # sorted set, score per member
+ZRANGE leaderboard 0 2 REV WITHSCORES       # top three
+SCAN 0 MATCH "product:*" COUNT 100         # safe iteration, never KEYS in production
+CONFIG GET maxmemory-policy
+INFO memory
+</code></pre>
+<p><b>2. Cache-aside with TTL jitter</b> (Python, <code>redis-py</code>):</p>
+<pre><code class="py">import json
+import random
+
+import redis
+
+r = redis.Redis(host="localhost", port=6379, decode_responses=True)
+
+def get_product(pid: int, load_from_db):
+    key = f"product:{pid}"
+    hit = r.get(key)
+    if hit is not None:
+        return json.loads(hit)               # cache hit
+    value = load_from_db(pid)                # cache miss: go to the database
+    ttl = 300 + random.randint(0, 60)        # jitter spreads expiry times
+    r.set(key, json.dumps(value), ex=ttl)
+    return value
+
+def on_product_update(pid: int) -> None:
+    r.delete(f"product:{pid}")               # next read reloads the new row
+</code></pre>
+<p><b>3. A lock with an expiry and a safe release</b> (Python, Lua for an atomic check-and-delete):</p>
+<pre><code class="py">import uuid
+
+import redis
+
+r = redis.Redis(host="localhost", port=6379, decode_responses=True)
+
+# Delete the lock only if we still own it (same token).
+RELEASE = """
+if redis.call('get', KEYS[1]) == ARGV[1] then
+  return redis.call('del', KEYS[1])
+else
+  return 0
+end
+"""
+
+def with_lock(name: str, ttl_ms: int, work) -> bool:
+    key, token = f"lock:{name}", str(uuid.uuid4())
+    # NX: set only if absent. PX: the lock expires even if we crash.
+    if not r.set(key, token, nx=True, px=ttl_ms):
+        return False                          # someone else holds it
+    try:
+        work()
+        return True
+    finally:
+        r.eval(RELEASE, 1, key, token)
+
+print(with_lock("invoice-9", 5000, lambda: print("working")))
+</code></pre>
+<p>Output, with a local Redis server:</p>
+<pre><code class="txt">working
+True</code></pre>
+<p>Two points to say out loud: the expiry means a crashed holder cannot block others forever, and the token stops one client from deleting a lock that has already expired and been taken by another. If the work can outlast the TTL, the lock must be extended or fenced, which a single Redis lock does not do by itself.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Workers
+tier Edge: Cache client library
+tier Data: Redis primary, Redis replica, PostgreSQL
+tier Ops: Sentinel, Metrics
+Cache client library = timeouts, retries
+Sentinel = failover, or Cluster
+Metrics = hit rate, memory
+Web app -> Cache client library: get, set
+Workers -> Cache client library: locks, counters
+Cache client library -> Redis primary: commands
+Cache client library -> PostgreSQL: on miss
+Redis primary --> Redis replica
+Sentinel -> Redis primary: health and failover
+</pre><figcaption>Figure. Simplified. Redis answers most reads; the database answers misses and any write that is not cached.</figcaption></figure>
+<p><b>How it scales.</b> One instance handles very high command rates, and replicas add read capacity. Beyond one machine's memory or throughput, Redis Cluster splits the keyspace into 16384 hash slots spread over several primaries. Multi-key operations then need keys in the same slot, which is what hash tags <code>{...}</code> are for.</p>
+<p><b>How it fails.</b></p>
+<ul>
+<li><b>Memory full:</b> with <code>noeviction</code>, writes fail. With a cache policy, hot keys may be evicted under pressure. Watch <code>evicted_keys</code>.</li>
+<li><b>Primary down:</b> Sentinel (non-cluster setups) or Cluster elects a replica. Writes in flight may be lost, because replication is asynchronous.</li>
+<li><b>Slow commands:</b> one <code>KEYS</code> or a huge <code>HGETALL</code> blocks all clients. Use <code>SCAN</code> and small structures.</li>
+<li><b>Thundering herd:</b> a popular key expires and the database is overwhelmed. Use TTL jitter and a reload lock.</li>
+</ul>
+<p><b>Numbers to know</b> (check your version and hardware):</p>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Default port</td><td>6379</td><td>Firewall and config</td></tr>
+<tr><td>Max value size</td><td>512 MB per string</td><td>Keep values small; big values block the thread</td></tr>
+<tr><td>Cluster hash slots</td><td>16384</td><td>How keys are spread</td></tr>
+<tr><td>Typical command latency</td><td>Well under 1 ms on a local network</td><td>Why the cache is fast</td></tr>
+</tbody>
+</table>
+<p><b>Monitor:</b> hit rate (<code>keyspace_hits</code> and <code>keyspace_misses</code> in <code>INFO stats</code>), <code>used_memory</code> against <code>maxmemory</code>, <code>evicted_keys</code>, replication lag, slow log (<code>SLOWLOG GET</code>), and client timeouts.</p>
+<div class="mine"><b>From my projects: PGRS</b> A dashboard speed-up of 90 seconds to 4 seconds on a 14M+ record dataset came from indexing and caching, including caching LLM responses and front-end data. The sources do not name the cache store, so check what the team used before you say "Redis". The interview point is the same either way: what the cache key is, its expiry, and how you invalidate it. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which values were cached, what was the TTL, and what happened on a miss under load? Be ready to say the hit rate you saw, or say you did not measure it.</div>
+
+<h2>Design it</h2>
+<p>The design is a small cache layer that the app calls, so the policy (TTL, keys, fallback) lives in one place.</p>
+<figure class="dg" data-type="class"><pre>
+interface Store
++ get(key): str
++ set(key, value, ttl_s): bool
+class RedisStore
+Store <|.. RedisStore
+class CacheAside
++ get_or_load(key, loader, ttl_s): dict
++ invalidate(key): bool
+CacheAside --> Store : uses
+class Lock
++ acquire(name, ttl_ms): str
++ release(name, token): bool
+</pre><figcaption>Figure. The policy sits in CacheAside. Redis is one implementation of Store, so tests can use an in-memory one.</figcaption></figure>
+<p><b>Key naming and data model.</b> Use a clear prefix and version, for example <code>product:v2:7</code>, so a new format does not read an old value. Store one object per key, or a hash for a few fields you read together. Keep keys under control: a key per user per day is fine, a key per request is not.</p>
+<pre><code class="py">import random
+
+class CacheAside:
+    def __init__(self, store, loader, base_ttl_s=300):
+        self.store = store          # Redis, or a fake in tests
+        self.loader = loader        # function: key -> value
+        self.base_ttl_s = base_ttl_s
+
+    def get_or_load(self, key, ttl_jitter_s=60):
+        hit = self.store.get(key)
+        if hit is not None:
+            return hit
+        value = self.loader(key)
+        ttl = self.base_ttl_s + random.randint(0, ttl_jitter_s)
+        self.store.set(key, value, ttl)
+        return value
+
+    def invalidate(self, key):
+        return self.store.delete(key)
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Good for</th><th>Costs</th><th>Choose when</th></tr></thead>
+<tbody>
+<tr><td>Redis cache</td><td>Fast reads, shared across servers</td><td>Extra system, staleness, memory cost</td><td>Hot reads, expensive queries</td></tr>
+<tr><td>In-process cache</td><td>No network hop</td><td>Not shared, one copy per server</td><td>Small, rarely changing data</td></tr>
+<tr><td>Database index or read replica</td><td>No new system</td><td>Less speed-up than a cache for hot keys</td><td>The query can be made cheap</td></tr>
+<tr><td>Redis as primary store</td><td>Very fast reads and writes</td><td>Durability limits, memory cost</td><td>Data can be rebuilt, or persistence is tuned</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Add a cache when a measured query is both hot and expensive, and the data can be a little stale. Use an in-process cache for small, shared-nothing lookups. Keep the database as the source of truth, unless you have a clear reason and a tuned persistence setup.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: no TTL on cache keys.</b> Memory grows until eviction or an outage, and stale data stays forever. Why: nothing removes keys that nobody reads again. Fix: always set an expiry, and pick the TTL from how stale the data may be.</div>
+<div class="trap"><b>Pitfall: deleting a lock that someone else now holds.</b> A slow client's lock expires, another client takes it, and the slow client's release removes the new owner's lock. Why: <code>DEL</code> does not check the owner. Fix: store a random token and release with the Lua check shown above.</div>
+<div class="trap"><b>Pitfall: KEYS in production.</b> <code>KEYS product:*</code> scans the whole keyspace in one command and blocks every other client. Fix: <code>SCAN</code> with a count, in batches.</div>
+<div class="trap"><b>Pitfall: treating Redis as durable by default.</b> With everysec AOF, a crash can lose about a second of writes, and with asynchronous replicas a failover can lose more. Fix: decide what you can afford to lose, and keep the database as the source of truth.</div>
+<div class="mine"><b>From my projects: PGRS</b> Caching made the grievance dashboard fast, which means caching also needed clear invalidation when data changed. Say how you would invalidate on an officer's update, and what the staleness window was. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Redis is an in-memory store with typed values: hashes, sorted sets, lists, streams and more.</li>
+<li>Commands are atomic and run on one main thread, so a slow command blocks everyone.</li>
+<li>Cache-aside: read the cache, on a miss read the database and set the key with a TTL.</li>
+<li>Add TTL jitter and a reload lock to prevent stampedes.</li>
+<li>Eviction policy decides what happens when memory is full; <code>noeviction</code> makes writes fail.</li>
+<li>Persistence (RDB and AOF) and replication are asynchronous, so a crash can lose recent writes.</li>
+<li>Locks use <code>SET NX PX</code> with a random token and a checked release.</li>
+<li>Use <code>SCAN</code>, never <code>KEYS</code>, in production.</li>
+</ul></div>
+<details class="quiz"><summary>What is Redis, in one sentence?</summary><p>An in-memory data store with typed values such as strings, hashes, lists, sets and sorted sets, that runs commands atomically and can persist and replicate its data.</p></details>
+<details class="quiz"><summary>What is the cache-aside pattern?</summary><p>The app reads the cache first. On a miss it reads the database, writes the result to the cache with a TTL, and returns it. On updates it deletes the cache key.</p></details>
+<details class="quiz"><summary>Why add jitter to cache TTLs?</summary><p>So that many keys loaded together do not expire at the same moment, which would send a burst of misses to the database.</p></details>
+<details class="quiz"><summary>What does the default eviction policy do?</summary><p>noeviction keeps all keys and returns errors for writes when maxmemory is reached. Cache workloads usually pick an allkeys policy instead.</p></details>
+<details class="quiz"><summary>What is the difference between RDB and AOF?</summary><p>RDB takes periodic point-in-time snapshots, which is compact but can lose writes since the last snapshot. AOF logs every write, which loses less, at some cost in disk and speed.</p></details>
+<details class="quiz"><summary>How do you make a Redis lock expire if its holder crashes?</summary><p>Set it with SET key token NX PX ttl_ms. NX sets only if absent and PX gives it a time to live.</p></details>
+<details class="quiz"><summary>Why must the lock release check the token?</summary><p>Without a check, a client whose lock has already expired may delete a lock now held by another client. The Lua script compares the token and deletes only if it matches.</p></details>
+<details class="quiz"><summary>Why is KEYS dangerous in production?</summary><p>It walks the whole keyspace in one command. Because commands run on one thread, every other client waits while it runs.</p></details>
+<details class="quiz"><summary>What is Redis Cluster, and how many hash slots does it use?</summary><p>Redis Cluster splits the keyspace across several primaries using 16384 hash slots, so data and load are spread over machines.</p></details>
+<details class="quiz"><summary>Is Redis replication synchronous?</summary><p>No. Replicas receive the command stream asynchronously and can lag. WAIT can block until a number of replicas acknowledge, but it does not make failover lossless.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://redis.io/docs/latest/develop/data-types/">Redis docs: Data types</a>, Redis Ltd.</li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">Redis docs: Persistence (RDB and AOF)</a>, Redis Ltd.</li>
+<li><a href="https://redis.io/docs/latest/develop/reference/eviction/">Redis docs: Key eviction</a>, Redis Ltd.</li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">Redis docs: Replication</a>, Redis Ltd.</li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/scaling/">Redis docs: Scaling with Redis Cluster</a>, Redis Ltd.</li>
+<li><a href="https://redis.io/docs/latest/develop/use/patterns/distributed-locks/">Redis docs: Distributed locks with Redis</a>, Redis Ltd.</li>
+<li><a href="https://redis.io/docs/latest/develop/reference/protocol-spec/">Redis docs: Protocol and commands reference</a>, Redis Ltd.</li>
+<li><a href="https://redis-py.readthedocs.io/en/stable/">redis-py documentation</a>, redis-py project</li>
+</ul>

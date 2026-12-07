@@ -1,0 +1,288 @@
+[
+ {
+  "id": "lld-concurrency-01",
+  "q": "How do you make a Singleton thread-safe, and what are the options?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 3,
+  "short": "Use double-checked locking: check the instance, take a lock, check again, then create it. In Python, a module-level object is the simplest safe singleton because imports run once. In Java, an enum or a holder class gives a lazy, safe singleton without writing locks yourself.",
+  "long": "<p>The problem: two threads both see <code>instance is None</code> and both create one.</p>\n<p><b>Options.</b></p>\n<ul>\n<li><b>Eager creation.</b> Create the instance when the class loads. Simple and always safe, but it runs even if nobody uses it.</li>\n<li><b>Double-checked locking.</b> Check without the lock for speed, take the lock, check again, then create. The second check stops two threads that both passed the first check from creating two objects.</li>\n<li><b>Holder idiom (Java).</b> A nested static class holds the instance; the JVM initialises it once, on first use, with no explicit lock.</li>\n<li><b>Enum (Java).</b> One enum constant is a singleton, and it also survives serialisation.</li>\n<li><b>Python.</b> A module-level instance; the import system runs the module once, under its own lock.</li>\n</ul>\n<p>In an interview, say which of these you would use and why, then note that a singleton is often a sign of hidden global state, which makes tests harder. Dependency injection with one shared instance is usually better.</p>",
+  "followups": [
+   "Why is the second check needed?",
+   "Does a Python module singleton survive multiple processes?"
+  ],
+  "mistakes": [
+   "Checking without any lock, which can create two instances",
+   "Forgetting the second check inside the lock"
+  ],
+  "sources": [
+   {
+    "label": "Hyring: low-level design interview questions",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-concurrency-02",
+  "q": "How do you handle concurrency in a low-level design?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "Find the shared mutable state, then protect each invariant with the smallest primitive that works: a lock for check-then-act, a condition variable or queue for waiting, an atomic for one counter. Keep lock sections short, take multiple locks in one order, and say what the design does when a thread fails while holding a lock.",
+  "long": "<p>Walk through the design in this order.</p>\n<ol>\n<li><b>List the shared state.</b> Which fields can two threads reach? Local variables and immutable objects need no protection.</li>\n<li><b>Name the invariants.</b> For example, \"the seat count never goes below zero\" or \"a transfer moves money between two accounts without losing any\".</li>\n<li><b>Pick the primitive.</b> A lock for a check-then-act on several fields. A condition variable or a thread-safe queue when threads must wait. An atomic variable for one counter.</li>\n<li><b>Shrink the critical section.</b> Compute outside the lock, and take it only to read or change shared state.</li>\n<li><b>Prevent deadlock.</b> One global lock order, or one lock per object with a documented order.</li>\n<li><b>Say what a failure does.</b> Use <code>with</code> blocks or try/finally so an exception still releases the lock.</li>\n</ol>\n<p>A good closing line: \"I would start with one coarse lock for correctness and measure before splitting it.\"</p>",
+  "followups": [
+   "When would you split one lock into several?",
+   "What happens if a thread dies while holding a lock?"
+  ],
+  "mistakes": [
+   "Locking everything with one big lock without saying so",
+   "Holding a lock during network calls"
+  ],
+  "sources": [
+   {
+    "label": "Hyring: low-level design interview questions",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-concurrency-03",
+  "q": "How would you design a thread-safe producer-consumer queue?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 3,
+  "short": "A bounded buffer: a deque plus a Condition. put waits while the buffer is full, get waits while it is empty, and each one notifies the other after changing the state. Wait in a while loop to re-check the condition after waking.",
+  "long": "<pre><code class=\"py\">class BoundedBuffer:\n    def __init__(self, capacity):\n        self._items = deque()\n        self._capacity = capacity\n        self._cond = threading.Condition()\n\n    def put(self, item):\n        with self._cond:\n            while len(self._items) == self._capacity:\n                self._cond.wait()\n            self._items.append(item)\n            self._cond.notify_all()\n\n    def get(self):\n        with self._cond:\n            while not self._items:\n                self._cond.wait()\n            item = self._items.popleft()\n            self._cond.notify_all()\n            return item</code></pre>\n<p>Points to make out loud: <code>wait()</code> releases the lock while it waits and takes it back before returning; <code>while</code> handles spurious and competing wake-ups; <code>notify_all</code> is safe, while <code>notify</code> needs care to wake the right side. In production Python, <code>queue.Queue(maxsize=n)</code> does the same job.</p>",
+  "followups": [
+   "Why notify_all instead of notify?",
+   "How would you add a timeout to get?",
+   "How would you shut the consumers down cleanly?"
+  ],
+  "mistakes": [
+   "Using if instead of while",
+   "Calling wait without holding the lock"
+  ],
+  "sources": [
+   {
+    "label": "Hyring: low-level design interview questions",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "lld-concurrency-04",
+  "q": "Why use ConcurrentHashMap instead of a HashMap in a multithreaded class?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "HashMap is not safe for concurrent writes, and wrapping every call in synchronized makes all threads queue behind one lock. ConcurrentHashMap is built for concurrent use: reads take no lock, and writes lock only the bucket they touch. Compound actions such as check-then-put still need putIfAbsent or compute.",
+  "long": "<p><b>The risk with HashMap.</b> Concurrent puts can corrupt its internal structure, lose entries, or make reads return stale data. Java does not guarantee any sane result.</p>\n<p><b>The naive fix.</b> <code>Collections.synchronizedMap</code> or <code>synchronized</code> on every method is safe, but every thread waits for one lock, so throughput drops as threads increase.</p>\n<p><b>What ConcurrentHashMap does.</b> From Java 8 on, reads are lock-free in the common case, and a write locks only the bucket it changes (with compare-and-set for empty buckets). Many threads can work on different keys at once.</p>\n<p><b>The catch.</b> <code>if (!map.containsKey(k)) map.put(k, v)</code> is still a race. Use <code>putIfAbsent</code>, <code>computeIfAbsent</code> or <code>merge</code>, which are atomic per key. The map also rejects null keys and values.</p>\n<p>Say this clearly: the map makes single operations safe, but the business rule that spans two operations is still your job.</p>",
+  "followups": [
+   "Why does ConcurrentHashMap reject nulls?",
+   "Is computeIfAbsent safe to call from several threads?"
+  ],
+  "mistakes": [
+   "Assuming ConcurrentHashMap makes check-then-put atomic",
+   "Using synchronized on a HashMap and calling it fine"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-concurrency-05",
+  "q": "Why is AtomicInteger used instead of an int with synchronized?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "AtomicInteger changes one value with a single compare-and-set (CAS) instruction, so it needs no lock. It is faster for one counter under light to moderate contention. A plain int with synchronized is needed as soon as several fields must change together.",
+  "long": "<p><b>The problem.</b> <code>count++</code> is read, add, write. A plain <code>int</code> gives no guarantee across threads, and <code>volatile</code> makes reads visible but does not make the increment atomic.</p>\n<p><b>Option 1: synchronized.</b> A lock around the increment is correct. Each thread waits for the lock.</p>\n<p><b>Option 2: AtomicInteger.</b> <code>incrementAndGet()</code> loops: read the current value, compute the new one, and use CAS to store it only if nobody changed it in between. If another thread won, it retries. No thread blocks.</p>\n<p><b>When to choose which.</b> One counter or flag: AtomicInteger. Two fields that must stay consistent (for example a count and a total), or a block of logic: a lock. Under very high contention, CAS retries waste CPU, and <code>LongAdder</code> spreads the counter over several cells.</p>\n<p>Python has no atomic integer in the standard library, so the same answer uses <code>threading.Lock</code>.</p>",
+  "followups": [
+   "What is compare-and-set?",
+   "When is LongAdder better than AtomicLong?"
+  ],
+  "mistakes": [
+   "Believing volatile makes ++ atomic",
+   "Using AtomicInteger for two values that must change together"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-concurrency-06",
+  "q": "What if two threads call this method at the same time?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 2,
+  "short": "Name the shared fields the method reads and writes, then say which lock protects them and what the method does when the check fails. Make the check and the change one locked step, and return the outcome so the caller can react, for example a seat already taken.",
+  "long": "<p>Walk the interviewer through the case, step by step.</p>\n<ol>\n<li><b>Identify the shared state.</b> For a seat booking: the seat's status and the owner.</li>\n<li><b>Show the race.</b> Both threads read \"free\", both book it, and one booking is lost or the seat is double-sold.</li>\n<li><b>Fix with one lock or one atomic step.</b> Lock the seat (or the show), check it is free, set it booked, release. A database alternative is an <code>UPDATE ... WHERE status = 'free'</code> and checking the affected row count.</li>\n<li><b>Return a result.</b> On failure, return \"already booked\" instead of raising a generic error, so the caller can show the user the right message.</li>\n<li><b>Consider the scale.</b> A lock per seat gives more parallelism than one lock per show.</li>\n</ol>",
+  "followups": [
+   "What if the lock holder is slow?",
+   "How does this change with two servers?"
+  ],
+  "mistakes": [
+   "Reading the status and writing it in two separate locked blocks",
+   "Not returning anything for the losing caller"
+  ],
+  "sources": [
+   {
+    "label": "PapersAdda: LLD interview questions 2026",
+    "url": "https://papersadda.com/article/low-level-design-interview-questions-2026/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-concurrency-07",
+  "q": "How would you design a lock-free queue?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 6,
+  "short": "A lock-free queue uses atomic compare-and-set on the head and tail pointers so that some thread always makes progress, without blocking. It is hard to get right (the ABA problem, memory reclamation), so in an interview state the trade-off and suggest a lock-based bounded queue unless the lock is a measured bottleneck.",
+  "long": "<p><b>What lock-free means.</b> If a thread is delayed, others still finish their operations. A lock-based queue does not have this property: a thread that sleeps inside the lock blocks everyone.</p>\n<p><b>The shape.</b> A Michael-Scott style queue keeps head and tail pointers. Enqueue creates a node and uses CAS to link it at the tail; dequeue uses CAS to move the head. Helper steps move a lagging tail forward.</p>\n<p><b>What makes it hard.</b> The ABA problem: a pointer can go A to B to A again between two reads, so a CAS succeeds when it should not. Reclaiming memory safely needs hazard pointers, epochs or a garbage collector. In Java, <code>ConcurrentLinkedQueue</code> is the ready-made answer.</p>\n<p><b>What to say.</b> \"For a 10-minute round I would use a bounded queue with a lock and a condition, which is correct and easy to test. Lock-free makes sense when profiling shows the lock is the bottleneck.\"</p>",
+  "followups": [
+   "What is the ABA problem?",
+   "Why is ConcurrentLinkedQueue not a bounded queue?"
+  ],
+  "mistakes": [
+   "Claiming lock-free is always faster",
+   "Ignoring memory reclamation"
+  ],
+  "sources": [
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-concurrency-08",
+  "q": "How would you design a high-contention counter?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 4,
+  "short": "Under heavy contention, one hot counter serialises every thread. Spread the count over several cells (striped counters, one per thread or per slot), update only your own cell, and sum them when someone reads. Reads become approximate or slower, writes scale.",
+  "long": "<p><b>Why one counter is slow.</b> Every increment needs the same lock or the same memory cell, so threads queue. Cache lines bounce between CPU cores.</p>\n<p><b>The fix: striping.</b> Keep an array of N cells. Each thread picks a cell (by hash of its id, or randomly) and increments it. <code>value()</code> sums all N cells.</p>\n<ul>\n<li><b>Trade-off:</b> the sum is not a snapshot if writes continue, so the result is approximate during writes.</li>\n<li><b>Java:</b> <code>LongAdder</code> does this for you, with cells added on demand under contention.</li>\n<li><b>Cost:</b> more memory, and a read is now O(N).</li>\n</ul>\n<p>Ask the interviewer whether the counter needs an exact value at each read (a rate limit, a balance) or a metric (page views). Exact counts that gate behaviour need a single authority; metrics can use striping.</p>",
+  "followups": [
+   "Why does padding each cell to a cache line help?",
+   "When is an exact counter required?"
+  ],
+  "mistakes": [
+   "Striping an exact counter that gates money or limits"
+  ],
+  "sources": [
+   {
+    "label": "Nishchal Nishant: LLD problems",
+    "url": "https://nishchalnishant.gitbook.io/system-design/lld-problems/problems",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-concurrency-09",
+  "q": "How would you benchmark a class under high concurrency?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Write a benchmark with many threads hitting the public API with a realistic mix of operations. Measure throughput and tail latency (p99), not just the average. Then check correctness with an invariant test: the total must match what the threads did.",
+  "long": "<p><b>Plan.</b></p>\n<ol>\n<li><b>Define the workload.</b> The ratio of reads to writes, the key distribution (uniform or hot keys), the thread count.</li>\n<li><b>Warm up,</b> then run for a fixed time. Discard the warm-up numbers.</li>\n<li><b>Measure throughput</b> (operations per second) and latency percentiles (p50 and p99). A lock that is fine on average can hurt p99.</li>\n<li><b>Check the invariant.</b> Each thread records what it did. At the end, the counts must match: no lost updates, no negative balances.</li>\n<li><b>Vary the thread count</b> (1, 2, 4, 8, 16). A class that gets slower as threads grow has contention.</li>\n</ol>\n<p>In Python, remember the GIL: CPU-bound code does not scale across threads on the default build, so run I/O-bound and free-threaded (3.13t) benchmarks separately, and say which one you ran.</p>",
+  "followups": [
+   "How do you avoid the benchmark itself becoming the bottleneck?",
+   "Why is p99 more useful than the average here?"
+  ],
+  "mistakes": [
+   "Measuring only throughput and skipping the correctness check"
+  ],
+  "sources": [
+   {
+    "label": "dev.to devcorner: rate limiter LLD design",
+    "url": "https://dev.to/devcorner/rate-limiter-lld-design-1320",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "lld-concurrency-10",
+  "q": "Two opposite transfers on the same two accounts can deadlock. How do you prevent it?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Each thread takes its own source lock and then waits for the destination lock, which the other thread holds. Fix it by always taking the two locks in one global order (for example by account id), so the cycle cannot form.",
+  "long": "<p><b>The bug.</b> Thread 1 runs transfer(A, B) and locks A. Thread 2 runs transfer(B, A) and locks B. Thread 1 now waits for B, thread 2 waits for A. Both wait forever.</p>\n<p><b>How to see it.</b> The program hangs at 100% idle CPU. A thread dump (<code>jstack</code> in Java, <code>faulthandler</code> or <code>py-spy</code> in Python) shows each thread blocked on a lock.</p>\n<p><b>The fix.</b> Sort the two accounts by a stable key and lock them in that order. Handle the case where both are the same object before locking, because locking one lock twice deadlocks a non-reentrant lock.</p>\n<p><b>Alternatives.</b> A single lock for all transfers (simple, but serial); a try-lock with back-off (more code, can livelock); or a ledger with compare-and-set on balances.</p>",
+  "followups": [
+   "What if there are three accounts in one transaction?",
+   "What is a livelock?"
+  ],
+  "mistakes": [
+   "Locking in the order source then destination",
+   "Forgetting the same-account case"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "lld-concurrency-11",
+  "q": "What should never happen while holding a lock?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Never do slow or unpredictable work under a lock: network calls, database queries, disk writes, sleeps, or callbacks into code you do not control. Those can take seconds, and a callback can re-enter the lock and deadlock. Do the slow work outside, then lock only to change shared state.",
+  "long": "<p><b>Why it matters.</b> A lock held during a 100 ms call lets 10 callers per second through, however many threads you run. A callback that calls back into the same object can deadlock, because the lock is not reentrant.</p>\n<p><b>The pattern.</b></p>\n<ol>\n<li>Read what you need under the lock, copy it, release.</li>\n<li>Do the slow work with the copy, outside the lock.</li>\n<li>Lock again to apply the result, and re-check that the state still allows it.</li>\n</ol>\n<p>The re-check matters: the world can change while you were outside the lock. If the result is no longer valid, retry or report the conflict.</p>",
+  "followups": [
+   "How do you re-check state after the slow call?",
+   "Why is a callback under a lock dangerous?"
+  ],
+  "mistakes": [
+   "Calling a remote service inside a synchronized block"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

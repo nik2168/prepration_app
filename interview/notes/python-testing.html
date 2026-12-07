@@ -1,0 +1,283 @@
+<p class="key">Interviewers check three things: that your code has type hints a checker can use and that you run that checker, that you can write focused pytest tests with fixtures, parametrize and mocks, and that you know what to mock and what to test for real (a database, a real HTTP call, a real clock). Expect a question on fixtures or mocks, then "how would you test this function that calls a payment API?"</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a kitchen before it serves guests. The cook tastes each dish alone (a unit test), then checks the whole thali together (an integration test), and a food inspector samples a real meal (an end-to-end test). Type hints are the labels on the jars: a checker reads them before anyone cooks, so a mix-up of sugar and salt is caught early. Tests are the same idea: small, fast, many at the bottom, few at the top.</div>
+<div class="def"><b>Definition</b> Type hints are annotations (PEP 484) that describe the types of values; a static checker such as mypy verifies them without running the code. Testing in Python usually means pytest: functions named <code>test_*</code>, plain <code>assert</code> statements, fixtures for setup and teardown, and parametrize for many inputs.</div>
+<ul>
+<li><b>Hints are not enforced at runtime.</b> Python ignores them; mypy or pyright checks them before you run anything.</li>
+<li><b>pytest is the default runner.</b> It also runs the standard unittest tests you already have.</li>
+<li><b>Fixtures give each test fresh setup</b> and clean teardown; parametrize runs one test body over many inputs.</li>
+<li><b>Mock the boundary, not the logic.</b> Replace the network, the clock and the payment gateway; keep the function under test real.</li>
+<li><b>Coverage shows what ran, not what is right.</b> A line can run in a test and still be checked by no assert.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Type hints</h3><p>Annotate parameters and returns: <code>def total(cart: Cart, rate: float = 0.18) -&gt; int</code>. Use <b>X | None</b> for optional values (Python 3.10 and later) and <b>list[int]</b> for generics.</p></div>
+<div><h3>Fixture</h3><p>A function marked <b>@pytest.fixture</b> that builds a resource. A test asks for it by parameter name. A fixture with yield runs code after the test (teardown). The default scope is per test.</p></div>
+<div><h3>Parametrize</h3><p><b>@pytest.mark.parametrize</b> runs one test body over a table of inputs. Each row becomes its own test, so one failure names its row.</p></div>
+<div><h3>Mock</h3><p>A stand-in object that records calls and returns set values. <b>unittest.mock.patch</b> swaps a name for the duration of a test; <b>AsyncMock</b> does the same for coroutines.</p></div>
+<div><h3>Coverage</h3><p>The share of lines or branches that ran during tests. Measured with coverage.py or pytest-cov. Use it to find untested code, not as a goal in itself.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+Unit tests = pure functions, fake dependencies, milliseconds
+Integration tests = real database, local HTTP, under a second each
+End-to-end tests = whole app, real browser or API, slow
+@arrows
+@hi Unit tests
+</pre><figcaption>Figure. The test pyramid: most checks are fast and narrow, and a few check the whole path.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Write the code with hints.</b> Every public function gets parameter and return types. Use dataclasses or TypedDict for structured data.</li>
+<li><b>Run the checker.</b> <code>mypy --strict</code> reads the hints and reports mismatches, missing returns and Optional values used without a check.</li>
+<li><b>pytest collects tests.</b> It finds files named test_*.py (or *_test.py) and functions named test_*, then imports them.</li>
+<li><b>Fixtures are built.</b> For each test, pytest builds the fixtures it asks for, in dependency order, honouring each fixture's scope.</li>
+<li><b>The test body runs.</b> Plain assert statements. pytest rewrites them so a failure shows both values.</li>
+<li><b>Teardown runs.</b> Code after yield in fixtures runs, then the next test starts with fresh state.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: pytest, Fixture, Test, Code under test
+pytest -> Fixture: build (scope: function)
+Fixture --> pytest: resource
+pytest -> Test: call with resource
+Test -> Code under test: total_paise(cart)
+Code under test --> Test: 11800
+Test --> pytest: assert passes
+pytest -> Fixture: teardown (code after yield)
+</pre><figcaption>Figure. Setup and teardown wrap each test, so tests do not share state by accident.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A pricing function with a type hint and a coupon rule. Amounts are in paise (1 rupee = 100 paise), so integer maths avoids rounding surprises until the final tax step.</p>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Cart:
+    subtotal_paise: int
+    coupon: str | None = None
+
+def total_paise(cart: Cart, gst_rate: float = 0.18) -&gt; int:
+    if cart.subtotal_paise &lt; 0:
+        raise ValueError("negative subtotal")
+    discount = 0
+    if cart.coupon == "DIWALI10":
+        discount = cart.subtotal_paise // 10
+    taxable = cart.subtotal_paise - discount
+    return taxable + round(taxable * gst_rate)</code></pre>
+<p>The tests: one parametrized test for the table, one for the error.</p>
+<pre><code class="py">import pytest
+from pricing import Cart, total_paise
+
+@pytest.mark.parametrize(
+    ("subtotal", "coupon", "expected"),
+    [
+        (10_000, None, 11_800),
+        (10_000, "DIWALI10", 10_620),
+        (999, None, 1_179),
+        (999, "DIWALI10", 1_062),
+    ],
+)
+def test_total_with_and_without_coupon(subtotal, coupon, expected):
+    assert total_paise(Cart(subtotal, coupon)) == expected
+
+def test_negative_subtotal_is_rejected():
+    with pytest.raises(ValueError, match="negative"):
+        total_paise(Cart(-1))</code></pre>
+<p><b>Output</b></p>
+<pre>$ pytest -q
+.....                                                  [100%]
+5 passed in 0.02s</pre>
+
+<p>Mocking a payment gateway. The function depends on a Protocol, so the test passes a fake that records calls. For async code, <b>AsyncMock</b> records awaits.</p>
+<pre><code class="py">from typing import Protocol
+
+class Gateway(Protocol):
+    async def charge(self, amount_paise: int) -&gt; str: ...
+
+async def pay(gw: Gateway, amount_paise: int) -&gt; str:
+    if amount_paise &lt;= 0:
+        raise ValueError("amount must be positive")
+    return await gw.charge(amount_paise)</code></pre>
+<pre><code class="py">import pytest
+from unittest.mock import AsyncMock
+from checkout import pay
+
+@pytest.mark.asyncio          # from pytest-asyncio; or set asyncio_mode = "auto"
+async def test_pay_calls_gateway_once():
+    gw = AsyncMock()
+    gw.charge.return_value = "txn_123"
+    assert await pay(gw, 5_000) == "txn_123"
+    gw.charge.assert_awaited_once_with(5_000)
+
+@pytest.mark.asyncio
+async def test_zero_amount_never_reaches_gateway():
+    gw = AsyncMock()
+    with pytest.raises(ValueError):
+        await pay(gw, 0)
+    gw.charge.assert_not_awaited()</code></pre>
+
+<p>A fixture that is fresh for every test, with teardown.</p>
+<pre><code class="py">import pytest
+
+@pytest.fixture
+def cart_store():
+    store: dict[str, int] = {}     # new for each test
+    yield store                    # the test runs here
+    store.clear()                  # teardown after the test
+
+def test_add_item(cart_store):
+    cart_store["chai"] = 1500
+    assert cart_store == {"chai": 1500}</code></pre>
+
+<p>Commands people type:</p>
+<pre><code class="sh">pytest -q                      # quiet output
+pytest -k coupon               # tests whose names match
+pytest -m "not slow"           # tests without the slow marker
+pytest -x --lf                 # stop at first failure; rerun last failures
+pytest -vv tests/test_pricing.py::test_negative_subtotal_is_rejected
+
+mypy --strict pricing.py       # check the hints
+# Success: no issues found in 1 source file
+
+coverage run -m pytest && coverage report -m --branch</code></pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Developer: Editor, Local tests
+tier CI: Lint, mypy, pytest, coverage gate
+tier Test services: Postgres container, Fake gateway
+tier App: Service under test
+Editor -> Local tests: pytest on save
+Local tests -> Postgres container: integration tests
+CI -> Postgres container: run suite
+CI -> Fake gateway: payment contract tests
+Local tests -> App: call functions
+</pre><figcaption>Figure. Fast unit tests run on every save; CI adds the slower integration tests against a real Postgres in a container.</figcaption></figure>
+
+<p><b>How it scales.</b> Split tests into a unit folder and an integration folder, and run the unit folder on every save. Run tests in parallel with pytest-xdist when the suite grows. Keep integration tests independent, so each one creates its own data.</p>
+<p><b>How it fails.</b></p>
+<ul>
+<li>Flaky tests: they depend on time, random values, the order they run in, or a shared database row. Freeze the clock, seed random values, and isolate data.</li>
+<li>A green suite that tests nothing: mocks replace the very code that was meant to be tested.</li>
+<li>Slow CI: the suite runs every integration test on every commit. Mark slow tests and run them on a schedule or before a merge.</li>
+</ul>
+<p><b>How you monitor it.</b> Track the suite's duration, the number of flaky reruns, the coverage of changed lines (not the total), and the failure rate per test file. A test that fails once in twenty runs is still a bug: track it, fix it or mark it, and do not rerun until it passes.</p>
+
+<p class="eq"><span>a unit test</span> = milliseconds, no I/O</p>
+<p class="eq"><span>an integration test</span> = a real database or socket, under a second each</p>
+<p><span class="fx">Mock the boundary, not the logic: the network, the clock and third-party services.</span></p>
+
+<h2>Design it</h2>
+<p>Organise tests to mirror the code. Shared fixtures go in conftest.py. The code under test depends on a Protocol, so a fake can stand in for the real gateway without patching.</p>
+<figure class="dg" data-type="tree"><pre>
+project
+  pricing.py
+  checkout.py
+  tests
+    conftest.py
+    unit
+      test_pricing.py
+      test_checkout.py
+    integration
+      test_orders_db.py
+</pre><figcaption>Figure. conftest.py holds the shared fixtures (database, clock, fake gateway); unit tests import code directly, and integration tests use a real database.</figcaption></figure>
+<pre><code class="py">class FakeGateway:
+    """Records charges; behaves like the real Gateway protocol."""
+    def __init__(self, reply: str = "txn_ok") -&gt; None:
+        self.calls: list[int] = []
+        self.reply = reply
+
+    async def charge(self, amount_paise: int) -&gt; str:
+        self.calls.append(amount_paise)
+        return self.reply
+
+# in conftest.py
+import pytest
+
+@pytest.fixture
+def gateway() -&gt; FakeGateway:
+    return FakeGateway()</code></pre>
+
+<h3>Going deeper</h3>
+<p><b>Built-in fixtures.</b> pytest ships fixtures you should know. tmp_path gives a fresh temporary directory per test, monkeypatch changes an attribute, environment variable or dictionary key and undoes the change after the test, and capsys captures printed output. monkeypatch is often simpler than unittest.mock for plain values.</p>
+<pre><code class="py">import pathlib
+
+def save_report(path: pathlib.Path, text: str) -&gt; None:
+    path.write_text(text, encoding="utf-8")
+
+def test_save_report(tmp_path):
+    target = tmp_path / "report.txt"
+    save_report(target, "ok")
+    assert target.read_text(encoding="utf-8") == "ok"
+
+def test_reads_setting(monkeypatch):
+    monkeypatch.setenv("GST_RATE", "0.12")
+    import os
+    assert float(os.environ["GST_RATE"]) == 0.12</code></pre>
+<p><b>A starter config.</b> Put pytest settings in pyproject.toml or pytest.ini. This one makes unknown markers fail, shows a short summary of skips and xfails, and runs async tests without a decorator:</p>
+<pre>[pytest]
+addopts = --strict-markers -ra
+markers =
+    slow: takes more than a second
+    integration: needs a real database
+asyncio_mode = auto
+testpaths = tests</pre>
+<p><b>Frameworks.</b> The same ideas carry over. FastAPI tests use TestClient and dependency overrides, and Django tests use the test client and a test database that pytest-django sets up. Learn the framework's own test client before writing custom helpers.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Test type</th><th>Speed</th><th>What it catches</th></tr></thead>
+<tbody>
+<tr><td>Unit (pure code, fakes)</td><td>Milliseconds</td><td>Logic errors, edge cases</td></tr>
+<tr><td>Integration (real DB, real HTTP locally)</td><td>Under a second each</td><td>SQL, mapping, config, transactions</td></tr>
+<tr><td>End-to-end (whole app)</td><td>Seconds to minutes</td><td>Wiring and user flows, few and fragile</td></tr>
+</tbody>
+</table>
+<p>To pick, test each rule at the lowest level that can fail for that reason. A coupon rule belongs in a unit test. A query that depends on a Postgres index belongs in an integration test against Postgres, because SQLite can behave differently. Keep end-to-end tests for the few flows that matter most.</p>
+<p><b>Property-based testing.</b> Libraries such as Hypothesis generate many inputs and shrink a failing one to the smallest example. It suits pure functions with clear invariants (the total is never negative, and a discount never exceeds the subtotal). It is not a replacement for specific examples that document real cases.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: patching where it is defined.</b> If checkout.py does from gateway import charge, patching gateway.charge does nothing for checkout. Fix: patch the name where it is used, such as checkout.charge.</div>
+<div class="trap"><b>Pitfall: asserting on mocks, not behaviour.</b> A test that only checks a mock was called passes even if the function returns the wrong total. Fix: assert on the result and on the side effects that matter.</div>
+<div class="trap"><b>Pitfall: a fixture with a wider scope than it should have.</b> A module-scoped list fixture lets one test change the data for the next. Fix: keep fixtures at function scope unless the setup is expensive, and reset what they hold.</div>
+<div class="trap"><b>Pitfall: testing the clock.</b> datetime.now() in code makes tests fail at midnight or on a different day. Fix: inject the clock as a parameter or freeze it with a library such as time-machine.</div>
+<div class="trap"><b>Pitfall: an async test that never runs.</b> A coroutine test without the async plugin is not awaited, so it can look like it passed. Fix: configure pytest-asyncio and check the count of passed tests.</div>
+<div class="ex"><b>Prepare</b> Which tests did you write in your Python projects (VoiceLens, PGRS or the toolkits monorepo)? Name one fixture you wrote, one thing you mocked, and one thing you chose not to mock, and say why.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Type hints are checked by mypy or pyright, not at runtime. Run the checker in CI.</li>
+<li>pytest finds test_* functions; plain assert gives good failure messages.</li>
+<li>Fixtures build and tear down state per test; a yield fixture runs teardown after the test.</li>
+<li><b>parametrize</b> turns a table of inputs into one test per row.</li>
+<li>Mock the boundary (network, clock, third-party); keep the logic real.</li>
+<li>AsyncMock and pytest-asyncio test coroutines; make sure the test actually awaits.</li>
+<li>Coverage shows what ran. Pair it with assertions that check results.</li>
+<li>Test each rule at the lowest level that can fail, and keep integration tests on the real database engine.</li>
+</ul></div>
+<details class="quiz"><summary>How do you use the unittest module in Python?</summary><p>Subclass unittest.TestCase, write methods named test_*, and use assertions such as assertEqual and assertRaises. Run them with python -m unittest, or with pytest, which runs unittest classes too.</p></details>
+<details class="quiz"><summary>How do you mock objects in Python tests?</summary><p>Use unittest.mock.patch to replace a name in the module where it is used, for the duration of the test, or pass a MagicMock or AsyncMock. Set return_value or side_effect, then assert on the calls that matter.</p></details>
+<details class="quiz"><summary>How do you run a subset of tests with pytest?</summary><p>Pass a file or node id (pytest tests/test_pricing.py::test_x), filter by name with -k "expression", filter by marker with -m, or rerun only failures with --lf.</p></details>
+<details class="quiz"><summary>What are fixtures in pytest, and how do you use them?</summary><p>Functions decorated with @pytest.fixture that build a resource. A test requests one by naming it as a parameter. A fixture with yield runs code after the test, and its scope (function, module, session) sets how often it is built.</p></details>
+<details class="quiz"><summary>How do you parameterize tests in pytest?</summary><p>Use @pytest.mark.parametrize with the argument names and a list of tuples. pytest creates one test per row, and a failure names the row that failed.</p></details>
+<details class="quiz"><summary>How do you test asynchronous code in Python?</summary><p>Write the test as async def and mark it with pytest-asyncio (or set asyncio_mode to auto). Use AsyncMock for awaited dependencies, and assert with assert_awaited_once_with or assert_not_awaited.</p></details>
+<details class="quiz"><summary>How do you use pytest markers?</summary><p>Attach them with @pytest.mark.name, such as slow or integration. Register custom names in pytest.ini so typos are caught. Select with -m, for example -m "not slow", or skip and xfail tests with the built-in markers.</p></details>
+<details class="quiz"><summary>How do you test database interactions in Python?</summary><p>Run them against the same engine as production, usually Postgres in a container. Wrap each test in a transaction that rolls back, or truncate tables between tests, and create data inside the test so it does not depend on other tests.</p></details>
+<details class="quiz"><summary>What is code coverage, and how do you measure it?</summary><p>The share of lines or branches executed by tests. Measure with coverage.py: coverage run -m pytest, then coverage report -m --branch. High coverage does not prove the assertions are right.</p></details>
+<details class="quiz"><summary>What is property-based testing?</summary><p>Writing properties that must hold for all inputs, then letting a library such as Hypothesis generate many inputs and shrink a failing case to a minimal example. It complements, but does not replace, specific example tests.</p></details>
+<details class="quiz"><summary>What are common pitfalls in writing tests?</summary><p>Tests that depend on time or order, mocks that replace the logic under test, assertions that only check calls, slow integration tests run everywhere, and fixtures that leak state. Fix each with isolation, real logic, behavioural asserts and the right test level.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://peps.python.org/pep-0484/">PEP 484: Type Hints</a>, Python Enhancement Proposals</li>
+<li><a href="https://docs.python.org/3/library/typing.html">typing: Support for type hints</a>, Python documentation</li>
+<li><a href="https://mypy.readthedocs.io/en/stable/">mypy documentation</a>, mypy project</li>
+<li><a href="https://docs.pytest.org/en/stable/">pytest documentation</a>, pytest project</li>
+<li><a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">How to use fixtures</a>, pytest documentation</li>
+<li><a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">How to parametrize tests</a>, pytest documentation</li>
+<li><a href="https://docs.pytest.org/en/stable/how-to/mark.html">How to mark test functions</a>, pytest documentation</li>
+<li><a href="https://docs.python.org/3/library/unittest.mock.html">unittest.mock, including AsyncMock and patch</a>, Python documentation</li>
+<li><a href="https://pytest-asyncio.readthedocs.io/">pytest-asyncio documentation</a>, pytest-asyncio project</li>
+<li><a href="https://coverage.readthedocs.io/">Coverage.py documentation</a>, coverage project</li>
+<li><a href="https://hypothesis.readthedocs.io/">Hypothesis documentation</a>, Hypothesis project</li>
+</ul>

@@ -1,0 +1,199 @@
+<p class="key">Interviewers check that you can explain why analytics queries need a different engine: columnar storage that reads only the columns asked for, compression and vectorised execution, and batch-friendly writes. They also check that you know the trade-off (fast scans, slow single-row updates) and how data gets from the transactional database into the analytics store. Expect "why is ClickHouse faster than PostgreSQL for this dashboard?" and "how would you move data from OLTP to OLAP?"</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a transaction ledger versus a school's marks sheet. A bank's ledger is written one line at a time and read one account at a time (OLTP). A marks sheet is read by subject: "average maths marks for all students". If the sheet is stored by column (all maths marks together) you read only the maths column, not every student's full record. That is the idea behind OLAP engines such as ClickHouse.</div>
+<div class="def"><b>Definition</b> <b>OLAP</b> (online analytical processing) is the workload of large read-mostly queries that scan many rows and aggregate a few columns: sums, counts, averages, group-bys over time. <b>OLTP</b> (online transaction processing) is the workload of many small reads and writes of individual rows. A <b>columnar</b> database stores each column contiguously, which suits OLAP.</div>
+<ul>
+<li><b>OLTP:</b> short transactions, point lookups by primary key, many concurrent writers, row-oriented storage (PostgreSQL, MySQL).</li>
+<li><b>OLAP:</b> scans of millions to billions of rows, aggregates over a few columns, batch or streaming loads, column-oriented storage (ClickHouse, BigQuery, Snowflake, Redshift, Druid, Pinot).</li>
+<li><b>Why columns help:</b> a query that needs 3 of 50 columns reads about 6% of the raw data, and values in one column compress well because they are alike.</li>
+<li><b>The cost:</b> updating or inserting one row is expensive; the engine is built for batches of rows.</li>
+<li><b>The pattern:</b> keep OLTP in the transactional database, copy the data to the OLAP store continuously or in batches, and query the copy for dashboards.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Column storage</h3><p>Each column is stored as its own file or block, in the same row order. A query reads only the columns it names, so the cost follows the query's width, not the table's width. This is the main reason OLAP scans are fast.</p></div>
+<div><h3>Compression</h3><p>Values in one column are similar (dates in a range, a few country codes), so they compress far better than mixed rows. Engines use run-length encoding and dictionary encoding; ClickHouse's <code>LowCardinality</code> type is a dictionary for columns with few distinct values.</p></div>
+<div><h3>Vectorised execution</h3><p>The engine processes blocks of values at a time in tight loops, not one row at a time through a generic interpreter. This keeps the CPU caches busy and lets it use SIMD instructions.</p></div>
+<div><h3>Sparse indexes and pruning</h3><p>ClickHouse keeps the data sorted by a key and stores one index mark per block of rows (8,192 rows by default). A query with a filter on the sort key skips whole blocks. Partitioning by month or day lets it skip whole partitions.</p></div>
+<div><h3>Batch writes</h3><p>Each insert creates a sorted part on disk, and background merges combine parts. Many tiny inserts create many small parts and slow everything down, so loads are batched: thousands of rows per insert, not one row at a time.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Row store: all 50 columns of each row read together
+Column store: only the 3 columns named in the query are read
+Column store -> Compression: alike values pack tight
+Compression -> Vectorised scan: blocks of values
+Vectorised scan -> Aggregate: sum, count, group by
+@hi Column store
+</pre><figcaption>Figure. A column store reads fewer bytes, and the bytes it reads compress well and process in blocks.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Model for analytics.</b> Use a star schema: a fact table of events (one row per order line, page view or call), surrounded by dimension tables (customer, product, date, district). Analytics stores often keep the dimensions denormalised into the fact table, because joins across huge tables are the expensive part.</li>
+<li><b>Choose the sort key.</b> In ClickHouse the <code>ORDER BY</code> of a MergeTree table is the sort and the sparse index. Put the most common filter first (for example date and then tenant or region).</li>
+<li><b>Load in batches.</b> Read changes from the transactional database (change data capture, or a periodic batch extract), buffer them, and insert thousands of rows at a time.</li>
+<li><b>Query with pruning.</b> A query with a filter on the leading sort key reads only the matching blocks. Check with EXPLAIN that the index is used.</li>
+<li><b>Pre-aggregate the heavy dashboards.</b> A materialised view can maintain running totals as rows arrive, so the dashboard reads a small summary table.</li>
+<li><b>Monitor merges and parts.</b> Watch the number of parts per partition, merge lag and query p95. Too many parts means inserts are too small.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>A ClickHouse table for events, sorted by country and time, and a dashboard query that reads three columns.</p>
+<pre><code class="sql">CREATE TABLE events (
+  ts       DateTime,
+  user_id  UInt64,
+  country  LowCardinality(String),
+  amount   Float64
+)
+ENGINE = MergeTree
+PARTITION BY toYYYYMM(ts)
+ORDER BY (country, ts);
+
+-- top countries by revenue in the last 7 days
+SELECT country, count() AS orders, sum(amount) AS revenue
+FROM events
+WHERE ts &gt;= now() - INTERVAL 7 DAY
+GROUP BY country
+ORDER BY revenue DESC
+LIMIT 5;
+</code></pre>
+<p>Only <code>country</code>, <code>ts</code> and <code>amount</code> are read from disk; <code>user_id</code> is not touched. A filter on <code>country</code> would also skip blocks thanks to the sort key.</p>
+
+<p>Now a small embedded columnar engine you can run from Python. DuckDB is in-process and columnar, so it is a good way to try the query shape without a server.</p>
+<pre><code class="py">import duckdb  # pip install duckdb
+
+con = duckdb.connect()
+con.execute("""
+    CREATE TABLE sales AS
+    SELECT country, CAST(amount AS DOUBLE) AS amount
+    FROM (VALUES ('IN', 250.0), ('US', 90.0), ('IN', 410.0)) t(country, amount)
+""")
+print(con.execute(
+    "SELECT country, SUM(amount) FROM sales GROUP BY country ORDER BY country"
+).fetchall())
+</code></pre>
+<pre><code class="txt">[('IN', 660.0), ('US', 90.0)]
+</code></pre>
+
+<p>Batch loading in Python, using the ClickHouse client. The loader buffers rows and sends them in large inserts.</p>
+<pre><code class="py">import clickhouse_connect  # pip install clickhouse-connect
+
+client = clickhouse_connect.get_client(host="localhost")
+columns = ["ts", "user_id", "country", "amount"]
+buffer = []
+
+def add_event(row: tuple) -> None:
+    buffer.append(row)
+    if len(buffer) &gt;= 10_000:
+        flush()
+
+def flush() -> None:
+    if buffer:
+        client.insert("events", buffer, column_names=columns)
+        buffer.clear()
+</code></pre>
+
+<h2>In a real system</h2>
+<p>The OLAP store sits beside the transactional system, never in its request path. Data flows from the OLTP database through change data capture (a tool that reads the database's change log, such as Debezium on PostgreSQL) into a stream such as Kafka, then into the analytics table. Dashboards read the analytics store. The lag between an order and its appearance on a dashboard is a number you should know and state.</p>
+<p><b>Scaling.</b> Scale out with shards and replicas. Partition by time so old data can be dropped or moved cheaply. Keep the fact table wide and denormalised; joins between two huge tables are where analytics stores hurt most.</p>
+<p><b>Failure.</b> A failed batch insert must be retried without duplicates, so make inserts idempotent (a deduplication key, or ReplacingMergeTree, which deduplicates rows with the same sort key during merges, eventually). Late-arriving events need a re-processing window.</p>
+<p><b>Monitoring.</b> Track insert rate and batch size, the number of parts, merge backlog, replication lag, query p95 per dashboard and the freshness lag from source to dashboard.</p>
+<div class="mine"><b>From my projects: PGRS</b> The PGRS stack lists ClickHouse next to PostgreSQL, and the team built analytics dashboards over a 14M+ record dataset that keeps updating. The dashboards on that data had 90s responses before the fix and 4s after. <b>Prepare</b> Which queries ran in ClickHouse and which in PostgreSQL, how the data got from one to the other, how batches were sized, and what freshness the officers saw. Those details are not in my notes, so have them ready. <a data-proj="pgrs">Read the project</a></div>
+<table>
+<thead><tr><th>Number</th><th>Value to remember</th></tr></thead>
+<tbody>
+<tr><td>ClickHouse index granularity</td><td>8,192 rows per mark (default)</td></tr>
+<tr><td>Columns read for a 3-of-50 query</td><td>about 6% of the raw data</td></tr>
+<tr><td>Insert batch size</td><td>thousands of rows per insert, not one</td></tr>
+<tr><td>OLAP query latency target</td><td>seconds or less for dashboards, not milliseconds</td></tr>
+</tbody>
+</table>
+
+<h3>Going deeper: parts, merges and deduplication</h3>
+<p>A MergeTree table writes each insert as a new part: a set of files already sorted by the sort key. Background merges combine small parts into bigger ones, keeping the number of parts low so that reads open few files. The merge work is what makes many tiny inserts expensive, and it is why loaders buffer rows for seconds or thousands of rows before inserting.</p>
+<p>Deduplication is not instant. A ReplacingMergeTree keeps only the latest row for each sort key, but only once the merge has run, so a query can still see duplicates until then. For exact counts, use <code>FINAL</code> (with its cost) or deduplicate in the query design. State this when a retry or a replayed stream is part of the question.</p>
+<p>Updates work differently. An <code>ALTER TABLE ... UPDATE</code> is a mutation that rewrites the affected parts in the background. It is correct but heavy. Event tables that never change are the happy path; a table full of updates is a sign the data belongs in an OLTP store or in an event log with a current-state view.</p>
+<h3>Going deeper: star schema and denormalisation</h3>
+<p>A star schema has one fact table at the grain of one event (one order line, one call, one page view), with foreign keys to small dimension tables: customer, product, date, district. Analysts slice the facts by any dimension with a join, which is cheap when the dimension is small.</p>
+<p>In a column store, a common choice is to copy the few dimension attributes that every dashboard needs (country name, product category) into the fact table. The table is wider, but compression keeps the cost low, and the dashboard avoids a join between two large tables. Keep the copies in the loader, not in application code, so they stay consistent.</p>
+
+<h2>Design it</h2>
+<p>The LLD view is a star schema plus a loader that hides the batching. Dashboards query the fact table; the loader owns the writes.</p>
+<figure class="dg" data-type="class"><pre>
+class FactEvents
+  + ts: DateTime
+  + user_id: UInt64
+  + country: String
+  + amount: Float64
+class DimCountry
+  + code: String
+  + name: String
+class BatchLoader
+  - buffer: Row[]
+  - batch_size: int
+  + add(row: Row)
+  + flush()
+class MaterialisedDaily
+  + day: Date
+  + country: String
+  + revenue: Float64
+BatchLoader ..> FactEvents : inserts
+FactEvents o-- DimCountry : country
+MaterialisedDaily ..> FactEvents : aggregates
+</pre><figcaption>Figure. Writes go through a batch loader; dashboards read the fact table or a daily summary.</figcaption></figure>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Engine</th><th>Choose when</th><th>Costs and limits</th></tr></thead>
+<tbody>
+<tr><td>PostgreSQL (row store)</td><td>Transactions and modest reporting on the same data</td><td>Slows as the reporting data grows; scans read full rows</td></tr>
+<tr><td>ClickHouse</td><td>Very fast aggregations over huge, append-heavy tables</td><td>Batch-oriented writes; updates and deletes are heavy; you run it</td></tr>
+<tr><td>Warehouse (BigQuery, Snowflake, Redshift)</td><td>Managed analytics over many sources, SQL-first teams</td><td>Per-query or per-compute cost; latency for interactive dashboards varies</td></tr>
+<tr><td>Real-time OLAP (Druid, Pinot)</td><td>Low-latency dashboards over streaming data</td><td>More moving parts; tuning and operations expertise needed</td></tr>
+<tr><td>DuckDB (embedded)</td><td>Local analysis, notebooks, single-machine workloads</td><td>Not a shared server; scale is one machine</td></tr>
+</tbody>
+</table>
+<p>Why not run the business on the analytics engine? Because the application needs a row back in milliseconds after it writes, a transaction that rolls back as a unit, and unique constraints that reject a duplicate order. Column stores do not give those guarantees in the same way, and they read whole blocks for a single-row lookup. The split is deliberate: each engine is good at one workload and bad at the other.</p>
+<p>Pick by three questions: how fresh the data must be, how large the scans are, and who runs the system. A small team with moderate data can often run a few dashboards on PostgreSQL with a materialised view. Large scans with many users and fresh data point to ClickHouse or a managed warehouse. Say that you would measure before moving, because the move itself has a cost.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: single-row inserts</b> Each insert creates a part, and merges fall behind. <b>Fix:</b> batch the writes, and use async inserts or a buffer table when the source sends small events.</div>
+<div class="trap"><b>Pitfall: a sort key that does not match the filter</b> The query scans every block. <b>Fix:</b> put the most common filter first in the sort key, and check with EXPLAIN that the index is used.</div>
+<div class="trap"><b>Pitfall: frequent updates to the fact table</b> Mutations rewrite data and are slow. <b>Fix:</b> model changes as new rows (an event log), and aggregate with a collapsing or replacing engine or in a summary table.</div>
+<div class="trap"><b>Pitfall: joining two huge tables</b> A join of two billion-row tables is the slow path. <b>Fix:</b> denormalise the dimensions you always need, or join against a small dimension table.</div>
+<div class="trap"><b>Pitfall: duplicates after a retry</b> A batch that failed halfway and was retried is counted twice. <b>Fix:</b> give each event a unique key and use a deduplicating engine, or track the offsets you have loaded.</div>
+<div class="mine"><b>From my projects: PGRS</b> The dashboards aggregate a large, constantly updating dataset. The sources credit the speed-up to database indexing and to API, LLM-response and frontend caching. <b>Say it this way:</b> "I looked at which dashboard queries were slow, indexed and cached them, and I can explain where the analytics data comes from and how fresh it is." <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>OLTP is many small row operations; OLAP is large scans and aggregates over a few columns.</li>
+<li>Columnar storage reads only the columns a query names and compresses similar values well.</li>
+<li>Vectorised execution processes blocks of values, keeping the CPU busy.</li>
+<li>ClickHouse uses a sorted MergeTree with a sparse index; the sort key decides what can be skipped.</li>
+<li>Insert in large batches; many tiny inserts create small parts and slow merges.</li>
+<li>Updates and deletes are expensive in column stores; model changes as new rows.</li>
+<li>Get data from OLTP through change data capture or batch extracts, and state the freshness lag.</li>
+<li>Materialised views pre-aggregate heavy dashboards; partitioning by time keeps retention cheap.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between OLTP and OLAP?</summary><p>OLTP runs many short transactions that read or write individual rows by key. OLAP runs fewer, large queries that scan many rows and aggregate a few columns, usually over batch-loaded data.</p></details>
+<details class="quiz"><summary>Why does a columnar store make analytics queries faster?</summary><p>It reads only the columns a query names, and values in one column compress well and are processed in blocks. A query on 3 of 50 columns reads a small fraction of the data.</p></details>
+<details class="quiz"><summary>What is vectorised execution?</summary><p>The engine processes blocks of values in tight loops rather than one row at a time through an interpreter. It keeps CPU caches busy and can use SIMD instructions.</p></details>
+<details class="quiz"><summary>What is the ORDER BY in a ClickHouse MergeTree table for?</summary><p>It sets the sort order of the data on disk and the sparse primary index. Filters on the leading columns skip whole blocks of rows.</p></details>
+<details class="quiz"><summary>Why should you batch inserts into a ClickHouse table?</summary><p>Each insert creates a new sorted part on disk. Many tiny inserts create many parts that background merges must combine, which slows reads and writes.</p></details>
+<details class="quiz"><summary>Why are updates and deletes expensive in a column store?</summary><p>Column data is compressed and stored in sorted blocks, so changing one row can mean rewriting a block. Engines handle this with asynchronous mutations or by modelling changes as new rows.</p></details>
+<details class="quiz"><summary>What is a star schema?</summary><p>A central fact table of events or measurements, surrounded by dimension tables such as customer, product and date. Analytics stores often denormalise the dimensions into the fact table to avoid large joins.</p></details>
+<details class="quiz"><summary>How would you move data from an OLTP database to an OLAP store?</summary><p>Use change data capture to read the transactional log, stream the changes through a broker, and load them in batches into the analytics table. Make the load idempotent so retries do not duplicate rows, and measure the freshness lag.</p></details>
+<details class="quiz"><summary>What is a materialised view used for in analytics?</summary><p>It keeps a pre-computed summary, such as daily revenue by country, up to date as rows arrive, so the dashboard reads a small table instead of scanning the raw events.</p></details>
+<details class="quiz"><summary>When is PostgreSQL enough for analytics?</summary><p>When the data and the reporting load are moderate, when freshness must be immediate, and when indexes and materialised views meet the latency target. Move to a columnar store when scans grow beyond that.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://clickhouse.com/docs">ClickHouse documentation</a>, ClickHouse</li>
+<li><a href="https://clickhouse.com/docs/engines/table-engines/mergetree-family/mergetree">MergeTree table engine</a>, ClickHouse documentation (sorting key, parts, sparse index)</li>
+<li><a href="https://duckdb.org/docs/">DuckDB documentation</a>, DuckDB</li>
+<li><a href="https://www.postgresql.org/docs/current/">PostgreSQL documentation</a>, PostgreSQL Global Development Group</li>
+<li><a href="https://debezium.io/documentation/">Debezium documentation</a>, change data capture</li>
+<li><a href="https://research.google/pubs/dremel-interactive-analysis-of-web-scale-datasets/">Dremel: Interactive Analysis of Web-Scale Datasets</a>, Melnik et al., VLDB 2010 (columnar nested data)</li>
+<li><a href="https://doi.org/10.1145/1376616.1376712">Column-Stores vs. Row-Stores: How Different Are They Really?</a>, Abadi, Madden and Hachem, SIGMOD 2008</li>
+</ul>

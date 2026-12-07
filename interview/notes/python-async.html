@@ -1,0 +1,305 @@
+<p class="key">Interviewers check three things: that you know what <b>await</b> really gives up (control, not a thread), that you can run I/O-bound work concurrently without freezing the event loop, and that you know when asyncio is the wrong tool. Expect a 10-minute concept question ("what is the event loop?") or a coding task that asks you to fan out several calls and handle a timeout.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of one cook in a busy kitchen. The cook puts rice on the stove and, while it cooks, chops vegetables. The cook does not stand and stare at the rice. asyncio works the same way: one Python thread runs many tasks, and whenever a task has to wait for a network reply or a database row, it pauses and lets another task run. Nothing runs in parallel on the CPU; the gain is that waiting time is not wasted.</div>
+<div class="def"><b>Definition</b> asyncio is Python's standard library for <b>cooperative concurrency</b>: coroutines written with <b>async def</b> and paused at <b>await</b> points, scheduled by a single-threaded <b>event loop</b> that resumes each one when the thing it waited for is ready.</div>
+<ul>
+<li><b>Good for:</b> many network calls at once (HTTP APIs, LLM calls, database queries, websockets), where most time is spent waiting.</li>
+<li><b>Not good for:</b> heavy CPU work such as image processing or large JSON parsing. One busy task blocks all the others.</li>
+<li><b>The rule:</b> every <b>await</b> is a point where other tasks may run. Code between awaits must be quick.</li>
+<li><b>Entry point:</b> <b>asyncio.run(main())</b> creates the loop, runs main, and closes the loop. Call it once, at the top.</li>
+<li><b>Concurrency, not parallelism:</b> asyncio interleaves tasks on one thread. Threads and processes are what give real parallelism.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Coroutine</h3><p>What an <b>async def</b> function returns when you call it. Calling it does not run the body; it creates a coroutine object that runs only when awaited or scheduled.</p></div>
+<div><h3>Await</h3><p>Means "pause me here until this result is ready, and let others run meanwhile". <b>await</b> works only inside an async function.</p></div>
+<div><h3>Task</h3><p>A coroutine wrapped so the event loop runs it in the background. Made with <b>asyncio.create_task()</b>. Tasks start running as soon as the loop gets a chance.</p></div>
+<div><h3>Event loop</h3><p>The scheduler. It keeps a queue of ready callbacks, runs one until it hits an await, then picks the next ready one. It also watches sockets and timers.</p></div>
+<div><h3>Future</h3><p>A placeholder for a result that is not ready yet. A Task is a Future that drives a coroutine. Most code never handles futures directly.</p></div>
+</div>
+<figure class="dg" data-type="timeline"><pre>
+t0: Task A starts, sends an HTTP request, awaits
+t1: Task B starts, sends a DB query, awaits
+t2: A's HTTP reply arrives, A resumes and finishes
+t3: B's query returns, B resumes and finishes
+</pre><figcaption>Figure. Both tasks wait at the same time on one thread, so total time is close to the slower wait, not the sum.</figcaption></figure>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>You call <code>asyncio.run(main())</code>.</b> The loop starts and schedules <code>main</code> as the first task.</li>
+<li><b>main creates or awaits coroutines.</b> <code>await asyncio.gather(a(), b())</code> wraps each in a task and waits for all of them.</li>
+<li><b>A task runs until its first real await.</b> If the awaited thing is I/O, the task registers interest in the socket and yields control.</li>
+<li><b>The loop picks another ready task.</b> If nothing is ready, the loop sleeps in the operating system's select or epoll call until a socket or timer fires.</li>
+<li><b>When the I/O completes, the task is marked ready again.</b> It resumes from the line after the await with the result in hand.</li>
+<li><b>Exceptions travel up.</b> An exception inside a task is stored on it and re-raised where someone awaits it. An unawaited failing task only logs a warning when it is garbage collected.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Main, Loop, TaskA, Socket
+Main -> Loop: gather(a, b)
+Loop -> TaskA: run until await
+TaskA -> Socket: send request
+TaskA --> Loop: suspended (waiting)
+Loop -> Socket: wait for readable
+Socket --> Loop: reply ready
+Loop -> TaskA: resume
+TaskA --> Main: result
+</pre><figcaption>Figure. The loop, not the task, decides what runs next.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>Fan out three fake network calls. They wait at the same time, and the results come back in the order you passed them, not the order they finish.</p>
+<pre><code class="py">import asyncio
+import time
+
+async def fetch(name: str, delay: float) -> str:
+    await asyncio.sleep(delay)   # stands in for a network call
+    return f"{name} done after {delay}s"
+
+async def main() -> None:
+    start = time.perf_counter()
+    results = await asyncio.gather(
+        fetch("users", 1.0),
+        fetch("orders", 1.5),
+        fetch("prices", 0.5),
+    )
+    for r in results:
+        print(r)
+    print(f"total about {time.perf_counter() - start:.1f}s")
+
+asyncio.run(main())</code></pre>
+<p><b>Output</b></p>
+<pre>users done after 1.0s
+orders done after 1.5s
+prices done after 0.5s
+total about 1.5s</pre>
+
+<p>Now the most common production bug: a blocking call inside async code. <code>time.sleep</code> stands in for a sync HTTP client or a sync database driver. <code>asyncio.to_thread</code> moves it to a worker thread so the loop keeps running.</p>
+<pre><code class="py">import asyncio
+import time
+
+def blocking_io() -> str:
+    time.sleep(1.0)          # like requests.get() or a sync DB call
+    return "blocking done"
+
+async def ticker() -> None:
+    for i in range(3):
+        print("tick", i)
+        await asyncio.sleep(0.3)
+
+async def main() -> None:
+    # Calling blocking_io() directly here would freeze the ticker for 1s.
+    t = asyncio.create_task(ticker())
+    result = await asyncio.to_thread(blocking_io)
+    await t
+    print(result)
+
+asyncio.run(main())</code></pre>
+<p><b>Output</b></p>
+<pre>tick 0
+tick 1
+tick 2
+blocking done</pre>
+
+<p>Timeouts and cancellation (Python 3.11 and later). <code>asyncio.timeout</code> cancels the work inside the block when the time is up.</p>
+<pre><code class="py">import asyncio
+
+async def slow_call() -> str:
+    await asyncio.sleep(5)
+    return "late"
+
+async def main() -> None:
+    try:
+        async with asyncio.timeout(1.0):
+            print(await slow_call())
+    except TimeoutError:
+        print("gave up after 1s")
+
+asyncio.run(main())</code></pre>
+<p><b>Output</b></p>
+<pre>gave up after 1s</pre>
+
+<p>Commands people actually type:</p>
+<pre><code class="sh"># run with asyncio debug checks: warns about un-awaited coroutines
+# and callbacks that hold the loop for more than 100 ms
+python3 -X dev app.py
+
+# the same, through an environment variable
+PYTHONASYNCIODEBUG=1 python3 app.py
+
+# uvicorn serves ASGI apps, which are async by design
+uvicorn app:app --reload</code></pre>
+
+<p>Producer and consumer with a bounded queue. The queue is the back-pressure: when it is full, the producer waits instead of piling up memory.</p>
+<pre><code class="py">import asyncio
+
+async def producer(q: asyncio.Queue) -> None:
+    for i in range(4):
+        await q.put(i)          # waits while the queue holds 2 items
+        print("queued", i)
+    await q.put(None)           # sentinel: no more work
+
+async def consumer(q: asyncio.Queue) -> None:
+    while (item := await q.get()) is not None:
+        await asyncio.sleep(0.1)   # simulate slow work
+        print("handled", item)
+
+async def main() -> None:
+    q: asyncio.Queue = asyncio.Queue(maxsize=2)
+    await asyncio.gather(producer(q), consumer(q))
+
+asyncio.run(main())</code></pre>
+<p><b>Output</b></p>
+<pre>queued 0
+queued 1
+queued 2
+handled 0
+queued 3
+handled 1
+handled 2
+handled 3</pre>
+
+<h3>Going deeper</h3>
+<p><b>Async generators and async for.</b> An <b>async def</b> function that uses <b>yield</b> is an async generator. You read it with <b>async for</b>. This is how streaming works: an LLM token stream, a websocket feed or a chunked file read can yield items as they arrive, and FastAPI's streaming responses accept such generators. The same idea applies to <b>async with</b>, which calls <b>__aenter__</b> and <b>__aexit__</b> so a connection or lock can be awaited on entry and exit.</p>
+<p><b>Shared state.</b> Because tasks switch only at awaits, a plain counter update with no await in between is safe on one loop. Once an await sits between a read and a write, two tasks can interleave there. Use an asyncio.Lock for that, and remember that a lock held across slow I/O serialises your requests.</p>
+<p><b>Structured concurrency with TaskGroup (3.11 and later).</b> A TaskGroup owns its tasks. If one fails, the others are cancelled and the errors come back together as an ExceptionGroup, which you handle with <b>except*</b>. Nothing is left running in the background after the block ends. Prefer it over bare create_task for most fan-out work.</p>
+<pre><code class="py">import asyncio
+
+async def check(name: str, delay: float) -> str:
+    await asyncio.sleep(delay)
+    if name == "payments":
+        raise RuntimeError("payments down")
+    return f"{name} ok"
+
+async def main() -> None:
+    try:
+        async with asyncio.TaskGroup() as tg:
+            for name, delay in [("users", 0.2), ("payments", 0.1), ("orders", 5)]:
+                tg.create_task(check(name, delay))
+    except* RuntimeError as eg:
+        print("failed:", [str(e) for e in eg.exceptions])
+    # orders was cancelled when payments failed, so it never finished
+
+asyncio.run(main())</code></pre>
+<p><b>Output</b></p>
+<pre>failed: ['payments down']</pre>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: Load balancer
+tier Services: ASGI server, Async app
+tier Data: Postgres pool, Redis, LLM API
+Browser -> Load balancer: HTTPS
+Load balancer -> ASGI server: HTTP
+ASGI server -> Async app: one event loop per worker
+Async app -> Postgres pool: await query
+Async app -> Redis: await get
+Async app -> LLM API: await completion
+</pre><figcaption>Figure. Each worker process runs one event loop; each loop serves many requests at once while they wait on the data tier.</figcaption></figure>
+
+<p><b>How it scales.</b> Scale with worker processes (one loop each) and with connection pools sized to match. Ten workers each holding a pool of 20 connections means 200 database connections, so check the database limit before you raise worker counts.</p>
+<p><b>How it fails.</b></p>
+<ul>
+<li>One blocking call in a request handler slows every request on that worker. Latency rises for everyone, not just the caller.</li>
+<li>An unbounded <code>gather</code> over 5,000 URLs opens 5,000 connections at once. Use a semaphore or a bounded queue.</li>
+<li>A slow downstream API with no timeout keeps tasks alive. Memory grows and new requests queue behind them.</li>
+</ul>
+<p><b>How you monitor it.</b> Track p50, p95 and p99 latency per route, the number of in-flight requests, and the database pool's wait time. Event loop lag (how late a simple timer fires) is the best single sign of blocking code.</p>
+
+<p class="eq"><span>default thread pool size</span> = min(32, CPU count + 4) <b>(used by to_thread)</b></p>
+<p class="eq"><span>slow callback warning</span> = 100 ms in debug mode</p>
+<p><span class="fx">An event loop runs one task at a time. A blocking call stops all tasks, not just its own.</span></p>
+
+<h2>Design it</h2>
+<p>A bounded fetcher: many URLs, at most N in flight, and every call gets a timeout. The design is small: one class, one semaphore, and one timeout per call.</p>
+<figure class="dg" data-type="class"><pre>
+class BoundedFetcher
+  - limit: Semaphore
+  - timeout: float
+  + fetch_all(urls): list
+  + fetch_one(url): str
+BoundedFetcher o-- Semaphore : caps in-flight
+BoundedFetcher ..> Client : uses
+</pre><figcaption>Figure. The semaphore, not the number of URLs, sets how much load you send.</figcaption></figure>
+<pre><code class="py">import asyncio
+
+class BoundedFetcher:
+    def __init__(self, limit: int = 10, timeout: float = 5.0) -> None:
+        self.sem = asyncio.Semaphore(limit)   # max requests in flight
+        self.timeout = timeout
+
+    async def fetch_one(self, url: str) -> str:
+        async with self.sem:
+            async with asyncio.timeout(self.timeout):
+                return await self._get(url)
+
+    async def fetch_all(self, urls: list[str]) -> list[str | None]:
+        # return_exceptions=True: one failure does not cancel the rest
+        results = await asyncio.gather(
+            *(self.fetch_one(u) for u in urls),
+            return_exceptions=True,
+        )
+        return [r if isinstance(r, str) else None for r in results]
+
+    async def _get(self, url: str) -> str:
+        await asyncio.sleep(0.1)   # replace with an async HTTP client call
+        return f"ok {url}"</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose it when</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td>asyncio</td><td>Thousands of waits: HTTP, websockets, DB with an async driver</td><td>Any blocking call stalls everything</td></tr>
+<tr><td>Threads</td><td>Blocking libraries you cannot replace; modest I/O</td><td>GIL limits CPU work; each thread costs memory</td></tr>
+<tr><td>Processes</td><td>CPU-heavy work: parsing, ML inference, image work</td><td>Startup cost; data copying between processes</td></tr>
+</tbody>
+</table>
+<p>To pick, ask two questions. Is the work waiting or computing? If it is waiting and every library you need has an async version, use asyncio. If it is computing, use processes. If you must use a blocking library in an async app, wrap it with <code>to_thread</code> and keep the thread count in mind.</p>
+
+<h3>Going deeper</h3>
+<p><b>Event loop implementations.</b> asyncio ships with a default loop. Third-party loops such as uvloop (based on libuv) can replace it, and they often speed up network-heavy servers. Measure first: the gain depends on how much time the loop spends in I/O rather than in your Python code.</p>
+<p><b>Free-threaded Python.</b> Python 3.13 added an experimental build without the GIL (PEP 703). It changes the threads-or-processes choice for CPU work, but it is an optional build, and most libraries and deployments still use the standard one. Mention it as a direction to watch, not as the default.</p>
+<p><b>Mixing sync and async.</b> Async code can call blocking code through to_thread. Sync code that must run async work is the hard direction: asyncio.run cannot be called from inside a running loop. Keep the boundary one-way where you can, and call asyncio.run only at the program's entry point.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: a blocking call inside async def.</b> <code>requests.get</code>, <code>time.sleep</code> or a CPU loop freeze every task on the loop. Fix: use the async client, or wrap the call in <code>asyncio.to_thread</code>.</div>
+<div class="trap"><b>Pitfall: forgetting await.</b> <code>fetch(url)</code> without await creates a coroutine that never runs, and Python warns "coroutine was never awaited". Fix: await it, or create a task and keep it.</div>
+<div class="trap"><b>Pitfall: a task with no reference.</b> The loop keeps only weak references to tasks, so a fire-and-forget task can be garbage collected mid-run. Fix: store the task in a set and remove it on completion.</div>
+<div class="trap"><b>Pitfall: swallowing cancellation.</b> <code>except BaseException: pass</code> hides <code>CancelledError</code>, so timeouts and shutdowns hang. Fix: catch Exception, and re-raise cancellation.</div>
+<div class="trap"><b>Pitfall: unbounded concurrency.</b> Starting 10,000 tasks at once overloads the remote API and your own pool. Fix: a semaphore, or a worker pool with a queue.</div>
+<div class="ex"><b>Prepare</b> In VoiceLens and PGRS, FastAPI endpoints handled calls to telephony, speech and LLM services. Were those endpoints <code>async def</code>? Which calls did you await, and was anything blocking inside them? Have one concrete example ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>asyncio runs many coroutines on one thread. Each <b>await</b> is a pause point where other tasks run.</li>
+<li>It speeds up waiting, not computing. Use processes for CPU-heavy work.</li>
+<li><b>asyncio.run()</b> starts the loop once. <b>gather</b> runs awaitables together and returns results in input order.</li>
+<li><b>create_task</b> starts background work. Keep a reference, and await or cancel it.</li>
+<li>A blocking call stalls the whole loop. Use an async library or <b>asyncio.to_thread</b>.</li>
+<li>Bound concurrency with a semaphore, and give every outbound call a timeout.</li>
+<li><b>asyncio.timeout</b> (3.11 and later) cancels work inside the block when time is up.</li>
+<li>Cancellation arrives as <b>CancelledError</b>. Let it propagate.</li>
+</ul></div>
+<details class="quiz"><summary>What does await do?</summary><p>It suspends the current coroutine until the awaited result is ready, and lets the event loop run other tasks in the meantime. It does not start a new thread.</p></details>
+<details class="quiz"><summary>What is the event loop?</summary><p>A single-threaded scheduler that runs ready tasks and callbacks, and waits on sockets and timers. It resumes each task when the thing it awaited is complete.</p></details>
+<details class="quiz"><summary>Is asyncio parallel?</summary><p>No. It is concurrent: many tasks make progress by taking turns on one thread. Parallel CPU work needs threads (limited by the GIL for Python code) or processes.</p></details>
+<details class="quiz"><summary>What is the difference between gather and create_task?</summary><p>create_task starts one coroutine as a background task right away and returns a handle. gather takes several awaitables, runs them together, and returns their results as a list in input order.</p></details>
+<details class="quiz"><summary>Why can't you use await outside an async function?</summary><p>An await must sit inside a coroutine so the loop can pause and resume that function. A plain function has no way to hand control back to the loop.</p></details>
+<details class="quiz"><summary>What happens if you call time.sleep inside an async function?</summary><p>The whole thread blocks, so the event loop cannot run any other task. Use asyncio.sleep, or move the blocking call to a thread with asyncio.to_thread.</p></details>
+<details class="quiz"><summary>How do you run a blocking function from async code?</summary><p>Use asyncio.to_thread(func, *args). It runs func in the default thread pool and returns an awaitable for the result.</p></details>
+<details class="quiz"><summary>How do you stop a task that runs too long?</summary><p>Wrap the work in asyncio.timeout(seconds) (3.11 and later) or asyncio.wait_for. The task receives CancelledError and the timeout error is raised to the caller.</p></details>
+<details class="quiz"><summary>When should you avoid asyncio?</summary><p>For CPU-bound jobs, for code that mostly uses blocking libraries with no async version, and for simple scripts where a few sequential calls are fast enough. The extra complexity is not worth it there.</p></details>
+<details class="quiz"><summary>Why does asyncio help with the GIL for I/O?</summary><p>The GIL only matters when threads run Python code at the same time. asyncio uses one thread, so there is no contention between tasks, and waiting on I/O costs almost nothing per task.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/asyncio.html">asyncio: Asynchronous I/O</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/asyncio-task.html">Coroutines and Tasks</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/asyncio-eventloop.html">Event loop, including debug mode</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/whatsnew/3.11.html">What's new in Python 3.11 (TaskGroup, asyncio.timeout)</a>, Python documentation</li>
+<li><a href="https://docs.python.org/3/library/concurrent.futures.html">concurrent.futures: ThreadPoolExecutor defaults</a>, Python documentation</li>
+<li><a href="https://peps.python.org/pep-0492/">PEP 492: Coroutines with async and await syntax</a>, Python Enhancement Proposals</li>
+<li><a href="https://peps.python.org/pep-3156/">PEP 3156: Asynchronous IO Support Rebooted (asyncio)</a>, Python Enhancement Proposals</li>
+<li><a href="https://fastapi.tiangolo.com/async/">Concurrency and async / await</a>, FastAPI documentation</li>
+</ul>

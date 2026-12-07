@@ -1,0 +1,232 @@
+[
+ {
+  "id": "js-runtime-01",
+  "q": "What is the event loop?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "The event loop runs JavaScript on one thread. It runs the call stack until it is empty, then drains the microtask queue (promise callbacks), then takes one task (timer, I/O or UI callback) from the task queue, and repeats. Waiting for I/O happens outside the stack, so the thread is not blocked.",
+  "long": "<p>Start with the single thread: JavaScript code runs on one call stack, so only one function runs at a time. Work that waits (a timer, a socket, a file read) is handed to the host, which is the browser or libuv in Node. When the result is ready, its callback goes into a queue.</p>\n<p>The loop is the rule that moves work from the queues onto the stack. After each step it does three things in order: wait until the call stack is empty, run every microtask (promise <code>then</code> callbacks, <code>await</code> continuations, <code>queueMicrotask</code>), then take one task from the task queue. Then it repeats.</p>\n<p>This explains the common puzzles. A resolved promise's callback runs before a <code>setTimeout</code> callback even with a delay of zero, because microtasks drain before the next task. It also explains why one long synchronous loop freezes everything: no task can start until the stack is empty.</p>\n<p>In Node, the loop has phases (timers, poll for I/O, check for <code>setImmediate</code>, close callbacks), and <code>process.nextTick</code> callbacks run between each callback. Name the phases only if the interviewer goes there.</p>",
+  "followups": [
+   "Why does setTimeout with 0 delay not run immediately?",
+   "What is the difference between a microtask and a macrotask?"
+  ],
+  "mistakes": [
+   "Saying JavaScript is multithreaded, or that async code runs in parallel",
+   "Forgetting that promise callbacks run before timers"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-runtime-02",
+  "q": "Node.js is single-threaded. How does it handle many concurrent requests?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "JavaScript runs on one thread, but most of the waiting (database, network, file reads) is handled by the OS and libuv, which report back through callbacks. The thread only does short bits of work between callbacks, so one process can hold many open connections. CPU-heavy work is the exception: it blocks the thread, so it goes to worker threads or separate processes.",
+  "long": "<p>Concurrency and parallelism are different. Node gives you <b>concurrency</b> on one thread: many requests are in progress at once, but only one piece of JavaScript runs at any moment.</p>\n<p>When a handler calls the database and awaits, the handler returns and the thread is free. The database driver sends the query over a socket that libuv watches. When the reply arrives, the loop runs the continuation. Ten thousand idle sockets cost memory, not thread time.</p>\n<p>The limit is CPU work. A handler that hashes a password with a synchronous call, parses a 30 MB JSON body or runs a tight loop keeps the thread busy, so every other request waits. Fixes: use the async version of the API (for example <code>crypto.pbkdf2</code> with a callback instead of the sync version), move the work to <code>worker_threads</code>, or run more processes with the <code>cluster</code> module or a process manager.</p>\n<p>For the interview, give the three-part answer: the event loop handles I/O concurrency, the libuv thread pool handles a few blocking calls, and worker threads or processes handle CPU parallelism.</p>",
+  "followups": [
+   "When would you use worker_threads instead of cluster?",
+   "What is the libuv thread pool?"
+  ],
+  "mistakes": [
+   "Saying Node runs each request in its own thread",
+   "Calling a synchronous crypto or fs function inside a request handler"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-runtime-03",
+  "q": "Why is Node.js single-threaded, and is that a weakness?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "JavaScript was built for one thread in the browser, so one thread means no locks, no shared-state races and cheap context switching. It is a strength for I/O-heavy servers. It is a weakness for CPU-heavy work, which needs worker threads or more processes.",
+  "long": "<p>Node runs your JavaScript on one main thread because the language has no built-in way to share mutable objects safely between threads. The engine, V8, was designed for the browser's single UI thread. Using one thread removes whole classes of race conditions: a callback never sees an object half-updated by another callback.</p>\n<p>The cost is that a single thread can only do one CPU task at a time. A web server spends most of its time waiting for databases and HTTP calls, so a single thread with an event loop handles many connections efficiently. Node is not single-threaded in every sense: libuv has a thread pool (4 threads by default), and V8 runs garbage collection on helper threads.</p>\n<p>So the honest answer is: single-threaded for your code, multi-threaded underneath, and the choice fits I/O-bound work. For CPU-bound work, you scale with <code>worker_threads</code> or several processes.</p>",
+  "followups": [
+   "What are worker threads?",
+   "How many processes should one server run?"
+  ],
+  "mistakes": [
+   "Saying Node is single-threaded with no exceptions",
+   "Calling it a flaw without naming the CPU-bound case"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-runtime-04",
+  "q": "What is the difference between process.nextTick() and setImmediate()?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "process.nextTick runs right after the current operation finishes, before promise callbacks and before the loop moves on. setImmediate runs in the check phase of the loop, after I/O callbacks. Recursive nextTick calls can starve I/O, so setImmediate is the safe choice to yield.",
+  "long": "<p>Both are ways to defer work, but they sit in different places in Node's loop.</p>\n<ul>\n<li><b>process.nextTick</b> queues the callback on the nextTick queue. Node drains that queue after the current callback, before promise microtasks and before the loop continues. It is fast, but it runs before any I/O.</li>\n<li><b>setImmediate</b> queues the callback for the check phase, which runs after the poll phase where I/O callbacks run. It gives pending I/O a turn first.</li>\n</ul>\n<p>Example: inside an I/O callback, <code>setImmediate</code> always runs before a <code>setTimeout(fn, 0)</code>, because the timer must wait for the next timers phase. Inside the main module, the order between the timer and <code>setImmediate</code> can vary, which is why interviewers like this question.</p>\n<p>Practical rule: use <code>setImmediate</code> to split long work and let I/O in. Use <code>nextTick</code> only for small cleanup that must happen before anything else, and never call it recursively in a loop.</p>",
+  "followups": [
+   "Why can a recursive nextTick starve I/O?",
+   "What runs first inside an I/O callback, setImmediate or setTimeout 0?"
+  ],
+  "mistakes": [
+   "Calling nextTick a faster setTimeout",
+   "Using nextTick to yield in a long loop"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-runtime-05",
+  "q": "What is libuv and what does Node use it for?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 4,
+  "short": "libuv is the C library under Node that provides the event loop, timers, sockets, file system calls and a thread pool. JavaScript calls into it through bindings, and it reports completions back as callbacks. Node itself adds V8, the module system and the core APIs on top.",
+  "long": "<p>libuv is a cross-platform C library that abstracts the OS's asynchronous I/O: epoll on Linux, kqueue on macOS and BSD, IOCP on Windows. Node uses it for the event loop, timers, TCP and UDP sockets, child processes, and file system work.</p>\n<p>Some operations cannot be done asynchronously by the OS, such as most file system calls and DNS lookups through <code>getaddrinfo</code>. libuv runs them on a thread pool, 4 threads by default, sized by the <code>UV_THREADPOOL_SIZE</code> environment variable. zlib and some crypto functions also use the pool.</p>\n<p>The layering is: your JavaScript calls a Node binding, the binding calls libuv, libuv waits on the OS, and when work completes libuv calls back into V8 to run your callback. A slow file system call can delay other pool users, so raising the pool size can help if many file or DNS calls queue up.</p>",
+  "followups": [
+   "What work uses the libuv thread pool?",
+   "What does UV_THREADPOOL_SIZE change?"
+  ],
+  "mistakes": [
+   "Saying libuv runs your JavaScript",
+   "Forgetting that network sockets do not use the pool"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: Node.js interview questions",
+    "url": "https://www.simplilearn.com/tutorials/nodejs-tutorial/nodejs-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "js-runtime-06",
+  "q": "What happens to the event loop when a handler runs a long synchronous loop?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 4,
+  "short": "The loop cannot take the next task until the stack is empty, so every other request, timer and socket callback waits. The symptom is high latency across all endpoints and failed health checks. Fix it by chunking the work, moving it to a worker thread or queue, and measuring event loop delay.",
+  "long": "<p>Walk through what the loop sees. The handler is one task. While it runs, nothing else runs: no socket reads, no timers, no other handlers. When it returns, the loop can process the queued work, which by then may include many requests that arrived during the block.</p>\n<p>How you would find it: event loop delay from <code>perf_hooks.monitorEventLoopDelay()</code> rises, CPU for the process sits near 100 percent of one core, and the slow requests are not slow in the database, only in the app. Node's <code>--cpu-prof</code> flag or Chrome DevTools profiler shows the function that holds the stack.</p>\n<p>The fix depends on the cause: a regex with catastrophic backtracking needs rewriting; a big JSON parse can be streamed; a CPU job can be chunked with <code>setImmediate</code> or moved to a worker thread; a repeated sync call should become async. Mention that health checks failing is often the first sign, and the load balancer then removes the instance.</p>",
+  "followups": [
+   "How do you find which function blocks the loop?",
+   "How does chunking with setImmediate help?"
+  ],
+  "mistakes": [
+   "Adding more servers without fixing the block",
+   "Measuring average response time instead of loop delay"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "js-runtime-07",
+  "q": "Predict the output of this code and explain each line.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Output: start, end, then promise, then timeout. The sync logs run first. Then the promise callback runs as a microtask. The timer runs last as a task on the next loop turn.",
+  "long": "<pre><code class=\"js\">console.log('start');\nsetTimeout(() =&gt; console.log('timeout'), 0);\nPromise.resolve().then(() =&gt; console.log('promise'));\nconsole.log('end');</code></pre>\n<p>Line by line: <code>start</code> is logged synchronously. The <code>setTimeout</code> callback is handed to the timer system and waits. The promise is already resolved, so its <code>then</code> callback is queued as a microtask. <code>end</code> is logged synchronously. The stack is empty, so the microtask runs (<code>promise</code>). Only then does the loop take the timer task (<code>timeout</code>).</p>\n<p>If you add <code>process.nextTick(() =&gt; console.log('tick'))</code>, it prints after <code>end</code> and before <code>promise</code> in Node.</p>",
+  "followups": [
+   "What changes if the timer delay is 100 ms?",
+   "Where does queueMicrotask fit in?"
+  ],
+  "mistakes": [
+   "Printing timeout before promise",
+   "Forgetting that the sync logs always come first"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "js-runtime-08",
+  "q": "What is microtask starvation and how do you avoid it?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 7,
+  "short": "The loop drains the whole microtask queue before the next task. If each microtask queues another, the loop never reaches timers, I/O or paint. Avoid it by yielding to a task with setImmediate or a timer every N items.",
+  "long": "<p>Promise callbacks and <code>queueMicrotask</code> callbacks are drained as one batch. If a callback queues another microtask, that new one joins the same batch and runs before the loop moves on. A recursive chain of <code>then</code> calls that never ends therefore blocks the loop as completely as a synchronous loop, even though each step looks asynchronous.</p>\n<p>In the browser, the symptom is a page that never repaints or responds to input while the console shows constant activity. In Node, timers and I/O stop, so a health check that depends on a timer or socket fails.</p>\n<p>The fix is to yield to a task: <code>await new Promise(r =&gt; setImmediate(r))</code> in Node, or <code>setTimeout(r, 0)</code> in the browser, after a fixed batch of work. The chunked job pattern does exactly that, with a batch size chosen so one batch takes a few milliseconds.</p>",
+  "followups": [
+   "How big should a batch be?",
+   "Why is setTimeout 0 a yield but a microtask is not?"
+  ],
+  "mistakes": [
+   "Assuming await always lets the rest of the app run",
+   "Using a tight promise recursion for polling"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "js-runtime-09",
+  "q": "How would you move CPU-heavy work off the event loop in a Node API?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Decide by how long the job takes. Under a few milliseconds per call, leave it on the loop. For CPU work in one request, use a worker thread pool. For jobs that take seconds, retry or survive restarts, put a job on a queue and let a separate worker process run it, returning a job id that the client can poll.",
+  "long": "<p>Start by measuring. A 2 ms function called 100 times a second is fine on the loop. A 400 ms image resize per request is not.</p>\n<ol>\n<li><b>Chunk it</b> when the work is a loop over data you control. Yield between chunks with <code>setImmediate</code>.</li>\n<li><b>Worker threads</b> when the work is CPU-bound and must finish within the request. Keep a small pool, because each worker costs memory, and pass data by message or by a transferable buffer.</li>\n<li><b>Queue and worker process</b> when the job is long, needs retries, or must survive a deploy. The API enqueues and returns <code>202 Accepted</code> with a job id, and the client polls or gets a webhook.</li>\n</ol>\n<p>Name the trade-off in the answer: worker threads keep latency low for one request but share the machine's CPU; a queue adds a moving part but gives you retries, rate control and back pressure. Mention that the worker must be idempotent, because a job can run twice after a crash.</p>",
+  "followups": [
+   "How do you pass large data to a worker?",
+   "What response code should the API return for a queued job?"
+  ],
+  "mistakes": [
+   "Starting a new worker thread for every request",
+   "Putting a seconds-long job in the request path"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "js-runtime-10",
+  "q": "How does Node.js handle concurrency when a request needs the database?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "The handler starts the query and awaits, so the function returns and the thread is free. The driver's socket is watched by libuv. When the reply arrives, the loop runs the continuation. Other requests run during the wait. The query itself runs in the database, not in Node.",
+  "long": "<p>Walk through one request. The handler calls <code>await pool.query(...)</code>. The call sends bytes on a socket and returns a promise. The <code>await</code> suspends the handler, so the call stack empties. Node can now handle other requests, timers and I/O.</p>\n<p>When the database answers, the socket becomes readable. libuv sees it in the poll phase and the driver queues the promise's resolution as a microtask. The loop resumes the handler where it stopped.</p>\n<p>The practical points: keep the pool size bounded (for example 10 connections), because a waiting query holds a connection, not a thread. A pool that is too small makes requests wait in a queue inside Node. Set query timeouts so one slow query cannot hold the connection forever.</p>",
+  "followups": [
+   "What happens when the connection pool is exhausted?",
+   "How do you set a timeout on a query?"
+  ],
+  "mistakes": [
+   "Assuming the event loop runs the SQL",
+   "Using an unbounded pool"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

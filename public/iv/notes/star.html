@@ -1,0 +1,150 @@
+<p class="key">Interviewers check whether you can tell a real story in a clear order: the situation, your task, what you did, and the measurable result. They also check that the story is yours ("I", not "we") and that it stops at the right length. Behavioural questions start with "Tell me about a time when…" and are scored on the same four parts every time.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A good interview story is like a short news report. First the setting (what was going on), then the problem you had to solve, then what you did, then what changed because of it. STAR is just the four headings of that report.</div>
+<div class="def"><b>Definition</b> STAR is a structure for behavioural answers: <b>S</b>ituation (context), <b>T</b>ask (your responsibility), <b>A</b>ction (what you did), <b>R</b>esult (what happened, with numbers where you have them).</div>
+<ul>
+<li><b>Use it for</b> any question that starts "Tell me about a time…", "Describe a situation…" or "How did you handle…".</li>
+<li><b>Spend most of the time on Action.</b> That is the part that shows your judgement.</li>
+<li><b>Give a real result.</b> A number, a before and after, or a clear outcome. "The release went out a week early" beats "it went well".</li>
+<li><b>Say "I".</b> Say what you personally did; name the team only to show how you worked with it.</li>
+<li><b>Keep it under about two minutes.</b> Practise with a timer.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Situation</h3><p>One or two sentences of context: the product, the users, the state of things. Plain words, no org chart. Aim for about 15 seconds.</p></div>
+<div><h3>Task</h3><p>What <b>you</b> were responsible for. Make it clear it was your job, not a group job you watched. About 10 seconds.</p></div>
+<div><h3>Action</h3><p>The steps you took, in order, and why you chose them. This is the longest part, about 60 to 70 seconds. Name the decision, not just the activity.</p></div>
+<div><h3>Result</h3><p>What changed, measured if possible, plus one line on what you learned or would repeat. About 20 seconds.</p></div>
+</div>
+<figure class="dg" data-type="timeline"><pre>
+0:00: Situation, one or two lines of context
+0:15: Task, what you owned
+0:25: Action, the decisions you made (the longest part)
+1:30: Result, with the number or outcome
+1:50: Lesson, one line, then stop
+</pre><figcaption>Figure. Most of the answer is Action. Stop at about two minutes even if you have more to say; the interviewer will ask a follow-up if they want more.</figcaption></figure>
+<p><b>Going deeper: other formats.</b> CAR (Challenge, Action, Result) drops the setting and works for short answers. SOAR (Situation, Obstacles, Actions, Results) puts the obstacle first. They are all the same idea. STAR is the most common, so use it unless the interviewer asks for another.</p>
+
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Pick the story before the interview.</b> Keep a list of 6 to 8 stories from your real work. Each should show one of the common themes: a conflict, a failure, a decision with trade-offs, a result you drove, and a time you helped someone else. Your "My stories" page has ready ones.</li>
+<li><b>Match the story to the question.</b> Read the question for the skill it tests. "Tell me about a time you disagreed with a manager" tests how you handle disagreement, so pick a story where the disagreement was real and the outcome was fair.</li>
+<li><b>Write the four parts in one line each.</b> Before speaking, write the Situation, Task, Action and Result as one short line each. If you cannot write the Result in one line, the story is not ready.</li>
+<li><b>Say it out loud with a timer.</b> Aim for 90 to 120 seconds. Cut the context first, never the Action or the Result.</li>
+<li><b>Prepare two follow-ups.</b> Interviewers ask "What would you do differently?" and "What did the other person think?". Have an honest answer to each.</li>
+</ol>
+<div class="ex"><b>Example</b> Question: "Tell me about a time you had to deliver under a tight deadline." A 2-minute answer runs: setting in 15 seconds, your task in 10, the two decisions you made in 60 (what you cut, what you kept, and why), the result in 20 with a number, and one line on what you changed for the next release.</div>
+
+<h2>Hands-on</h2>
+<p>These are worked examples built from invented situations. They show the shape of a good answer. Replace every detail with your own real story before you use it.</p>
+
+<h3>Worked example 1: a conflict (illustrative, not your story)</h3>
+<pre><code class="txt">Situation: Our team had two ways to store customer uploads, and the
+          lead and I disagreed about which to use before the sprint.
+Task:     I owned the upload service, so the final call on the
+          design sat with me, with the lead's review.
+Action:   I wrote a one-page comparison of both options: cost, failure
+          modes, and how much work each needed. I asked the lead what
+          would change their mind, and we agreed to a two-day test of
+          my option on a staging copy of real traffic.
+Result:   The test showed my option failed on large files, so we used
+          a mix. The release went out on time, and I now write the
+          comparison before I argue for a design.</code></pre>
+<p>What makes it work: the disagreement is specific, the Action names the decision and the test, and the result admits that the other side was partly right.</p>
+
+<h3>Worked example 2: a failure (illustrative, not your story)</h3>
+<pre><code class="txt">Situation: A background job I had written sent a reminder twice to some
+          users after a deploy.
+Task:     The job was mine, so the fix and the follow-up were mine.
+Action:   I stopped the job first, then checked the logs to find which
+          users were affected. I added an idempotency key so a retry
+          could not send again, and I wrote a test for the retry path.
+Result:   No further duplicates. I told support which users got two
+          messages so they could answer questions. Since then I check
+          retries in every job review.</code></pre>
+<p>What makes it work: the failure is owned without blame, the order of actions shows calm judgement (stop, then investigate, then fix), and the lesson is concrete.</p>
+
+<h3>Worked example 3: a result with a number (illustrative)</h3>
+<pre><code class="txt">Situation: The reports page took about 40 seconds to load for our
+          largest customers, and support was getting complaints.
+Task:     I was asked to fix it within the sprint.
+Action:   I checked the slow query first, added an index on the filter
+          columns, and cached the summary for five minutes. I confirmed
+          the change with the query plan before I shipped it.
+Result:   Load time for the largest accounts fell to about 4 seconds
+          (illustrative number; use your own measured figures).</code></pre>
+<p>Practise the same shape for every story. If a number is not measured, say "about" and describe the change in words instead.</p>
+
+<h3>Worked example 4: ownership beyond your role (illustrative)</h3>
+<pre><code class="txt">Situation: Nobody owned the weekly check of failed background jobs, and
+          two failures had gone unnoticed for a day.
+Task:     It was not in my role, so I first asked my lead whether I
+          could take it on alongside my sprint work.
+Action:   I added an alert on the failure count, wrote a short runbook
+          for the on-call person, and agreed a handover with a
+          colleague who was already on that rota.
+Result:   Failures were seen within the hour after that, and the
+          runbook was used twice in the following month.</code></pre>
+<p>What makes it work: it shows you checked before acting, and the Result is concrete. The numbers here are placeholders; use what actually happened.</p>
+
+<h3>Going deeper: picking the right story for a theme</h3>
+<p>Most behavioural questions are one of about six themes. Map each theme to a story you already have, so you are not searching your memory under pressure.</p>
+<table>
+<thead><tr><th>Theme</th><th>What it tests</th><th>Story shape</th></tr></thead>
+<tbody>
+<tr><td>Conflict</td><td>Handling disagreement</td><td>Two views, a test, fair outcome</td></tr>
+<tr><td>Failure</td><td>Ownership and recovery</td><td>Mistake, containment, fix, lesson</td></tr>
+<tr><td>Ownership</td><td>Initiative beyond the role</td><td>Gap, check with lead, handover</td></tr>
+<tr><td>Impact</td><td>Results you drove</td><td>Before, action, measured after</td></tr>
+</tbody>
+</table>
+<p>A single story can serve two themes. A conflict story that ends with a shipped result can also answer an impact question, as long as you stress different parts when asked.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Format</th><th>Parts</th><th>Use when</th></tr></thead>
+<tbody>
+<tr><td>STAR</td><td>Situation, Task, Action, Result</td><td>Default for most behavioural questions</td></tr>
+<tr><td>CAR</td><td>Challenge, Action, Result</td><td>Short answers, or the setting is obvious</td></tr>
+<tr><td>SOAR</td><td>Situation, Obstacles, Actions, Results</td><td>When the obstacles were the main point</td></tr>
+</tbody>
+</table>
+<p>How to pick: use STAR unless the interviewer names another format. The same story works in all three; the difference is how much you spend on context. Whichever you use, the Action and Result should take up most of the time.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Too much context.</b> Five minutes on the company history before you reach your part. The interviewer loses the thread. <b>Fix:</b> two sentences of setting, then your task.</div>
+<div class="trap"><b>Pitfall: "We" everywhere.</b> The interviewer cannot tell what you did. <b>Fix:</b> say "I decided", "I wrote", "I asked". Name the team only where the teamwork is the point.</div>
+<div class="trap"><b>Pitfall: No result.</b> The story stops at "and we shipped it". <b>Fix:</b> add a number, a before and after, or a user or team effect. If none is measured, say what you observed.</div>
+<div class="trap"><b>Pitfall: A story that makes someone look bad.</b> Blaming a manager, a teammate or a client. <b>Fix:</b> describe the disagreement, your reasoning and the fair outcome. Never name fault.</div>
+<div class="trap"><b>Pitfall: Answering a different question.</b> Telling a success story when asked about a failure. <b>Fix:</b> read the question for the skill it tests, then pick the matching story.</div>
+<div class="mine"><b>From my projects: PGRS</b> A clear result with numbers makes a strong STAR ending. The PGRS dashboard response time fell from 90 seconds to 4 seconds on a 14M+ record dataset, with indexing and caching. Say the before and the after, then what you measured to prove it. <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>STAR = Situation, Task, Action, Result. Use it for every "Tell me about a time" question.</li>
+<li>Spend about 15 seconds on Situation, 10 on Task, 60 to 70 on Action, and 20 on Result.</li>
+<li>Say "I" for what you did; name the team only to show how you worked with it.</li>
+<li>The Result needs a number or a clear outcome. Use "about" for figures that are not exact.</li>
+<li>Keep 6 to 8 real stories ready, covering conflict, failure, a decision, a result and helping others.</li>
+<li>Stop at about two minutes; wait for the follow-up.</li>
+<li>Prepare an honest answer to "What would you do differently?"</li>
+<li>Replace every worked example with your own real story before using it.</li>
+</ul></div>
+<details class="quiz"><summary>What does each letter in STAR stand for?</summary><p>Situation (the context), Task (your responsibility), Action (what you did), Result (what happened).</p></details>
+<details class="quiz"><summary>Which part of a STAR answer should take the most time?</summary><p>Action, about 60 to 70 seconds of a two-minute answer, because it shows your judgement.</p></details>
+<details class="quiz"><summary>Why say "I" instead of "we"?</summary><p>The interviewer is assessing you. "We" hides your part, so they cannot tell what you decided or did.</p></details>
+<details class="quiz"><summary>What if you have no measured result?</summary><p>Describe what you observed and say "about" for any estimate. Never invent a number. Interviewers trust an honest, specific outcome more than a made-up figure.</p></details>
+<details class="quiz"><summary>How long should a behavioural answer be?</summary><p>Usually about 90 to 120 seconds. Stop there and let the interviewer ask a follow-up.</p></details>
+<details class="quiz"><summary>What is the difference between STAR and CAR?</summary><p>CAR (Challenge, Action, Result) drops the Situation and Task as separate parts, so it is shorter. Use it when the context is obvious.</p></details>
+<details class="quiz"><summary>How many stories should you prepare?</summary><p>About 6 to 8 real stories, each able to answer several different questions, covering conflict, failure, a decision, a result and helping others.</p></details>
+<details class="quiz"><summary>What should a conflict story avoid?</summary><p>Blaming the other person. Describe the disagreement, your reasoning, and a fair outcome, without naming fault.</p></details>
+<details class="quiz"><summary>What is the best way to practise a STAR answer?</summary><p>Write each part in one line, then say the answer out loud with a timer, and cut context before cutting Action or Result.</p></details>
+<details class="quiz"><summary>What is a good answer to "What would you do differently?"</summary><p>A specific change you made afterwards, such as a check you now run or a review step you added. It shows you learned from the story.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.indeed.com/career-advice/interviewing/how-to-use-the-star-interview-response-technique">How to use the STAR interview response technique</a>, Indeed Career Guide</li>
+<li><a href="https://rework.withgoogle.com/guides/hiring-use-structured-interviewing/">Use structured interviewing</a>, Google re:Work</li>
+</ul>

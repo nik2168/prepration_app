@@ -1,0 +1,337 @@
+<p class="key">Interviewers check that you can choose an API style for a given client and reason about its trade-offs, not that you memorise definitions. They expect you to explain REST's resources, methods and status codes, when gRPC's binary contracts pay off, why GraphQL fetches many resources in one call and what that costs the server, and when a WebSocket beats polling. Expect "which would you pick for a mobile app and a partner integration?" as a design follow-up.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> An API style is the way two programs agree to talk. REST is a waiter with a menu: each dish has its own address, and you order it with a standard verb. gRPC is a canteen with a fixed order form printed in a compact code: fast and exact, but the cook and the customer must both have the same form. GraphQL is a thali that lets you describe exactly the plates you want in one order, which helps the customer but makes the kitchen work harder. A WebSocket is a phone line left open, so the kitchen can call the table when the food is ready.</div>
+<div class="def"><b>Definition</b> <b>REST</b> models an API as <b>resources</b> with URLs, manipulated with HTTP methods. <b>gRPC</b> is a remote procedure call framework that uses Protocol Buffers for typed messages over HTTP/2. <b>GraphQL</b> is a query language where the client names the fields it needs from one endpoint, validated against a schema. A <b>WebSocket</b> is a persistent, two-way message channel that starts as an HTTP request and then upgrades the connection.</div>
+<ul>
+<li><b>REST</b> is the default for public and partner APIs: simple, cacheable with HTTP tools, and easy to debug with curl.</li>
+<li><b>gRPC</b> suits service-to-service calls where speed, typed contracts and streaming matter, and where browsers are not the main client.</li>
+<li><b>GraphQL</b> suits apps with many screens that need different slices of the same data, such as a mobile app with varying layouts.</li>
+<li><b>WebSockets</b> suit live updates in both directions: chat, live dashboards, collaborative editing, live games.</li>
+<li><b>The real choice</b> is usually about the client and the caching story, not raw speed. All four run over HTTP (WebSockets start there).</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Resources and methods</h3><p>In REST, the URL names a thing (<code>/orders/42</code>) and the method says what to do with it: <b>GET</b> reads, <b>POST</b> creates, <b>PUT</b> replaces, <b>PATCH</b> changes part, <b>DELETE</b> removes. Safe and idempotent properties decide what a client may retry.</p></div>
+<div><h3>Contracts</h3><p>gRPC and GraphQL both have a schema the tooling checks. A <code>.proto</code> file generates typed client and server code. A GraphQL schema tells the client which fields exist and their types. REST relies on documentation, usually an OpenAPI file.</p></div>
+<div><h3>Fetching shape</h3><p>REST returns a fixed shape per endpoint, so a screen may need several calls (over-fetching or under-fetching). GraphQL lets the client ask for exactly the fields it needs in one request. gRPC calls a named method with one typed request.</p></div>
+<div><h3>Transport</h3><p>REST and GraphQL usually use JSON over HTTP/1.1 or HTTP/2. gRPC uses binary protobuf over HTTP/2 and can stream both ways. WebSockets keep one TCP connection open for messages in either direction.</p></div>
+<div><h3>Who pays for flexibility</h3><p>Flexibility moves work. GraphQL makes the server do the query planning and risks expensive queries. REST puts the cost on the client, which makes more calls. Pick the style where the cost is easiest for you to control.</p></div>
+</div>
+<figure class="dg" data-type="layers"><pre>
+Clients = web, mobile, partners, other services
+REST = resources and methods, JSON over HTTP
+GraphQL = one endpoint, client-chosen fields, JSON over HTTP
+gRPC = named methods, protobuf over HTTP/2, streaming
+WebSocket = persistent two-way messages after an HTTP upgrade
+@hi REST
+</pre><figcaption>Figure. All four sit on top of HTTP (WebSockets start there). The difference is how a request names what it wants and how the reply is shaped.</figcaption></figure>
+<p>A REST request is the most familiar. Here is one order read, one created and one rejected, with the status codes an interviewer expects you to know:</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Orders API
+@num
+Client -> Orders API: GET /orders/42
+Orders API --> Client: 200 OK, the order as JSON
+Client -> Orders API: POST /orders (Idempotency-Key: k-881)
+Orders API --> Client: 201 Created, Location: /orders/43
+Client -> Orders API: POST /orders (same key, retried)
+Orders API --> Client: 201 Created (same order, not a second one)
+Client -> Orders API: POST /orders with qty = 0
+Orders API --> Client: 422 Unprocessable Content
+</pre><figcaption>Figure. The retry with the same idempotency key returns the first result instead of creating a duplicate. (The Idempotency-Key header is a widely used convention, not part of the core HTTP standard.)</figcaption></figure>
+
+<h2>How it works</h2>
+<p>How a request flows through each style, from the client's side, in the order you would explain it:</p>
+<ol class="steps">
+<li><b>REST.</b> The client builds a URL from a resource, sends a method and JSON body, and reads the status code first, then the body. Caching works with the same HTTP headers as any static file (ETag, Cache-Control), which is REST's biggest practical advantage.</li>
+<li><b>gRPC.</b> The client calls a generated stub, for example <code>client.GetOrder(req)</code>. The stub serialises the message to protobuf, sends it on an HTTP/2 stream with a deadline, and the server returns a typed reply or a status code such as <code>NOT_FOUND</code>.</li>
+<li><b>GraphQL.</b> The client sends a query string (a document) to one endpoint. The server parses and validates it against the schema, then runs a resolver for each requested field. Nested fields call more resolvers, which is where the N+1 problem appears.</li>
+<li><b>WebSocket.</b> The client sends an HTTP GET with <code>Upgrade: websocket</code>. The server answers <code>101 Switching Protocols</code>, and from then on both sides send small frames over the same TCP connection until either closes it.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Browser, Server
+@num
+Browser -> Server: GET /chat, Upgrade: websocket, Sec-WebSocket-Key
+Server --> Browser: 101 Switching Protocols, Sec-WebSocket-Accept
+Server --> Browser: frame: "Asha joined"
+Browser -> Server: frame: "hi all"
+Server --> Browser: frame: "hi all" (from another user)
+note Browser, Server: one TCP connection, messages both ways
+</pre><figcaption>Figure. The HTTP upgrade happens once; after that, frames flow in both directions without a new request.</figcaption></figure>
+
+<h3>Going deeper: the GraphQL N+1 problem</h3>
+<p>Ask for 100 books, each with its author, and a naive resolver runs one query for the books and then one per book for the author: 101 queries. A DataLoader-style batch collects the author ids for the whole request and fetches them in one query. The Hands-on section runs this with counted queries.</p>
+<p>Two more things to know: a client can send a deeply nested query that is expensive to serve, so servers set <b>depth and cost limits</b>; and GraphQL uses POST to one URL, so HTTP caches do not help unless you add persisted queries or a cache at the field level.</p>
+
+<h3>Going deeper: how gRPC uses HTTP/2</h3>
+<p>Each gRPC call is an HTTP/2 stream. There are four call types: unary (one request, one reply), server streaming, client streaming and bidirectional streaming. Deadlines travel with the call, so a server knows how long the caller will wait. gRPC does not work directly from browsers, because browsers do not expose the HTTP/2 framing it needs; <b>gRPC-Web</b> plus a proxy solves that for web clients.</p>
+
+<h2>Hands-on</h2>
+<h3>A REST resource with the right status codes</h3>
+<p>This runs a small REST API on localhost and calls it. It uses only the standard library so the output is exact.</p>
+<pre><code class="py">import http.client
+import http.server
+import json
+import threading
+
+ORDERS = {1: {"id": 1, "item": "chai", "qty": 2}}
+
+
+class Api(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def _send(self, status, payload=None):
+        body = b"" if payload is None else json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):                       # GET /orders/{id}
+        order_id = int(self.path.rsplit("/", 1)[-1])
+        if order_id in ORDERS:
+            return self._send(200, ORDERS[order_id])
+        self._send(404, {"error": "order not found"})
+
+    def do_POST(self):                      # POST /orders
+        raw = self.rfile.read(int(self.headers["Content-Length"]))
+        data = json.loads(raw)
+        if not isinstance(data.get("qty"), int) or data["qty"] &lt; 1:
+            return self._send(422, {"error": "qty must be &gt;= 1"})
+        new_id = max(ORDERS) + 1
+        ORDERS[new_id] = {"id": new_id, **data}
+        self._send(201, ORDERS[new_id])
+
+    def log_message(self, *args):
+        pass
+
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+
+def call(method, path, body=None):
+    headers = {"Content-Type": "application/json"}
+    data = json.dumps(body) if body is not None else None
+    c.request(method, path, body=data, headers=headers)
+    r = c.getresponse()
+    text = r.read().decode()
+    print(method, path, "-&gt;", r.status, text)
+
+call("GET", "/orders/1")
+call("GET", "/orders/99")
+call("POST", "/orders", {"item": "vada", "qty": 3})
+call("POST", "/orders", {"item": "vada", "qty": 0})
+srv.shutdown()</code></pre>
+<pre><code class="txt">GET /orders/1 -&gt; 200 {"id": 1, "item": "chai", "qty": 2}
+GET /orders/99 -&gt; 404 {"error": "order not found"}
+POST /orders -&gt; 201 {"id": 2, "item": "vada", "qty": 3}
+POST /orders -&gt; 422 {"error": "qty must be &gt;= 1"}</code></pre>
+<p>The status codes carry the meaning: 200 read, 201 created, 404 unknown resource, 422 valid JSON with a bad value. A client can branch on them without parsing the body. (Note: the server here does not handle the idempotency key; a real POST endpoint needs one.)</p>
+
+<h3>The gRPC contract is a .proto file</h3>
+<pre><code class="txt">syntax = "proto3";
+
+package orders.v1;
+
+service Orders {
+  rpc GetOrder (GetOrderRequest) returns (Order);
+  rpc WatchOrders (WatchRequest) returns (stream Order);  // server streaming
+}
+
+message GetOrderRequest { int64 id = 1; }
+message WatchRequest   { int64 account_id = 1; }
+message Order {
+  int64 id = 1;
+  string item = 2;
+  int32 qty = 3;
+}</code></pre>
+<p>Each field has a number (its tag), which is what goes on the wire, so renaming a field is safe but changing its number breaks old clients. Running <code>protoc</code> or <code>buf generate</code> produces typed clients and servers in each language.</p>
+
+<h3>GraphQL: the same data, counted</h3>
+<pre><code class="txt">query BooksWithAuthors {
+  books {
+    title
+    author { name }
+  }
+}
+
+{"data": {"books": [
+  {"title": "Notes on Trains", "author": {"name": "Asha"}},
+  {"title": "Sambar Stories",  "author": {"name": "Ravi"}}
+]}}</code></pre>
+<p>The client asks for two fields and gets exactly two fields back. The server has to decide how to fetch <code>author</code> for each book, which is the question below.</p>
+<pre><code class="py">calls = {"n": 0}
+AUTHORS = {1: "Asha", 2: "Ravi"}
+BOOKS = [
+    {"title": "Notes on Trains", "author_id": 1},
+    {"title": "Sambar Stories", "author_id": 2},
+    {"title": "Chai Maths", "author_id": 1},
+]
+
+def db_book_list():
+    calls["n"] += 1
+    return list(BOOKS)
+
+def db_author(author_id):          # one query per call: the N+1 source
+    calls["n"] += 1
+    return {"id": author_id, "name": AUTHORS[author_id]}
+
+def db_authors(ids):               # one batched query for many ids
+    calls["n"] += 1
+    return {i: {"id": i, "name": AUTHORS[i]} for i in ids}
+
+# Naive resolver: author is fetched once per book
+calls["n"] = 0
+books = db_book_list()
+naive = [(b["title"], db_author(b["author_id"])["name"]) for b in books]
+print("naive:", naive, "queries:", calls["n"])
+
+# DataLoader-style: collect the ids, then fetch them in one batch
+calls["n"] = 0
+books = db_book_list()
+ids = sorted({b["author_id"] for b in books})
+found = db_authors(ids)
+batched = [(b["title"], found[b["author_id"]]["name"]) for b in books]
+print("batched:", batched, "queries:", calls["n"])</code></pre>
+<pre><code class="txt">naive: [('Notes on Trains', 'Asha'), ('Sambar Stories', 'Ravi'), ('Chai Maths', 'Asha')] queries: 4
+batched: [('Notes on Trains', 'Asha'), ('Sambar Stories', 'Ravi'), ('Chai Maths', 'Asha')] queries: 2</code></pre>
+<p>Both versions return the same answer. The naive one costs one query per book; the batched one costs two in total, however many books there are.</p>
+
+<h3>The WebSocket handshake key</h3>
+<p>The server proves it understood the upgrade by hashing the client's key with a fixed GUID from RFC 6455. This is the calculation, using the example key from the RFC.</p>
+<pre><code class="py">import base64
+import hashlib
+
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"   # fixed by RFC 6455
+
+def accept_key(client_key: str) -> str:
+    digest = hashlib.sha1((client_key + GUID).encode()).digest()
+    return base64.b64encode(digest).decode()
+
+print("Sec-WebSocket-Accept:", accept_key("dGhlIHNhbXBsZSBub25jZQ=="))</code></pre>
+<pre><code class="txt">Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=</code></pre>
+<p>SHA-1 here is a fixed handshake value, not a security feature. The security of the connection comes from TLS (wss://) and from checking the Origin header.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Mobile app, Partner system
+tier Edge: API gateway, Load balancer
+tier Services: Orders (REST), Catalogue (GraphQL), Payments (gRPC)
+tier Realtime: Live updates (WebSocket)
+tier Data: PostgreSQL, Redis
+Web app -> API gateway: REST, GraphQL
+Mobile app -> API gateway: REST, GraphQL
+Partner system -> API gateway: REST
+Web app --> Live updates: WebSocket
+API gateway -> Orders (REST): HTTP
+API gateway -> Catalogue (GraphQL): HTTP
+Orders (REST) -> Payments (gRPC): gRPC
+Orders (REST) -> PostgreSQL: SQL
+Catalogue (GraphQL) -> Redis: cache
+@hi Payments (gRPC)
+</pre><figcaption>Simplified. Public traffic uses REST or GraphQL at the gateway; internal calls to a payments service use gRPC; live updates use a WebSocket.</figcaption></figure>
+<p><b>How it scales.</b> REST scales with ordinary HTTP caching at the CDN and gateway. GraphQL needs persisted queries, depth and cost limits, and a DataLoader in each resolver. gRPC scales with long-lived HTTP/2 connections, so use client-side load balancing (a sidecar or an xDS-aware client) rather than one connection to one pod. WebSockets scale per connection: a server holds many open sockets, so spread them across instances and use a pub/sub layer (such as Redis) so a message reaches the right instance.</p>
+<p><b>How it fails.</b> A REST client that retries a POST without an idempotency key can create two orders. A GraphQL query that nests deep can take the server down. A gRPC deadline that is not passed down the call chain lets work continue after the caller gave up. A WebSocket behind a proxy with a short idle timeout drops silently, so the client needs a heartbeat and a reconnect with backoff.</p>
+<p><b>How you monitor it.</b> Per-endpoint request rate, status code mix and p99 latency for REST; per-operation latency, error rate and query cost for GraphQL; per-method status codes and deadline-exceeded counts for gRPC; open connections, message rate and reconnect rate for WebSockets.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Safe REST methods</td><td>GET, HEAD</td><td>must not change state</td></tr>
+<tr><td>Idempotent REST methods</td><td>GET, PUT, DELETE</td><td>POST and usually PATCH are not</td></tr>
+<tr><td>gRPC default message size</td><td>about 4 MB</td><td>raise it on purpose, do not stream huge blobs in one message</td></tr>
+<tr><td>WebSocket success code</td><td>101</td><td>Switching Protocols</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>GraphQL N+1</span>: 1 + N queries, for N books. Batched: <b>1 + 1</b> queries.</p>
+
+<h2>Design it</h2>
+<p>For a product with a web app, a mobile app and a partner integration, the contracts look like this. The class view shows the shared pieces every style needs: a resource or message, an error model, and an auth guard.</p>
+<figure class="dg" data-type="class"><pre>
+interface OrdersPort
+  + get(id): Order
+  + create(data, key): Order
+class Order
+  - id: int
+  - item: str
+  - qty: int
+  - status: str
+class ApiError
+  - code: str
+  - message: str
+  - details: list
+class AuthGuard
+  + check(token): Principal
+OrdersPort ..> Order : returns
+OrdersPort ..> ApiError : raises
+AuthGuard ..> OrdersPort : protects
+</pre><figcaption>Figure. One domain port sits behind every style: REST, GraphQL and gRPC are adapters over it, so the rules are written once.</figcaption></figure>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass
+class ApiError(Exception):
+    code: str           # stable, machine-readable: "QTY_INVALID"
+    message: str        # human text, safe to show
+    status: int         # HTTP status for REST; mapped for gRPC and GraphQL
+
+def validate_qty(qty: int) -> None:
+    if not isinstance(qty, int) or qty &lt; 1:
+        raise ApiError("QTY_INVALID", "qty must be at least 1", 422)</code></pre>
+<p>The same <code>ApiError</code> becomes a 422 response in REST, an <code>INVALID_ARGUMENT</code> status in gRPC, and an entry in the <code>errors</code> array in GraphQL. Writing the rule once keeps the three styles in step.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Style</th><th>Choose when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>REST</td><td>Public or partner APIs, simple CRUD, caching matters</td><td>Several calls for one screen; over- or under-fetching</td></tr>
+<tr><td>GraphQL</td><td>Many clients need different fields from one graph</td><td>Query cost control, N+1, harder HTTP caching</td></tr>
+<tr><td>gRPC</td><td>Internal service calls, streaming, typed contracts</td><td>Not browser-native; harder to debug with curl</td></tr>
+<tr><td>WebSocket</td><td>Live two-way updates</td><td>Stateful connections; scaling and reconnect logic</td></tr>
+</tbody>
+</table>
+<p>To pick, start with the clients and the caching story. Public APIs that third parties will call usually get REST, because everyone can call it and HTTP caches help. Internal service-to-service calls with many types of messages often get gRPC. A product with many screens and clients that need different shapes is a good fit for GraphQL. Add a WebSocket only for the parts that need the server to push. Many real systems use two or three of these together, as the diagram shows.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: "GraphQL means no over-fetching, so it is always faster."</b> It saves network bytes for the client, but the server may run more queries. Measure the N+1 count and set query depth and cost limits.</div>
+<div class="trap"><b>Pitfall: returning 200 with an error in the body.</b> Caches, monitors and retry logic all read the status code. Use 4xx for client mistakes and 5xx for server faults, and keep the error in a stable JSON shape.</div>
+<div class="trap"><b>Pitfall: retrying a POST blindly.</b> A timeout does not tell you whether the server created the order. Send an idempotency key so a retry returns the first result.</div>
+<div class="trap"><b>Pitfall: one long-lived gRPC connection to one pod.</b> Requests all go to one backend, and the new pods sit idle. Use client-side load balancing.</div>
+<div class="mine"><b>From my projects: Brihat Infotech</b> On a live session management platform I worked on the Node.js backend, which had REST APIs for the session data and Socket.IO events for the live parts. The interview answer: REST for the things that are requests and reads, and a persistent socket for the events the server must push while a session is running. Socket.IO adds reconnection and rooms on top of WebSockets, so I would explain what it gives me and what it hides. <a data-proj="brihat">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which events went over Socket.IO, and how did clients recover after a dropped connection? Also name the REST endpoints that sat beside them. Have the answers ready from the code.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>REST models resources with URLs and HTTP methods; status codes carry the outcome.</li>
+<li>GET and HEAD are safe; GET, PUT and DELETE are idempotent; POST is neither, so retries need an idempotency key.</li>
+<li>gRPC uses a typed .proto contract over HTTP/2, with four call types including streaming and deadlines.</li>
+<li>GraphQL lets the client choose fields in one query; the server must handle N+1 with batching and limit query cost.</li>
+<li>WebSockets upgrade an HTTP request (101 Switching Protocols) and then exchange frames both ways.</li>
+<li>Pick the style by client, caching and team needs; many real systems use REST at the edge and gRPC inside.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between safe and idempotent?</summary><p>Safe means the method does not change server state (GET, HEAD). Idempotent means repeating the request gives the same end state as doing it once (GET, PUT, DELETE). Every safe method is idempotent, but not the reverse.</p></details>
+<details class="quiz"><summary>Why is POST risky to retry?</summary><p>It usually creates something new, so a retry after a timeout can create a duplicate. An idempotency key lets the server recognise the retry and return the first result.</p></details>
+<details class="quiz"><summary>What does 422 mean, and how does it differ from 400?</summary><p>422 Unprocessable Content (RFC 9110) means the request is well formed but its content is invalid, such as qty = 0. 400 Bad Request is for malformed syntax, such as broken JSON.</p></details>
+<details class="quiz"><summary>What are the four gRPC call types?</summary><p>Unary (one request, one reply), server streaming, client streaming, and bidirectional streaming. All run as HTTP/2 streams with optional deadlines.</p></details>
+<details class="quiz"><summary>Why does a .proto field number matter?</summary><p>It is the tag written on the wire. Renaming a field is compatible, but reusing or changing a number breaks old clients that expect the old meaning.</p></details>
+<details class="quiz"><summary>What is the N+1 problem in GraphQL?</summary><p>A list of N items, each resolving a related field with its own query, causes 1 + N database queries. Batching (a DataLoader) collects the ids and fetches them in one query.</p></details>
+<details class="quiz"><summary>Why do GraphQL APIs usually limit query depth and cost?</summary><p>Clients can nest fields deeply or ask for huge lists, which can be very expensive to serve. Limits and cost analysis reject or bound such queries before they run.</p></details>
+<details class="quiz"><summary>How does a WebSocket start?</summary><p>With an ordinary HTTP GET that carries Upgrade: websocket and a Sec-WebSocket-Key. The server replies 101 Switching Protocols with a Sec-WebSocket-Accept value, and the TCP connection then carries WebSocket frames.</p></details>
+<details class="quiz"><summary>Why is gRPC hard to use directly from a browser?</summary><p>Browsers do not expose the HTTP/2 framing and trailers that gRPC needs. gRPC-Web with a proxy is the usual bridge.</p></details>
+<details class="quiz"><summary>Why are REST responses easier to cache than GraphQL responses?</summary><p>REST uses GET on a stable URL with standard headers (ETag, Cache-Control) that CDNs understand. GraphQL usually sends POST to one URL, so the cache cannot key on the URL alone.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110: HTTP Semantics (methods, status codes)</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455: The WebSocket Protocol</a>, IETF</li>
+<li><a href="https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm">Architectural Styles and the Design of Network-based Software Architectures (REST)</a>, Roy Fielding</li>
+<li><a href="https://grpc.io/docs/what-is-grpc/core-concepts/">gRPC core concepts</a>, gRPC project</li>
+<li><a href="https://protobuf.dev/programming-guides/proto3/">Protocol Buffers: Language Guide (proto3)</a>, Google</li>
+<li><a href="https://spec.graphql.org/">GraphQL Specification</a>, GraphQL Foundation</li>
+<li><a href="https://graphql.org/learn/best-practices/">GraphQL best practices (N+1, limits)</a>, GraphQL Foundation</li>
+<li><a href="https://swagger.io/specification/">OpenAPI Specification</a>, OpenAPI Initiative</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API">WebSockets API</a>, MDN Web Docs</li>
+</ul>

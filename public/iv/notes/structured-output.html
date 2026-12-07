@@ -1,0 +1,234 @@
+<p class="key">Interviewers check that you know the difference between "valid JSON" and "JSON that matches my schema", that you can make a model's output parse every time, and that you validate and retry instead of trusting the text. Expect "how do you get reliable JSON from an LLM?" as a 5-minute question, and a follow-up on what happens when the model is cut off halfway through the object.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a bank form. The clerk can write anything on a blank sheet, but the system only accepts the form if every box is filled with the right kind of value: a 10-digit mobile number, a date, a yes or no. Structured output is that form for a language model. You give the model the boxes (a schema), it fills them in, and your code checks the form before using it.</div>
+<div class="def"><b>Definition</b> Structured output is a model response that conforms to a machine-readable schema, usually JSON Schema, so that the application can parse it into typed fields without guessing. It is enforced in two ways: by constraining what the model may generate, and by validating the result in your own code.</div>
+<ul>
+<li><b>Why it matters:</b> an LLM answer is text. Your code needs an object with a <code>category</code> field and a boolean <code>urgent</code>. Text parsing breaks quietly.</li>
+<li><b>Three levels:</b> "ask nicely" in the prompt (weakest), a JSON mode that guarantees only valid JSON, and a schema mode that guarantees the shape as well (strongest).</li>
+<li><b>Always validate:</b> even with a schema mode, check the value in your own code (ranges, business rules, string lengths) and handle refusals and truncation.</li>
+<li><b>Retry with the error:</b> when validation fails, send the error message back to the model and ask again, with a small retry limit.</li>
+<li><b>Cost of getting it wrong:</b> a bad field silently sent to a payment, a CRM or a database is worse than a failed request.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Valid JSON</h3><p>The text parses with a JSON parser: braces match, quotes are closed, no trailing commas. This is the easy part.</p></div>
+<div><h3>Schema conformance</h3><p>The parsed object has the right <b>keys</b>, <b>types</b> and <b>allowed values</b>. <code>"urgent": "yes"</code> is valid JSON but may be the wrong type for your code.</p></div>
+<div><h3>Constrained decoding</h3><p>The provider limits which tokens the model may pick at each step so the output must follow the schema. This is what "strict" or "structured outputs" modes mean. It is a guarantee about shape, not about truth.</p></div>
+<div><h3>Semantic correctness</h3><p>A perfectly shaped answer can still be wrong: the category is a plausible but wrong guess. Shape checks do not fix that; evaluation does.</p></div>
+<div><h3>Truncation and refusal</h3><p>If the output hits the token limit, the JSON is cut off. A safety refusal may come back with no object at all. Both need explicit handling.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Prompt + schema -> Model: request
+Model -> Decoder: text that follows the schema
+Decoder -> Validator: parsed object
+Validator -> App: typed, checked object
+Validator --> Model: error message, retry
+Schema = JSON Schema from your types
+@hi Validator
+</pre><figcaption>Figure. The schema shapes the output, and your own validator still has the last word before the app uses the data.</figcaption></figure>
+
+<h3>Three ways to ask for JSON</h3>
+<ol>
+<li><b>Prompt only.</b> "Reply with JSON like this." Works often, fails on a long tail of cases: prose before the brace, a markdown fence, a missing key. Fine for a prototype, not for a pipeline.</li>
+<li><b>JSON mode.</b> A flag that tells the model to produce a valid JSON object. It guarantees the text parses, but not which keys exist. You still need a schema check. OpenAI's <code>json_object</code> response format works this way.</li>
+<li><b>Schema mode.</b> You send a JSON Schema and ask for strict adherence. OpenAI's <code>json_schema</code> format with <code>strict: true</code> constrains decoding to that schema (available since August 2024 models). Gemini's <code>response_schema</code> with <code>application/json</code> does the same kind of job. Anthropic's Messages API has no JSON flag in the classic form; the common pattern is forced tool use (see Hands-on), and newer SDK releases add native structured output options, so check the current docs for your model version.</li>
+</ol>
+
+<h3>What strict schema mode asks of your schema</h3>
+<p>OpenAI's strict mode accepts a subset of JSON Schema. The rules people trip over:</p>
+<ul>
+<li>Every object sets <code>additionalProperties: false</code>.</li>
+<li>Every property is listed in <code>required</code>. An optional field is written as a type union with <code>null</code>, such as <code>["string", "null"]</code>.</li>
+<li>Some keywords (certain string length or number range limits, for example) are not supported in strict mode, so check the docs before you rely on them. Your Python validator can enforce them instead.</li>
+</ul>
+<pre><code class="json">{
+  "type": "object",
+  "properties": {
+    "category": {"type": "string",
+                 "enum": ["billing", "delivery", "refund", "other"]},
+    "urgent": {"type": "boolean"},
+    "order_id": {"type": ["string", "null"]}
+  },
+  "required": ["category", "urgent", "order_id"],
+  "additionalProperties": false
+}</code></pre>
+
+<h2>How it works</h2>
+<p>A typical pipeline for a typed model response, from request to data your code can trust:</p>
+<ol class="steps">
+<li><b>Define the type once.</b> Write a Pydantic model (Python) or a Zod schema (TypeScript). It is the single source of truth: your code uses it and the JSON Schema sent to the model is generated from it.</li>
+<li><b>Send the schema with the request.</b> Use the provider's schema mode where available. Keep field names short and descriptive, and give each field a one-line description, because the model reads them.</li>
+<li><b>Check the stop reason.</b> If the reason is a length limit, the output is probably cut off: retry with a bigger limit or fail. If it is a refusal, return a clean error, not a parse exception.</li>
+<li><b>Parse and validate.</b> Run the text through the model validator. This catches wrong types, bad enum values, length limits and your own business rules.</li>
+<li><b>Retry with feedback, a small number of times.</b> Put the validation error in the next prompt. Two or three tries are usually enough; after that, fall back to a default, a human queue or a clear error.</li>
+<li><b>Log and measure.</b> Count how often validation fails, by field. A rising failure rate on one field usually means the prompt or the schema changed.</li>
+</ol>
+
+<h2>Hands-on</h2>
+<p>This runs with no API key. The fake model returns a broken answer first, so you can see the validate-and-retry path. The schema is a Pydantic model, and Pydantic's JSON parsing does the type checks.</p>
+<pre><code class="py">from typing import Literal, Optional
+from pydantic import BaseModel, Field, ValidationError
+
+class Ticket(BaseModel):
+    category: Literal["billing", "delivery", "refund", "other"]
+    urgent: bool
+    order_id: Optional[str] = None
+    summary: str = Field(min_length=5, max_length=200)
+
+def fake_model(attempt: int) -> str:
+    # Stand-in for an LLM call. The first answer is broken on purpose.
+    answers = [
+        '{"category": "bill", "urgent": "yes", "summary": "x"}',
+        '{"category": "refund", "urgent": true, "order_id": null, '
+        '"summary": "Refund for a late Swiggy order"}',
+    ]
+    return answers[min(attempt, len(answers) - 1)]
+
+def get_ticket(max_tries: int = 3) -> Ticket:
+    for attempt in range(max_tries):
+        raw = fake_model(attempt)
+        try:
+            return Ticket.model_validate_json(raw)
+        except ValidationError as err:
+            print(f"try {attempt + 1} failed: {err.error_count()} errors")
+            # A real loop would add str(err) to the next prompt.
+    raise RuntimeError("no valid output after retries")
+
+print(get_ticket())</code></pre>
+<pre><code class="sh">try 1 failed: 2 errors
+category='refund' urgent=True order_id=None summary='Refund for a late Swiggy order'</code></pre>
+<p>Two things to notice. Pydantic accepts <code>"yes"</code> as a boolean in lax mode, so a bad string is not always an error; use <code>strict</code> settings if you need exact types. And the <code>Literal</code> line stops the model from inventing a new category such as <code>"bill"</code>.</p>
+
+<p>The same schema as a provider request. This is the shape of an OpenAI-style strict call (field names follow the current API; the call itself is omitted):</p>
+<pre><code class="py">response_format = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "ticket",
+        "strict": True,
+        "schema": Ticket.model_json_schema(),  # needs the strict rules above
+    },
+}</code></pre>
+<p>Pydantic's generated schema may not meet every strict rule (for example, it can add <code>title</code> keys or optional fields). Check it against the provider's requirements before you ship.</p>
+
+<h3>Going deeper</h3>
+<p>Schema mode works by restricting the next-token choices at each step. A value outside an enum cannot be produced at all, which is why enum-typed fields are the most reliable part of a schema. Free text fields are the least constrained, and most of your validation effort should go there: length, language, and whether the content matches the source.</p>
+
+<h3>The same idea in TypeScript</h3>
+<p>In a Node service you would keep one schema for both the prompt and the check. A Zod schema does both jobs.</p>
+<pre><code class="ts">import { z } from "zod";
+
+const Ticket = z.object({
+  category: z.enum(["billing", "delivery", "refund", "other"]),
+  urgent: z.boolean(),
+  order_id: z.string().nullable(),
+  summary: z.string().min(5).max(200),
+});
+type Ticket = z.infer&lt;typeof Ticket&gt;;
+
+const raw = '{"category":"refund","urgent":true,"order_id":null,"summary":"Late order refund"}';
+const ticket = Ticket.parse(JSON.parse(raw));
+console.log(ticket.category); // "refund"</code></pre>
+
+<h2>In a real system</h2>
+<p>Structured output sits between the model and your business code, so it is the boundary you monitor most closely.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Operator console
+tier Services: Ticket API, Validator
+tier Model: LLM provider
+tier Data: Postgres, Event log
+Operator console -> Ticket API: upload or message
+Ticket API -> LLM provider: prompt + schema
+LLM provider -> Validator: JSON text
+Validator -> Postgres: valid rows
+Validator --> Event log: failures by field
+@hi Validator
+</pre><figcaption>Figure. Validation is a separate step in the service, so a bad model answer never reaches the database.</figcaption></figure>
+<ul>
+<li><b>Scaling:</b> the schema adds work for the model in the first request, so keep schemas small and reuse them. Validation is cheap; retries are not, because each retry is another full model call.</li>
+<li><b>Failure modes:</b> truncation (the JSON stops mid-object), a refusal with no object, an enum drift after a prompt change, a field filled with a plausible guess, a list that is too long, and retries that cost more than the value they recover.</li>
+<li><b>Monitoring:</b> validation failure rate per field and per model version, retry count per request, stop reasons, latency, and a sample of accepted outputs reviewed by a human each week.</li>
+</ul>
+<div class="eq"><span>Calls per request</span> = 1 + <span>retries</span> · <b>worst case = 3 calls</b> for <span>max_tries = 3</span></div>
+<p class="eq"><span>Failure rate</span> × <span>calls per request</span> = <b>cost of the feature</b> (more calls, more tokens, more time)</p>
+
+<h2>Design it</h2>
+<p>The LLD view: a small interface around the model call, so the validation and retry logic live in one place and the rest of the app sees only typed objects.</p>
+<figure class="dg" data-type="class"><pre>
+interface StructuredLLM
+  + complete(prompt: str, schema: Type): str
+class StructuredClient
+  + extract(prompt: str, model_cls: Type): T
+  - max_tries: int
+  - validator: Validator
+class Validator
+  + parse(raw: str, model_cls: Type): T
+class Ticket
+  + category: str
+  + urgent: bool
+StructuredClient --> StructuredLLM : uses
+StructuredClient --> Validator : uses
+StructuredClient ..> Ticket : returns
+</pre><figcaption>Figure. The client owns retries; the model adapter owns the provider's schema flag.</figcaption></figure>
+<ul>
+<li><b>Data model:</b> one Pydantic or Zod type per output, versioned with the prompt. Store the prompt version and schema version with each result so you can replay a bad case.</li>
+<li><b>API:</b> your own endpoint returns the typed object or a clear error code (for example <code>MODEL_OUTPUT_INVALID</code>), never raw model text.</li>
+<li><b>Skeleton:</b> <code>StructuredClient.extract(prompt, Ticket)</code> loops over attempts, calls the adapter, validates, and on failure appends the error to the prompt.</li>
+</ul>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Guarantees</th><th>Choose when</th></tr></thead>
+<tbody>
+<tr><td>Prompt only</td><td>Nothing; depends on the model</td><td>Throwaway prototypes</td></tr>
+<tr><td>JSON mode</td><td>Parses as JSON</td><td>Loose data, with your own schema checks</td></tr>
+<tr><td>Schema mode (strict)</td><td>Shape and types, enums</td><td>Production extraction and routing</td></tr>
+<tr><td>Forced tool call</td><td>Arguments follow the tool's input schema</td><td>Any provider; also when the model should act</td></tr>
+</tbody>
+</table>
+<p>Pick the strongest mode your provider and model support, and always add your own validator on top. Use forced tool calls when the output is an action (create a ticket), and schema mode when the output is data (extract a ticket). If you need to switch providers, keep the Pydantic or Zod type as the contract and write one adapter per provider; the rest of the app never changes.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: trusting parse success.</b> JSON that parses can still have the wrong types, a string where you expected a number, or an invented enum. Why it bites: the bad value flows on silently. Fix: validate with a typed model after parsing, and fail the request on error.</div>
+<div class="trap"><b>Pitfall: ignoring truncation.</b> A long list hits the token limit and the JSON stops mid-object. Why it bites: the parser error looks like a model bug. Fix: read the stop reason first; raise the output limit or split the work into smaller requests.</div>
+<div class="trap"><b>Pitfall: infinite or wasteful retries.</b> Retrying the same prompt with no new information gives the same error. Why it bites: cost and latency multiply. Fix: send the validation error back, cap the attempts at two or three, then fall back.</div>
+<div class="trap"><b>Pitfall: optional fields that are not optional in strict mode.</b> A field left out of <code>required</code> is rejected by strict schema rules. Why it bites: the request fails only in production. Fix: list every property as required and use a null union for "may be empty".</div>
+<div class="trap"><b>Pitfall: a schema that is too large.</b> Dozens of nested fields make the model slower and less accurate, and the schema can exceed the provider's limits. Fix: split the extraction into two or three smaller calls, each with its own schema.</div>
+<div class="trap"><b>Pitfall: refusals treated as data.</b> A refused request returns no usable object, and an empty string or a refusal message then crashes the parser. Fix: check the refusal or stop reason explicitly and return a clean error to the caller.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> The agent builder turns an operator's uploaded documents into a list of questions the voice agent asks a caller, and suggests follow-ups. A list of questions is output with a shape: each question needs a text, a type and an order, and the app needs them in that order to run the call. Interview line: "I treat the model's output as an untrusted payload, validate it against a typed schema before saving, and show the operator a clear error rather than a half-built flow." <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which schema did the question extractor use, and how did it handle a document with no questions in it? Have the failure rate and the retry rule ready, if you measured them.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Structured output means the model's answer follows a schema, so your code gets typed fields.</li>
+<li>Valid JSON is not the same as schema-correct JSON, and schema-correct is not the same as true.</li>
+<li>Three levels: prompt only, JSON mode (valid JSON), schema mode (shape enforced).</li>
+<li>Strict schema mode wants <code>additionalProperties: false</code> and every property in <code>required</code>.</li>
+<li>Always validate with your own typed model, and handle truncation and refusals explicitly.</li>
+<li>Retry with the validation error, capped at two or three attempts.</li>
+<li>Use enums and <code>Literal</code> types for fields with a closed set of values.</li>
+<li>Keep the schema small; split large extractions into several calls.</li>
+<li>Monitor validation failures per field and per model version.</li>
+<li>Forced tool calls and schema mode solve the same problem for different purposes: actions versus data.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between JSON mode and schema mode?</summary><p>JSON mode guarantees the text is valid JSON. Schema mode also constrains the keys, types and allowed values to a JSON Schema you supply.</p></details>
+<details class="quiz"><summary>Why is a schema-valid response still not safe to use?</summary><p>The shape can be right while the content is wrong, such as a plausible but incorrect category. Shape checks do not check truth; you need evaluation and business validation.</p></details>
+<details class="quiz"><summary>What does strict mode require of an object schema?</summary><p>Usually <code>additionalProperties: false</code> and every property listed in <code>required</code>. Optional values are written as a union with <code>null</code>.</p></details>
+<details class="quiz"><summary>What should you check before parsing a model response?</summary><p>The stop reason and refusal status. A length stop usually means truncated JSON; a refusal may contain no object.</p></details>
+<details class="quiz"><summary>How do you retry a failed structured output well?</summary><p>Add the validation error to the next prompt, cap the attempts at two or three, and fall back to a default or a human queue after that.</p></details>
+<details class="quiz"><summary>Why use an enum or Literal field?</summary><p>It stops the model from inventing values. Constrained decoding makes out-of-set values impossible in schema mode, and a validator rejects them otherwise.</p></details>
+<details class="quiz"><summary>When would you split one extraction into two calls?</summary><p>When the schema is large or deeply nested, the output is long enough to risk truncation, or the two parts need different prompts or models.</p></details>
+<details class="quiz"><summary>Why does a Pydantic <code>str</code> field not catch an empty string by default?</summary><p>An empty string is a valid str. Add <code>min_length</code> to the field to reject it.</p></details>
+<details class="quiz"><summary>What is the risk of a retry loop with no error feedback?</summary><p>The model often repeats the same mistake. Each retry costs a full call, so latency and cost multiply for no gain.</p></details>
+<details class="quiz"><summary>How does structured output relate to tool calling?</summary><p>A tool's arguments are a schema-described JSON object, so the same validation applies. Forced tool calls are a common way to get structured output on providers without a schema flag.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://platform.openai.com/docs/guides/structured-outputs">Structured Outputs</a>, OpenAI API documentation</li>
+<li><a href="https://platform.openai.com/docs/guides/function-calling">Function calling</a>, OpenAI API documentation</li>
+<li><a href="https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons">Stop reasons and fallback</a>, Anthropic documentation</li>
+<li><a href="https://ai.google.dev/gemini-api/docs/structured-output">Structured output</a>, Gemini API documentation</li>
+<li><a href="https://json-schema.org/understanding-json-schema/">Understanding JSON Schema</a>, json-schema.org</li>
+<li><a href="https://docs.pydantic.dev/latest/">Pydantic documentation</a>, validation in Python</li>
+</ul>

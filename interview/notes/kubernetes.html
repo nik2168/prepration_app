@@ -1,0 +1,244 @@
+<p class="key">Interviewers check that you can explain the control plane and the reconcile loop (you declare what you want, controllers make it true), that you pick the right workload type for a service, a batch job or a database, and that you know what breaks when etcd or a node fails. Expect this as a concept round, then a scenario about draining a node or a pod stuck in CrashLoopBackOff.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a hotel manager with a staffing sheet. The sheet says "always 5 waiters on the floor". The manager does not wait for you to ask: when a waiter leaves, the manager calls someone in. Kubernetes works the same way. You write the desired state ("3 copies of this app"), and a set of controllers keep comparing that with what is really running and fix the gap.</div>
+<div class="def"><b>Definition</b> Kubernetes is an open-source system that runs containers across a cluster of machines. You declare the desired state as objects (Pods, Deployments, Services and so on) in the API server, and controllers continuously reconcile the actual state to match it.</div>
+<ul>
+<li><b>Control plane:</b> the API server, etcd (the state store), the scheduler and the controller manager. Worker nodes run the kubelet, a container runtime and kube-proxy (or an eBPF-based replacement).</li>
+<li><b>Pod:</b> the smallest unit Kubernetes schedules. One or more containers that share an IP address and volumes. Pods are disposable; a new one gets a new IP.</li>
+<li><b>Workloads:</b> Deployment for stateless apps, StatefulSet for stable identity and storage, DaemonSet for one pod per node, Job and CronJob for work that finishes.</li>
+<li><b>Declarative:</b> you apply YAML with <code>kubectl apply</code>. You do not script steps; you state the end result.</li>
+<li><b>Docker is not required:</b> since Kubernetes 1.24 the built-in dockershim is gone, so nodes use containerd or CRI-O. Docker images still run because they follow the OCI format.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Desired vs actual state</h3><p>Every object has a <b>spec</b> (what you want) and a <b>status</b> (what is true). A controller watches both and acts on the difference. This is called the <b>reconcile loop</b>, and it is why a deleted pod comes back.</p></div>
+<div><h3>API server and etcd</h3><p>The API server is the only component that reads and writes etcd. etcd is a consistent key-value store (it uses Raft consensus), so it holds the single source of truth for the cluster.</p></div>
+<div><h3>Scheduler</h3><p>Chooses a node for each unscheduled pod. It filters out nodes that lack CPU or memory requests, fail taints or affinity rules, then scores the rest.</p></div>
+<div><h3>kubelet</h3><p>The agent on each node. It takes pod specs from the API server, asks the container runtime (over the CRI interface) to run them, runs the probes and reports status back.</p></div>
+<div><h3>Controllers</h3><p>Loops inside the controller manager: the Deployment controller makes ReplicaSets, the ReplicaSet controller makes pods, the node controller marks dead nodes NotReady, and so on. Each one does one job.</p></div>
+<div><h3>Labels and selectors</h3><p>Labels are key-value tags on objects. Services, ReplicaSets and policies find their targets by selecting labels, not by name. Most "it is not connected" bugs are a label mismatch.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Users: kubectl, CI pipeline
+tier Control plane: API server, Scheduler, Controller manager, etcd
+tier Nodes: kubelet, Container runtime, Pods
+tier Storage: Persistent volumes
+kubectl -> API server: apply YAML
+CI pipeline -> API server: apply YAML
+API server <-> etcd: read and write state
+Controller manager -> API server: watch, update
+Scheduler -> API server: bind pod to node
+API server --> kubelet: pod spec to run
+kubelet -> Container runtime: start containers
+Pods -> Persistent volumes: mount
+@hi API server
+</pre><figcaption>Simplified. Every component talks to the API server, never directly to etcd or to each other, and the state lives only in etcd.</figcaption></figure>
+<figure class="dg" data-type="layers"><pre>
+Deployment = what you want: 3 replicas of orders:1.4.0
+ReplicaSet = keeps exactly 3 pods of one template
+Pod = one or more containers, one IP
+Container = image running on a node
+@arrows
+@hi ReplicaSet
+</pre><figcaption>Figure. You own the Deployment. It creates a ReplicaSet for each version, and the ReplicaSet keeps the pods alive.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens from <code>kubectl apply</code> to a running pod that serves traffic:</p>
+<ol class="steps">
+<li><b>Submit.</b> <code>kubectl apply -f deploy.yaml</code> sends the object to the API server. The server authenticates the caller, checks RBAC permissions, runs admission controllers (for example, a policy that blocks root containers), and stores the object in etcd.</li>
+<li><b>Create the ReplicaSet.</b> The Deployment controller sees a new Deployment and creates a ReplicaSet with the pod template and a hash of it.</li>
+<li><b>Create pods.</b> The ReplicaSet controller creates the pod objects. They have no node yet, so they are <i>Pending</i>.</li>
+<li><b>Schedule.</b> The scheduler picks a node that has room for the pod's <b>requests</b>, respects taints, tolerations and affinity, and writes the node name into the pod.</li>
+<li><b>Run.</b> The kubelet on that node starts the containers through the runtime, mounts volumes, and runs the probes. The pod is <i>Running</i> but not yet <i>Ready</i> until the readiness probe passes.</li>
+<li><b>Serve.</b> Endpoints (EndpointSlices) list the Ready pod IPs. Services route traffic only to those endpoints.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: kubectl, API server, Scheduler, kubelet
+@num
+kubectl -> API server: apply Deployment
+API server --> kubectl: created
+Scheduler -> API server: watch unscheduled pods
+Scheduler -> API server: bind pod to node-2
+API server --> kubelet: pod assigned to node-2
+kubelet -> API server: status Running
+== readiness probe passes ==
+kubelet -> API server: status Ready
+</pre><figcaption>Figure. Nothing is sent straight to a node. The kubelet watches the API server for pods assigned to it and reports status back.</figcaption></figure>
+<p>Most of the controller behaviour comes from one idea: each controller compares desired and actual state, then makes one small change, then compares again.</p>
+
+<h3>Going deeper</h3>
+<p>Controllers use watches, not polling: the API server streams change events, and each controller keeps a local cache (an informer) of the objects it needs. The API server uses optimistic concurrency with a <code>resourceVersion</code> on every object, so two writers cannot silently overwrite each other; the loser gets a conflict and retries. This is why controllers are safe to restart and why a crashed controller just resumes from the current state.</p>
+
+<h2>Hands-on</h2>
+<h3>A Deployment and a Service, and what they do</h3>
+<pre><code class="yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: orders}
+  template:
+    metadata:
+      labels: {app: orders}
+    spec:
+      containers:
+        - name: api
+          image: orders-api:1.4.0
+          ports: [{containerPort: 8000}]
+          resources:
+            requests: {cpu: "250m", memory: "256Mi"}
+            limits: {memory: "512Mi"}
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+spec:
+  selector: {app: orders}
+  ports: [{port: 80, targetPort: 8000}]</code></pre>
+<p>The Service selects pods by the label <code>app: orders</code>. The Deployment's <code>selector</code> must match the template's labels, or the apply is rejected.</p>
+<h3>The commands people actually type</h3>
+<pre><code class="sh">kubectl apply -f deploy.yaml
+kubectl get pods -o wide              # which node, which IP
+kubectl get deploy,rs,svc -l app=orders
+kubectl describe pod orders-7d9f6-abcde   # events: why not scheduled
+kubectl logs orders-7d9f6-abcde --previous   # logs of the last crash
+kubectl exec -it orders-7d9f6-abcde -- sh
+kubectl get events --sort-by=.lastTimestamp
+kubectl top pod                       # needs metrics-server
+kubectl cordon node-2                 # no new pods on node-2
+kubectl drain node-2 --ignore-daemonsets
+kubectl uncordon node-2
+kubectl config get-contexts           # which cluster am I on?</code></pre>
+<p>A typical <code>describe</code> event that explains a pending pod (trimmed):</p>
+<pre><code class="txt">Events:
+  Warning  FailedScheduling  default-scheduler
+    0/4 nodes are available: 3 Insufficient memory,
+    1 node(s) had untolerated taint {dedicated: gpu}.</code></pre>
+<p>Read the scheduler message first. It tells you which constraint failed: requests too large for every node, a missing toleration, or a node selector that matches nothing.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: Ingress controller, Cloud load balancer
+tier Services: orders (3 pods), payments (2 pods)
+tier Async: Worker (Job), Cron (CronJob)
+tier Data: Postgres (StatefulSet), Redis
+Browser -> Cloud load balancer: HTTPS
+Mobile app -> Cloud load balancer: HTTPS
+Cloud load balancer -> Ingress controller: forward
+Ingress controller -> orders: route /orders
+Ingress controller -> payments: route /pay
+orders -> Postgres: SQL
+orders -> Redis: cache
+Cron -> Worker: start job
+@hi orders
+</pre><figcaption>Simplified. Stateless services run as Deployments behind an Ingress; the database is a StatefulSet or, more often in practice, a managed service.</figcaption></figure>
+<p><b>How it scales.</b> Two levels. Pods scale with the HorizontalPodAutoscaler, which changes the replica count. Nodes scale with a cluster autoscaler or Karpenter, which adds machines when pods are Pending for lack of room. A pod with no requests cannot be scheduled sensibly, so set requests on every container.</p>
+<p><b>How it fails.</b> A crashing container is restarted by the kubelet with an exponential back-off, which is what you see as CrashLoopBackOff. A failed node is marked NotReady after about 40 seconds without a heartbeat, and its pods are evicted after about 5 minutes by default, then rescheduled. If etcd is lost, the cluster cannot accept changes until it is restored from backup; running pods usually keep running for a while, but nothing new can be scheduled or updated.</p>
+<p><b>How you monitor it.</b> Scrape the control plane and kubelet metrics with Prometheus. Watch pod restarts, pods Pending for a long time, nodes NotReady, HPA desired versus current replicas, and the API server's request latency. Alert on symptoms users feel (error rate, latency), and use the cluster metrics to explain them.</p>
+<p><b>Numbers to know.</b></p>
+<table>
+<thead><tr><th>Item</th><th>Default</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Node NotReady</td><td>About 40 s</td><td>Time before a node is marked bad</td></tr>
+<tr><td>Pod eviction</td><td>About 5 min</td><td>Time before its pods move</td></tr>
+<tr><td>Termination grace</td><td>30 s</td><td>Time for SIGTERM handling</td></tr>
+<tr><td>Probe period</td><td>10 s, 3 failures</td><td>How fast a bad pod is pulled out</td></tr>
+</tbody>
+</table>
+<p>Defaults can be changed by the cluster operator, so state them as "by default" in an interview.</p>
+<div class="mine"><b>From my projects: VoiceLens</b> My container work for VoiceLens ran on AWS ECS Fargate, not Kubernetes. The ideas carry over: a service keeps a desired task count, and an unhealthy task is replaced. In an interview, be accurate about it: you worked on ECS Fargate, and you can map those ideas onto the Kubernetes model without claiming Kubernetes production experience the sources do not state. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> How many tasks did the VoiceLens service run, how was it scaled, and what triggered a deployment? If you cannot answer from memory, say so and explain how you would find out.</div>
+
+<h2>Design it</h2>
+<p>The objects that make up a typical stateless service, and who owns which:</p>
+<figure class="dg" data-type="class"><pre>
+class Deployment
+  + replicas: int
+  + strategy: RollingUpdate
+  + selector: labels
+class ReplicaSet
+  + replicas: int
+  + template: PodSpec
+class Pod
+  + ip: string
+  + node: string
+  + phase: Pending, Running
+  + ready: bool
+class Service
+  + type: ClusterIP
+  + selector: labels
+class Ingress
+  + host: string
+  + path: string
+Deployment *-- ReplicaSet : owns, one per version
+ReplicaSet *-- Pod : keeps N
+Service ..> Pod : selects by label
+Ingress --> Service : routes to
+</pre><figcaption>Simplified. A Deployment owns ReplicaSets, which own pods. Services and Ingresses find pods by label, not by ownership, so pods can change freely.</figcaption></figure>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Workload</th><th>Use it for</th><th>Watch out for</th></tr></thead>
+<tbody>
+<tr><td>Deployment</td><td>Stateless APIs, workers</td><td>Pods are interchangeable; no stable identity</td></tr>
+<tr><td>StatefulSet</td><td>Databases, queues with stable names</td><td>Slower rollouts; you manage storage</td></tr>
+<tr><td>DaemonSet</td><td>Log and metrics agents</td><td>Runs on every node, costs every node</td></tr>
+<tr><td>Job or CronJob</td><td>Batch, reports, migrations</td><td>Must be idempotent; retries happen</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with a Deployment for any app that can be restarted anywhere. Reach for a StatefulSet only when pods need a stable name or their own disk. For a database in production, a managed service is often the better trade-off, because Kubernetes adds the work of backups, failover and upgrades to your team. Ask what each choice costs to operate, not only what it does.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: no resource requests.</b> Without requests the scheduler cannot pack nodes sensibly, and the autoscaler cannot tell how much room is left. Fix: set CPU and memory requests on every container, based on measured use.</div>
+<div class="trap"><b>Pitfall: CrashLoopBackOff read as a Kubernetes bug.</b> It means the container starts and exits repeatedly; the cause is almost always in your app or config. Fix: run <code>kubectl logs --previous</code>, check the exit code, check <code>OOMKilled</code> in <code>describe</code>, and look for a missing secret or config key.</div>
+<div class="trap"><b>Pitfall: a probe that is too strict.</b> A liveness probe that calls the database restarts every pod when the database is slow, which makes things worse. Fix: liveness checks only that the process is alive; readiness checks dependencies; use a startup probe for slow boots.</div>
+<div class="trap"><b>Pitfall: pods pinned to one node.</b> Two replicas on the same node die together. Fix: topology spread constraints or pod anti-affinity across zones.</div>
+<div class="trap"><b>Pitfall: treating Pending as "still starting".</b> A Pending pod has not been scheduled. Fix: read the events in <code>kubectl describe</code>; the scheduler says exactly which constraint failed.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>You declare desired state; controllers reconcile actual state to match, in a loop.</li>
+<li>The API server is the front door; only it talks to etcd, the single source of truth.</li>
+<li>The scheduler places pods using requests, taints, tolerations and affinity; the kubelet runs them.</li>
+<li>Pods are disposable and get new IPs; use Services and labels to reach them.</li>
+<li>Deployment for stateless apps, StatefulSet for stable identity and storage, DaemonSet per node, Job for finite work.</li>
+<li>Set requests and limits; the scheduler uses requests, the kernel enforces limits.</li>
+<li>Liveness restarts a container, readiness controls traffic; they are different jobs.</li>
+<li>A dead node is NotReady after about 40 seconds, and its pods move after about 5 minutes by default.</li>
+<li>Lose etcd and you lose the ability to change the cluster; back it up.</li>
+<li>Kubernetes no longer uses dockershim (since 1.24); containerd or CRI-O run the containers.</li>
+</ul></div>
+<details class="quiz"><summary>What is the reconcile loop?</summary><p>A controller compares an object's desired state (spec) with its actual state (status) and makes one change to close the gap. It then repeats. This is why deleted pods are recreated and why controllers can restart safely.</p></details>
+<details class="quiz"><summary>Which component talks to etcd, and why does that matter?</summary><p>Only the API server reads and writes etcd. Everything else goes through the API server, which gives one place for authentication, authorisation, admission and validation.</p></details>
+<details class="quiz"><summary>How does the scheduler decide where a pod runs?</summary><p>It filters out nodes without enough free requested CPU or memory, nodes that break taints or affinity rules, then scores the remaining nodes and binds the pod to the best one.</p></details>
+<details class="quiz"><summary>Deployment, StatefulSet or DaemonSet: which one for a log agent?</summary><p>A DaemonSet, which runs exactly one pod on each node. A Deployment would place pods anywhere and could leave nodes without an agent.</p></details>
+<details class="quiz"><summary>What is the difference between requests and limits?</summary><p>Requests are what the scheduler reserves on a node. Limits are the most a container may use: CPU above its limit is throttled, and memory above its limit gets the container OOMKilled.</p></details>
+<details class="quiz"><summary>What does a liveness probe do that a readiness probe does not?</summary><p>A failing liveness probe makes the kubelet restart the container. A failing readiness probe only removes the pod from Service endpoints, so it stops receiving traffic but keeps running.</p></details>
+<details class="quiz"><summary>What happens to a pod when its node goes NotReady?</summary><p>After about 40 seconds the node controller marks the node NotReady. After about 5 minutes by default, the pods are evicted and a controller creates replacements on other nodes. A StatefulSet pod is not replaced until its old pod is confirmed gone.</p></details>
+<details class="quiz"><summary>What is a Custom Resource Definition (CRD)?</summary><p>A way to add a new object type to the API, such as a database cluster. A custom controller (an operator) watches those objects and reconciles real resources to match them.</p></details>
+<details class="quiz"><summary>Why might you still see Docker images on a Kubernetes cluster?</summary><p>Images follow the OCI format, so any OCI runtime can run them. Since Kubernetes 1.24 the node runtime is containerd or CRI-O, not Docker Engine, but the images are unchanged.</p></details>
+<details class="quiz"><summary>What does kubectl drain do?</summary><p>It cordons the node so no new pods land there, then evicts its pods through the eviction API. Eviction respects PodDisruptionBudgets. DaemonSet pods are skipped with <code>--ignore-daemonsets</code>.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://kubernetes.io/docs/concepts/overview/components/">Kubernetes components</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/controller/">Controllers</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/">Pods</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">StatefulSets</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/">DaemonSet</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/">Kubernetes scheduler</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">Nodes</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/cgroups/">About cgroup v2</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">Safely drain a node</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">Container runtimes</a>, Kubernetes docs</li>
+<li><a href="https://etcd.io/docs/">etcd documentation</a>, etcd project</li>
+</ul>

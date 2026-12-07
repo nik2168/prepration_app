@@ -1,0 +1,272 @@
+[
+ {
+  "id": "aws-genai-01",
+  "q": "What is Amazon Bedrock, and when would you use it?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Bedrock is a managed AWS service with one API for foundation models from several providers, plus managed RAG (Knowledge Bases), guardrails and agents. Use it when your product runs on AWS and you want managed models, data controls and one bill, without hosting GPUs.",
+  "long": "<p>Bedrock is the way to use foundation models inside AWS. You call a model through the <code>bedrock-runtime</code> API (Converse or InvokeModel) with a model ID that your account has access to. You do not manage servers or GPUs.</p><p>The reasons teams choose it: one API across providers, so switching models is mostly configuration; IAM for access control; VPC endpoints so traffic can stay in your network; CloudWatch metrics and logs; and prompts and outputs are not used to train the base models. It also has Knowledge Bases for managed RAG, Guardrails for safety checks and Agents for tool-using workflows.</p><p>I would not use it for training a custom model (that is SageMaker) or when a provider's newest feature must ship on day one (call that provider directly).</p>",
+  "followups": [
+   "How is it different from calling OpenAI or Anthropic directly?",
+   "When would you choose SageMaker instead?"
+  ],
+  "mistakes": [
+   "Describing Bedrock as a model of its own",
+   "Forgetting that model access must be enabled per region"
+  ],
+  "sources": [
+   {
+    "label": "What is Amazon Bedrock",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-02",
+  "q": "What is Amazon Q, and how does it differ from Bedrock?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Amazon Q is a set of ready-made assistants: Q Business for employees across company data, and Q Developer for coding help. Bedrock is a service you build on to create your own AI features. Q is a product you use; Bedrock is a platform you call.",
+  "long": "<p>The confusion is common, so say the difference clearly. <b>Amazon Q</b> is a product line. <b>Q Business</b> is an enterprise assistant that connects to company data sources and answers staff questions with permissions. <b>Q Developer</b> helps engineers write, explain and transform code and work with AWS resources.</p><p><b>Bedrock</b> is for builders. You call its models and APIs from your own application, and you design the prompt, retrieval, UI and workflow yourself, using Knowledge Bases if you want managed RAG.</p><p>Rule of thumb: buy Q when the need is a staff assistant or a coding assistant; build on Bedrock when the AI feature is part of your product.</p>",
+  "followups": [
+   "Can Q Business use a Bedrock model?",
+   "Which would you pick for an internal HR chatbot?"
+  ],
+  "mistakes": [
+   "Building an internal assistant on Bedrock when Q Business fits",
+   "Treating Q as a model API"
+  ],
+  "sources": [
+   {
+    "label": "What is Amazon Bedrock",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-03",
+  "q": "How do you build a RAG system on AWS?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Store documents in S3, use a Bedrock knowledge base to chunk, embed and index them in a vector store, retrieve the top chunks per question with a tenant filter, and call Converse with a grounding instruction. Guardrails check input and output, and CloudWatch tracks tokens, latency and retrieval scores.",
+  "long": "<p><b>Requirements first:</b> which documents, how fresh they must be, how many users, the latency target (for chat, first token in a few seconds), and what must not leak across users.</p><p><b>Ingest.</b> Documents land in an S3 bucket. The knowledge base syncs them: it parses, chunks, embeds each chunk with an embedding model, and writes vectors plus metadata to the vector store (OpenSearch Serverless or Aurora PostgreSQL with pgvector are common). Re-sync when documents change.</p><p><b>Query.</b> The API checks the input with a guardrail, calls Retrieve with a tenant metadata filter and a small top-k (about 3 to 8), builds a prompt that says answer only from the chunks, and calls Converse with the guardrail's output check on.</p><p><b>Quality and cost.</b> Keep a labelled question set, measure retrieval recall and answer faithfulness, and track tokens per answer. Change chunking or top-k only when the test set says so.</p>",
+  "followups": [
+   "How do you handle documents that change every day?",
+   "How do you evaluate the answers?"
+  ],
+  "mistakes": [
+   "No tenant filter on retrieval",
+   "Judging quality by a few demo questions"
+  ],
+  "sources": [
+   {
+    "label": "Knowledge bases for Amazon Bedrock",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-04",
+  "q": "What are Bedrock Guardrails and what do they check?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Guardrails are reusable safety policies applied to input and output. They filter harmful content by category, block denied topics and words, mask or block personal data, and check that answers are grounded in the source text.",
+  "long": "<p>A guardrail is a named configuration you attach to a model call (Converse, InvokeModel) or check with the ApplyGuardrail API, which works even on text from outside Bedrock.</p><p>The main policies: <b>content filters</b> by category with a strength setting; <b>denied topics</b>, described in plain language; <b>word filters</b> for exact words or profanity lists; <b>sensitive information filters</b> that detect personal data such as phone numbers and card numbers and can mask or block it; and a <b>contextual grounding check</b> for RAG, which scores whether the answer is supported by the retrieved text and relevant to the question.</p><p>When it intervenes, the response says so (for Converse, the stop reason is guardrail_intervened), so your code must show a safe fallback. Guardrails reduce risk; they do not replace testing and human review for high-stakes answers.</p>",
+  "followups": [
+   "How does a grounding check work?",
+   "Where would you run the guardrail in a RAG flow?"
+  ],
+  "mistakes": [
+   "Relying on the model's own refusals instead of a guardrail",
+   "No fallback message when the guardrail blocks"
+  ],
+  "sources": [
+   {
+    "label": "Guardrails for Amazon Bedrock",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-05",
+  "q": "On-demand or Provisioned Throughput for a Bedrock workload?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "On-demand for variable or early traffic: pay per token, shared within quotas. Provisioned Throughput for steady, high traffic that needs predictable latency, bought as model units with a commitment. Decide with the traffic curve and the cost per hour, not with a guess.",
+  "long": "<p>On-demand has no commitment and scales with your quota, but it is shared and can throttle at peaks. Provisioned Throughput reserves model units for one model, which gives steady throughput and latency, at a fixed cost that you pay whether or not you use it.</p><p>The decision: take the hourly traffic for four weeks. If the steady floor covers most of the day and the peaks are predictable, reserve capacity for the floor and use on-demand for bursts. If traffic is spiky or the product is new, stay on-demand and raise quotas when needed. Batch inference is a third option for offline work.</p><p>Say the break-even out loud: compare the reserved cost per hour with the on-demand cost of the same tokens at your average utilisation.</p>",
+  "followups": [
+   "What if the provisioned model is retired?",
+   "How do you protect a chat feature from a batch job?"
+  ],
+  "mistakes": [
+   "Reserving capacity for a peak that happens once a day",
+   "Forgetting quota limits on on-demand"
+  ],
+  "sources": [
+   {
+    "label": "Provisioned Throughput",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/prov-throughput.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-06",
+  "q": "Bedrock or SageMaker for a team that needs a custom model?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "SageMaker when you train, fine-tune or host your own or open models and need control of instances. Bedrock when you want managed foundation models with no hosting. Custom training on Bedrock is limited to the options the service offers for specific models.",
+  "long": "<p>SageMaker is the broad ML platform: data preparation, training jobs on instances you choose, hyperparameter tuning, model registry, and real-time or batch endpoints that you size and pay for. It fits a team with its own models, its own training data and an ML engineer on the team.</p><p>Bedrock hosts managed foundation models behind an API, so there are no endpoints to size. Some models offer customisation (such as fine-tuning or continued pre-training) inside Bedrock, but you do not get the full training stack.</p><p>A good answer names the trigger: a need for a model architecture not offered by Bedrock, or a requirement to run on your own GPUs, points to SageMaker. A need to ship an LLM feature this quarter points to Bedrock.</p>",
+  "followups": [
+   "How do you serve a model that is 10 GB on SageMaker?",
+   "Can you do RAG on SageMaker?"
+  ],
+  "mistakes": [
+   "Choosing SageMaker to call a managed LLM",
+   "Assuming fine-tuning on Bedrock is the same as SageMaker training"
+  ],
+  "sources": [
+   {
+    "label": "What is Amazon SageMaker AI",
+    "url": "https://docs.aws.amazon.com/sagemaker/latest/dg/whatis.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-07",
+  "q": "How do you handle throttling from a model API at scale?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 2,
+  "short": "Retry with exponential backoff and jitter and a capped number of attempts, use the SDK's adaptive retry mode, queue or shed low-priority work, and fall back to a cached or shorter answer. Raise the quota or add capacity only after the traffic pattern is clear.",
+  "long": "<p>Throttling is a normal signal, not a bug. Bedrock returns a throttling error when a model's quota for your account and region is used up for the minute. The question is how the app behaves next.</p><p><b>Retry</b> with exponential backoff and random jitter, so many clients do not retry together. Keep the cap low (3 to 6 attempts) and the total time under the user's patience. The botocore adaptive retry mode adds client-side rate control.</p><p><b>Prioritise.</b> Put interactive chat ahead of batch enrichment. Put batch work on a queue with its own concurrency limit.</p><p><b>Degrade.</b> Return a cached answer, a shorter answer from a smaller model, or a clear message with a retry time. <b>Capacity.</b> If throttling is steady, request a quota increase, spread traffic over inference profiles, or buy Provisioned Throughput for the floor.</p>",
+  "followups": [
+   "What is the difference between a retry and a timeout?",
+   "How do you test this?"
+  ],
+  "mistakes": [
+   "Retrying immediately in a loop",
+   "Failing the whole request instead of degrading"
+  ],
+  "sources": [
+   {
+    "label": "Amazon Bedrock API reference",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/APIReference/welcome.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-08",
+  "q": "How would you stop customer data leaking through a Bedrock prompt?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 1,
+  "short": "Minimise what goes in the prompt, mask personal data with a guardrail's sensitive information filter, enforce tenant filters on retrieval, keep traffic on AWS private endpoints, log with redaction, and limit who can read the logs.",
+  "long": "<p>Data leaks happen in four places: the prompt, the retrieval, the logs and the output.</p><p><b>Prompt.</b> Send only the fields the task needs. Mask personal data (phone numbers, Aadhaar-like IDs, card numbers) before the call, and use the guardrail's sensitive information filter as a second check on input and output.</p><p><b>Retrieval.</b> Filter every query by tenant or user ID as metadata, not in the prompt text, and test it with two tenants.</p><p><b>Transport and access.</b> Use VPC interface endpoints for the Bedrock runtime so traffic stays in AWS, IAM roles with least privilege for each service, and encryption with KMS for stored documents.</p><p><b>Logs.</b> Redact prompts before they reach CloudWatch, set retention, and restrict log access. Say that Bedrock does not use your data to train the base models, and check your contract and region for the details your legal team needs.</p>",
+  "followups": [
+   "What is an Aadhaar-style ID and why mask it?",
+   "How would you audit who called a model?"
+  ],
+  "mistakes": [
+   "Logging full prompts with personal data",
+   "Relying only on the model to refuse data requests"
+  ],
+  "sources": [
+   {
+    "label": "Guardrails for Amazon Bedrock",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-09",
+  "q": "When would you use batch inference instead of real-time calls?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "Use batch inference for large offline jobs with no user waiting, such as summarising a day's documents or labelling a dataset. It reads and writes S3 asynchronously at a lower price than real-time calls. Use real-time for anything a user is waiting for.",
+  "long": "<p>Batch inference takes a set of requests from S3, runs them as one asynchronous job, and writes the results back to S3. You do not wait on each call, and the job uses capacity when it is available.</p><p>Good fits: nightly summaries, classifying a backlog of tickets, generating embeddings or labels for a dataset, and evaluation runs. Poor fits: chat, voice, or anything that needs an answer in seconds.</p><p>Design points: write each request with its own record ID so you can match results; handle partial failures by retrying only the failed records; and keep the job's input and output in a prefix per run so you can rerun cleanly.</p>",
+  "followups": [
+   "How do you know when the job finished?",
+   "Can you mix batch and real-time for the same feature?"
+  ],
+  "mistakes": [
+   "Using batch for a user-facing feature",
+   "Not keeping record IDs, so results cannot be matched"
+  ],
+  "sources": [
+   {
+    "label": "Batch inference",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "aws-genai-10",
+  "q": "What is a Bedrock Agent and when is it better than your own tool loop?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 1,
+  "short": "A Bedrock Agent plans steps, calls action groups (APIs or Lambda functions described by an OpenAPI schema) and can use a knowledge base. Use it for managed orchestration and fewer moving parts; write your own Converse tool loop when you need custom control over each step, retries and logging.",
+  "long": "<p>An agent is a model in a loop: it reads the request, decides on a tool call, gets the result, and continues until it can answer. Bedrock Agents runs that loop for you. You define action groups with an OpenAPI schema and map each action to an API or a Lambda function, optionally attach a knowledge base, and the service handles planning and the calls.</p><p>Choose the managed agent when the flow is simple, the actions are a few well-described APIs, and the team wants less code. Choose your own loop with Converse when you need exact control: custom approval steps before a money-moving action, a specific retry policy per tool, or detailed traces in your own format.</p><p>Either way, put the high-risk actions behind a confirmation step and limit each tool's permissions with IAM.</p>",
+  "followups": [
+   "How do you stop an agent from taking an unsafe action?",
+   "How do you trace an agent's steps?"
+  ],
+  "mistakes": [
+   "Giving an agent broad IAM permissions",
+   "Letting an agent call a money-moving API without a confirmation"
+  ],
+  "sources": [
+   {
+    "label": "Automate tasks with Agents for Amazon Bedrock",
+    "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/agents.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ }
+]

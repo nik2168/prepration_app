@@ -1,0 +1,229 @@
+<p class="key">Interviewers check that you can find a production fault fast: which signal to read first (metrics for "is it bad", logs for "why", traces for "where"), how you turn a signal into an alarm that pages the right person, and how you query logs at scale. Expect "how would you monitor this service" and "debug a latency spike", both answered with CloudWatch and X-Ray by name.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a car dashboard. The speedometer and fuel gauge are metrics: numbers over time that tell you something is wrong. The warning light is an alarm. The engine's diagnostic log is your logs, which tell you what happened. A mechanic following one part of the car from the fuel pump to the injector is a trace, which shows where the time went. CloudWatch is the dashboard and the logbook; X-Ray is the trace view.</div>
+<div class="def"><b>Definition</b> <b>Amazon CloudWatch</b> collects metrics (numeric time series), logs (text or JSON events in log groups) and alarms (rules on metrics that take actions). <b>AWS X-Ray</b> collects distributed traces: one request's path across services, with the time spent in each call.</div>
+<ul>
+<li><b>Metrics</b> answer "is something wrong now?" and drive alarms. They are cheap to store and fast to query.</li>
+<li><b>Logs</b> answer "what exactly happened?" Use structured JSON logs so Logs Insights can filter and aggregate fields.</li>
+<li><b>Alarms</b> turn a metric condition into a notification or an automatic action, for example an SNS topic that pages on-call.</li>
+<li><b>Traces</b> answer "where was the time spent across services?" They connect a slow API call to a slow database query.</li>
+<li><b>CloudTrail is different:</b> it records AWS API calls (who changed what), not application health.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Metric, dimension, statistic</h3><p>A metric is a named series in a <b>namespace</b> (for example <code>AWS/ApplicationELB</code>), split by <b>dimensions</b> (such as load balancer or function name). You read a <b>statistic</b> over a period: Average, Sum, Maximum, or a percentile such as p99. Use percentiles for latency, because an average hides the slow tail.</p></div>
+<div><h3>Resolution and retention</h3><p>Standard metrics are at 1-minute resolution. Custom metrics can be <b>high resolution</b> (1 second). Data is kept at finer grain for days and rolled up to hourly for about 15 months, so a year of history is available without paying for raw points.</p></div>
+<div><h3>Alarm states</h3><p>An alarm is <b>OK</b>, <b>ALARM</b> or <b>INSUFFICIENT_DATA</b>. It fires when the metric breaches a threshold for N of M datapoints (<code>EvaluationPeriods</code> and <code>DatapointsToAlarm</code>), which stops one noisy minute from paging you.</p></div>
+<div><h3>Log groups and streams</h3><p>A log group holds streams from one source (one Lambda or one container). Set a <b>retention</b> period: the default is to keep logs forever, which quietly grows the bill. Metric filters turn log lines into metrics; subscription filters send logs to Lambda, Kinesis or Firehose.</p></div>
+<div><h3>Trace, segment, annotation</h3><p>A <b>trace</b> is one request's journey, identified by a trace ID carried in the <code>X-Amzn-Trace-Id</code> header. Each service adds a <b>segment</b>, and calls inside it are <b>subsegments</b>. <b>Annotations</b> are indexed and can be used in filters; <b>metadata</b> is not indexed.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Service = app code: JSON logs, metrics, trace header
+Service -> CloudWatch Logs: structured log lines
+Service -> CloudWatch Metrics: counters, latency
+Service --> X-Ray: segments, subsegments
+CloudWatch Metrics -> Alarm: threshold for N of M
+Alarm -> SNS topic: notify on-call
+CloudWatch Logs -> Logs Insights: query
+@hi Alarm
+</pre><figcaption>Figure. Metrics drive alarms, logs explain them, and traces show where the time went. Alarms page people; the other two answer why.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>The usual path when a page fires for "p99 latency high on the API":</p>
+<ol class="steps">
+<li><b>Alarm fires.</b> The metric alarm on ALB target response time goes to ALARM and sends a notification to the on-call SNS topic.</li>
+<li><b>Check the dashboard.</b> Compare the same metric across routes, versions and Availability Zones. A single AZ or one route narrows the search fast.</li>
+<li><b>Query logs.</b> Run a Logs Insights query on the same window, grouped by route and status. Look for a spike in one dependency or error type.</li>
+<li><b>Open a trace.</b> Filter X-Ray traces by the slow route and sort by duration. The service map and the longest subsegment show the slow call, for example a database query missing an index.</li>
+<li><b>Fix and watch.</b> After the fix, check the metric returns to baseline and the alarm goes OK. Record what the alarm missed.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Alarm, On-call, Logs, X-Ray
+Alarm -> On-call: p99 above 800 ms (SNS)
+On-call -> Logs: Insights query by route
+Logs --> On-call: /search errors spike
+On-call -> X-Ray: filter slow traces
+X-Ray --> On-call: DB subsegment 1.4 s
+note On-call: fix query, watch p99 return
+@num
+</pre><figcaption>Figure. Metric to logs to trace: each tool answers one narrower question.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A Logs Insights query over JSON logs. Logs Insights discovers JSON fields automatically, so no parsing is needed. Run it in the console or with the API for a log group.</p>
+<pre><code class="txt">fields @timestamp, route, status, latency_ms
+| filter status &gt;= 500
+| stats count(*) as errors, pct(latency_ms, 99) as p99
+    by route
+| sort errors desc
+| limit 20
+</code></pre>
+<p>Example output, illustrative only:</p>
+<pre><code class="txt">route           errors   p99
+/checkout       84       1930
+/search         12       310
+</code></pre>
+<p>An alarm on the 5xx count from a load balancer, created with boto3. The load balancer dimension value is a placeholder.</p>
+<pre><code class="py">import boto3
+
+cw = boto3.client("cloudwatch", region_name="ap-south-1")
+cw.put_metric_alarm(
+    AlarmName="api-5xx-high",
+    Namespace="AWS/ApplicationELB",
+    MetricName="HTTPCode_Target_5XX_Count",
+    Dimensions=[{"Name": "LoadBalancer",
+                 "Value": "app/api/REPLACE_ME"}],
+    Statistic="Sum",
+    Period=60,
+    EvaluationPeriods=3,
+    DatapointsToAlarm=2,
+    Threshold=20,
+    ComparisonOperator="GreaterThanThreshold",
+    TreatMissingData="notBreaching",
+    AlarmActions=["arn:aws:sns:ap-south-1:123456789012:oncall"],
+)
+</code></pre>
+<p>Structured logs with a custom metric, using the embedded metric format (EMF). Printing one JSON line with an <code>_aws</code> block to stdout makes CloudWatch create the metric; no API call is needed.</p>
+<pre><code class="py">import json
+import time
+
+def log_request(route, latency_ms, status):
+    print(json.dumps({
+        "_aws": {
+            "Timestamp": int(time.time() * 1000),
+            "CloudWatchMetrics": [{
+                "Namespace": "Api",
+                "Dimensions": [["route"]],
+                "Metrics": [{"Name": "latency_ms",
+                             "Unit": "Milliseconds"}],
+            }],
+        },
+        "route": route,
+        "status": status,
+        "latency_ms": latency_ms,
+    }))
+
+log_request("/search", 212, 200)
+</code></pre>
+<p>Instrumenting Python code for X-Ray with the X-Ray SDK. The SDK still works, but AWS now points new instrumentation to OpenTelemetry (through the AWS Distro for OpenTelemetry), so mention both if asked.</p>
+<pre><code class="py">from aws_xray_sdk.core import xray_recorder
+from aws_xray_sdk.core import patch_all
+
+patch_all()    # traces boto3, requests and similar calls
+
+@xray_recorder.capture("charge_card")
+def charge_card(order_id):
+    xray_recorder.put_annotation("order_id", order_id)
+    return {"ok": True}
+</code></pre>
+
+<h2>In a real system</h2>
+<p>Every alarm should link to a runbook: what the alarm means, the first three checks, and who owns the fix. An alarm without a runbook becomes noise that people learn to ignore, and a quiet alarm that never fired may be broken, so test alarms by making the metric breach on purpose in a non-production account.</p>
+<p>Observability is part of the architecture, not an afterthought. Every service should emit the same three signals with the same names, so a dashboard works for all services.</p>
+<ul>
+<li><b>How it scales:</b> metrics and logs grow with traffic and with log verbosity. Sample traces (X-Ray samples a fixed share of requests by default) and set log retention and filters so cost stays predictable.</li>
+<li><b>How it fails:</b> the monitoring can break too. An alarm with <code>INSUFFICIENT_DATA</code> looks like silence, so decide what missing data means (for a health check, it usually means breaching). Keep at least one alarm that fires if the service stops sending data.</li>
+<li><b>How you monitor it:</b> the four golden signals (traffic, errors, latency, saturation) as dashboards per service, RED metrics (rate, errors, duration) per route, and a dashboard of alarms in ALARM.</li>
+</ul>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>EC2 monitoring</td><td>5 min basic, 1 min detailed</td><td>Detailed costs more per instance</td></tr>
+<tr><td>Standard metric resolution</td><td>1 minute</td><td>Custom metrics can go to 1 second</td></tr>
+<tr><td>Metric retention</td><td>About 15 months</td><td>Finer data kept for shorter periods</td></tr>
+<tr><td>X-Ray default sampling</td><td>1 request/s, then 5%</td><td>Tune with sampling rules</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>Errors 84</span> over <span>5 min</span> at <b>0.28 per second</b>: a 1-minute alarm with threshold 20 catches spikes that a 5-minute average hides.</p>
+<span class="fx">Alarm on percentiles for latency, on rate for errors, and on oldest message age for queues.</span>
+
+<h3>Going deeper</h3>
+<p><b>Metric math</b> lets an alarm combine metrics: an error rate is <code>errors / requests</code>, and it is better than a raw count because traffic changes. <b>Anomaly detection</b> bands learn a daily pattern and alarm when a value leaves the band, which suits services with predictable daily peaks. <b>Composite alarms</b> combine child alarms with AND or OR, so one page covers "API slow AND queue backing up" and not each symptom alone.</p>
+<p>Logs cost depends on ingestion and on what Logs Insights scans, so narrow the time range and log group first. For cross-service tracing, propagate the trace header on every outgoing call, including queues: the message attributes of SQS can carry it. OpenTelemetry gives the same model with vendor-neutral exporters, which matters when you also use Prometheus or Grafana.</p>
+<p><b>Container metrics.</b> For ECS and EKS, turn on Container Insights to get CPU, memory, network and task-level metrics per service and per cluster, without writing exporters. Those metrics also drive <b>target tracking</b> scaling: for example, keep average CPU near 60% and let Application Auto Scaling add or remove tasks. Scaling on a metric you also alarm on keeps the two in step; scaling on a metric nobody watches hides problems until a deploy goes wrong.</p>
+<p><b>Cross-account view.</b> In a multi-account setup, a monitoring account can read metrics and logs from linked accounts, so one dashboard shows production across teams. Say this when an interviewer asks how you watch many accounts, and mention that access is granted through IAM, not by copying logs.</p>
+
+<h2>Design it</h2>
+<p>A monitoring design for one service. The code emits structured logs and EMF metrics; a shared alarm module creates alarms from a list; every alarm points to one SNS topic per severity.</p>
+<figure class="dg" data-type="class"><pre>
+interface Signal
+  + emit(name: str, value: float): void
+class RequestLogger
+  + log(route, status, latency_ms): void
+class AlarmSpec
+  + name: str
+  + metric: str
+  + threshold: float
+  + periods: int
+  + topic_arn: str
+AlarmSpec ..> Signal : watches
+RequestLogger ..|> Signal : implements
+</pre><figcaption>Figure. Each service emits the same signals and declares its alarms as data, so the rules are reviewed like code.</figcaption></figure>
+<pre><code class="py">ALARMS = [
+    AlarmSpec("api-5xx-high", "HTTPCode_Target_5XX_Count",
+              threshold=20, periods=3, topic="oncall"),
+    AlarmSpec("api-p99-high", "TargetResponseTime_p99",
+              threshold=0.8, periods=5, topic="oncall"),
+]
+
+def sync_alarms(cw, specs):
+    for s in specs:
+        cw.put_metric_alarm(**s.to_boto())  # idempotent upsert
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Tool</th><th>Answers</th><th>Choose when</th></tr></thead>
+<tbody>
+<tr><td>CloudWatch metrics and alarms</td><td>Is it bad now?</td><td>Default for AWS services and alerts</td></tr>
+<tr><td>CloudWatch Logs Insights</td><td>What happened?</td><td>Ad hoc queries on JSON logs</td></tr>
+<tr><td>X-Ray or OpenTelemetry</td><td>Where did the time go?</td><td>Several services in one request</td></tr>
+<tr><td>CloudTrail</td><td>Who changed what?</td><td>Audit and security investigations</td></tr>
+</tbody>
+</table>
+<p>Start with CloudWatch because it is built in and needs no agents for AWS services. Add tracing once requests cross three or more services. Move to a vendor or Prometheus and Grafana when you need one tool across clouds or richer dashboards; keep the same metric names so the switch is a config change. Log and trace costs grow with volume, so decide retention and sampling before the first big bill.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: alarming on averages.</b> Why it bites: a slow 1% of requests disappears in the mean. Fix: alarm on p99 or the maximum for latency.</div>
+<div class="trap"><b>Pitfall: logs with no retention.</b> Why it bites: storage and scan costs grow silently. Fix: set retention per log group (for example 30 or 90 days) and archive to S3 if needed.</div>
+<div class="trap"><b>Pitfall: unstructured log lines.</b> Why it bites: every query needs a regex, and fields drift between releases. Fix: one JSON object per line with the same keys (route, status, latency_ms, request_id).</div>
+<div class="trap"><b>Pitfall: alarm on a single datapoint.</b> Why it bites: a one-minute blip pages someone at night. Fix: EvaluationPeriods 3 with DatapointsToAlarm 2 or similar.</div>
+<div class="trap"><b>Pitfall: no trace propagation across queues.</b> Why it bites: the trace stops at the producer and the worker looks like a new request. Fix: pass the trace header or an ID in message attributes and resume the trace in the consumer.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> The AWS setup I worked on used ECS Fargate, a load balancer, a VPC, RDS and CloudWatch logs, all managed with Terraform. Say it in one line: "The services sent their logs to CloudWatch, and I managed that setup as code." <div class="ex"><b>Prepare</b> Which log groups did you create, what retention did you set, and which alarm would have caught your worst outage? Have the answer ready from memory; my sources do not state them. <a data-proj="voicelens">Read the project</a></div></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Metrics say something is wrong; logs say what happened; traces say where the time went.</li>
+<li>Alarms use EvaluationPeriods and DatapointsToAlarm so one blip does not page.</li>
+<li>Use percentiles for latency and rates for errors.</li>
+<li>Logs Insights queries JSON fields with stats, filter, sort and limit.</li>
+<li>Set retention on every log group; the default is to keep forever.</li>
+<li>X-Ray traces a request with a trace ID in the X-Amzn-Trace-Id header.</li>
+<li>Annotations are indexed for filtering; metadata is not.</li>
+<li>CloudTrail records API activity; it is not an application monitor.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between CloudWatch and CloudTrail?</summary><p>CloudWatch monitors health: metrics, logs and alarms about your resources and applications. CloudTrail records AWS API calls, so it answers who changed what and when.</p></details>
+<details class="quiz"><summary>Why alarm on p99 instead of the average latency?</summary><p>The average hides the slow tail. If 1% of requests take 5 seconds, the average can look fine while users suffer. p99 shows the slow experience directly.</p></details>
+<details class="quiz"><summary>What do EvaluationPeriods and DatapointsToAlarm do?</summary><p>They define how many recent datapoints are checked and how many must breach the threshold before the alarm goes to ALARM. For example, 2 of 3 minutes avoids paging on one spike.</p></details>
+<details class="quiz"><summary>What is the INSUFFICIENT_DATA state and why does it matter?</summary><p>It means the alarm does not have enough data to decide. It can mean the service stopped sending metrics, so set TreatMissingData to match what missing data should mean for that alarm.</p></details>
+<details class="quiz"><summary>How would you find the top failing routes in the last hour?</summary><p>Run a Logs Insights query on the JSON logs: filter status at or above 500, stats count by route, sort descending, limit 20. Narrow the time range to keep the scan cost low.</p></details>
+<details class="quiz"><summary>What does a retention setting on a log group do?</summary><p>It deletes events after the chosen number of days. The default is to keep logs indefinitely, which keeps storage and query costs growing.</p></details>
+<details class="quiz"><summary>What is a trace, a segment and a subsegment in X-Ray?</summary><p>A trace is one request across services, identified by a trace ID. Each service adds a segment, and each downstream call inside it is a subsegment, with its start time and duration.</p></details>
+<details class="quiz"><summary>What is the difference between an annotation and metadata in X-Ray?</summary><p>Annotations are indexed key-value pairs you can use in trace filter expressions. Metadata is stored with the trace but is not indexed, so you cannot filter on it.</p></details>
+<details class="quiz"><summary>How do you debug a sudden latency spike?</summary><p>Start with the alarm and the metric by route and AZ to scope it, then run a Logs Insights query for errors and slow requests in that window, then open X-Ray traces for the slow route to find the slow subsegment, such as a database call.</p></details>
+<details class="quiz"><summary>How do you get custom metrics from logs without an API call?</summary><p>Write structured JSON logs in the embedded metric format, with an _aws block naming the namespace, dimensions and metrics. CloudWatch extracts the metrics from the log lines.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/WhatIsCloudWatch.html">What is Amazon CloudWatch</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html">CloudWatch concepts</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogsConcepts.html">CloudWatch Logs concepts</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html">CloudWatch Logs Insights query syntax</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html">Embedded metric format</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/aws-xray.html">What is AWS X-Ray</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html">AWS X-Ray concepts</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html">AWS CloudTrail user guide</a>, AWS docs</li>
+<li><a href="https://opentelemetry.io/docs/">OpenTelemetry documentation</a>, OpenTelemetry project</li>
+<li><a href="https://sre.google/sre-book/monitoring-distributed-systems/">Monitoring distributed systems</a>, Google SRE book</li>
+</ul>

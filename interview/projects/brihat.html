@@ -1,0 +1,125 @@
+<p class="key">As a Full Stack Developer Intern at Brihat Infotech (remote, August to November 2024), I worked on the backend of a live session management platform built with the MERN stack and Socket.IO. I built authentication, multi-tenant role-based authorisation, REST APIs and Socket.IO events for live sessions on a Node.js backend.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>Say it in 60 seconds</b> "Brihat Infotech runs a platform where live sessions happen between a host and participants. Several organisations use it, so each one must see only its own data, and each user can do only what their role allows. On the Node.js backend I worked on sign-in, multi-tenant role-based access, REST APIs for normal requests, and Socket.IO events for the live parts of a session. The platform is built with the MERN stack, and Tailwind CSS on the front end."</div>
+<ul>
+<li><b>Problem:</b> a live session platform needs strict separation between tenants and roles, and it needs live updates as well as ordinary requests.</li>
+<li><b>Users:</b> the organisations and their people who ran and joined live sessions.</li>
+<li><b>What I built:</b> authentication, multi-tenant role-based authorisation, REST APIs, and Socket.IO events for live sessions.</li>
+<li><b>Result:</b> the sources give no measured numbers for this internship. Describe the scope, not a figure.</li>
+<li><b>Stack:</b> MongoDB, Express, React, Node.js (MERN), Socket.IO, Tailwind CSS.</li>
+</ul>
+<div class="ex"><b>Prepare</b> Your exact part of the backend, the number of tenants and users you had to handle in testing, and which endpoints and events were yours.</div>
+
+<h2>Architecture</h2>
+<p>The browser talks to one Node.js backend for both REST calls and live events. The backend stores data in the database. This is the simplified shape the sources describe.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: React app
+tier Services: Node.js backend
+tier Data: MongoDB
+React app -> Node.js backend = REST and Socket.IO
+Node.js backend -> MongoDB
+React app = Tailwind CSS
+Node.js backend = Express, Socket.IO
+@hi Node.js backend
+</pre><figcaption>Simplified: one backend serves both REST and live Socket.IO events. The two paths need the same tenant and role checks.</figcaption></figure>
+<table>
+<thead><tr><th>Layer</th><th>Stack</th></tr></thead>
+<tbody>
+<tr><td>Front end</td><td>React, Tailwind CSS</td></tr>
+<tr><td>Back end</td><td>Node.js, Express, Socket.IO</td></tr>
+<tr><td>Data</td><td>MongoDB</td></tr>
+</tbody>
+</table>
+<div class="ex"><b>Prepare</b> Whether Express and Socket.IO ran in the same process, and how the React client connected to each. The sources do not say.</div>
+
+<h2>What I built</h2>
+<h3>Authentication</h3>
+<p>Sign-in and the checks that every later request depends on. Topics: <a data-topic="auth">auth</a>.</p>
+<div class="ex"><b>Prepare</b> How the session was proven (a signed token, a session cookie, or something else), and where passwords were hashed.</div>
+<h3>Multi-tenant, role-based authorisation</h3>
+<p>Each organisation's data was kept apart, and each role was allowed only certain actions inside it. Topics: <a data-topic="owasp">OWASP access control</a>, <a data-topic="auth">auth</a>.</p>
+<h3>REST APIs</h3>
+<p>Endpoints for the ordinary requests: creating and reading sessions and the data around them. Topics: <a data-topic="api-styles">API styles</a>, <a data-topic="http">HTTP</a>.</p>
+<h3>Socket.IO events for live sessions</h3>
+<p>Events that push updates to the people in a live session as they happen. Topics: <a data-topic="networking">networking</a>.</p>
+
+<h2>Deep dive</h2>
+<h3>Checking tenant and role on every request and every event</h3>
+<p>This is the part an interviewer will dig into. A REST route is easy to guard: one check at the top. A live event is easy to forget: a client that joined a room can send an event later, and the check made at join time may no longer hold. Both paths need the same rule.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, API, DB, Socket
+Client -> API: sign in
+API -> DB: find user and tenant
+API --> Client: session token
+Client -> API: REST request with token
+API -> API: tenant and role check
+API --> Client: data for this tenant
+Client -> Socket: join live session
+Socket -> Socket: tenant and role check
+Client -> Socket: send event
+Socket -> Socket: check membership again
+Socket --> Client: live update
+@hi Socket
+</pre><figcaption>Simplified: one sign-in, then the same tenant and role rule on a REST call and on live events. The check repeats on each event, not only at join.</figcaption></figure>
+<ol class="steps">
+<li><b>Authenticate once.</b> The server identifies the user from the token and loads the user's tenant and role.</li>
+<li><b>Scope every query to the tenant.</b> Every database read and write carries the tenant, so a request can never reach another organisation's rows.</li>
+<li><b>Check the role for the action.</b> Reading a session and ending one are different permissions.</li>
+<li><b>Guard socket events, not just joins.</b> Check membership and role for each event a client sends, because a join check does not cover later events.</li>
+<li><b>Tell the client what it may not do.</b> Return a clear 403 for REST, and an error event for sockets, without leaking another tenant's data.</li>
+</ol>
+<div class="ex"><b>Prepare</b> How the tenant was stored on each record, the roles you had, and where the check lived (middleware, a service function, or the database). Interviewers will ask about a case you got wrong at first; have one ready.</div>
+<h3>Going deeper</h3>
+<ul>
+<li><b>Socket.IO rooms.</b> A room is a named group of sockets. Joining a session room can make broadcasts reach only its members. The room name must include the tenant, so two tenants cannot share a name.</li>
+<li><b>Scaling Socket.IO.</b> With several server processes, a client's socket lives on one of them. Events must reach the others through a shared adapter (Redis is the usual choice), and sticky sessions keep a client's long-polling requests on one process.</li>
+</ul>
+
+<h2>Results</h2>
+<p>The sources name the scope of the work, not measured results. Do not add counts of users, sessions or latency.</p>
+<table>
+<thead><tr><th>What</th><th>Scope</th></tr></thead>
+<tbody>
+<tr><td>Role</td><td>Full Stack Developer Intern, backend focus</td></tr>
+<tr><td>Features</td><td>Authentication, multi-tenant role-based authorisation, REST APIs, Socket.IO events</td></tr>
+<tr><td>Period</td><td>August to November 2024, remote</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions and trade-offs</h2>
+<table>
+<thead><tr><th>Decision</th><th>Why</th><th>The cost</th></tr></thead>
+<tbody>
+<tr><td>Socket.IO for live events</td><td>Rooms, automatic reconnection and fallbacks out of the box</td><td>Clients must use the Socket.IO protocol, not a plain WebSocket</td></tr>
+<tr><td>REST for ordinary requests</td><td>Simple, cacheable, easy to test</td><td>Two paths to guard with the same rule</td></tr>
+<tr><td>MERN stack</td><td>One language, JavaScript, across front and back end</td><td>Less help from typed tooling than a typed backend</td></tr>
+<tr><td>Tenant scoping in every query</td><td>A bug in one screen cannot leak another tenant's data</td><td>Every query needs the tenant, which is easy to forget</td></tr>
+</tbody>
+</table>
+
+<h2>What I would change</h2>
+<p>Pick the one or two you truly believe; interviewers ask this to test judgement.</p>
+<ul>
+<li><b>Tests for authorisation boundaries.</b> A test per role and per tenant that tries to cross the line, run in CI on every change.</li>
+<li><b>Recheck on every socket event.</b> If the notes show only the join check, add the per-event check everywhere.</li>
+<li><b>Typed contracts.</b> Shared types for REST bodies and socket events, so front end and back end cannot drift apart silently.</li>
+</ul>
+
+<h2>Questions interviewers ask</h2>
+<details class="quiz"><summary>What is multi-tenancy, and how did you keep tenants apart?</summary><p>Several organisations share one system, and each must see only its own data. Describe the isolation you used: a tenant field on every record, checked on every query. Say what would happen if one query missed the check.</p><p>Prepare: the isolation model you actually used.</p></details>
+<details class="quiz"><summary>When would you use a REST call and when a Socket.IO event?</summary><p>REST for a request that needs one answer: create, read, update. Socket.IO for updates the server pushes while a session is live. Name the cost of each: REST is request-response, and live events need connection state.</p></details>
+<details class="quiz"><summary>How is Socket.IO different from a plain WebSocket?</summary><p>Socket.IO adds rooms, automatic reconnection, acknowledgements and fallbacks on top of a transport. A plain WebSocket client cannot talk to a Socket.IO server without the protocol.</p></details>
+<details class="quiz"><summary>How do you authorise a socket event?</summary><p>Check the user's tenant and role on each event, not only on join. Check that the user is still a member of the room, because membership can change after the join.</p></details>
+<details class="quiz"><summary>How would you model roles for this platform?</summary><p>A role maps to a set of permissions, and a user has a role inside a tenant. Keep the mapping in one place, so a check is one function and not scattered conditions.</p></details>
+<details class="quiz"><summary>What happens when a client disconnects in the middle of a session?</summary><p>Socket.IO reconnects automatically. The client must then rejoin its room and fetch the state it missed, because events sent while it was away are not replayed by default.</p></details>
+<details class="quiz"><summary>How would you scale Socket.IO across several servers?</summary><p>Use a shared adapter, such as the Redis adapter, so an event from one process reaches clients on the others. Use sticky sessions so a client's polling requests reach the same process.</p></details>
+<details class="quiz"><summary>How did you handle sign-in securely?</summary><p>Hash passwords with a slow algorithm, never store them in plain text, and issue a token the server can verify and expire. Say which token type and hashing library you used.</p><p>Prepare: the exact method, since the sources do not name it.</p></details>
+
+<h2>Related topics</h2>
+<ul>
+<li><a data-topic="mongodb">MongoDB</a>: the data store for tenants, users and sessions.</li>
+<li><a data-topic="node">Node.js</a>: the backend runtime.</li>
+<li><a data-topic="auth">Auth</a>: sign-in and role checks.</li>
+<li><a data-topic="api-styles">API styles</a>: REST design for the ordinary requests.</li>
+</ul>

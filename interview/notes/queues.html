@@ -1,0 +1,224 @@
+<p class="key">Interviewers check whether you can turn slow or unreliable work into background jobs: that you know a queue decouples the producer from the worker, that retries and dead-letter queues handle failures, and that you can control overload with back-pressure. Expect "send emails after checkout without slowing it down", "how do you handle a job that always fails", and a question on what happens when workers cannot keep up.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a tea stall with one kettle and a row of customers. Instead of each customer waiting at the kettle, they take a numbered token and sit down. The person at the counter works through the tokens in order, and a token that fails (no milk left) goes to a board for the manager to look at. A queue does this for work: the web request drops a job in a line and returns at once, and workers take jobs from the line.</div>
+<div class="def"><b>Definition</b> A message queue holds work items between a producer and a consumer. Producers put messages in; workers take them out, do the work, and <b>acknowledge</b> them. An unacknowledged message comes back for another try. After too many failed tries it moves to a <b>dead-letter queue (DLQ)</b>.</div>
+<ul>
+<li><b>Why:</b> take slow work (email, PDF, image resize, payment webhooks) off the request path, smooth out traffic spikes, and let services fail independently.</li>
+<li><b>What a worker does:</b> take a message, do the work, then ack. No ack (a crash or a timeout) means the message is redelivered.</li>
+<li><b>Delivery is usually at-least-once,</b> so a message can arrive twice. Make handlers idempotent.</li>
+<li><b>Failures:</b> retry with backoff, then dead-letter. Never retry a poison message forever.</li>
+<li><b>Overload:</b> bound the queue or the intake, and scale workers on queue depth. A queue hides overload; it does not remove it.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Producer and consumer apart</h3><p>The producer does not know which worker runs the job, or when. The queue is the buffer between them, so each side can scale and fail on its own.</p></div>
+<div><h3>Acknowledgement</h3><p>A message is <b>acked</b> only after the work is safely done. Ack too early and a crash loses the job; ack too late and a crash repeats it. Either way, the job is delivered at least once, and that is the design point.</p></div>
+<div><h3>Visibility or lease</h3><p>While a worker holds a message, the broker hides it from others for a <b>visibility timeout</b> (SQS) or waits for an ack on a live channel (RabbitMQ). If the worker dies, the message reappears. Set the timeout longer than the slowest normal job.</p></div>
+<div><h3>Retries and the DLQ</h3><p>Retry with <b>exponential backoff and jitter</b>, so failed jobs do not all hit the database again at the same second. After a set number of attempts, park the message in a DLQ with the error, and alert on it.</p></div>
+<div><h3>Back-pressure</h3><p>When producers outrun workers, something must give: a bounded queue that rejects new work (HTTP 429 or 503), prefetch limits so one worker does not hoard messages, or autoscaling on queue depth.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+API -> Queue: enqueue job, return 202
+Queue -> Worker: deliver message
+Worker -> Queue: ack (done)
+Worker --> Retry queue: failed, retry later
+Retry queue --> Queue: after backoff
+Queue --> Dead-letter queue: after max attempts
+Dead-letter queue = inspect and replay
+@hi Queue
+</pre><figcaption>Figure. A job leaves the request path at once; a failed job loops through retries and ends in the dead-letter queue instead of blocking the others.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is one job, from a web request to a finished task, using a standard queue with a DLQ.</p>
+<ol class="steps">
+<li><b>Enqueue.</b> The API validates the request, writes the job (ideally in the same database transaction as the order, see <a data-topic="idempotency">idempotency</a>), and sends a small message: an ID and the parameters. It returns 202 Accepted with a status URL.</li>
+<li><b>Deliver.</b> A worker receives the message. The broker hides it from other workers for the visibility timeout (SQS) or keeps it unacked on the worker's channel (RabbitMQ), with a prefetch limit on how many messages one worker holds.</li>
+<li><b>Work and ack.</b> The worker does the job and acks. Acking before the work finishes is the most common bug.</li>
+<li><b>Fail and retry.</b> On an error, the worker either nacks with requeue or lets the timeout expire. The broker counts receives. Each retry waits longer, with jitter.</li>
+<li><b>Dead-letter.</b> When the receive count passes the limit, the broker moves the message to the DLQ with the reason. A person or a replay job inspects it, fixes the cause, and moves it back.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: API, Queue, Worker, DLQ
+API -> Queue: enqueue order-17
+Queue -> Worker: deliver order-17 (attempt 1)
+Worker -> Worker: charge fails (timeout)
+Worker --> Queue: nack, retry later
+Queue -> Worker: deliver order-17 (attempt 2)
+Worker -> Worker: done
+Worker -> Queue: ack
+</pre><figcaption>Figure. The API never waits for the work. A failed attempt is retried; a message that keeps failing after the maximum attempts goes to the DLQ instead.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A standard-library simulation of a worker with retries and a dead-letter list. It shows the two decisions that matter: retry the transient error, and stop retrying the message that can never succeed.</p>
+<pre><code class="py">import queue
+
+MAX_RETRIES = 3
+work = queue.Queue()
+dead_letter = []
+
+def handle(msg):
+    if msg["body"] == "bad-json":
+        raise ValueError("cannot parse")        # will never succeed
+    if msg["body"] == "flaky" and msg["tries"] &lt; 1:
+        raise ConnectionError("db timeout")     # succeeds on the second try
+    print("done:", msg["body"], "after", msg["tries"] + 1, "attempt(s)")
+
+for body in ["order-1", "flaky", "bad-json", "order-2"]:
+    work.put({"body": body, "tries": 0})
+
+while not work.empty():
+    msg = work.get()
+    try:
+        handle(msg)
+    except Exception as err:
+        msg["tries"] += 1
+        if msg["body"] == "bad-json" or msg["tries"] &gt;= MAX_RETRIES:
+            dead_letter.append(msg["body"])
+            print("to DLQ:", msg["body"], "-", err)
+        else:
+            print("retry:", msg["body"], "-", err)
+            work.put(msg)
+print("dead letters:", dead_letter)</code></pre>
+<p>Output:</p>
+<pre><code>done: order-1 after 1 attempt(s)
+retry: flaky - db timeout
+to DLQ: bad-json - cannot parse
+done: order-2 after 1 attempt(s)
+done: flaky after 2 attempt(s)
+dead letters: ['bad-json']
+</code></pre>
+<p>Real brokers do the same with settings. A Celery task with retries, acks after the work and a backoff:</p>
+<pre><code class="py">from celery import Celery
+
+app = Celery("shop", broker="redis://localhost:6379/0")
+app.conf.task_acks_late = True            # ack after the task finishes
+app.conf.worker_prefetch_multiplier = 1   # do not hoard messages
+
+@app.task(bind=True, autoretry_for=(ConnectionError,),
+          retry_backoff=True, retry_jitter=True, max_retries=5)
+def send_invoice(self, order_id):
+    render_and_email(order_id)            # must be idempotent: may run twice</code></pre>
+<p>SQS, from the command line, with a redrive policy that sends a message to a DLQ after five receives:</p>
+<pre><code class="sh">aws sqs create-queue --queue-name orders-dlq
+aws sqs create-queue --queue-name orders --attributes '{
+  "VisibilityTimeout": "60",
+  "RedrivePolicy": "{\"deadLetterTargetArn\":\"&lt;dlq-arn&gt;\",\"maxReceiveCount\":\"5\"}"
+}'</code></pre>
+
+<h2>In a real system</h2>
+<p>A queue sits between the web tier and the background tier. The checkout API enqueues "send invoice" and "update inventory" jobs; a pool of workers, running on separate machines, drains them. Producers and workers scale on their own numbers.</p>
+<p><b>How it scales.</b> Add workers; each consumer takes messages in parallel. Standard SQS and RabbitMQ queues allow many consumers on one queue, so throughput grows with workers until the database or a third-party API becomes the limit. Partition work by key when order matters (FIFO queues, or one queue per customer group). Scale workers on queue depth or on the age of the oldest message, not CPU.</p>
+<p><b>How it fails.</b> A worker crashes mid-job: the message reappears after the timeout and another worker runs it. A poison message fails every time: it goes to the DLQ after N tries instead of blocking the queue. A downstream API goes down: retries back off, and if the outage lasts, the DLQ fills; replay it after recovery. The broker itself: use a replicated setup (quorum queues in RabbitMQ, SQS is managed).</p>
+<p><b>How you monitor it.</b> Queue depth, age of the oldest message, rate in and out, DLQ depth (alert at any non-zero value for important queues), retries per job, and processing time per job type.</p>
+<div class="cards">
+<div><h3>Visibility timeout</h3><p>SQS default 30 seconds; you can set up to 12 hours. Set it above your slowest normal job.</p></div>
+<div><h3>Retention</h3><p>SQS keeps a message 4 days by default, configurable up to 14. A message not processed in that time is deleted.</p></div>
+<div><h3>Long polling</h3><p>SQS waits up to 20 seconds for messages, which cuts empty receives and cost.</p></div>
+<div><h3>Prefetch</h3><p>Celery's default prefetch multiplier is 4, so a worker reserves up to 4 messages per process. Set it to 1 for long jobs.</p></div>
+</div>
+<p class="eq"><span>10 workers</span> × <span>1 job per 2 s</span> = <b>5 jobs per second</b>, so a queue filling at <span>8 per second</span> grows by <b>3 per second</b></p>
+
+<h2>Design it</h2>
+<p>Model the job as a record with a state, and the queue as an interface that workers depend on. Keep the broker behind an interface so you can test with an in-memory queue.</p>
+<figure class="dg" data-type="class"><pre>
+interface JobQueue
+  + enqueue(job: Job)
+  + receive(): Job
+  + ack(jobId)
+  + nack(jobId, reason)
+class Job
+  - id: String
+  - type: String
+  - payload: JSON
+  - attempts: int
+  - status: queued or running or done or dead
+class Worker
+  + run(queue: JobQueue)
+class RetryPolicy
+  + nextDelay(attempt): Duration
+  + maxAttempts: int
+JobQueue o-- Job : holds
+Worker ..&gt; JobQueue : uses
+Worker *-- RetryPolicy : applies
+</pre><figcaption>Figure. Workers depend on a queue interface and a retry policy; the job carries its own attempt count, so the DLQ decision is visible.</figcaption></figure>
+<p><b>Data model.</b> A <code>jobs</code> table (or the broker's message) with ID, type, payload, attempts, last error, status and timestamps. For an outbox-style design, the job row is written in the same transaction as the business change.</p>
+<p><b>API.</b> <code>POST /orders</code> returns 202 with <code>Location: /jobs/{id}</code>; <code>GET /jobs/{id}</code> returns the status. Admin endpoints list the DLQ and replay one message.</p>
+<pre><code class="py">import random, time
+
+def nextDelay(attempt: int, base: float = 1.0, cap: float = 60.0) -&gt; float:
+    # exponential backoff with full jitter
+    return random.uniform(0, min(cap, base * 2 ** attempt))
+
+def run_once(queue, handler, policy_max=5):
+    job = queue.receive()
+    try:
+        handler(job.payload)
+        queue.ack(job.id)
+    except ConnectionError as err:
+        if job.attempts + 1 &gt;= policy_max:
+            queue.dead_letter(job.id, str(err))
+        else:
+            queue.nack(job.id, str(err), delay=nextDelay(job.attempts))</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost and limit</th></tr></thead>
+<tbody>
+<tr><td>SQS</td><td>Managed, simple, AWS stack; many workers, no ops</td><td>Standard queues: no order guarantee; FIFO has lower throughput; no routing rules</td></tr>
+<tr><td>RabbitMQ</td><td>Routing by topic or header, per-message acks, delays with a plugin</td><td>You run and scale it; use quorum queues for safety</td></tr>
+<tr><td>Celery (on Redis or RabbitMQ)</td><td>Python web apps with background tasks, retries and beat schedules</td><td>Result storage and worker tuning are yours; Redis as broker risks losing jobs on failure unless configured</td></tr>
+</tbody>
+</table>
+<p>To pick, start from the stack and the routing. A Python Django or FastAPI app with simple background tasks is well served by Celery. An AWS-native system is simpler on SQS. Use RabbitMQ when messages must be routed in several ways. Use <a data-topic="kafka">Kafka</a> instead when many readers need the same events and replay matters.</p>
+
+<h3>Going deeper</h3>
+<p><b>Exactly-once is not free.</b> SQS FIFO has a 5-minute deduplication window using a message deduplication ID, so it removes duplicates sent close together. It does not stop a worker from running a job twice after a crash. Only idempotent handlers do that.</p>
+<p><b>Retry budgets.</b> Retries multiply load. If every layer retries three times, one failed call at the edge becomes nine calls at the database. Keep retries in one layer where possible, cap the total attempts, and stop retrying when the dependency is clearly down (a circuit breaker). Say this in the answer, because it shows you have seen a retry storm.</p>
+<p><b>Priority.</b> One queue with mixed jobs lets bulk work (a nightly report) delay urgent work (an OTP SMS). Give urgent and bulk jobs separate queues and separate worker pools, so a flood in one cannot starve the other.</p>
+<p><b>Long jobs.</b> A job that takes longer than the visibility timeout is handed to a second worker while the first still runs. Either set the timeout above the worst normal case, or have the worker extend it (SQS ChangeMessageVisibility) while it works, and stop extending if it stops making progress. Store progress in the job row so a retry can resume instead of starting again.</p>
+<p><b>Ordering.</b> Standard queues give best-effort order. Keep order by routing one key to one FIFO group (SQS message group ID), or one consumer per key.</p>
+<p><b>Classic mirrored queues are gone.</b> RabbitMQ replaced classic mirrored queues with quorum queues (Raft-based replication); mirrored queues were removed in RabbitMQ 4.0. Say so if asked about RabbitMQ high availability.</p>
+
+<p><b>Where the broker lives.</b> Celery needs a broker, and Redis is the common choice because it is already in the stack. Redis as a broker is fast but has weaker durability by default: a Redis failure can drop queued jobs, and a job that was delivered but not acked can be lost on a crash. For jobs that must not be lost (invoices, payments), use RabbitMQ or SQS as the broker, or a database table as the queue, and keep the Redis cache separate from the queue.</p>
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: acking before the work is done.</b> The worker acks on receipt, then crashes. The job is gone. Fix: ack after the side effect, and make it idempotent so a redelivery is harmless.</div>
+<div class="trap"><b>Pitfall: retrying forever.</b> A poison message fails on every attempt and blocks the queue behind it, or loops forever. Fix: a max attempt count, a DLQ, and an alert on DLQ depth.</div>
+<div class="trap"><b>Pitfall: no backoff.</b> Failed jobs retry at once, and a downstream outage turns into a retry storm. Fix: exponential backoff with jitter and a cap.</div>
+<div class="trap"><b>Pitfall: visibility timeout shorter than the job.</b> The broker hands the job to a second worker while the first is still running, so the job runs twice and both write results. Fix: longer timeout, or extend it while working.</div>
+<div class="trap"><b>Pitfall: prefetching too much.</b> One worker grabs 100 messages and sits on them while others idle. Fix: prefetch 1 for slow jobs.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> The Smart Schedule rule engine queues calls from contact data, with calling windows, holidays, per-number daily caps and minimum gaps, and a dry-run preview. Each queued call goes through rules (windows, caps, gaps) before it is placed, and a dry run shows what will happen first. The interview line: "a queue with rules at dispatch time, plus a dry run so an operator sees what will happen before any call is placed". <a data-proj="voicelens">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A queue takes slow work off the request path; the API returns 202 and a worker does the job.</li>
+<li>Ack only after the work is done; a crash then redelivers the job.</li>
+<li>Delivery is at-least-once, so handlers must be <a data-topic="idempotency">idempotent</a>.</li>
+<li>Retry with exponential backoff and jitter, with a maximum number of attempts.</li>
+<li>After the maximum, move the message to a dead-letter queue and alert on it.</li>
+<li>Set the visibility timeout above the slowest normal job.</li>
+<li>Prefetch 1 for slow jobs, so work spreads across workers.</li>
+<li>Overload needs back-pressure: bounded intake, 429 or 503, and scaling on queue depth.</li>
+</ul></div>
+<details class="quiz"><summary>Why ack after the work, not on receipt?</summary><p>If the worker acks on receipt and then crashes, the job is lost. Acking after the work means a crash causes a redelivery instead, which is safer when the handler is idempotent.</p></details>
+<details class="quiz"><summary>What is a dead-letter queue for?</summary><p>It holds messages that failed too many times, so they stop blocking the main queue and can be inspected, fixed and replayed.</p></details>
+<details class="quiz"><summary>What is a visibility timeout?</summary><p>In SQS, the time a received message stays hidden from other consumers. If it is not deleted in time, it becomes visible again for another worker.</p></details>
+<details class="quiz"><summary>Why add jitter to retry backoff?</summary><p>So that many failed jobs do not retry at the same moment. Random delays spread the retries and stop a thundering herd on the recovering dependency.</p></details>
+<details class="quiz"><summary>What does at-least-once delivery mean for a worker?</summary><p>A message can be delivered more than once, for example after a crash before the ack. The handler must give the same result if it runs again.</p></details>
+<details class="quiz"><summary>What is back-pressure?</summary><p>A way for a slow consumer to slow down producers, such as a bounded queue that rejects new work or a 429 response, instead of letting the queue grow without limit.</p></details>
+<details class="quiz"><summary>What is prefetch, and why set it to 1 for slow jobs?</summary><p>Prefetch is how many messages a worker reserves ahead of time. A high value lets one worker hold many messages while others sit idle, so slow jobs should use a low value.</p></details>
+<details class="quiz"><summary>Why would SQS FIFO not fix duplicate processing?</summary><p>Its deduplication only covers messages sent within a short window. A worker that crashes after doing the work will still cause a redelivery, so the handler must be idempotent.</p></details>
+<details class="quiz"><summary>What metric tells you a queue is falling behind?</summary><p>Queue depth and the age of the oldest message. Rising values mean the workers are slower than the producers.</p></details>
+<details class="quiz"><summary>When should you not use a queue?</summary><p>When the caller needs the answer now, as in a read. A queue fits work whose result can come later, through a status URL or a callback.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html">Amazon SQS Developer Guide</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">Using dead-letter queues in Amazon SQS</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html">Amazon SQS visibility timeout</a>, AWS docs</li>
+<li><a href="https://www.rabbitmq.com/docs/quorum-queues">Quorum queues</a>, RabbitMQ docs</li>
+<li><a href="https://www.rabbitmq.com/docs/confirms">Publisher confirms and consumer acknowledgements</a>, RabbitMQ docs</li>
+<li><a href="https://docs.celeryq.dev/en/stable/userguide/tasks.html">Tasks: retries and acks late</a>, Celery docs</li>
+<li><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries and backoff with jitter</a>, Amazon Builders' Library</li>
+</ul>

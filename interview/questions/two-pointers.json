@@ -1,0 +1,308 @@
+[
+ {
+  "id": "two-pointers-01",
+  "q": "Given a sorted array, find two numbers that add up to a target.",
+  "kind": "coding",
+  "level": "junior",
+  "sec": 3,
+  "short": "Put one pointer at each end. If the sum is too small, move the left one right; if too big, move the right one left. Stop on a match or when they meet. O(n) time, O(1) space.",
+  "long": "<p>The sorted order tells you which pointer to move. If the sum is smaller than the target, the left value must grow, so move left right. If it is bigger, the right value must shrink. Each move discards a row or column of candidate pairs, so one pass is enough.</p><pre><code class=\"py\">def two_sum_sorted(nums, target):\n    \"\"\"Indices (i, j) with nums[i] + nums[j] == target, or None.\"\"\"\n    l, r = 0, len(nums) - 1\n    while l &lt; r:\n        s = nums[l] + nums[r]\n        if s == target:\n            return (l, r)\n        if s &lt; target:\n            l += 1          # sum too small: need a bigger left value\n        else:\n            r -= 1          # sum too big: need a smaller right value\n    return None\n\nprint(two_sum_sorted([1, 3, 4, 6, 8, 11], 10))\nprint(two_sum_sorted([1, 3, 4], 100))</code></pre><p>A hash set also solves it in O(n) time, but with O(n) extra space and without relying on sorted order. Name both options and say which you prefer for the constraints given.</p>",
+  "followups": [
+   "What if the array is not sorted?",
+   "How do you return all pairs without duplicates?"
+  ],
+  "mistakes": [
+   "Moving the left pointer when the sum is too big",
+   "Using l <= r, which pairs one index with itself"
+  ],
+  "sources": [
+   {
+    "label": "Two pointers and sliding window patterns (techinterview.org)",
+    "url": "https://techinterview.org/two-pointers-sliding-window-patterns/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "two-pointers-02",
+  "q": "Find the length of the longest substring without repeating characters.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Use a window and a dict of last-seen positions. When a character repeats inside the window, jump the left edge past its previous copy. O(n) time; the extra space is the size of the character set.",
+  "long": "<p>Expand the right edge one character at a time. Keep the left edge at the earliest index that keeps the window free of repeats. The dict stores each character's last position, so the left edge can jump in one step instead of shrinking character by character.</p><pre><code class=\"py\">def length_of_longest_unique(s):\n    \"\"\"Longest substring with no repeated character.\"\"\"\n    last = {}            # char -&gt; index where it was last seen\n    left = best = 0\n    for right, ch in enumerate(s):\n        if ch in last and last[ch] &gt;= left:\n            left = last[ch] + 1      # jump left past the repeat\n        last[ch] = right\n        best = max(best, right - left + 1)\n    return best\n\nfor word in [\"abcabcbb\", \"bbbbb\", \"pwwkew\", \"\"]:\n    print(repr(word), length_of_longest_unique(word))</code></pre><p>A set-based window that removes from the left one step at a time is also O(n) because each index enters and leaves once. The dict version is simpler to explain and avoids the inner loop.</p>",
+  "followups": [
+   "What is the space complexity?",
+   "How would the answer change for a window with at most two distinct characters?"
+  ],
+  "mistakes": [
+   "Forgetting that the left edge must never move backwards",
+   "Computing the length before moving the left edge"
+  ],
+  "sources": [
+   {
+    "label": "Two pointers and sliding window patterns (techinterview.org)",
+    "url": "https://techinterview.org/two-pointers-sliding-window-patterns/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Sliding window interview questions (interviewing.io)",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "two-pointers-03",
+  "q": "Find the minimum window of a string that contains every character of a pattern.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Count the pattern's characters, then expand the right edge until the window covers all of them. Then shrink from the left while it still covers them, recording the best length. O(|s| + |t|) time.",
+  "long": "<p>Keep a count of what the pattern needs and a count of what the window has. Track how many distinct needed characters are fully covered. Expand the right edge until everything is covered, then shrink the left edge while the window still covers everything, recording the smallest valid window at each step. Each index enters and leaves once, so the work is linear.</p><p><b>Say out loud:</b> the shrink step must update the counts before you test coverage again, or the window looks valid when it is not.</p>",
+  "followups": [
+   "What if the pattern has repeated characters?",
+   "How would you return the window itself, not just its length?"
+  ],
+  "mistakes": [
+   "Checking coverage with the wrong count after removing a character",
+   "Returning an empty string when no window exists"
+  ],
+  "sources": [
+   {
+    "label": "Sliding window interview questions (interviewing.io)",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "two-pointers-04",
+  "q": "Sort an array of 0s, 1s and 2s in one pass, without using a library sort.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Use three indices: lo for the next 0 slot, hi for the next 2 slot, and mid to scan. Swap 0s to the front and 2s to the back; leave 1s alone. One pass, O(1) extra space.",
+  "long": "<p>Everything before <code>lo</code> is 0, everything after <code>hi</code> is 2, and <code>mid</code> scans the unknown middle. A 0 is swapped to the front and both lo and mid advance, because the value that comes back is already known. A 2 is swapped to the back and only hi moves, because the value that comes back is still unknown and must be checked.</p><pre><code class=\"py\">def sort012(a):\n    lo, mid, hi = 0, 0, len(a) - 1\n    while mid &lt;= hi:\n        if a[mid] == 0:\n            a[lo], a[mid] = a[mid], a[lo]\n            lo += 1\n            mid += 1\n        elif a[mid] == 1:\n            mid += 1\n        else:\n            a[mid], a[hi] = a[hi], a[mid]\n            hi -= 1\n    return a\n\nprint(sort012([2, 0, 2, 1, 1, 0]))</code></pre><p>Counting the three values and rewriting the array is also O(n), but it is two passes. Name it as a fallback and then give the one-pass version.</p>",
+  "followups": [
+   "Why does mid not advance after a swap with hi?",
+   "How would you generalise this to k colours?"
+  ],
+  "mistakes": [
+   "Advancing mid after swapping a 2 from the back",
+   "Using a library sort and calling it a one-pass solution"
+  ],
+  "sources": [
+   {
+    "label": "Sort 0, 1, 2 in one pass (GeeksforGeeks)",
+    "url": "https://www.geeksforgeeks.org/?p=641088",
+    "company": "Flipkart",
+    "year": null,
+    "reported": true
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "two-pointers-05",
+  "q": "Given bar heights, find two bars that hold the most water.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Start with the widest pair, at both ends. The area is width times the shorter height. Move the shorter side inward, because moving the taller one cannot raise the area. O(n) time.",
+  "long": "<p>Start with the widest container. Its area is limited by the shorter of the two heights. Moving the taller side inward reduces the width and keeps the same height limit, so it can only lose. Moving the shorter side is the only move that might find a taller limit, so it is always the one to move.</p><pre><code class=\"py\">def max_area(h):\n    l, r = 0, len(h) - 1\n    best = 0\n    while l &lt; r:\n        area = (r - l) * min(h[l], h[r])\n        best = max(best, area)\n        if h[l] &lt; h[r]:\n            l += 1               # the shorter side is the limit\n        else:\n            r -= 1\n    return best\n\nprint(max_area([1, 8, 6, 2, 5, 4, 8, 3, 7]))</code></pre><p>The brute-force check of every pair is O(n²); the two-pointer walk is the standard O(n) answer.</p>",
+  "followups": [
+   "Why not move the taller side when the two heights are equal?",
+   "What is the proof that this never skips the best pair?"
+  ],
+  "mistakes": [
+   "Moving the taller pointer, which discards the best pair",
+   "Confusing width (index gap) with height"
+  ],
+  "sources": [
+   {
+    "label": "Sliding window interview questions (interviewing.io)",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "two-pointers-06",
+  "q": "Find all unique triplets in an array that sum to zero.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Sort the array. Fix the first value, then run two pointers over the rest to find pairs that complete it to zero. Skip repeated values to avoid duplicate triplets. O(n²) time.",
+  "long": "<p>Sorting costs O(n log n) and makes duplicates adjacent, which is what lets you skip them. For each first value i, the remaining problem is a two-sum on a sorted slice. The loop over i is O(n) and each inner walk is O(n), so the total is O(n²).</p><pre><code class=\"py\">def three_sum(nums):\n    nums = sorted(nums)\n    out = []\n    for i in range(len(nums) - 2):\n        if i &gt; 0 and nums[i] == nums[i - 1]:\n            continue                       # skip repeated first value\n        l, r = i + 1, len(nums) - 1\n        while l &lt; r:\n            s = nums[i] + nums[l] + nums[r]\n            if s == 0:\n                out.append([nums[i], nums[l], nums[r]])\n                while l &lt; r and nums[l] == nums[l + 1]:\n                    l += 1\n                l += 1\n                r -= 1\n            elif s &lt; 0:\n                l += 1\n            else:\n                r -= 1\n    return out\n\nprint(three_sum([-1, 0, 1, 2, -1, -4]))</code></pre><p>Name the duplicate rules: skip i when it equals the previous value, and skip repeated l or r values after a match.</p>",
+  "followups": [
+   "How do you make the 3-sum problem general for k numbers?",
+   "What is the worst case for the number of results?"
+  ],
+  "mistakes": [
+   "Forgetting to skip duplicates for the first value",
+   "Moving both pointers without checking for a match first"
+  ],
+  "sources": [
+   {
+    "label": "Sliding window interview questions (interviewing.io)",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "two-pointers-07",
+  "q": "Find the maximum sum of any k consecutive elements.",
+  "kind": "coding",
+  "level": "junior",
+  "sec": 3,
+  "short": "Use a fixed window of size k: add the new element on the right, remove the old one on the left. O(n) time, O(1) space.",
+  "long": "<p>The naive loop sums k items for every start position: O(n·k). A fixed window reuses the previous sum. Moving the window one step changes the sum by adding one value and removing one value, so the update is O(1).</p><pre><code class=\"py\">def max_sum_k(a, k):\n    s = sum(a[:k])\n    best = s\n    for i in range(k, len(a)):\n        s += a[i] - a[i - k]     # add the new item, drop the old one\n        best = max(best, s)\n    return best\n\nprint(max_sum_k([2, 1, 5, 1, 3, 2], 3))</code></pre><p>The same pattern gives the average of each block of k items: divide each window sum by k.</p>",
+  "followups": [
+   "What if k is larger than the array?",
+   "How would you handle negative values?"
+  ],
+  "mistakes": [
+   "Recomputing the sum from scratch for each window",
+   "Off-by-one when removing the element that leaves"
+  ],
+  "sources": [
+   {
+    "label": "Two pointers and sliding window patterns (techinterview.org)",
+    "url": "https://techinterview.org/two-pointers-sliding-window-patterns/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "two-pointers-08",
+  "q": "Find the longest substring with at most k distinct characters.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Variable window with a count dict. Expand on the right. While the number of distinct characters is more than k, shrink on the left and drop counts that reach zero. O(n) time.",
+  "long": "<p>The window is valid when it has at most k distinct characters. Expand the right edge, add to the count, then shrink the left edge while the count of distinct keys exceeds k. The key detail is deleting a character from the dict when its count reaches zero, so the distinct count stays correct.</p><p>The answer is the largest window length seen while the window is valid.</p>",
+  "followups": [
+   "What if k is zero?",
+   "How does the solution change for the longest substring with exactly k distinct characters?"
+  ],
+  "mistakes": [
+   "Keeping zero-count keys, which inflates the distinct count",
+   "Recording the length before shrinking to the valid state"
+  ],
+  "sources": [
+   {
+    "label": "Two pointers and sliding window patterns (techinterview.org)",
+    "url": "https://techinterview.org/two-pointers-sliding-window-patterns/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Sliding window interview questions (interviewing.io)",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "two-pointers-09",
+  "q": "Why is a two-pointer pass O(n) and not O(n²) when it looks like a nested structure?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Each pointer only moves forward and never goes back, so the total number of moves is at most about 2n.",
+  "long": "<p>The loop has two pointers, which looks like it might be a nested search. The key is the monotone movement: each pointer moves forward in a single direction. A pointer can move at most n times in total, so the two together move at most about 2n times, which is O(n). The inner while loop in a window does not change this, because it moves the left edge, and the left edge also only moves forward.</p><p>Say this out loud when an interviewer asks: count pointer moves, not loop nesting.</p>",
+  "followups": [
+   "What if one pointer moved backwards?",
+   "Does the same argument work for a hash map?"
+  ],
+  "mistakes": [
+   "Multiplying the outer and inner loop sizes",
+   "Forgetting that the left edge is also monotone"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "two-pointers-10",
+  "q": "When would you choose a sliding window over a hash map for a substring problem?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use a window when the answer is a contiguous range with a rule that grows and shrinks. Use a hash map when the question is about pairs or counts that do not need a contiguous range.",
+  "long": "<p>A sliding window is the right tool when the answer must be a contiguous substring or subarray and the validity rule can be checked as the window grows and shrinks. It runs in O(n) time with O(k) space for the window state. A hash map is better when the question asks for pairs in any order, or when the input is not a single contiguous range, because it gives O(n) time with O(n) space and does not need the order to be meaningful.</p><p>Name the trade-off: a window keeps memory small, a map keeps the logic simple when the range is not contiguous.</p>",
+  "followups": [
+   "Which one is faster in practice?",
+   "What if the input is a stream and not all of it fits in memory?"
+  ],
+  "mistakes": [
+   "Using a window for a pair question where order does not matter",
+   "Ignoring the memory cost of a large map"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "two-pointers-11",
+  "q": "Your sliding-window answer is wrong when the array has negative numbers. Why, and what do you do?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "The shrink rule assumes that removing an element reduces the sum. With negative values it can increase it, so the greedy window misses the best range. Use prefix sums with a dict for this case.",
+  "long": "<p>For a 'sum at least k' window, the greedy rule is: grow on the right, shrink on the left while the sum is large enough. That relies on every value being positive, so shrinking always lowers the sum. With a negative value, shrinking can raise the sum again, and the window can skip a valid range.</p><p>The fix is to change the method: store prefix sums and look up prefix − k in a dict to find the earliest matching start. That is O(n) and handles negatives. I would also confirm the constraints with the interviewer before choosing.</p>",
+  "followups": [
+   "Show the prefix-sum version.",
+   "What happens with an all-negative array?"
+  ],
+  "mistakes": [
+   "Assuming positive values without checking the constraints",
+   "Shrinking a window that the rule says must keep growing"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "two-pointers-12",
+  "q": "How would you count events in the last five minutes per user in a production service?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "Keep a per-user time-ordered structure, add the new event, and remove expired events from the front. Count what is left. Memory is bounded by the events inside the window.",
+  "long": "<p>Store each user's event timestamps in a deque or a Redis sorted set, scored by time. On each check, remove entries older than now minus five minutes from the front, then count the rest. Each event is added and removed once, so the work per event is O(1) amortised for a deque, or O(log n) for a sorted set.</p><p>Then discuss the limits: a busy user holds more memory, so cap the count or the window; a restart loses an in-memory deque, so a shared store is safer when the count protects money or security.</p>",
+  "followups": [
+   "Where would you keep the state across many servers?",
+   "How do you handle clock skew between servers?"
+  ],
+  "mistakes": [
+   "Scanning all events on every check instead of expiring from one end",
+   "Keeping the window in memory on one server only"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

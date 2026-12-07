@@ -1,0 +1,314 @@
+[
+ {
+  "id": "uml-01",
+  "q": "What is a UML class diagram, and what do you show on it?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "A class diagram shows classes as boxes with their fields and methods, plus the relations between them: inheritance, implementation, composition, aggregation, association and dependency. It is the structural view of a design, drawn before or alongside the code. Show the important members, not every getter.",
+  "long": "<p>A class diagram is the structural part of UML. Each box has three compartments: the class name, the attributes (fields) with their types, and the operations (methods) with parameters and return types. Visibility signs (plus, minus, hash, tilde) say who may use each member.</p><p>The lines matter more than the boxes. They show how classes relate: a Car is a Vehicle, an Order owns its OrderLines, a Team has Players. Multiplicities such as 1 and 0..* say how many.</p><p>In an interview, the diagram is a way to agree on the design quickly. Draw the entities and relations first, then add two or three methods per class that the requirement needs.</p>",
+  "followups": [
+   "What is the difference between a class diagram and a sequence diagram?",
+   "How do you show an interface?"
+  ],
+  "mistakes": [
+   "Drawing every getter and setter",
+   "Drawing relations without multiplicity"
+  ],
+  "sources": [
+   {
+    "label": "Tutorialspoint UML interview questions",
+    "url": "https://www.tutorialspoint.com/uml/uml_interview_questions.htm",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Class diagram notes",
+    "url": "https://prakash-sa.github.io/low-level-design-ultimatum/Introduction/Class%20Diagram.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Low-level design interview questions",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 3
+ },
+ {
+  "id": "uml-02",
+  "q": "What is the difference between association, aggregation and composition?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "All three are has-a or uses relations. Association is a plain link between peers (a loan refers to a member). Aggregation is a whole that has parts which can exist alone (a team has players; hollow diamond). Composition is a whole that owns parts whose lifetime follows it (an order owns its lines; filled diamond).",
+  "long": "<p>Association is the weakest link: one object holds a reference to another, and neither owns the other. Draw a solid line, optionally with a navigability arrow.</p><p>Aggregation says the whole groups parts. Removing the whole does not destroy the parts. A team and its players: disband the team and the players still exist. Draw a hollow diamond on the whole's side.</p><p>Composition is strong ownership. The part is created by the whole and dies with it. An order and its lines: delete the order and the lines go. Draw a filled diamond on the whole's side.</p><p>Test: ask whether the part outlives the whole. If it can, aggregation; if not, composition; if they are just linked, association.</p>",
+  "followups": [
+   "How would you implement composition in Python?",
+   "What is the difference between aggregation and dependency?"
+  ],
+  "mistakes": [
+   "Using the words as synonyms",
+   "Drawing the diamond on the part's side"
+  ],
+  "sources": [
+   {
+    "label": "Hyring LLD questions",
+    "url": "https://hyring.com/jobseeker-toolkit/interview-questions/technical/low-level-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "LLD interview questions",
+    "url": "https://vamsilabs.netlify.app/interview/lld-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Class diagram notes",
+    "url": "https://prakash-sa.github.io/low-level-design-ultimatum/Introduction/Class%20Diagram.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 3
+ },
+ {
+  "id": "uml-03",
+  "q": "Explain the difference between association and aggregation with an example.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Association is any lasting link (a Doctor treats Patients). Aggregation is a specific has-a where the whole groups parts that can exist alone (a Library has Books, and a book can move to another library). Both are drawn with a line; aggregation adds a hollow diamond at the whole.",
+  "long": "<p>Association is the umbrella: two classes know each other and the link lasts. A Doctor and a Patient are associated because the doctor keeps a list of patients. Neither owns the other, and both can exist alone.</p><p>Aggregation narrows the idea to a whole-part relation where the whole collects parts. A Library aggregates Books. The library can lend a book and get it back, and the book exists when the library closes. The hollow diamond on the library side shows that.</p><p>Common mistake: drawing every link as aggregation. Use it only when you can say the whole groups the parts.</p>",
+  "followups": [
+   "Is a bank account composed of transactions or aggregated?",
+   "How do you decide the direction of an association?"
+  ],
+  "mistakes": [
+   "Calling every has-a relation aggregation",
+   "Forgetting the hollow diamond"
+  ],
+  "sources": [
+   {
+    "label": "LLD interview questions",
+    "url": "https://vamsilabs.netlify.app/interview/lld-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Class diagram notes",
+    "url": "https://prakash-sa.github.io/low-level-design-ultimatum/Introduction/Class%20Diagram.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "uml-04",
+  "q": "What is the difference between a dependency and an association?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "An association is a lasting structural link: the object keeps a reference to the other. A dependency is a short-lived use: the class uses the other only in a method, such as taking a Clock as a parameter. Draw association as a solid line and dependency as a dashed arrow.",
+  "long": "<p>An association is a field. A Loan holds a reference to a Member for as long as the loan lives. If the Member changes, the Loan is affected at all times.</p><p>A dependency is a use. A ReportGenerator calls a Clock inside one method and does not store it. If the Clock changes, only that method is affected.</p><p>Why it matters: dependencies are less coupling, so they are easier to change and test. Prefer dependency over association when the link does not need to last. This is also a reason to inject a clock or service as a method argument.</p>",
+  "followups": [
+   "How would you refactor an association into a dependency?",
+   "When would you pick a dependency injected in the constructor?"
+  ],
+  "mistakes": [
+   "Treating every reference as an association",
+   "Drawing dependency with a solid line"
+  ],
+  "sources": [
+   {
+    "label": "Class diagram notes",
+    "url": "https://prakash-sa.github.io/low-level-design-ultimatum/Introduction/Class%20Diagram.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "uml-05",
+  "q": "How do you show inheritance and interface implementation in a class diagram?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Inheritance is a solid line with a hollow triangle pointing to the parent. Implementing an interface is a dashed line with a hollow triangle pointing to the interface. Put an abstract or interface label above the name where useful. Read the triangle as the more general type.",
+  "long": "<p>In a class diagram the child class points to the parent with a hollow triangle at the parent end. The arrow means is-a: a Car is a Vehicle.</p><p>An interface is drawn with the same triangle but a dashed line, because the class promises the methods rather than inheriting code. An SmsSender implements Sender.</p><p>Mark abstract classes and interfaces with the label or an italic name. In an interview, say which of the two you mean when the diagram could be read either way.</p>",
+  "followups": [
+   "What is the difference between an abstract class and an interface in UML?",
+   "Can a class have more than one parent in a UML diagram?"
+  ],
+  "mistakes": [
+   "Drawing the triangle at the child end",
+   "Using solid lines for implementation"
+  ],
+  "sources": [
+   {
+    "label": "Class diagram notes",
+    "url": "https://prakash-sa.github.io/low-level-design-ultimatum/Introduction/Class%20Diagram.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Tutorialspoint UML interview questions",
+    "url": "https://www.tutorialspoint.com/uml/uml_interview_questions.htm",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "uml-06",
+  "q": "What is an object diagram, and how does it differ from a class diagram?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "An object diagram shows instances (objects) and the links between them at one moment, with their current values. A class diagram shows the types and their possible relations. Use an object diagram to check a tricky state, such as one book with two active loans.",
+  "long": "<p>A class diagram is a blueprint: it describes what any Member or Loan may be. An object diagram is a photograph: it shows specific objects, such as asha: Member and loan1: Loan, and their current values.</p><p>Use an object diagram to test the design. If you cannot draw a valid snapshot (a loan with no member, or two loans sharing a copy that should be unique), the class diagram is wrong or incomplete.</p><p>Object diagrams are less common in interviews than class diagrams, but they help when the interviewer asks about edge cases.</p>",
+  "followups": [
+   "How do you validate a class diagram?",
+   "When is a snapshot more useful than the blueprint?"
+  ],
+  "mistakes": [
+   "Mixing instances and classes in one box",
+   "Using an object diagram to show the whole design"
+  ],
+  "sources": [
+   {
+    "label": "Tutorialspoint UML interview questions",
+    "url": "https://www.tutorialspoint.com/uml/uml_interview_questions.htm",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "uml-07",
+  "q": "What is the difference between a sequence diagram and a communication diagram?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Both show messages between objects. A sequence diagram puts objects in columns and time down the page, so message order is easy to read. A communication diagram puts objects on a graph and numbers the messages, so the links are clear. Most teams use sequence diagrams.",
+  "long": "<p>A sequence diagram has a lifeline for each participant and arrows for messages, read from top to bottom. It shows order and timing and handles loops and alternatives well.</p><p>A communication diagram (called collaboration diagram in UML 1.x) shows the objects as nodes linked by lines, with numbered messages on the links. It shows the structure of the interaction more than its timing.</p><p>In an interview, choose the sequence diagram for a flow such as checkout and say why: it makes the order of steps and the failure branch obvious.</p>",
+  "followups": [
+   "What is an interaction overview diagram?",
+   "How do you show a retry in a sequence diagram?"
+  ],
+  "mistakes": [
+   "Using the two terms as if they were the same thing",
+   "Forgetting the failure branch"
+  ],
+  "sources": [
+   {
+    "label": "Tutorialspoint UML interview questions",
+    "url": "https://www.tutorialspoint.com/uml/uml_interview_questions.htm",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "uml-08",
+  "q": "Sketch the classes for a library management system. Which relations do you use and why?",
+  "kind": "design-lld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Core classes: Library, Catalogue, Book, BookCopy, Member and Loan. Books own copies (composition, filled diamond), a Loan refers to one member and one copy (association), the Library creates loans (dependency), and FinePolicy is an interface with a DailyFine implementation. Say the multiplicities aloud.",
+  "long": "<p>Start with the nouns: library, book, copy, member, loan, fine. Keep amounts and dates as fields.</p><p>Relations: a Book owns its BookCopy objects, since copies do not exist without the title, so it is composition with multiplicity 1..*. A Loan keeps references to a Member and a BookCopy for its life, so those are associations. The Library creates a Loan inside borrow(), a short-lived use, so it is a dependency. Fines are a rule that may change, so they sit behind a FinePolicy interface, and the Library holds it through aggregation or injection.</p><p>Walk one use case: borrow a book. Find a free copy, mark it unavailable, create a loan with a 14-day due date. If the walk-through is clear, the diagram is probably right.</p>",
+  "followups": [
+   "How would you handle a book with two copies on loan?",
+   "Where would reservations fit?",
+   "How would you change the loan period for students?"
+  ],
+  "mistakes": [
+   "Making Book and BookCopy one class, so copies cannot have their own status",
+   "Drawing no multiplicity"
+  ],
+  "sources": [
+   {
+    "label": "Class diagram notes (library management question)",
+    "url": "https://prakash-sa.github.io/low-level-design-ultimatum/Introduction/Class%20Diagram.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "uml-09",
+  "q": "Which UML diagrams would you draw in a low-level design interview, and in what order?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 5,
+  "short": "Requirements first, then a class diagram for the entities and relations, then a sequence diagram for the main use case (for example checkout). Add an object diagram only if a tricky state needs checking. Component or deployment diagrams belong to high-level design, not the LLD round.",
+  "long": "<p>In an LLD round, the order matters. Clarify the requirement, then draw the structure, then show one important flow over time. The class diagram gives the nouns and the relations, and the sequence diagram proves the relations are enough for the main use case.</p><p>Object diagrams are for edge cases. Use them when the interviewer asks about a state (two copies, a cancelled order).</p><p>Component and deployment diagrams show parts and machines. They belong in a high-level design round, where you talk about services and servers. Mentioning them in an LLD round can make the answer look unfocused.</p>",
+  "followups": [
+   "How long should each diagram take?",
+   "What do you do when the interviewer changes a requirement mid-diagram?"
+  ],
+  "mistakes": [
+   "Starting with a deployment diagram in an LLD round",
+   "Drawing a full UML model before the requirements are agreed"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "uml-10",
+  "q": "What do the visibility symbols in a class diagram mean?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Plus (+) is public, minus (-) is private, hash (#) is protected, and tilde (~) is package or internal access. Use them on fields and methods so a reader knows which members are part of the public contract.",
+  "long": "<p>Visibility says who may read or call a member. A public method is part of the contract any caller may use. A private field is an implementation detail that only the class touches.</p><p>In a class diagram, put the sign before the name: <code>+ start(): None</code>, <code>- balance: int</code>. Protected members are visible to subclasses. Package access is the default in Java and has no direct Python equivalent; Python uses a leading underscore by convention.</p><p>In an interview, mark only the members that matter for the design. Showing private fields helps the reader see what encapsulation protects.</p>",
+  "followups": [
+   "How do you show a static member in UML?",
+   "Does Python enforce private fields?"
+  ],
+  "mistakes": [
+   "Using plus and minus for the wrong members",
+   "Assuming Python enforces private attributes"
+  ],
+  "sources": [
+   {
+    "label": "Class diagram notes",
+    "url": "https://prakash-sa.github.io/low-level-design-ultimatum/Introduction/Class%20Diagram.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Tutorialspoint UML interview questions",
+    "url": "https://www.tutorialspoint.com/uml/uml_interview_questions.htm",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ }
+]

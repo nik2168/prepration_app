@@ -1,6 +1,221 @@
+<p class="key">Interviewers check that you can pick the right messaging service for a job (SQS, SNS, EventBridge or Kinesis, and MSK when you need Kafka), that you know the delivery rules (at-least-once, ordering, visibility timeout), and that you can stop a bad message from blocking a whole queue. Expect a quick "which one and why", then a design round on an order or notification flow.</p>
+
 <h2>In one minute</h2>
-<p>SQS buffers jobs. SNS broadcasts messages. EventBridge routes events by rules. MSK provides managed Kafka for durable partitioned event streams and replay-oriented systems.</p>
-<div class="ex"><b>Example</b> A file-upload event is routed to an SQS processing queue; a worker retries transient failures and routes repeated failures to a dead-letter queue.</div>
-<figure class="dg" data-type="flow"><pre>Event source -&gt; Route or fan-out -&gt; Queue or Kafka topic -&gt; Process and acknowledge</pre><figcaption>How sQS, SNS, EventBridge, and MSK works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Assuming managed delivery makes every consumer side effect exactly once.</div>
+<div class="easy"><b>In simple words</b> Think of a dabbawala delivery hub in Mumbai. The kitchen drops tiffins on a shelf (a queue). A rider picks one up, delivers it, and only then removes it from the list. If a rider drops a tiffin on the way, it goes back on the shelf for the next rider. Messaging on AWS works the same way: a service puts a message down, workers pick it up, and nothing is lost just because a worker was slow or crashed.</div>
+<div class="def"><b>Definition</b> Asynchronous messaging on AWS lets one service publish a message or event and other services consume it later, without a direct call. <b>Amazon SQS</b> (Simple Queue Service) is a managed queue, <b>Amazon SNS</b> (Simple Notification Service) is a managed publish and subscribe topic, <b>Amazon EventBridge</b> is an event bus with rules, <b>Amazon Kinesis Data Streams</b> is an ordered, replayable stream, and <b>Amazon MSK</b> (Managed Streaming for Apache Kafka) is managed Kafka.</div>
+<ul>
+<li><b>Queue (SQS):</b> one message is handled by one consumer group. The message is removed only after the consumer deletes it.</li>
+<li><b>Fan-out (SNS to many SQS queues):</b> one event reaches many independent consumers, each with its own queue and retry.</li>
+<li><b>Delivery is usually at-least-once.</b> A message can arrive twice, so every consumer must be idempotent (safe to run twice).</li>
+<li><b>Failures go to a dead-letter queue (DLQ)</b> after a set number of failed tries, so one bad message cannot block the rest.</li>
+<li><b>Pick by shape:</b> task to do (SQS), broadcast to many (SNS), event with rules (EventBridge), high-volume ordered stream with replay (Kinesis or MSK).</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Queue vs topic</h3><p>A <b>queue</b> holds work until someone takes it. A <b>topic</b> copies each message to every subscriber. Sending "send an invoice email" to a topic by mistake means many emails. Sending "order placed" to a queue means only one consumer ever sees it.</p></div>
+<div><h3>Visibility timeout</h3><p>When a worker receives a message, SQS <b>hides</b> it for a while (the <b>visibility timeout</b>, 30 seconds by default). If the worker does not delete it in time, the message shows up again for another worker. It is a lease, not a lock.</p></div>
+<div><h3>At-least-once</h3><p>Standard queues promise each message is delivered <b>at least once</b>, and order is <b>best effort</b>. So the consumer must check "did I already do this order?" using an ID. FIFO queues give exactly-once <b>processing</b> within a deduplication window, but with a lower throughput limit.</p></div>
+<div><h3>Dead-letter queue</h3><p>After <b>maxReceiveCount</b> failed receives, SQS moves the message to a DLQ. The DLQ is where you inspect, fix and replay bad messages, and where you put an alarm.</p></div>
+<div><h3>Replay vs consume-once</h3><p>SQS deletes a message after it is consumed. Kinesis and Kafka keep the log for days and let a new consumer start from an old position. Choose replay when you need to rebuild a read model or re-run analytics.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Producers: Order API
+tier Routing: SNS topic, EventBridge bus
+tier Queues: Billing queue, Email queue, Analytics queue
+tier Consumers: Billing worker, Email worker, Data job
+Order API -> SNS topic: OrderPlaced
+SNS topic -> Billing queue
+SNS topic -> Email queue
+Order API --> EventBridge bus
+EventBridge bus -> Analytics queue: rule
+Billing queue -> Billing worker
+Email queue -> Email worker
+Analytics queue -> Data job
+@hi SNS topic
+</pre><figcaption>Figure. One OrderPlaced event fans out to three queues, so each team's worker can fail and retry without slowing the others.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is the life of one message in an SQS standard queue that a worker reads. The same steps apply behind a Lambda function that SQS triggers.</p>
+<ol class="steps">
+<li><b>Send.</b> The producer calls <code>SendMessage</code>. SQS stores the message redundantly across several Availability Zones before it answers.</li>
+<li><b>Receive with long polling.</b> The worker calls <code>ReceiveMessage</code> with <code>WaitTimeSeconds</code> up to 20. The call waits for a message instead of returning empty again and again, which saves cost and empty calls.</li>
+<li><b>Hidden for a while.</b> SQS returns the message with a receipt handle and hides it for the visibility timeout (30 seconds by default, up to 12 hours).</li>
+<li><b>Process and delete.</b> The worker writes its result, then calls <code>DeleteMessage</code> with the receipt handle. A worker that crashes never deletes, so the message reappears.</li>
+<li><b>Retry, then dead-letter.</b> After <code>maxReceiveCount</code> receives, SQS moves the message to the DLQ. An alarm on the DLQ depth tells you a bug is live.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Producer, SQS, Worker, DB
+Producer -> SQS: SendMessage
+Worker -> SQS: ReceiveMessage (long poll)
+SQS --> Worker: message, hidden 60 s
+Worker -> DB: insert order if new
+Worker -> SQS: DeleteMessage
+note SQS: no delete = message reappears
+@num
+</pre><figcaption>Figure. The worker deletes only after its work is saved, so a crash means a retry, not a lost order.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>A minimal Python consumer with boto3, the AWS SDK for Python. It needs AWS credentials and a region set up; the queue is created on first run.</p>
+<pre><code class="py">import json
+import boto3
+
+sqs = boto3.client("sqs", region_name="ap-south-1")
+url = sqs.create_queue(QueueName="orders")["QueueUrl"]
+
+sqs.send_message(
+    QueueUrl=url,
+    MessageBody=json.dumps({"order_id": "A-1001", "amount": 499}),
+)
+
+resp = sqs.receive_message(
+    QueueUrl=url,
+    MaxNumberOfMessages=5,
+    WaitTimeSeconds=20,      # long polling
+    VisibilityTimeout=60,    # hidden for 60 s while we work
+)
+for msg in resp.get("Messages", []):
+    order = json.loads(msg["Body"])
+    print("processing", order["order_id"])
+    # save the result first, then delete
+    sqs.delete_message(
+        QueueUrl=url,
+        ReceiptHandle=msg["ReceiptHandle"],
+    )
+</code></pre>
+<p>Example output when the queue has one message:</p>
+<pre><code class="txt">processing A-1001</code></pre>
+<p>The redrive policy that sends poison messages to a DLQ, set with the AWS CLI. Replace the ARN with your DLQ's ARN.</p>
+<pre><code class="sh">aws sqs set-queue-attributes \
+  --queue-url "$ORDERS_URL" \
+  --attributes '{"RedrivePolicy":
+    "{\"deadLetterTargetArn\":\"&lt;dlq-arn&gt;\",
+      \"maxReceiveCount\":\"5\"}"}'
+</code></pre>
+<p>Publishing one event to an SNS topic from Python is one call. Each subscribed queue gets its own copy.</p>
+<pre><code class="py">import boto3
+
+sns = boto3.client("sns", region_name="ap-south-1")
+sns.publish(
+    TopicArn="arn:aws:sns:ap-south-1:123456789012:orders",
+    Message='{"order_id": "A-1001"}',
+    MessageAttributes={
+        "event": {"DataType": "String", "StringValue": "placed"},
+    },
+)
+</code></pre>
+<p>A subscription filter policy on the email queue can then accept only <code>event = placed</code>, so the queue never receives other event types.</p>
+
+<h2>In a real system</h2>
+<p>Messaging sits between the request path and the slow work. The API accepts the order, returns quickly, and the queue carries the rest: payment capture, emails, invoices, analytics. That is why these services are central to backend design, and why the questions focus on failure.</p>
+<ul>
+<li><b>How it scales:</b> SQS standard queues scale to nearly any throughput, and you scale workers by queue depth (number of visible messages). Kinesis scales by shards, each with a fixed write and read limit. MSK scales by brokers and partitions.</li>
+<li><b>How it fails:</b> a worker crashes (message reappears), a consumer is slow (queue grows), a message is poison (it fails every time, so it goes to the DLQ), or a downstream API is down (retry with backoff, then park).</li>
+<li><b>How you monitor it:</b> alarms on <code>ApproximateNumberOfMessagesVisible</code> (backlog), <code>ApproximateAgeOfOldestMessage</code> (how late you are), DLQ depth, and Lambda errors and throttles.</li>
+</ul>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>SQS message size</td><td>256 KB</td><td>Larger payloads go to S3 with a pointer</td></tr>
+<tr><td>SQS retention</td><td>4 days default, 14 max</td><td>Messages expire if not consumed</td></tr>
+<tr><td>Visibility timeout</td><td>30 s default, 12 h max</td><td>Set it above your worst processing time</td></tr>
+<tr><td>Long polling wait</td><td>Up to 20 s</td><td>Cuts empty receives and cost</td></tr>
+<tr><td>FIFO dedup window</td><td>5 minutes</td><td>Duplicates inside it are dropped</td></tr>
+<tr><td>Kinesis shard</td><td>1 MB/s or 1,000 records/s in</td><td>2 MB/s out, shared by standard readers</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>1 hot shard at 1 MB/s</span> limits you to <b>1 MB/s</b> of writes, so 5 MB/s needs about <b>5 shards</b>.</p>
+<span class="fx">Standard SQS: at-least-once, best-effort order. FIFO: exactly-once processing in a 5-minute dedup window.</span>
+
+<h3>Going deeper</h3>
+<p>Three details come up in follow-ups. First, <b>Lambda and SQS</b>: an event source mapping long-polls the queue for you and invokes the function with a batch (batch size and a batching window are settings). If the function returns an error, the whole batch returns to the queue unless you enable <b>partial batch responses</b>, where the function reports only the failed message IDs. Second, <b>Kinesis readers</b>: a standard consumer shares the 2 MB/s read limit of a shard, while <b>enhanced fan-out</b> gives each registered consumer its own 2 MB/s pipe, at extra cost. Third, <b>MSK</b> (managed Kafka) keeps Kafka's own model: partitions, consumer groups that track offsets, and retention by time or size. Use it when you already have Kafka clients, tools or Connect pipelines, and the team can accept the broker and partition work that comes with it.</p>
+<p>A practical rule: a messaging design is only as good as its replay story. Ask what happens when a consumer ships a bug on Monday and is fixed on Wednesday. With SQS the answer is the DLQ and a redrive; with Kinesis or MSK it is a reset of the consumer's position to Monday; with plain SNS, the event is gone unless an archive exists, which is why EventBridge archives and replay are useful.</p>
+
+<p>Ordering needs care. Standard queues do not promise order, so a design that needs "payment before refund" must either use FIFO with a message group per order, or enforce the order in the state machine, where a refund arriving early is parked until the payment is recorded. Say which one you chose and why, because the choice changes throughput and the failure story.</p>
+
+<h2>Design it</h2>
+<p>An order flow that is safe under retries. The API writes the order and an outbox row in one database transaction, a relay publishes the event, and each consumer keeps a table of processed IDs.</p>
+<figure class="dg" data-type="class"><pre>
+interface EventPublisher
+  + publish(event: OrderEvent): void
+class OrderOutboxRelay
+  + run_once(): int
+class OrderEvent
+  + event_id: str
+  + order_id: str
+  + type: str
+class IdempotentConsumer
+  + handle(msg: OrderEvent): bool
+  - seen(event_id): bool
+OrderOutboxRelay ..> EventPublisher : uses
+IdempotentConsumer ..> OrderEvent : reads
+</pre><figcaption>Figure. The event carries a stable event_id, so the consumer can recognise a duplicate.</figcaption></figure>
+<pre><code class="py">class IdempotentConsumer:
+    def __init__(self, store):
+        self.store = store          # table: processed_events
+
+    def handle(self, event):
+        # insert first: a duplicate fails on the unique key
+        if not self.store.insert_if_new(event.event_id):
+            return False            # already done, safe to skip
+        self.charge(event.order_id)
+        return True
+</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choose</th><th>When</th><th>Cost and limits</th></tr></thead>
+<tbody>
+<tr><td>SQS</td><td>One task, one worker group, retries and DLQ</td><td>Simple, no replay, managed</td></tr>
+<tr><td>SNS</td><td>Broadcast one event to several subscribers</td><td>Push only; pair with SQS for durability</td></tr>
+<tr><td>EventBridge</td><td>Route events by content, SaaS and cross-account events</td><td>Rules and targets; archive and replay exist</td></tr>
+<tr><td>Kinesis</td><td>High-volume ordered stream, several readers, replay</td><td>Shards to size; retention up to 365 days</td></tr>
+<tr><td>MSK</td><td>You already run Kafka, need its APIs and ecosystem</td><td>Brokers and partitions to manage (MSK Serverless exists)</td></tr>
+</tbody>
+</table>
+<p>Pick by what the message means. A task that must be done once goes to SQS. An event that several teams react to goes to SNS with an SQS queue per consumer, or to EventBridge when rules matter. A replayable firehose of user activity goes to Kinesis or MSK. Do not use SNS alone for work that must not be lost, because a subscriber that is down misses the message unless a queue sits behind it.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: assuming exactly-once on a standard queue.</b> Duplicates happen on retries. Why it bites: a payment is charged twice. Fix: an idempotency key stored with a unique constraint, checked before the side effect.</div>
+<div class="trap"><b>Pitfall: visibility timeout shorter than the work.</b> Why it bites: the message reappears while the first worker is still running, so two workers process it. Fix: set the timeout above the p99 processing time, or extend it during long jobs with <code>ChangeMessageVisibility</code>.</div>
+<div class="trap"><b>Pitfall: no DLQ.</b> Why it bites: one poison message is retried forever, and the queue backs up behind it. Fix: a redrive policy with <code>maxReceiveCount</code> around 3 to 10, an alarm on DLQ depth, and a replay tool.</div>
+<div class="trap"><b>Pitfall: FIFO for everything.</b> Why it bites: FIFO has a lower throughput limit than standard and needs a MessageGroupId. Fix: use FIFO only where the order per key matters, such as one account's ledger entries.</div>
+<div class="trap"><b>Pitfall: a hot Kinesis shard.</b> Why it bites: a partition key with most of the traffic (one big merchant) overloads one shard while others sit idle. Fix: a better partition key, or more shards with random suffixes for that key.</div>
+<p>In the Terraform and ECS work on VoiceLens, the worker queues and their alarms are where a messaging question would come up. Only the CloudWatch logs and the stack are stated in my sources, so describe the queue design as a pattern and avoid naming numbers you did not measure.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>SQS is a queue: one task, one consumer group, removed after a successful delete.</li>
+<li>SNS is a topic: one event copied to many subscribers, often each with its own SQS queue.</li>
+<li>EventBridge routes events by pattern; Pipes connects a source to a target with filtering.</li>
+<li>Kinesis and MSK are logs: ordered, replayable, sized by shards or partitions.</li>
+<li>Delivery is at-least-once, so consumers must be idempotent.</li>
+<li>Visibility timeout is a lease; set it above worst processing time.</li>
+<li>A DLQ stops poison messages from blocking the queue; alarm on it.</li>
+<li>Monitor backlog and oldest message age, not only error counts.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between SQS and SNS?</summary><p>SQS is a queue: a message is held until one consumer processes and deletes it. SNS is a topic: it pushes each message to all subscribers. Pair them to get fan-out with durable queues.</p></details>
+<details class="quiz"><summary>What is the SNS to SQS fan-out pattern?</summary><p>One SNS topic publishes an event, and each consumer has its own SQS queue subscribed to the topic. Each queue retries and scales on its own, and a slow consumer does not hold back the others.</p></details>
+<details class="quiz"><summary>Standard or FIFO queue?</summary><p>Standard gives nearly unlimited throughput with at-least-once delivery and best-effort order. FIFO keeps order per message group and deduplicates within 5 minutes, with a lower throughput limit. Use FIFO only when order matters.</p></details>
+<details class="quiz"><summary>What is the visibility timeout?</summary><p>The time a received message stays hidden from other consumers. It is 30 seconds by default. If the consumer does not delete the message before it expires, the message becomes visible again.</p></details>
+<details class="quiz"><summary>What is a dead-letter queue and when does a message go there?</summary><p>A second queue that receives messages after they have been received more than the redrive policy's maxReceiveCount. It isolates poison messages so the main queue keeps moving.</p></details>
+<details class="quiz"><summary>What is long polling?</summary><p>A receive call that waits up to 20 seconds for a message instead of returning empty at once. It reduces empty responses and the cost of polling.</p></details>
+<details class="quiz"><summary>How do you make a consumer idempotent?</summary><p>Give each event a stable ID, record it in a table with a unique key inside the same transaction as the side effect, and skip the work if the insert fails.</p></details>
+<details class="quiz"><summary>When would you choose Kinesis over SQS?</summary><p>When you need an ordered, replayable stream read by several consumers at their own pace, such as clickstream or logs. SQS removes a message after it is consumed; Kinesis keeps records for a retention period.</p></details>
+<details class="quiz"><summary>When would you choose EventBridge over SNS?</summary><p>When events need content-based routing rules, schema discovery, cross-account or SaaS sources, or scheduled events. SNS is simpler and cheaper for plain broadcast to a few subscribers.</p></details>
+<details class="quiz"><summary>How does Lambda scale when it reads from SQS?</summary><p>An event source mapping polls the queue and invokes the function with batches. It adds concurrency as the backlog grows and reduces it when the queue drains. Use partial batch responses so only failed messages are retried.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html">Amazon SQS developer guide</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html">Visibility timeout</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">Dead-letter queues</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues.html">Amazon SQS FIFO queues</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/welcome.html">Amazon SNS developer guide</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html">What is Amazon EventBridge</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html">Amazon EventBridge Pipes</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/streams/latest/dev/introduction.html">Amazon Kinesis Data Streams developer guide</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html">What is Amazon MSK</a>, AWS docs</li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html">Using Lambda with Amazon SQS</a>, AWS docs</li>
+<li><a href="https://microservices.io/patterns/data/transactional-outbox.html">Transactional outbox pattern</a>, Chris Richardson, microservices.io</li>
+</ul>

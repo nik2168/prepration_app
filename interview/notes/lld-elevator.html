@@ -1,0 +1,253 @@
+<p class="key">Interviewers check three things: that you model the moving parts (cars, floors, direction, stops) as classes with clear jobs, that the rule for picking a car is a swappable strategy and not an if-else chain, and that you can say what happens when two people press buttons at the same moment. Expect it as a 45-minute coding round, usually after a short talk about the requirements.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a lift in an office tower with eight floors and three lifts. When you press "down" on the 6th floor, the building must pick one lift to come to you. Once you step in and press "3", that lift must stop at 3 on its way. The system has two jobs: choose which lift answers a call, and move each lift one floor at a time while it stops where people asked.</div>
+<div class="def"><b>Definition</b> An elevator controller takes <b>hall requests</b> (a floor and a direction, from the buttons outside) and <b>car requests</b> (a floor chosen inside the car). It sends each hall request to one car using a <b>dispatch policy</b>, and each car keeps a set of stops, opens its doors at a stop, and moves toward the next one.</div>
+<ul>
+<li><b>Two kinds of request:</b> hall calls pick a car; car buttons add a stop to a car that is already chosen.</li>
+<li><b>Three classes do the work:</b> <code>ElevatorSystem</code> (the controller), <code>Elevator</code> (one car), and a <code>DispatchStrategy</code> (the choice rule).</li>
+<li><b>The car keeps a set of stops</b> and moves toward them in one direction until none remain ahead, then reverses. This is the SCAN idea.</li>
+<li><b>Shared state needs locks:</b> two people can press buttons at once, and a car is read and written by the controller and by its own movement loop.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional.</b></p>
+<ul>
+<li>A building has a fixed number of floors (say 0 to 9) and a fixed number of elevators.</li>
+<li>Each floor has an <b>up</b> and a <b>down</b> button outside. Pressing one sends a hall request.</li>
+<li>Each car has a button for every floor. Pressing one adds a stop to that car.</li>
+<li>The system chooses a car for each hall request. Cars open their doors at each stop, then continue.</li>
+<li>A car with no stops is <b>idle</b>. Its direction is then "none".</li>
+<li>A car has a capacity (people, or total weight). A full car does not take new hall requests.</li>
+</ul>
+<p><b>Non-functional.</b></p>
+<ul>
+<li>No request is lost, even when many arrive at once.</li>
+<li>Choosing a car takes microseconds, not seconds. The controller holds no network calls.</li>
+<li>The design runs in one process for the interview. Say how it would scale later (see Extensions).</li>
+</ul>
+<p><b>Out of scope.</b> Motors, door sensors, weight sensors, fire mode and the user interface. Name them so the interviewer knows you thought of them, then leave them out.</p>
+
+<h2>Entities and relations</h2>
+<figure class="dg" data-type="class"><pre>
+class ElevatorSystem
+  - elevators: list
+  - strategy: DispatchStrategy
+  + request_floor(floor, direction): Elevator
+  + press_destination(id, floor)
+  + tick()
+class Elevator
+  - floor: int
+  - direction: Direction
+  - stops: set
+  + add_stop(floor)
+  + cost_for(req): int
+  + step(): list
+interface DispatchStrategy
+  + choose(elevators, req): Elevator
+class NearestCar
+enum Direction
+  UP
+  DOWN
+  IDLE
+class HallRequest
+  - floor: int
+  - direction: Direction
+ElevatorSystem o-- Elevator : owns
+ElevatorSystem --&gt; DispatchStrategy : uses
+DispatchStrategy &lt;|.. NearestCar
+Elevator --&gt; Direction : moves in
+HallRequest --&gt; Direction : has
+ElevatorSystem ..&gt; HallRequest : creates
+</pre><figcaption>Figure. The controller owns the cars and delegates the choice of car to a strategy; the cars only know their own stops.</figcaption></figure>
+<p>The rule to say out loud: <b>the controller decides, the car moves</b>. The car never knows about other cars, so you can test it alone.</p>
+<p>Each <b>relation</b> has a reason. Ownership (<code>o--</code>) means the lifetime is tied to the building. A dependency (<code>..&gt;</code>) means a short-lived object, such as the hall request, that is passed around and not stored.</p>
+
+<h2>Patterns used and why</h2>
+<div class="cards">
+<div><h3>Strategy</h3><p><b>Dispatch policy.</b> "Nearest car" is one rule. Others are "least busy", "zone-based" or "minimise waiting time". Each one is a class that implements <code>choose()</code>, so changing the rule means passing another object, not editing the controller.</p></div>
+<div><h3>Stop set and SCAN</h3><p><b>Movement rule.</b> The car keeps the floors it must visit in a <code>set</code>. It goes in its current direction while stops remain ahead, then reverses. This avoids zig-zagging, which is what a naive "go to the next request" approach does.</p></div>
+</div>
+<h3>Going deeper</h3>
+<p>A full State pattern (one class each for <code>IdleState</code>, <code>MovingUp</code>, <code>MovingDown</code>, <code>DoorOpen</code>) is the textbook answer. For the interview, the <code>Direction</code> enum plus the rules in <code>_pick_direction()</code> give the same behaviour in fewer lines. Say that you would move to a State pattern once door timing, maintenance mode and emergency mode add more states. <a href="https://refactoring.guru/design-patterns/state">The State pattern</a> is the reference for that move.</p>
+<div class="ex"><b>Example</b> Car A is at floor 2 with stops {5, 9}. Car B is at floor 0 with no stops. A hall call comes from floor 4 going up. Car A costs |2 - 4| + 2 × 2 = 6. Car B costs |0 - 4| + 0 = 4. Car B answers, even though Car A is the car on its way up. That is the point of a cost with a queue penalty: a small detour is better than a long queue.</div>
+<p>Not used on purpose: Singleton (a building has one controller, but a global makes tests hard), and Observer (you may add it later to push floor updates to a display).</p>
+
+<h2>Code</h2>
+<p>The full program is about 120 lines. It runs as one file on Python 3.9 or later. Read it in three parts: the data types, the car, then the controller and the demo.</p>
+<h3>Part 1: direction and requests</h3>
+<pre><code class="py">from __future__ import annotations
+
+import threading
+from dataclasses import dataclass
+from enum import Enum
+
+
+class Direction(Enum):
+    UP = 1
+    DOWN = -1
+    IDLE = 0
+
+
+@dataclass(frozen=True)
+class HallRequest:
+    """A call button pressed on a floor, outside the car."""
+    floor: int
+    direction: Direction</code></pre>
+<h3>Part 2: one car</h3>
+<pre><code class="py">class Elevator:
+    """One car. It keeps a set of floors to stop at and moves one floor per step."""
+
+    def __init__(self, elevator_id: int, floors: int, capacity: int = 8):
+        self.id = elevator_id
+        self.floors = floors
+        self.capacity = capacity
+        self.floor = 0
+        self.direction = Direction.IDLE
+        self.stops: set[int] = set()
+        self._lock = threading.Lock()
+
+    def add_stop(self, floor: int) -&gt; None:
+        if not 0 &lt;= floor &lt; self.floors:
+            raise ValueError(f"floor {floor} is out of range")
+        with self._lock:
+            self.stops.add(floor)
+
+    def cost_for(self, req: HallRequest) -&gt; int:
+        """Lower is better: distance now plus the work already queued."""
+        with self._lock:
+            return abs(self.floor - req.floor) + 2 * len(self.stops)
+
+    def _pick_direction(self) -&gt; None:
+        above = any(f &gt; self.floor for f in self.stops)
+        below = any(f &lt; self.floor for f in self.stops)
+        if self.direction is Direction.UP and not above:
+            self.direction = Direction.DOWN if below else Direction.IDLE
+        elif self.direction is Direction.DOWN and not below:
+            self.direction = Direction.UP if above else Direction.IDLE
+        elif self.direction is Direction.IDLE:
+            if above:
+                self.direction = Direction.UP
+            elif below:
+                self.direction = Direction.DOWN
+
+    def step(self) -&gt; list[int]:
+        """Open doors if this floor is a stop, then move one floor. Returns floors opened."""
+        with self._lock:
+            opened = []
+            if self.floor in self.stops:
+                self.stops.discard(self.floor)
+                opened.append(self.floor)
+            self._pick_direction()
+            if self.direction is not Direction.IDLE:
+                self.floor += self.direction.value
+            return opened</code></pre>
+<h3>Part 3: strategy, controller and demo</h3>
+<pre><code class="py">class DispatchStrategy:
+    """Picks which car answers a hall call. Swap this to change the policy."""
+
+    def choose(self, elevators: list[Elevator], req: HallRequest) -&gt; Elevator:
+        raise NotImplementedError
+
+
+class NearestCar(DispatchStrategy):
+    def choose(self, elevators: list[Elevator], req: HallRequest) -&gt; Elevator:
+        return min(elevators, key=lambda e: e.cost_for(req))
+
+
+class ElevatorSystem:
+    def __init__(self, floors: int, elevators: int,
+                 strategy: DispatchStrategy | None = None):
+        self.elevators = [Elevator(i, floors) for i in range(elevators)]
+        self.strategy = strategy or NearestCar()
+        self._dispatch_lock = threading.Lock()
+
+    def request_floor(self, floor: int, direction: Direction) -&gt; Elevator:
+        """A hall call: choose a car and give it the stop."""
+        req = HallRequest(floor, direction)
+        with self._dispatch_lock:      # one dispatch at a time sees fresh state
+            car = self.strategy.choose(self.elevators, req)
+            car.add_stop(floor)
+        return car
+
+    def press_destination(self, elevator_id: int, floor: int) -&gt; None:
+        """A button inside the car."""
+        self.elevators[elevator_id].add_stop(floor)
+
+    def tick(self) -&gt; list[tuple[int, list[int]]]:
+        """Advance every car by one step. Returns (car id, floors opened)."""
+        return [(car.id, car.step()) for car in self.elevators]
+
+
+if __name__ == "__main__":
+    system = ElevatorSystem(floors=10, elevators=2)
+    car = system.request_floor(5, Direction.UP)
+    print("car", car.id, "sent to floor 5")
+    system.press_destination(car.id, 9)
+    for t in range(1, 12):
+        opened = system.tick()
+        state = [(e.id, e.floor, e.direction.name) for e in system.elevators]
+        print(t, state, [o for o in opened if o[1]])</code></pre>
+<p>The output of the demo: the car is sent to floor 5 and then to 9. It opens at 5 on tick 6 and at 9 on tick 10. A stop is served on the tick after the car reaches it, because <code>step()</code> opens the doors first and then moves.</p>
+<pre><code>car 0 sent to floor 5
+1 [(0, 1, 'UP'), (1, 0, 'IDLE')] []
+...
+6 [(0, 6, 'UP'), (1, 0, 'IDLE')] [(0, [5])]
+...
+10 [(0, 9, 'IDLE'), (1, 0, 'IDLE')] [(0, [9])]</code></pre>
+
+<h2>Concurrency</h2>
+<p>Three places can race, and each has a simple fix.</p>
+<ol class="steps">
+<li><b>Two hall calls at once.</b> Both read the cars' costs, both pick car 0, and car 0 gets both stops. The fix in the code is the controller's <code>_dispatch_lock</code>: one dispatch at a time sees the state as it is after the previous one.</li>
+<li><b>A car read while it moves.</b> <code>cost_for()</code> and <code>step()</code> both touch <code>floor</code> and <code>stops</code>. Each car has its own lock, so a read never sees half an update.</li>
+<li><b>Lock order.</b> The controller takes its lock first and then a car's lock. <code>tick()</code> takes only a car's lock. Because the order is always "controller, then car", two threads cannot wait on each other forever.</li>
+</ol>
+<p>In a production system, buttons do not call the controller directly. They put events on a queue (Python's <code>queue.Queue</code> is thread-safe), and one controller loop reads them in order. That removes most locks, and the queue is also the natural place to count and log requests. See the <a href="https://docs.python.org/3/library/queue.html">queue module</a> documentation.</p>
+<div class="trap"><b>Pitfall: sharing a plain list of stops</b> Iterating over <code>stops</code> in one thread while another adds to it raises "Set changed size during iteration". The fix is the per-car lock, or copying the set before the loop.</div>
+
+<h3>Going deeper</h3>
+<p>Why not one lock for the whole controller? It is simpler and correct, and for a few cars it is fast enough. The cost is that movement (<code>tick()</code>) and dispatch wait for each other. The two-level design lets a car move while the controller handles a new call for another car. For a building with a few cars the difference is invisible. Say it as a trade-off, not as a rule.</p>
+<p>Timing is the other hidden detail. A car that moves one floor per tick is a simulation. In a real controller each tick is a timer (about one floor every few seconds), and doors add their own delays. The logic stays the same; only the clock changes, which is one more reason to keep <code>step()</code> free of sleeps.</p>
+
+<h2>Extensions interviewers ask</h2>
+<ul>
+<li><b>Pick up on the way.</b> A car going up should also take an up-caller at floor 4 while it passes, not only at the floor it was sent to. Add that check in <code>step()</code>: stop at a floor when a hall request matches the car's direction.</li>
+<li><b>Capacity.</b> Track the load in the car. Refuse a hall request to a full car and pick the next nearest one. Count people, not stops.</li>
+<li><b>Zones.</b> Split the building into zones, for example floors 0–9 and 10–19 with their own cars. The strategy changes and the classes do not.</li>
+<li><b>Door timing.</b> Hold the doors open for a few seconds, and close early if the close button is pressed. This is a new state, so this is the point to move to the State pattern.</li>
+<li><b>Emergency.</b> A fire mode sends every car to the ground floor and ignores all calls. Use a separate mode flag checked by <code>tick()</code>.</li>
+<li><b>Scale beyond one process.</b> Each building or zone runs its own controller. Requests reach it through a queue, so a crash does not lose them.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Hall requests choose a car; car buttons add a stop to a car that is already chosen.</li>
+<li>Each car keeps a set of stops and moves one floor per step, in one direction, SCAN-style.</li>
+<li>The dispatch rule is a <b>Strategy</b>, so the rule can change without touching the controller.</li>
+<li>Choose the car with a cost: distance now plus the work already queued.</li>
+<li>Lock the dispatch step, lock each car, and always lock in the same order.</li>
+<li>Use a queue of events in production; in the interview, a lock is enough.</li>
+<li>Go to the State pattern when door timing or emergency modes add states.</li>
+<li>Name capacity, zones and fire mode as extensions, and show where each one plugs in.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between a hall request and a car request?</summary><p>A hall request comes from a button on a floor and has a direction (up or down). The controller must pick a car for it. A car request comes from a button inside a car and names only the destination, so the car it belongs to is already known.</p></details>
+<details class="quiz"><summary>Why does the car keep a set of stops rather than a queue?</summary><p>A set removes duplicates (two people pressing 5 means one stop) and lets the car check quickly whether a floor is a stop. The order is worked out from the current floor and direction, so a queue's order is not needed.</p></details>
+<details class="quiz"><summary>What is the SCAN idea?</summary><p>The car keeps moving in its current direction while there are stops ahead, serving them on the way, then reverses when none remain. The name comes from disk scheduling, where the arm sweeps across the disk the same way.</p></details>
+<details class="quiz"><summary>Why use Strategy for the dispatch rule?</summary><p>The rule is the part most likely to change (nearest car, least busy, zoned). Putting it behind an interface lets you test each rule alone and swap it at construction, with no change to the controller.</p></details>
+<details class="quiz"><summary>What does the cost in NearestCar measure?</summary><p>The distance from the car to the requested floor, plus a penalty of two per stop already queued. The queue penalty stops a busy car from taking every call even when it is slightly closer.</p></details>
+<details class="quiz"><summary>Why do we need a lock on the dispatch step?</summary><p>Two hall calls can read the same car costs at once and both pick the same car, which is then sent to both floors with a stale view. Holding one lock makes each dispatch see the result of the previous one.</p></details>
+<details class="quiz"><summary>What is the lock order rule and why does it matter?</summary><p>Always take the controller lock before a car lock, never the other way round. If one thread held a car lock and waited for the controller while another did the reverse, both would wait forever (a deadlock).</p></details>
+<details class="quiz"><summary>When would you switch to the full State pattern?</summary><p>When each state has different rules for the same events, such as door-open versus moving, or maintenance and fire mode. Each state then becomes a class that handles only the events it allows, instead of conditions in every method.</p></details>
+<details class="quiz"><summary>How would you let a car pick up people going the same way as it passes?</summary><p>In the movement step, also stop at a floor where a hall request matches the car direction (an up call while going up). This is the usual refinement of SCAN in real controllers.</p></details>
+<details class="quiz"><summary>How do you scale the design beyond one process?</summary><p>Put each building or zone behind its own controller and feed requests through a durable queue. A controller that crashes can replay unhandled requests from the queue, so no call is lost.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.python.org/3/library/threading.html">threading: thread-based parallelism</a>, Python docs (Lock)</li>
+<li><a href="https://docs.python.org/3/library/queue.html">queue: a synchronized queue class</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/dataclasses.html">dataclasses</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/enum.html">enum: support for enumerations</a>, Python docs</li>
+<li><a href="https://refactoring.guru/design-patterns/strategy">Strategy</a>, Refactoring.Guru</li>
+<li><a href="https://refactoring.guru/design-patterns/state">State</a>, Refactoring.Guru</li>
+</ul>

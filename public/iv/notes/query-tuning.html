@@ -1,0 +1,260 @@
+<p class="key">Interviewers check that you measure before you change anything, that you can read an EXPLAIN plan and find the node that costs the most time, and that you can name the usual fixes (an index, a rewritten query, fresh statistics, fewer round trips). Expect a debugging round: "this endpoint takes 8 seconds, what do you do?" and they will watch the order of your steps as much as the answer.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A slow query is like a slow delivery. You do not guess the cause; you look at the route. Which stop took the longest, and why? The EXPLAIN plan is that route map. It shows each step the database took, how many rows each step handled, and how long each one really took. You then fix the one step that costs the most, and check the route again.</div>
+<div class="def"><b>Definition</b> Query tuning is the process of finding why a SQL statement is slow by reading its execution plan (<code>EXPLAIN</code>, with <code>ANALYZE</code> to show real timings), then changing the index, the query, the statistics or the number of queries until the measured time is acceptable.</div>
+<ul>
+<li><b>Measure first:</b> <code>EXPLAIN (ANALYZE, BUFFERS)</code> shows estimated and actual rows and time for every step.</li>
+<li><b>Look for the gap:</b> a step whose estimated rows are far from its actual rows means the planner is working from wrong statistics.</li>
+<li><b>Common fixes:</b> an index on the filter or join column, a query that does less work (fewer columns, a smaller range), a single join instead of many queries, and <code>ANALYZE</code> after a bulk change.</li>
+<li><b>Find the queries worth fixing:</b> <code>pg_stat_statements</code> ranks queries by total time, which matters more than the slowest single run.</li>
+<li><b>Verify:</b> run the query again with the same data, and check that the plan and the timing both changed.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Plan nodes</h3><p>A plan is a tree of operations: scans read rows, joins combine them, a sort or aggregate groups them, and a limit stops early. Read it from the most indented node upwards, because the inner nodes run first and feed the outer ones.</p></div>
+<div><h3>Estimate and actual</h3><p><code>EXPLAIN</code> alone shows the planner's estimate: rows and a cost in arbitrary units. <code>EXPLAIN ANALYZE</code> runs the query and adds <b>actual</b> rows and milliseconds. Compare them. When the estimate is off by 10x or more, the statistics are wrong.</p></div>
+<div><h3>Cost is not time</h3><p>The cost number is a planner score built from page and row cost settings such as <code>random_page_cost</code> (default 4.0). It is useful for comparing plans, but the time you should trust is the actual time from ANALYZE.</p></div>
+<div><h3>Loops multiply</h3><p>A node inside a nested loop runs once per outer row. Its time shows as "actual time per loop" times <code>loops</code>. A small step that runs 50,000 times can be the slowest part of the query.</p></div>
+<div><h3>Round trips count</h3><p>Ten fast queries from the application can be slower than one join, because each query pays for a network round trip. A slow endpoint is often many queries, not one.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+Limit: 20
+  Sort: by created_at DESC
+    Hash Join: orders to customers
+      Seq Scan: orders (rows 2.1M)
+      Hash: customers
+        Index Scan: customers
+@hi Seq Scan: orders (rows 2.1M)
+</pre><figcaption>Figure. A plan tree (illustrative). The highlighted scan reads the whole orders table; it is the first place to look for an index.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>When you tune a slow query, the database does the following between your query and its result. Knowing it lets you say which step you are changing.</p>
+<ol class="steps">
+<li><b>Planner reads statistics.</b> The table statistics from <code>ANALYZE</code> (row counts, common values, value spread) are used to estimate how many rows each step returns.</li>
+<li><b>Planner picks a plan.</b> It tries join orders and methods and access paths (scan or index), and keeps the cheapest by its cost estimate.</li>
+<li><b>Executor runs the plan.</b> Rows move between nodes. A sort that does not fit in <code>work_mem</code> (4 MB by default, per operation) spills to disk, which shows as <code>external merge Disk</code> in the plan.</li>
+<li><b>You measure.</b> <code>EXPLAIN ANALYZE</code> records actual rows and time for each node, and <code>BUFFERS</code> records how many 8 KB pages were read from cache or disk.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: App, Planner, Executor, Stats
+App -> Planner: SELECT ... WHERE status = 'open'
+Stats --> Planner: row estimates
+Planner -> Executor: chosen plan
+Executor --> App: rows
+note Stats: refreshed by ANALYZE and autovacuum
+@num
+</pre><figcaption>Figure. The planner chooses from estimates, so the statistics are the first thing to check when a plan looks wrong.</figcaption></figure>
+<figure class="dg" data-type="flow"><pre>
+Measure = EXPLAIN ANALYZE, BUFFERS
+Find the costliest node = largest actual time
+Change one thing = index, query or stats
+Measure again = same data, same parameters
+Measure -> Find the costliest node -> Change one thing
+Change one thing -> Measure again
+Measure again --> Measure
+@hi Find the costliest node
+</pre><figcaption>Figure. Tune in a loop: change one thing, then measure again. Changing several things at once hides which one helped.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Round trips: N+1 queries versus one join</h3>
+<p>This runs with the built-in <code>sqlite3</code> module. The trace callback counts the SQL statements each approach sends. Pure Python here, so you can run it directly.</p>
+<pre><code class="py">import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY,
+                     customer_id INTEGER, amount INTEGER);
+""")
+db.executemany("INSERT INTO customers VALUES (?, ?)",
+               [(i, f"cust{i}") for i in range(1, 201)])
+db.executemany("INSERT INTO orders (customer_id, amount) VALUES (?, ?)",
+               [(i % 200 + 1, i) for i in range(2000)])
+db.execute("CREATE INDEX idx_orders_customer ON orders (customer_id)")
+db.execute("ANALYZE")
+
+statements = []
+db.set_trace_callback(statements.append)
+
+# N+1: one query for customers, then one per customer.
+rows = []
+for cid, name in db.execute("SELECT id, name FROM customers LIMIT 50"):
+    total = db.execute("SELECT SUM(amount) FROM orders "
+                       "WHERE customer_id = ?", (cid,)).fetchone()[0]
+    rows.append((name, total))
+print("N+1 statements:", len(statements), "rows:", len(rows))</code></pre>
+<pre><code class="txt">N+1 statements: 51 rows: 50</code></pre>
+<pre><code class="py"># One join with GROUP BY.
+statements.clear()
+rows2 = db.execute("""
+    SELECT c.name, SUM(o.amount)
+    FROM customers c JOIN orders o ON o.customer_id = c.id
+    WHERE c.id &lt;= 50
+    GROUP BY c.id, c.name""").fetchall()
+print("Join statements:", len(statements), "rows:", len(rows2))
+print("Same totals:", sorted(rows) == sorted(rows2))</code></pre>
+<pre><code class="txt">Join statements: 1 rows: 50
+Same totals: True</code></pre>
+<p>Fifty-one statements became one, with the same answer. On a network database each round trip costs milliseconds, so the N+1 version is often the real bottleneck. The fix is a join, or batching the lookups with <code>WHERE customer_id IN (...)</code>.</p>
+
+<h3>Reading a plan in Postgres</h3>
+<pre><code class="sql">-- Show the plan and the real run, with buffer counts
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT o.id, o.amount
+FROM orders o
+WHERE o.status = 'open'
+ORDER BY o.created_at DESC
+LIMIT 20;</code></pre>
+<p>Illustrative output (the numbers depend on your data):</p>
+<pre><code class="txt">Limit  (actual time=812.4..812.5 rows=20 loops=1)
+  -&gt;  Sort  (actual time=812.4..812.4 rows=20 loops=1)
+        Sort Key: created_at DESC
+        Sort Method: top-N heapsort  Memory: 27kB
+        -&gt;  Seq Scan on orders o  (actual time=0.02..640.1
+              rows=18 loops=1)
+              Filter: (status = 'open'::text)
+              Rows Removed by Filter: 2100000
+              Buffers: shared read=24811
+Execution Time: 812.7 ms</code></pre>
+<p>Reading it: the scan read about 2.1 million rows to keep 18, and that is almost all of the 812 ms. The fix is a partial index on the open rows ordered by <code>created_at</code>, which lets Postgres read 20 index entries and stop. The sort is cheap; the scan is the cost.</p>
+<pre><code class="sql">CREATE INDEX CONCURRENTLY orders_open_created_idx
+  ON orders (created_at DESC)
+  WHERE status = 'open';
+
+-- Find the statements that cost the most in total
+SELECT query, calls, total_exec_time, mean_exec_time
+FROM pg_stat_statements
+ORDER BY total_exec_time DESC
+LIMIT 10;</code></pre>
+<p><code>pg_stat_statements</code> must be enabled with <code>shared_preload_libraries</code>. Since Postgres 13 the columns are <code>total_exec_time</code> and <code>mean_exec_time</code>; older versions used <code>total_time</code>.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Services: API with ORM, Background worker
+tier Data: Postgres primary
+tier Observe: Slow query log, pg_stat_statements, Dashboard
+API with ORM -> Postgres primary: queries
+Background worker -> Postgres primary: batch reads
+Postgres primary --> pg_stat_statements
+Postgres primary --> Slow query log
+pg_stat_statements --> Dashboard
+@hi Slow query log
+</pre><figcaption>Figure. Slow queries are found in the database's own statistics and logs, then traced back to the endpoint that sent them.</figcaption></figure>
+<p>How this fails and how you watch it:</p>
+<ul>
+<li><b>Slow after growth:</b> a plan that was fine at 100,000 rows can scan 14 million rows later. Re-check the plan when data grows, not only when users complain.</li>
+<li><b>Plan flips:</b> a changed estimate can pick a different join order overnight. Compare the plan after <code>ANALYZE</code> when a query suddenly slows.</li>
+<li><b>Lock waits:</b> a fast query can look slow while it waits on a lock. Check <code>pg_stat_activity</code> for waiting sessions before blaming the plan.</li>
+<li><b>Logging:</b> <code>log_min_duration_statement</code> writes slow statements to the log. The <code>auto_explain</code> module can log the plan of slow statements too.</li>
+</ul>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Setting</th><th>Default</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>work_mem</code></td><td>4 MB</td><td>Per sort or hash; spills to disk above it</td></tr>
+<tr><td><code>default_statistics_target</code></td><td>100</td><td>Detail kept per column by ANALYZE</td></tr>
+<tr><td><code>max_parallel_workers_per_gather</code></td><td>2</td><td>Workers for one parallel query</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>actual time of a node</span> × <span>loops</span> = <b>total time in that node</b>, which is what you compare across nodes</p>
+
+<h2>Design it</h2>
+<p>To design for tuning, make the slow query easy to measure. Give each endpoint a name, log its SQL and timing, and keep a small benchmark with realistic data volumes. The skeleton below times a repository call and logs anything over a threshold.</p>
+<figure class="dg" data-type="class"><pre>
+class QueryTimer
+  + threshold_ms: float
+  + time(name, fn): result
+class Repository
+  + find_open_orders(limit): list
+  + summary_for(customer_id): dict
+QueryTimer --> Repository : wraps
+</pre><figcaption>Figure. A timing wrapper around the data layer, so every slow query has a name and a log line.</figcaption></figure>
+<pre><code class="py">import time, logging
+log = logging.getLogger("queries")
+
+class QueryTimer:
+    def __init__(self, threshold_ms: float = 200.0):
+        self.threshold_ms = threshold_ms
+
+    def time(self, name, fn, *args):
+        start = time.perf_counter()
+        try:
+            return fn(*args)
+        finally:
+            ms = (time.perf_counter() - start) * 1000
+            if ms &gt;= self.threshold_ms:
+                log.warning("slow query %s: %.1f ms", name, ms)</code></pre>
+<p>The name is the important part. When the log says <code>find_open_orders</code>, you know which SQL to put under <code>EXPLAIN</code>.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Tool</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>EXPLAIN</td><td>Quick look at the plan, no run</td><td>Estimates only; can be wrong</td></tr>
+<tr><td>EXPLAIN ANALYZE</td><td>You need real rows and time</td><td>Runs the query; runs writes too</td></tr>
+<tr><td>pg_stat_statements</td><td>Find which queries cost most overall</td><td>Needs extension setup; aggregates only</td></tr>
+</tbody>
+</table>
+<p>Start with <code>pg_stat_statements</code> to choose what to fix, then <code>EXPLAIN (ANALYZE, BUFFERS)</code> for the one query you chose. Use plain <code>EXPLAIN</code> when running the query is not safe, such as a write, and wrap an <code>EXPLAIN ANALYZE</code> of a write in a transaction you roll back.</p>
+
+<h3>Going deeper: SARGable predicates</h3>
+<p>A predicate is <b>SARGable</b> (search-argument-able) when the database can use an index to evaluate it. Put the bare column on one side of the comparison and the value on the other. Then the index can be searched directly.</p>
+<pre><code class="sql">-- Not SARGable: the column is wrapped in a function
+WHERE date(created_at) = '2026-12-01'
+
+-- SARGable: a range on the bare column
+WHERE created_at &gt;= '2026-12-01'
+  AND created_at &lt;  '2026-12-02'</code></pre>
+<p>The rewrite returns the same rows for a timestamp column, and it lets a B-tree on <code>created_at</code> do the work. The same idea applies to arithmetic (<code>price * 1.18 &gt; 500</code> becomes <code>price &gt; 500 / 1.18</code>) and to leading-wildcard <code>LIKE</code>.</p>
+
+<h3>Going deeper: generic and custom plans</h3>
+<p>A prepared statement (the form most ORMs and drivers use) can be planned once with placeholders, which is a <b>generic plan</b>. For the first few executions Postgres plans each call with the actual value, a <b>custom plan</b>. After several runs it compares costs and may keep the generic plan. The generic plan does not know the value, so a rare value can get a plan built for a common one.</p>
+<p>This is a real source of "fast for most users, slow for one". Check with <code>EXPLAIN EXECUTE</code> for a prepared statement, and the setting <code>plan_cache_mode</code> (auto by default) can force custom plans for a query that needs them. Say this only once you have seen the plan differ, not as a first guess.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: EXPLAIN ANALYZE on a write</b> It really runs the statement, so an UPDATE changes data. Fix: wrap it in <code>BEGIN; EXPLAIN ANALYZE ...; ROLLBACK;</code>.</div>
+<div class="trap"><b>Pitfall: trusting the cost number</b> The cost is a planner estimate. Two plans can have similar cost and very different time. Fix: compare actual time and buffers.</div>
+<div class="trap"><b>Pitfall: deep OFFSET paging</b> <code>LIMIT 20 OFFSET 100000</code> reads 100,020 rows. Fix: keyset pagination with an index on the sort key.</div>
+<div class="trap"><b>Pitfall: ORM N+1</b> Loading a list, then one query per row, is invisible in code review. Fix: eager loading or a join, and count queries per request in the log.</div>
+<div class="trap"><b>Pitfall: SELECT * on wide rows</b> Reading large columns you do not show costs I/O and memory. Fix: select only the columns you use, which can also allow an index-only scan.</div>
+<div class="trap"><b>Pitfall: fixing without measuring</b> Adding an index to the query that looked slow is a guess. Fix: find the costliest node first, change one thing, and measure again.</div>
+<div class="mine"><b>From my projects: PGRS</b> A dashboard API went from 90s to 4s on a 14M+ record dataset, through database indexing plus API, LLM-response and frontend caching. In an interview, walk through how you found the slow queries first, then the indexing and caching you applied. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which dashboard query was slowest, what did its EXPLAIN ANALYZE show before the fix, and what did it show after? Have both plans ready, and say how much of the 90s to 4s came from indexing and how much from caching.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Measure with EXPLAIN (ANALYZE, BUFFERS) before you change anything.</li>
+<li>Read the plan from the inside out; the costliest node by actual time is the first target.</li>
+<li>A large gap between estimated and actual rows means stale or wrong statistics; run ANALYZE.</li>
+<li>Multiply a node's time by loops; a small step inside a loop can dominate.</li>
+<li>Many small queries are often the real problem; one join or batched query can replace them.</li>
+<li>Use pg_stat_statements to find the queries that cost the most in total, not just the slowest once.</li>
+<li>Fix one thing at a time and measure again on realistic data.</li>
+<li>Avoid deep OFFSET paging; use keyset pagination on an indexed sort key.</li>
+</ul></div>
+<details class="quiz"><summary>What is the first thing you do when a query is slow?</summary><p>Run it under EXPLAIN (ANALYZE, BUFFERS) on realistic data, so you see the real plan, rows and time for each step. Do not change anything before you have measured.</p></details>
+<details class="quiz"><summary>What is the difference between EXPLAIN and EXPLAIN ANALYZE?</summary><p>EXPLAIN shows the planner's estimated plan without running the query. EXPLAIN ANALYZE runs the query and adds actual row counts and timings for each step.</p></details>
+<details class="quiz"><summary>What does a large gap between estimated and actual rows tell you?</summary><p>The planner's statistics are wrong for that data, so it may have picked a poor join order or access path. Running ANALYZE, and checking the column's statistics, is the usual fix.</p></details>
+<details class="quiz"><summary>How do you work out the total time of a node inside a nested loop?</summary><p>Multiply its actual time per loop by the number of loops. A small node that runs many times can cost more than a large one that runs once.</p></details>
+<details class="quiz"><summary>Why can an endpoint with fast queries still be slow?</summary><p>Many separate queries each pay for a network round trip and a parse. An N+1 pattern from an ORM is a common cause; a single join or a batched IN query fixes it.</p></details>
+<details class="quiz"><summary>What does "Seq Scan" with many rows removed by filter suggest?</summary><p>The query reads most of the table and throws most rows away. An index on the filter column, often partial, is the usual fix.</p></details>
+<details class="quiz"><summary>What does pg_stat_statements tell you that a single EXPLAIN does not?</summary><p>Which statements cost the most across all their executions, using total and mean time and call counts. That is how you choose what to tune.</p></details>
+<details class="quiz"><summary>Why is LIMIT with a large OFFSET slow?</summary><p>Postgres must produce and discard all the skipped rows before returning the page, so deeper pages cost more. Keyset pagination avoids this by starting from the last seen key.</p></details>
+<details class="quiz"><summary>What is the risk of running EXPLAIN ANALYZE on an UPDATE?</summary><p>It really executes the update, so data changes. Wrap it in a transaction and roll it back when you only want the plan.</p></details>
+<details class="quiz"><summary>What does work_mem control, and what happens when a sort exceeds it?</summary><p>It is the memory a single sort or hash operation may use before spilling to disk (4 MB by default). A spill shows as an external merge with disk use in the plan, which is slower.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.postgresql.org/docs/current/using-explain.html">Using EXPLAIN</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/sql-explain.html">EXPLAIN</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/planner-stats.html">Statistics used by the planner</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/sql-analyze.html">ANALYZE</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/runtime-config-query.html">Query planning configuration</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/pgstatstatements.html">pg_stat_statements</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/auto-explain.html">auto_explain</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/runtime-config-logging.html">Error reporting and logging</a>, PostgreSQL documentation</li>
+<li><a href="https://docs.python.org/3/library/sqlite3.html">sqlite3, Python standard library</a>, Python documentation</li>
+</ul>

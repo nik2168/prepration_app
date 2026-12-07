@@ -1,0 +1,236 @@
+<p class="key">Interviewers check three things: that you can tell when the caller has really finished (endpointing), that you can stop the bot the moment the caller starts talking (barge-in), and that background noise and pauses do not make the bot cut in or go silent. Expect it as a debugging question ("callers keep talking over the bot") or as a design question inside a voice-agent round.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Two people talking on a phone take turns without thinking about it. They wait for a short pause, they stop when the other person starts talking, and they ignore an "hmm" or a cough. A voice agent has to copy those habits with a computer. It must hear speech, decide when the caller's turn has ended, and stop its own voice the moment the caller interrupts.</div>
+<div class="def"><b>Definition</b> <b>Turn-taking</b> is the logic that decides who speaks when in a voice conversation. It uses <b>voice activity detection (VAD)</b> to label audio as speech or silence, <b>endpointing</b> to decide that the user's turn is over, and <b>barge-in</b> to stop the bot's audio when the user interrupts it.</div>
+<ul>
+<li><b>VAD</b> answers one question for each short slice of audio (about 10 to 30 ms): is this speech or not?</li>
+<li><b>Endpointing</b> waits for enough silence (often 300 to 800 ms) before it hands the transcript to the LLM.</li>
+<li><b>Barge-in</b> stops TTS playback, cancels the LLM stream and trims the bot's half of the transcript to what the caller actually heard.</li>
+<li><b>Backchannels</b> ("haan", "okay", "hmm") are short sounds that show the caller is listening. They must not count as an interruption.</li>
+<li><b>The trade-off:</b> a short silence timeout feels fast but cuts callers off mid-thought. A long one feels slow. Tuning it is the main job.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Speech or silence, frame by frame</h3><p>Audio arrives as a stream of small frames, usually 20 ms each. A <b>VAD</b> gives every frame a yes or no for speech. It is the cheapest input to the rest of the system, so mistakes here spread everywhere.</p></div>
+<div><h3>When the user is done</h3><p>A pause is not the same as the end of a thought. "I want to book a... (pause) ...table for two" has a pause in the middle. <b>Endpointing</b> is the rule (silence length, or a model that reads the words) that decides the turn is over.</p></div>
+<div><h3>Stopping the bot</h3><p><b>Barge-in</b> is the user speaking while the bot is talking. The system must stop audio playback, cancel generation and remember what was really said. Without the last step the bot later claims it told the caller something it never finished saying.</p></div>
+<div><h3>Echo and noise</h3><p>The bot's own voice can leak back into the microphone. If nothing removes it (acoustic echo cancellation, AEC), the VAD hears the bot and interrupts itself. TV, traffic and crowds look like speech to a simple VAD.</p></div>
+<div><h3>The human benchmark</h3><p>In studies of everyday talk, the gap between one speaker's turn ending and the next starting is about 200 ms on average across many languages (Stivers and colleagues, 2009). A voice agent that waits one second already feels slow.</p></div>
+</div>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, VAD, Agent, TTS
+TTS -> Caller: bot audio plays
+Caller -> VAD: speech starts (2 frames)
+Caller -> VAD: speech continues
+VAD -> Agent: barge-in
+Agent -> TTS: stop playback
+Agent -> Agent: cancel LLM stream
+Agent -> Agent: trim bot turn to heard text
+Caller -> VAD: speech ends
+VAD -> Agent: end of turn after silence
+</pre><figcaption>Figure. A barge-in event has three jobs: stop the audio, stop the generation, and fix the record of what the caller heard.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>A typical loop for one call, from the first audio frame to the reply.</p>
+<ol class="steps">
+<li><b>Receive audio.</b> The telephony or WebRTC layer delivers small audio frames (often 8 kHz for phone calls, 16 kHz or 48 kHz for apps). Convert them to one format before the VAD sees them.</li>
+<li><b>Label each frame.</b> The VAD returns speech or silence. Many systems add a short "pre-roll" buffer so the first syllable is not lost when speech starts.</li>
+<li><b>Watch for barge-in while the bot talks.</b> If speech lasts longer than a minimum (for example 200 ms), treat it as an interruption. Short bursts are ignored, which stops a cough or a door from cutting the bot off.</li>
+<li><b>Stop the bot cleanly.</b> Flush the outgoing audio buffer, cancel the TTS request, cancel the LLM stream, and store the bot's partial text as "interrupted at word N".</li>
+<li><b>Wait for end of turn.</b> After the user stops, count silence. When the silence passes the endpointing threshold, send the final transcript to the LLM and start the next turn.</li>
+<li><b>Handle the edge cases.</b> A very short utterance ("yes") might be a backchannel, so check the transcript before cutting the bot off. A very long pause might be thinking time, so allow a second, longer timeout before the bot prompts "are you still there?"</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Audio in -> VAD: 20 ms frames
+VAD -> Turn controller: speech or silence
+Turn controller -> Barge-in check: speech while bot talks
+Barge-in check -> Stop audio: confirmed interruption
+Turn controller -> Endpointer: silence counter
+Endpointer -> LLM: final transcript
+Stop audio --> LLM: cancel stream
+@hi Turn controller
+</pre><figcaption>Figure. One controller watches speech and silence, and decides when to interrupt and when to reply.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>A turn controller with barge-in and end of turn</h3>
+<p>This sketch does not decode audio. It takes a list of speech or silence flags, one per 20 ms frame, and shows the two decisions that matter: when to interrupt the bot and when the user has finished.</p>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass
+class TurnState:
+    bot_speaking: bool = True
+    barge_in_ms: int = 200       # speech needed to interrupt the bot
+    end_of_turn_ms: int = 600    # silence needed to end the user's turn
+    speech_ms: int = 0           # speech in a row
+    silence_ms: int = 0          # silence since the last speech
+    in_utterance: bool = False
+
+def on_frame(s, is_speech, frame_ms=20):
+    events = []
+    if is_speech:
+        s.silence_ms = 0
+        s.speech_ms += frame_ms
+        s.in_utterance = True
+        if s.bot_speaking and s.speech_ms &gt;= s.barge_in_ms:
+            s.bot_speaking = False
+            events.append("barge-in: stop audio, cancel LLM")
+    else:
+        s.speech_ms = 0
+        if s.in_utterance:
+            s.silence_ms += frame_ms
+            if s.silence_ms &gt;= s.end_of_turn_ms:
+                s.in_utterance = False
+                s.silence_ms = 0
+                events.append("end of turn: send transcript to LLM")
+    return events
+
+# 2 speech frames (a cough), 3 silent, 12 speech (caller talks), 2 speech, 30 silent
+frames = [True] * 2 + [False] * 3 + [True] * 12 + [True] * 2 + [False] * 30
+s = TurnState()
+for i, is_speech in enumerate(frames):
+    for event in on_frame(s, is_speech):
+        print(f"frame {i}: {event}")</code></pre>
+<pre><code class="txt">frame 14: barge-in: stop audio, cancel LLM
+frame 48: end of turn: send transcript to LLM</code></pre>
+<p>The first two speech frames are too short to interrupt the bot, so a cough is ignored. The caller's real speech reaches 200 ms at frame 14, and the bot stops there. The end-of-turn event fires after 600 ms of silence, which is frame 48. Real systems use the same counters, but the flags come from a VAD model and the event handlers call the TTS and LLM services.</p>
+
+<h3>The commands people actually run</h3>
+<p>Two common open-source VAD options. Install the package, then feed it 10, 20 or 30 ms frames of 16-bit mono PCM audio.</p>
+<pre><code class="sh">pip install webrtcvad          # GMM-based VAD from the WebRTC project
+pip install silero-vad          # neural VAD, more robust to noise
+</code></pre>
+<p>Silero VAD is a neural model, so it copes better with TV, traffic and crowds. The WebRTC VAD is tiny and fast but it is easier to fool with background noise. Always test on real call audio from your own channels, not on clean studio recordings.</p>
+
+<h2>In a real system</h2>
+<p>Turn-taking runs on the media path, so it sits between the telephony edge and the LLM service.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Callers: Phone caller, App user
+tier Edge: Telephony gateway, WebRTC media server
+tier Voice: VAD and endpointer, Barge-in controller, TTS
+tier Brain: LLM orchestrator, Tools
+tier State: Call store
+Phone caller -> Telephony gateway: audio
+App user -> WebRTC media server: audio
+Telephony gateway -> VAD and endpointer: 8 kHz frames
+WebRTC media server -> VAD and endpointer: 48 kHz frames
+VAD and endpointer -> Barge-in controller: speech events
+Barge-in controller -> TTS: stop
+VAD and endpointer -> LLM orchestrator: final transcript
+LLM orchestrator -> Call store: turn log
+@hi Barge-in controller
+</pre><figcaption>Figure. Turn events are produced at the voice tier, next to the media, so the bot can stop in milliseconds instead of waiting for a round trip to the cloud brain.</figcaption></figure>
+
+<h3>How it scales and fails</h3>
+<ul>
+<li><b>Scale:</b> VAD is cheap per frame but runs on every live call, so budget CPU per concurrent call. Keep the turn controller on the same machine as the media session. Sending audio frames to a far-away service adds jitter, and jitter looks like a pause.</li>
+<li><b>Fails silently:</b> if the VAD never reports speech, the bot talks over the caller. If it always reports speech (a noisy line), the bot never answers. Watch the ratio of barge-ins to bot turns, and the share of turns that end by timeout.</li>
+<li><b>Echo:</b> with no echo cancellation the bot hears itself and cuts its own sentence. This is the most common cause of "the bot keeps stopping by itself".</li>
+<li><b>Monitor:</b> per call, log time to first audio, barge-in count, false barge-ins (a barge-in with no real words in the transcript), endpoint wait time and the ASR final-transcript delay.</li>
+</ul>
+<div class="ex"><b>Prepare</b> How fast did the bot stop talking after a caller interrupted, and what silence timeout did you set for end of turn? Have both numbers, and how you measured them, ready before the interview.</div>
+
+<h3>Numbers to know</h3>
+<p class="eq"><span>Human turn gap</span> ≈ <b>200 ms</b> on average across many languages (Stivers et al., 2009)</p>
+<p class="eq"><span>VAD frame</span> = <b>10, 20 or 30 ms</b> (the WebRTC VAD accepts only these sizes)</p>
+<p class="eq"><span>Endpoint silence</span> ≈ <b>300 to 800 ms</b> for most phone bots (a starting range, tune it on your calls)</p>
+<p class="eq"><span>Barge-in speech</span> ≈ <b>150 to 300 ms</b> of sustained speech before stopping the bot (a common starting range)</p>
+<p class="eq"><span>Phone audio</span> = <b>8 kHz</b>, narrowband; app audio often <b>16 or 48 kHz</b></p>
+
+<h2>Design it</h2>
+<p>The turn logic is a small state machine with three collaborators. Keep it separate from the LLM so you can test it with recorded frames.</p>
+<figure class="dg" data-type="class"><pre>
+class TurnDetector
++ on_frame(frame: bytes): Event
++ reset()
+class Endpointer
++ silence_ms: int
++ end_of_turn_ms: int
+class BargeInController
++ barge_in_ms: int
++ on_speech(ms: int): bool
+class VoiceActivityModel
++ is_speech(frame: bytes): bool
+TurnDetector o-- Endpointer : uses
+TurnDetector o-- BargeInController : uses
+TurnDetector o-- VoiceActivityModel : uses
+</pre><figcaption>Figure. The detector owns the thresholds and calls a swappable VAD model, so you can replace Silero with a semantic turn model without touching barge-in.</figcaption></figure>
+<p><b>Data model.</b> Each turn stores: a turn id, who spoke, the transcript, a start and end time in milliseconds, whether it was <code>interrupted</code>, and the words the caller actually heard. The last field is what keeps the conversation history true after a barge-in.</p>
+<p><b>Interface.</b> The media layer pushes frames in; the controller emits events out (<code>barge_in</code>, <code>end_of_turn</code>, <code>silence_timeout</code>). Events go to the orchestrator as messages, not as function calls, so the audio path never waits on the brain.</p>
+<pre><code class="py">class TurnController:
+    def __init__(self, vad, tts, llm):
+        self.vad, self.tts, self.llm = vad, tts, llm
+        self.state = TurnState()
+
+    def on_audio(self, frame):
+        if self.vad.is_speech(frame):
+            events = on_frame(self.state, True)
+        else:
+            events = on_frame(self.state, False)
+        for event in events:
+            if event.startswith("barge-in"):
+                self.tts.stop()        # flush audio buffer
+                self.llm.cancel()      # stop streaming tokens
+            elif event.startswith("end of turn"):
+                self.llm.start_turn(self.state)
+        return events</code></pre>
+
+<h3>Going deeper</h3>
+<p>Turn detection is a classification problem with two errors that cost different amounts. A <b>false cut</b> (the bot answers while the caller is still talking) makes the caller repeat themselves and loses trust. A <b>late reply</b> (the bot waits too long) adds dead air to every turn and makes the whole call feel slow. Because the errors trade off, measure both on the same set of recorded calls, and report them together.</p>
+<p>Semantic end-of-turn models score the words so far and output the chance that the sentence is finished. They help most with hesitation and with long answers, such as an address read out in pieces. Their cost is a second model in the path, so run it in parallel with the silence counter and act on whichever signal is confident first.</p>
+<p>For multilingual calls, pauses differ by language and speaker. A timeout tuned on one language can cut speakers of another language more often. Store the language code with each turn so you can compare cut rates by language.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Strength</th><th>Weakness</th><th>Pick it when</th></tr></thead>
+<tbody>
+<tr><td>Fixed silence timeout</td><td>Simple and predictable</td><td>Cuts people off or lags</td><td>Short, form-like questions</td></tr>
+<tr><td>Energy or WebRTC VAD</td><td>Very fast, tiny CPU</td><td>Fooled by noise</td><td>Quiet lines, prototypes</td></tr>
+<tr><td>Neural VAD (for example Silero)</td><td>Robust in noise</td><td>Some CPU per call</td><td>Noisy calls, retail, field use</td></tr>
+<tr><td>Semantic end-of-turn model</td><td>Knows an answer is unfinished</td><td>Extra model latency</td><td>Long answers, hesitation, addresses</td></tr>
+</tbody>
+</table>
+<p>To choose, start with a neural VAD and a fixed silence timeout, then measure false cuts and dead air on real calls. Add a semantic model only if the numbers show that unfinished sentences are the main problem. Moving to a more complex method without measurements is the common mistake.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: the bot hears itself</b> With no echo cancellation, the bot's own voice triggers barge-in, so it stops after the first word. Fix it with AEC in the media path, or mute the VAD during bot audio and allow barge-in only above a high energy threshold.</div>
+<div class="trap"><b>Pitfall: one silence timeout for everyone</b> An elderly caller who pauses to remember a number is cut off by a 400 ms timeout. Fix it with a longer timeout after a question that expects a number, and a semantic check that the sentence looks finished.</div>
+<div class="trap"><b>Pitfall: background TV counts as speech</b> A simple VAD labels TV dialogue as the caller, so the bot keeps stopping. Fix it with a neural VAD, a higher threshold, a minimum barge-in duration, or speaker verification if you have it.</div>
+<div class="trap"><b>Pitfall: stopping audio but not the LLM</b> The TTS is silent, but the LLM keeps generating and the next reply starts with the old answer. Fix it by cancelling the stream and tagging the turn as interrupted.</div>
+<div class="trap"><b>Pitfall: the history says the bot said everything</b> After a barge-in, the transcript still holds the full bot reply, so the model later refers to a sentence the caller never heard. Store the heard text, not the generated text.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> VoiceLens is a multilingual AI voice agent platform with live handoff from the AI to a person and voicemail detection, and its call reliability work covered early hang-ups and dropped sockets. Speak to the reliability side: when a call ends too early, check the turn and silence logic before blaming the telephony provider. <a data-proj="voicelens">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Turn-taking is three decisions: is this speech (VAD), is the turn over (endpointing), and should the bot stop (barge-in).</li>
+<li>A human gap is about 200 ms; a voice agent that waits a full second feels slow.</li>
+<li>Barge-in needs a minimum speech duration, so coughs and short noises do not interrupt the bot.</li>
+<li>On barge-in, stop the TTS, cancel the LLM stream and store only the text the caller heard.</li>
+<li>Endpointing trades speed against cutting people off; tune it on real calls.</li>
+<li>Echo cancellation is required; without it the bot cuts its own sentences.</li>
+<li>Background noise needs a neural VAD and a higher threshold, not just a bigger timeout.</li>
+<li>Monitor false barge-ins, timeout endings and time to first audio per call.</li>
+</ul></div>
+
+<details class="quiz"><summary>What is endpointing?</summary><p>The decision that the user's turn has ended, usually after a set length of silence. Its threshold trades speed against cutting the caller off.</p></details>
+<details class="quiz"><summary>What is barge-in?</summary><p>The user speaking while the bot is talking. The system stops the audio, cancels the generation and records what the caller actually heard.</p></details>
+<details class="quiz"><summary>What is a VAD?</summary><p>Voice activity detection. It labels each short audio frame as speech or silence. Neural models cope with noise better than simple energy or GMM-based detectors.</p></details>
+<details class="quiz"><summary>Why does a barge-in need a minimum duration?</summary><p>So that coughs, door sounds and backchannels such as "hmm" do not interrupt the bot. A typical starting value is 150 to 300 ms of sustained speech.</p></details>
+<details class="quiz"><summary>Why does the bot sometimes stop itself?</summary><p>Its own voice leaks into the microphone and the VAD hears it as the caller. Acoustic echo cancellation in the media path fixes this.</p></details>
+<details class="quiz"><summary>What is a backchannel?</summary><p>A short sound that shows the listener is following, such as "okay" or "hmm". It should not end the bot's turn.</p></details>
+<details class="quiz"><summary>Why store only the heard text after an interruption?</summary><p>The generated reply may be much longer than what was spoken before the stop. Storing the full text makes later turns refer to things the caller never heard.</p></details>
+<details class="quiz"><summary>What is the typical human gap between turns in conversation?</summary><p>About 200 ms on average across many languages, according to Stivers and colleagues (2009). It is a useful target when you discuss latency.</p></details>
+<details class="quiz"><summary>How do you tune endpointing for elderly callers or number-heavy questions?</summary><p>Use a longer silence timeout for questions that expect a number or a name, and add a check that the sentence looks finished, instead of one timeout for every question.</p></details>
+<details class="quiz"><summary>Why is background TV a hard case?</summary><p>TV speech sounds like human speech to a simple VAD. Fix it with a neural VAD, a higher threshold, a minimum barge-in duration or speaker verification.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.pnas.org/doi/10.1073/pnas.0903616106">Universals and cultural variation in turn-taking in conversation</a>, Stivers et al., PNAS (2009)</li>
+<li><a href="https://github.com/snakers4/silero-vad">Silero VAD</a>, open-source neural voice activity detector</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc3551">RFC 3551: RTP Profile for Audio and Video Conferences</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc3550">RFC 3550: RTP, A Transport Protocol for Real-Time Applications</a>, IETF</li>
+<li><a href="https://docs.pipecat.ai/">Pipecat documentation</a>, interruption and turn handling</li>
+<li><a href="https://platform.openai.com/docs/guides/realtime">OpenAI Realtime API guide</a>, server-side voice activity detection</li>
+<li><a href="https://www.twilio.com/docs/voice/media-streams">Twilio Media Streams</a>, real-time call audio over WebSocket</li>
+</ul>

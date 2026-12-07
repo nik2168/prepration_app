@@ -1,0 +1,166 @@
+[
+ {
+  "id": "networking-01",
+  "q": "What happens when I type a URL and press Enter?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "The browser checks its caches, then resolves the host name through DNS (usually one UDP query). It opens a TCP connection to port 443 (one round trip), runs the TLS handshake (one more round trip for TLS 1.3), sends the HTTP request, and renders the response. Caches and keep-alive remove most of these steps on later visits.",
+  "long": "<ol><li><b>Cache check:</b> browser, OS and resolver caches may already hold the answer.</li><li><b>DNS:</b> a recursive resolver walks root, TLD and authoritative servers. Each answer has a TTL.</li><li><b>TCP:</b> SYN, SYN-ACK, ACK to the IP on port 443. Happy Eyeballs tries IPv6 and IPv4.</li><li><b>TLS:</b> ClientHello with SNI and ALPN, the server certificate is validated, keys are agreed.</li><li><b>HTTP:</b> the request goes out; the response is parsed; subresources (CSS, JS, images) are fetched, often in parallel.</li></ol><p>Say the costs too: one DNS lookup, one TCP round trip, one TLS round trip, then the request's own round trip. Cold, that is several hundred milliseconds across continents; warm, it is one request.</p>",
+  "followups": [
+   "Which of these steps does HTTP/3 change?",
+   "What does a CDN save here?"
+  ],
+  "mistakes": [
+   "Skipping DNS or TLS when listing the steps",
+   "Forgetting the browser cache"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-02",
+  "q": "TCP vs UDP: when would you choose each?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "TCP when every byte must arrive in order and loss must be repaired (web, email, database connections). UDP when late data is worse than lost data, or when the request is tiny and a handshake would cost more than it saves (DNS, live voice, games). If you pick UDP you must add what you need on top.",
+  "long": "<p>Compare what each one promises.</p><ul><li><b>TCP:</b> reliable, ordered, flow and congestion controlled. It costs a handshake and can stall on loss (head-of-line blocking).</li><li><b>UDP:</b> datagrams with a checksum. No connection, no retransmission, no ordering, and message boundaries are kept.</li></ul><p>Examples: a bank transfer over TCP. A live call's audio over UDP (RTP), because a packet that arrives 300 ms late is useless. DNS over UDP, because the query is one packet. QUIC (HTTP/3) builds reliability on UDP for the cases where TCP's stalls hurt.</p>",
+  "followups": [
+   "What is the minimum a UDP protocol needs?"
+  ],
+  "mistakes": [
+   "Calling UDP unreliable without saying what that means for the app"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-03",
+  "q": "Why is DNS mostly UDP, and when does it use TCP?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Most DNS queries and answers fit in one small packet, so UDP's lack of handshake makes them fast. The client retries over TCP port 53 when the answer is truncated (the TC flag is set), and for zone transfers between name servers, which are large.",
+  "long": "<p>A DNS query is a few dozen bytes and its answer usually well under 512 bytes (the classic limit). A TCP handshake would double the lookup cost. Modern resolvers use EDNS0 to advertise bigger UDP sizes (about 1,232 bytes is the common safe value).</p><p>When an answer is too big, the server sets the TC (truncated) bit and the client retries over TCP. Zone transfers (AXFR, IXFR) always use TCP because they are large and must be reliable. DNS over TLS (port 853) and DNS over HTTPS encrypt the lookup.</p>",
+  "followups": [
+   "What is DNSSEC?",
+   "What is DNS over HTTPS?"
+  ],
+  "mistakes": [
+   "Saying DNS never uses TCP"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-04",
+  "q": "Explain the TCP three-way handshake and why it exists.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "The client sends SYN with a starting sequence number, the server replies SYN-ACK with its own number and acknowledges the client's, and the client sends ACK. Both sides now know the other is reachable and agree on sequence numbers, so ordered reliable delivery can start.",
+  "long": "<p>Three packets, one round trip before data can flow.</p><ul><li><b>SYN:</b> client says \"I want to connect; my first byte is number x\".</li><li><b>SYN-ACK:</b> server says \"OK; my first byte is y; I expect x+1 next\".</li><li><b>ACK:</b> client confirms y+1.</li></ul><p>The handshake proves both sides can send and receive, and it stops old duplicate packets from creating phantom connections, because the numbers must match. A server under SYN flood fills its half-open queue; SYN cookies are the usual defence.</p>",
+  "followups": [
+   "What is a SYN flood?",
+   "Why is there a TIME_WAIT state?"
+  ],
+  "mistakes": [
+   "Saying the handshake is for security"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-05",
+  "q": "How does TCP recover when a packet is lost?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "The receiver acknowledges the last in-order byte it has. If the sender sees three duplicate ACKs, it resends the missing segment at once (fast retransmit). If no ACK arrives before a timeout, it resends after the retransmission timeout. Either way, the congestion window shrinks, so the sender slows down.",
+  "long": "<p>TCP is reliable because every byte is numbered and acknowledged.</p><ul><li><b>Fast retransmit:</b> three duplicate ACKs mean later packets arrived but one is missing.</li><li><b>Timeout:</b> if nothing is acknowledged, the sender assumes loss and resends after the RTO (at least about a second by RFC 6298).</li><li><b>Congestion response:</b> loss is treated as a sign of congestion, so the window is reduced (CUBIC on Linux, Reno in older stacks).</li></ul><p>The receiver holds later bytes until the gap fills, which is why one loss delays everything behind it.</p>",
+  "followups": [
+   "What is the difference between flow control and congestion control?"
+  ],
+  "mistakes": [
+   "Thinking retransmission happens per application message"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-06",
+  "q": "What is TIME_WAIT, and why do I see thousands of them on a server?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "TIME_WAIT is the state of the side that closed a connection first. It lasts about twice the maximum segment lifetime (60 s on Linux) so late packets are not mistaken for a new connection. Thousands mean many short-lived connections are being opened and closed: reuse connections with keep-alive or a pool.",
+  "long": "<p>When a connection closes, the active closer waits in TIME_WAIT for about 60 seconds on Linux. This is normal and harmless in small numbers.</p><p>It becomes a problem when a client opens a new connection for every request. Each one leaves a socket in TIME_WAIT that holds a local port. With enough churn, the client runs out of ephemeral ports and gets <code>Cannot assign requested address</code>.</p><p>Fixes: keep-alive, a connection pool, fewer short calls, or more client IPs. Tuning the kernel timers is a last resort.</p>",
+  "followups": [
+   "What is CLOSE_WAIT?"
+  ],
+  "mistakes": [
+   "Setting tcp_tw_reuse blindly without understanding it"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-07",
+  "q": "Why does my client hang for a long time when a host is down?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "A dead or filtered address does not reply, so the TCP SYN is retransmitted with growing delays, and the default connect timeout can run for a minute or more. Set an explicit connect timeout, use a second address if available, and use health checks so callers stop trying a known-bad host.",
+  "long": "<p>A reset gives a fast failure. Silence gives a slow one: the kernel keeps resending SYNs. Firewalls that drop packets instead of rejecting them cause the same silence.</p><ul><li>Set a connect timeout in the client (2 to 5 seconds is common for internal calls).</li><li>Use DNS with several A records, and let the client try the next address (Happy Eyeballs for IPv4 and IPv6).</li><li>Use circuit breakers so a known-dead host is skipped for a while.</li></ul><p>Test with <code>nc -vz host 443</code> to tell a timeout from a refused connection.</p>",
+  "followups": [
+   "What is a circuit breaker?"
+  ],
+  "mistakes": [
+   "Leaving the OS default connect timeout"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-08",
+  "q": "What is the difference between TCP flow control and congestion control?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Flow control protects the receiver: it advertises a receive window, and the sender may not have more unacknowledged data than that. Congestion control protects the network: the sender keeps its own congestion window, grows it while packets get through, and cuts it when loss appears. The sender obeys the smaller of the two.",
+  "long": "<p>Both are windows, and the sender uses the smaller one.</p><ul><li><b>Receive window:</b> advertised by the receiver in every ACK. A slow reader shrinks it toward zero.</li><li><b>Congestion window:</b> private to the sender. It starts at about 10 segments (RFC 6928), grows roughly exponentially in slow start, then linearly, and drops after loss.</li></ul><p>Flow control stops a fast server from flooding a slow phone; congestion control stops every sender on a shared link from pushing it into collapse.</p>",
+  "followups": [
+   "What is slow start?"
+  ],
+  "mistakes": [
+   "Treating the two as the same mechanism"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-09",
+  "q": "When would you pick UDP for a service you design, and what must you build yourself?",
+  "kind": "design-lld",
+  "level": "senior",
+  "sec": 5,
+  "short": "Pick UDP for real-time media, telemetry or small request-reply where late data is useless. You must build what matters: sequence numbers or timestamps to order, a timeout and retry for requests, duplicate detection, and a rate limit. Keep each message under the path MTU to avoid fragmentation.",
+  "long": "<p>Start from the cost of a lost packet. For voice, a lost frame is better concealed than resent, so UDP with RTP wins. For metrics, a lost sample is acceptable, so StatsD over UDP is common.</p><p>What you build on top:</p><ul><li>Ordering and loss detection (sequence numbers; gaps indicate loss).</li><li>Retries with timeouts for anything that must be answered, plus idempotent handling of duplicates.</li><li>Keep messages below the path MTU (about 1,200 to 1,400 bytes is the common safe size), since fragments are lost together.</li><li>Congestion behaviour, because UDP does not slow down by itself. Media stacks adapt bitrate using receiver feedback (RTCP).</li></ul>",
+  "followups": [
+   "Why not just use QUIC?"
+  ],
+  "mistakes": [
+   "Sending a large message in one UDP packet"
+  ],
+  "freq": 0
+ },
+ {
+  "id": "networking-10",
+  "q": "How would you check whether a service is reachable from a new server, step by step?",
+  "kind": "debug",
+  "level": "junior",
+  "sec": 3,
+  "short": "Resolve the name (dig), then check the TCP port (nc -vz host port), then the TLS handshake (openssl s_client), then the application (curl -v). Each step isolates one layer, so you know which one fails: DNS, routing or firewall, certificate, or the app.",
+  "long": "<ol><li><b>DNS:</b> <code>dig +short api.example.com</code>. No answer or the wrong IP points at DNS or the record.</li><li><b>TCP:</b> <code>nc -vz api.example.com 443</code>. A timeout points at a firewall or security group; a refused connection points at nothing listening.</li><li><b>TLS:</b> <code>openssl s_client -connect api.example.com:443 -servername api.example.com</code>. Read the verify result and the expiry.</li><li><b>HTTP:</b> <code>curl -v https://api.example.com/health</code>. Now the status code and headers tell you what the app does.</li></ol>",
+  "followups": [
+   "What does a security group do?"
+  ],
+  "mistakes": [
+   "Starting at the application and guessing the network"
+  ],
+  "freq": 0
+ }
+]

@@ -1,0 +1,274 @@
+[
+ {
+  "id": "telephony-01",
+  "q": "What is the difference between SIP, PSTN and WebRTC for a voice agent?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "PSTN is the phone network itself. SIP is the signalling used to set up calls over IP to that network. WebRTC is the browser and app standard, with encrypted audio and Opus, that reaches phones only through a gateway.",
+  "long": "<p>The three terms sit at different layers, so compare them by role rather than as three alternatives.</p><ul><li><b>PSTN</b> is the circuit-switched public phone network. Your bot reaches it through a carrier, a cloud provider or a SIP trunk.</li><li><b>SIP</b> is a signalling protocol (RFC 3261). It starts and ends sessions and uses SDP to agree codecs and media ports. A SIP trunk connects your PBX or gateway to a carrier over IP.</li><li><b>WebRTC</b> is a standard for real-time audio and video in browsers and apps. It runs ICE for connectivity, DTLS-SRTP for encryption and usually Opus audio. Signalling is not fixed by the standard, so you choose it.</li></ul><p>For a voice agent: use a provider or SIP for ordinary phone numbers, and WebRTC for users in an app or a website. Both end up at the same bot, which is why a media gateway that normalises audio is useful.</p>",
+  "followups": [
+   "Why is WebRTC audio usually wider than phone audio?",
+   "Where would a SIP gateway sit in your design?"
+  ],
+  "mistakes": [
+   "Calling WebRTC a phone protocol",
+   "Choosing SIP when callers only use an app"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "telephony-02",
+  "q": "How does a phone call reach your voice bot?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 2,
+  "short": "The carrier routes the call to a provider number or SIP trunk. Your provider sends a webhook for the call, and a media stream (WebSocket or RTP) carries the audio to your bot, which answers on the same stream.",
+  "long": "<p>Walk the path from the caller to the bot and name the parts.</p><ol><li><b>Routing.</b> The caller dials a number. The carrier routes it to your provider, or to your SIP trunk.</li><li><b>Setup.</b> A SIP INVITE (or the provider's equivalent) arrives with an SDP offer. The answer picks a codec, usually G.711 for phone calls.</li><li><b>Webhook.</b> The provider POSTs the call details to your server. Your app identifies the agent, the language and any caller record, and returns instructions.</li><li><b>Media.</b> The provider opens a WebSocket (or sends RTP to a gateway). Audio frames of about 20 ms flow both ways.</li><li><b>Bot loop.</b> VAD, ASR, the LLM and TTS run on the stream. Replies go back on the same socket.</li><li><b>Teardown.</b> A hang-up event or BYE ends the call. Store the outcome.</li></ol><p>Say what you would verify: the webhook is idempotent, the socket reconnect behaviour is known, and the gateway converts the audio to the format the bot expects.</p>",
+  "followups": [
+   "What happens when the WebSocket drops mid-call?",
+   "Where would you record the call, and what consent do you need?"
+  ],
+  "mistakes": [
+   "Forgetting the webhook and only building the audio path",
+   "Assuming the provider never retries"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "telephony-03",
+  "q": "What is DTMF, and when do you fall back to it?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "DTMF is the keypad tone a phone sends when a digit is pressed. Use it for numbers, PINs and menus, because speech recognition is less reliable for long digit strings than the keypad.",
+  "long": "<p>DTMF (dual-tone multi-frequency) gives each key a pair of tones. In VoIP the digit is usually sent as an RTP telephone-event packet (RFC 4733), which is more reliable than detecting tones inside the audio.</p><p>Fall back to DTMF when:</p><ul><li>the caller must enter an account number, PIN or OTP, where one wrong digit matters;</li><li>speech recognition confidence is low on digits or the call is noisy;</li><li>the menu is fixed, such as 'press 1 for billing'.</li></ul><p>Read the digits back before acting on them. Never log full PINs or OTPs.</p>",
+  "followups": [
+   "How would you let a caller use speech for names and DTMF for digits?",
+   "What happens if DTMF is sent as in-band tones?"
+  ],
+  "mistakes": [
+   "Asking callers to speak a 12-digit account number",
+   "Logging the digits in full"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "telephony-04",
+  "q": "How do you handle a call transfer to a human technically?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 2,
+  "short": "Use the provider's transfer or a SIP REFER to connect the caller to the agent's line. Send the transcript and collected fields with the transfer, keep the bot silent during the handover, and handle the case where no human is free.",
+  "long": "<p>A transfer has three parts: the decision, the connection and the context.</p><ol><li><b>Decide.</b> Transfer on an explicit request, low confidence after a retry, a sensitive case or a rule in the flow. Check that a human is available before offering it.</li><li><b>Connect.</b> In SIP, a REFER asks the other side to set up a new call to the agent (RFC 3515). Blind transfer hands the call over without checking; warm transfer first calls the agent, gives a summary and then connects. Cloud providers offer the same in their own API.</li><li><b>Carry context.</b> Send the call id, the summary, the transcript and the fields already collected. A caller should not repeat their name.</li></ol><p>Handle failures: if the agent does not answer, offer a callback or a voicemail, and record the reason. Log every transfer with its outcome, because transfer success is a key metric for live handoff.</p>",
+  "followups": [
+   "What if the human agent's line is busy?",
+   "How do you return the call to the bot after the human leaves?"
+  ],
+  "mistakes": [
+   "Transferring without the transcript",
+   "No fallback when no agent is free"
+  ],
+  "sources": [
+   {
+    "label": "cloudsoftsol.com",
+    "url": "https://cloudsoftsol.com/blog/voice-ai-interview-questions/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "telephony-05",
+  "q": "Your voice AI application has high latency in certain regions. How do you investigate?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 4,
+  "short": "Split the delay by segment first: network to the media server, ASR, LLM, TTS and playback. Compare regions, codecs and carriers, then move the media server or the model closer to those callers.",
+  "long": "<p>Do not guess. Measure each leg of one turn and compare regions.</p><ol><li><b>Break down time to first audio.</b> Time the segments: carrier to gateway, gateway to bot, endpointing, ASR final result, LLM first token, TTS first audio, and the return path.</li><li><b>Compare by region and carrier.</b> If one region is slow only in the network leg, the problem is routing or the distance to the media server.</li><li><b>Check the codec and the jitter.</b> A high packet loss or large jitter adds delay. RTCP reports show it.</li><li><b>Check the model path.</b> If the LLM is in one region and callers are in another, each token crosses that distance.</li></ol><p>Fixes follow the finding: a regional media server, a closer model endpoint, a better carrier route, or a smaller first reply. Measure again per region after each change.</p>",
+  "followups": [
+   "Which metric would you put on the dashboard first?",
+   "How would a regional media server change the design?"
+  ],
+  "mistakes": [
+   "Blaming the LLM before timing the telephony leg",
+   "Averaging all regions into one number"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "telephony-06",
+  "q": "What is a webhook, and how is it used in voice bot architectures?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 2,
+  "short": "A webhook is an HTTP request the provider sends to your server when an event happens, such as a call starting or ending. The bot uses it to look up the call and return instructions, and it must handle repeats.",
+  "long": "<p>A webhook reverses the usual direction. Instead of your app asking the provider, the provider POSTs an event to a URL you own: an incoming call, a status change, a recording ready, a hang-up.</p><p>In a voice bot, the webhook tells you the call id and the caller's number, lets you return instructions (such as the media stream URL) and reports the end of the call. Providers usually retry when your server does not reply in time, so the handler must be idempotent and quick. Do the slow work after you reply, in a queue.</p>",
+  "followups": [
+   "How do you secure a webhook endpoint?",
+   "What do you do if your server is down when the call starts?"
+  ],
+  "mistakes": [
+   "Doing the LLM call inside the webhook handler",
+   "Treating each webhook as a new call"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voicebot-developer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "telephony-07",
+  "q": "What is WebRTC, and why is it used in voice AI apps?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "WebRTC is a browser and app standard for real-time audio and video. It gives encrypted media, NAT traversal with ICE and wideband Opus audio, so a voice bot in an app needs no phone number.",
+  "long": "<p>WebRTC lets a browser or mobile app send and receive audio directly, with encryption (DTLS-SRTP) and connectivity through NAT (ICE, using STUN and TURN servers). It is built into browsers.</p><p>For voice AI it means users talk to the bot from an app or website, with wideband audio and low latency, without a phone number. The standard does not define signalling, so teams pick their own (often WebSocket). The bot server still needs a media stack that understands WebRTC, usually a library or a platform.</p>",
+  "followups": [
+   "What is the role of a TURN server?",
+   "How does a WebRTC call reach a phone?"
+  ],
+  "mistakes": [
+   "Assuming WebRTC includes a phone number",
+   "Forgetting TURN in restrictive networks"
+  ],
+  "sources": [
+   {
+    "label": "futurevocation.pages.dev",
+    "url": "https://futurevocation.pages.dev/interview/ai-voice-application-engineer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "telephony-08",
+  "q": "What codec does a phone call use, and why does it matter for a voice bot?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Phone calls usually use G.711 at 8 kHz, which is 64 kbps. The bot's ASR may expect 16 kHz, so resample, and expect narrowband audio that is harder to recognise than wideband app audio.",
+  "long": "<p>G.711 is the standard codec for phone calls. It samples at 8 kHz with 8 bits per sample, so each direction uses 64 kbps. µ-law (PCMU) is used in North America and Japan, and A-law (PCMA) in Europe and much of the world. G.722 is a wideband option at 16 kHz on some networks.</p><p>Why it matters: narrowband audio carries less detail, so recognition is harder, especially for similar sounds in Indian languages. Resample to the ASR's rate, keep the codec choice visible in logs, and test with real phone recordings, not studio audio.</p>",
+  "followups": [
+   "How does Opus differ from G.711?",
+   "What does a 20 ms frame mean in bytes for G.711?"
+  ],
+  "mistakes": [
+   "Feeding 8 kHz audio to a 16 kHz model without resampling",
+   "Assuming all phone calls are wideband"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "telephony-09",
+  "q": "A caller says the bot went silent for a few seconds and then the call dropped. What do you check?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Check whether the media WebSocket or RTP stream closed first, what the webhook says about the end reason, and whether the bot's send loop blocked. Then fix the lifecycle handling, not only the timeout.",
+  "long": "<p>Look at the order of events, not only the symptom.</p><ol><li><b>Find the end reason.</b> Read the hang-up or status webhook. Did the provider end the call, or did your server?</li><li><b>Check the socket.</b> A close or an error on the media WebSocket before the hang-up suggests a server or network problem. Check heartbeat logs and close codes.</li><li><b>Check the send loop.</b> If the TTS or the LLM blocked the event loop, audio stopped being sent and the provider timed out the silence.</li><li><b>Check the timeouts.</b> Some providers end a call after silence. The bot must reply or send keep-alive audio in time.</li></ol><p>Fix the lifecycle: detect the close, end the turn, reconnect only if the provider supports it, and log the reason.</p>",
+  "followups": [
+   "How would you reproduce this in staging?",
+   "What metric would catch it before a caller complains?"
+  ],
+  "mistakes": [
+   "Raising a timeout instead of finding the blocking call",
+   "No log of the close code"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "telephony-10",
+  "q": "What is answering machine detection, and why does it matter for outbound calls?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Answering machine detection (AMD) tells whether a human or a voicemail answered. The bot should not read its full script into a voicemail; it should leave a short message or hang up, depending on the rules.",
+  "long": "<p>Outbound calls often reach voicemail. If the bot starts a full conversation there, the message is wasted and the user is annoyed. AMD classifies the answer in the first few seconds, using the greeting pattern, silence and tone. Providers offer AMD as a service, and some systems add their own classifier.</p><p>The rules after detection are business rules: leave a short message, retry later, or drop the number from the campaign. AMD is never perfect, so measure its false positives (a human marked as voicemail) and make sure the bot can still recover when a human answers after a voicemail greeting.</p>",
+  "followups": [
+   "How would you retry a voicemail-marked call?",
+   "How do you measure AMD errors?"
+  ],
+  "mistakes": [
+   "Assuming AMD is always right",
+   "Leaving a long message on voicemail"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "telephony-11",
+  "q": "Why do you need a media gateway between the carrier and the bot?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 4,
+  "short": "The gateway handles codecs, jitter, NAT and sample rates, and it keeps SIP and carrier details out of the bot. The bot then sees one audio format, whatever the call came from.",
+  "long": "<p>Carriers and providers send audio in their own formats: G.711 over RTP, or base64 frames over a WebSocket. Each call may come from a different path. A media gateway normalises all of that.</p><ul><li><b>Codec and rate:</b> decode G.711 and resample to the bot's rate, once, in one place.</li><li><b>Jitter:</b> order packets and hide small delays before the VAD sees them.</li><li><b>Isolation:</b> the bot does not speak SIP, so carrier changes do not touch the voice logic.</li><li><b>Scale:</b> gateways can be scaled and placed in regions near callers.</li></ul><p>The cost is one more hop, which adds some delay. Justify it with the benefit of isolation and a single audio format, and measure the added latency.</p>",
+  "followups": [
+   "Where would you put recording?",
+   "How does the gateway change when you add WebRTC callers?"
+  ],
+  "mistakes": [
+   "Letting every service decode its own audio",
+   "Forgetting the extra hop in the latency budget"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

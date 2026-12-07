@@ -1,0 +1,329 @@
+[
+ {
+  "id": "python-core-01",
+  "q": "What is the difference between a shallow copy and a deep copy?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "A shallow copy builds a new outer container that holds the same inner objects. A deep copy recursively copies the inner objects too, so the two share no mutable state. Use copy.copy for one level and copy.deepcopy for nested data.",
+  "long": "<p><b>Shallow copy.</b> <code>copy.copy(x)</code>, <code>list(x)</code>, <code>x[:]</code> and <code>x.copy()</code> create a new container whose items are the same objects as before. If an item is a list, both containers point at that one list.</p>\n<p><b>Deep copy.</b> <code>copy.deepcopy(x)</code> walks the object and copies every nested mutable object, keeping a memo so shared or cyclic references are handled once.</p>\n<pre><code class=\"py\">import copy\na = [[1, 2], [3]]\ns, d = copy.copy(a), copy.deepcopy(a)\na[0].append(9)\nprint(s[0], d[0])   # [1, 2, 9] [1, 2]</code></pre>\n<p><b>How to answer.</b> Say what is shared, then the cost: deep copies are slower and use more memory, and they fail on some objects such as open files or locks. Mention that a dataclass or Pydantic model can often be rebuilt with <code>model_copy</code> or <code>replace</code> instead.</p>",
+  "followups": [
+   "Does a tuple of lists get copied by copy.copy? (No, the outer tuple is immutable and the lists are shared.)"
+  ],
+  "mistakes": [
+   "Thinking list(x) is a deep copy",
+   "Using deepcopy on objects that hold locks or sockets"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "python-core-02",
+  "q": "How are arguments passed in Python: by value or by reference?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Python passes object references by value: the function receives a new name bound to the same object. Mutating the object is visible to the caller, but rebinding the name is not.",
+  "long": "<p>Python does not have C-style pass-by-value or pass-by-reference for variables. Each argument is a name in the function's scope bound to the object the caller passed. This is often called <b>pass by object reference</b> or pass-by-assignment.</p>\n<ul>\n<li>If the function <b>mutates</b> the object (<code>items.append(x)</code>), the caller sees the change.</li>\n<li>If the function <b>rebinds</b> the name (<code>items = []</code>), the caller's name is unaffected.</li>\n</ul>\n<pre><code class=\"py\">def f(items, n):\n    items.append(1)   # mutates the caller's list\n    items = [9]       # rebinds only the local name\n    n += 1            # ints are immutable, so this rebinds too\n\nxs, k = [], 0\nf(xs, k)\nprint(xs, k)          # [1] 0</code></pre>\n<p><b>How to answer.</b> Name the rule, show the mutation and rebinding cases, and say why: names are labels, and immutable objects cannot be changed in place.</p>",
+  "followups": [
+   "Why does reassigning a parameter not change the caller?"
+  ],
+  "mistakes": [
+   "Saying Python is pass-by-value, which hides the mutation case"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-03",
+  "q": "What are mutable and immutable data types in Python? Give examples.",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Mutable objects can change in place: list, dict, set and most user classes. Immutable objects cannot: int, float, str, bytes, tuple and frozenset. Immutability makes them safe to share and to use as dict keys.",
+  "long": "<p>A type is mutable or immutable according to whether its value can change after creation.</p>\n<ul>\n<li><b>Mutable:</b> <code>list</code>, <code>dict</code>, <code>set</code>, <code>bytearray</code>, and ordinary class instances.</li>\n<li><b>Immutable:</b> <code>int</code>, <code>float</code>, <code>bool</code>, <code>str</code>, <code>bytes</code>, <code>tuple</code>, <code>frozenset</code>.</li>\n</ul>\n<p>Operations that look like changes on immutable values create new objects: <code>s = s + \"x\"</code> builds a new string. Joining many strings with <code>\"\".join(parts)</code> is the efficient pattern.</p>\n<p>A tuple is immutable as a container only. <code>t = ([1], 2)</code> cannot have its slots reassigned, but <code>t[0]</code> can still be appended to.</p>",
+  "followups": [
+   "Is a tuple that holds a list immutable?"
+  ],
+  "mistakes": [
+   "Calling a tuple immutable without checking its contents"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-04",
+  "q": "What are Python's built-in data structures, and when would you use each?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 6,
+  "short": "Use list for ordered items you change, tuple for fixed records, dict for key-to-value lookup, set for membership and de-duplication, and deque for queues at both ends. Choose by the operation you do most.",
+  "long": "<p>The four core containers plus <code>deque</code> from the standard library:</p>\n<table>\n<thead><tr><th>Type</th><th>Order</th><th>Typical use</th></tr></thead>\n<tbody>\n<tr><td>list</td><td>yes</td><td>a sequence you append to or sort</td></tr>\n<tr><td>tuple</td><td>yes</td><td>a fixed record, a dict key</td></tr>\n<tr><td>dict</td><td>insertion</td><td>lookup by key</td></tr>\n<tr><td>set</td><td>no</td><td>membership, unique values</td></tr>\n</tbody>\n</table>\n<p>Membership on a list is a scan (O(n)); on a set or dict it is about constant time. Removing from the front of a list is O(n); a <code>deque</code> does it in about constant time. Named tuples and dataclasses add field names on top of tuples and objects.</p>",
+  "followups": [
+   "When is a set a bad choice?"
+  ],
+  "mistakes": [
+   "Using a list for membership checks in a hot loop"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-05",
+  "q": "How is memory allocation and garbage collection handled in Python?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "CPython allocates objects on a private heap and counts references to each one. When the count reaches zero the object is freed at once. A cycle collector finds groups of objects that only reference each other and frees them.",
+  "long": "<p><b>Allocation.</b> CPython manages its own heap and uses small-object allocators, so creating many small objects is fast but not free.</p>\n<p><b>Reference counting.</b> Each object keeps a count of references. Assignments and function returns change the count; zero frees the object immediately, which is why file handles close as soon as their last reference goes.</p>\n<p><b>Cycle collection.</b> Two objects that refer to each other never reach zero. The <code>gc</code> module runs a generational collector that finds unreachable cycles. You can call <code>gc.collect()</code> manually, but rarely should.</p>\n<p><b>Memory use in practice.</b> Long-lived caches, module-level lists and unbounded dicts are the usual leaks. Python does not return memory to the OS promptly in every case, so a process can look large after a spike.</p>",
+  "followups": [
+   "Why does a file close when its variable goes out of scope?",
+   "What is a generational garbage collector?"
+  ],
+  "mistakes": [
+   "Assuming del frees memory immediately; it only removes one reference"
+  ],
+  "sources": [
+   {
+    "label": "techinterview.org: Python interview questions 2025",
+    "url": "https://www.techinterview.org/post/3233474450/python-interview-questions-2025-generators-decorators-async-await-type-hints-dataclasses-concurrency-gil-memory-management/",
+    "company": "",
+    "year": 2025,
+    "reported": false
+   },
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-06",
+  "q": "What is the difference between / and // in Python 3?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": null,
+  "short": "/ is true division and always returns a float (7 / 2 gives 3.5). // is floor division, which rounds toward negative infinity (7 // 2 gives 3, and -7 // 2 gives -4).",
+  "long": "<p>In Python 3, <code>/</code> always gives a float, even for two ints. <code>//</code> returns the floor of the quotient, so the result is an int when both operands are ints.</p>\n<pre><code class=\"py\">print(7 / 2, 7 // 2)     # 3.5 3\nprint(-7 / 2, -7 // 2)   # -3.5 -4</code></pre>\n<p>Floor division rounds down, not toward zero, which surprises people with negative numbers. Use <code>divmod(a, b)</code> to get the quotient and remainder together. The <code>%</code> operator follows the same floor rule, so <code>-7 % 2</code> is 1.</p>",
+  "followups": [
+   "What does -7 % 2 give?"
+  ],
+  "mistakes": [
+   "Expecting // to truncate toward zero"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-07",
+  "q": "Write a single list comprehension that returns only the even numbers located at even indices of a list.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": null,
+  "short": "Slice with step 2 to get the even indices, then filter for even values: [x for x in nums[::2] if x % 2 == 0].",
+  "long": "<p>Slicing <code>nums[::2]</code> gives the items at indices 0, 2, 4 and so on. The comprehension then keeps the even values.</p>\n<pre><code class=\"py\">nums = [2, 3, 4, 7, 8, 5, 6]\nresult = [x for x in nums[::2] if x % 2 == 0]\nprint(result)   # [2, 4, 8, 6]</code></pre>\n<p><b>How to answer.</b> Say the two conditions separately first (index and value), then combine them. Check it with an empty list and a list of odd numbers. The slice makes a copy, which costs memory on very large inputs; for huge data, use <code>itertools.islice</code> with a step.</p>",
+  "followups": [
+   "What if you need the original index as well?"
+  ],
+  "mistakes": [
+   "Testing index parity with enumerate and forgetting the value check"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-08",
+  "q": "How do you flatten a nested list in Python?",
+  "kind": "coding",
+  "level": "junior",
+  "sec": null,
+  "short": "For one level, use a nested comprehension: [x for sub in nested for x in sub]. For arbitrary depth, write a recursive generator or use a stack.",
+  "long": "<pre><code class=\"py\">nested = [[1, 2], [3], [4, 5]]\nflat = [x for sub in nested for x in sub]\nprint(flat)   # [1, 2, 3, 4, 5]\n\ndef flatten(items):\n    for item in items:\n        if isinstance(item, list):\n            yield from flatten(item)\n        else:\n            yield item\n\nprint(list(flatten([1, [2, [3, 4]], 5])))   # [1, 2, 3, 4, 5]</code></pre>\n<p><b>How to answer.</b> Give the one-level version first, then mention the recursion and its limit: a very deep nest can hit the recursion limit, so an explicit stack is safer. <code>itertools.chain.from_iterable</code> is the one-level standard-library option.</p>",
+  "followups": [
+   "How would you do it without recursion?"
+  ],
+  "mistakes": [
+   "Flattening only one level when the question asked for any depth"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-09",
+  "q": "What are the different ways to merge dictionaries in Python?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": null,
+  "short": "Use {**a, **b} to make a new dict, a | b (Python 3.9 and later) for the same thing, and a.update(b) to change a in place. When keys clash, the right-hand value wins.",
+  "long": "<pre><code class=\"py\">a = {\"x\": 1, \"y\": 2}\nb = {\"y\": 20, \"z\": 3}\nprint({**a, **b})   # {'x': 1, 'y': 20, 'z': 3}\nprint(a | b)        # same result, Python 3.9+\na.update(b)         # changes a in place, returns None\nprint(a)            # {'x': 1, 'y': 20, 'z': 3}</code></pre>\n<p>The dict union operator <code>|</code> was added by PEP 584. Use <code>|=</code> for an in-place merge. Keys from the right side always override the left.</p>",
+  "followups": [
+   "Which way is in place?"
+  ],
+  "mistakes": [
+   "Assigning the result of update, which is None"
+  ],
+  "sources": [
+   {
+    "label": "Toptal: Python interview questions",
+    "url": "https://www.toptal.com/developers/python/interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-10",
+  "q": "Implement an LRU cache using Python data structures.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": null,
+  "short": "Use an OrderedDict: on a hit, move the key to the end; on insert, if the size is over capacity, pop the first item. Both operations are O(1).",
+  "long": "<pre><code class=\"py\">from collections import OrderedDict\n\nclass LRU:\n    def __init__(self, capacity: int):\n        self.cap = capacity\n        self.data = OrderedDict()\n\n    def get(self, key):\n        if key not in self.data:\n            return None\n        self.data.move_to_end(key)     # now the most recently used\n        return self.data[key]\n\n    def put(self, key, value):\n        self.data[key] = value\n        self.data.move_to_end(key)\n        if len(self.data) &gt; self.cap:\n            self.data.popitem(last=False)   # evict least recently used\n\nc = LRU(2)\nc.put(\"a\", 1); c.put(\"b\", 2); c.get(\"a\"); c.put(\"c\", 3)\nprint(list(c.data))   # ['a', 'c']</code></pre>\n<p>The standard library also has <code>functools.lru_cache</code> for memoising functions. In an interview, write the class to show you know the eviction rule, then mention the decorator.</p>",
+  "followups": [
+   "How would you make it thread-safe?",
+   "What is the cost of eviction?"
+  ],
+  "mistakes": [
+   "Forgetting to move the key on a hit, which makes it FIFO instead of LRU"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh: Python interview questions",
+    "url": "https://roadmap.sh/questions/python",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-11",
+  "q": "What are the benefits of type hints in Python?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": null,
+  "short": "Type hints document what functions expect and return, let tools like mypy catch mistakes before runtime, and help editors complete code. They are not enforced at runtime by CPython.",
+  "long": "<p>Hints such as <code>def total(items: list[int]) -&gt; int</code> are stored as annotations. Python ignores them when the code runs, so a wrong hint does not crash the program. A checker such as mypy or pyright reads them and reports mismatches.</p>\n<ul>\n<li><b>Readability:</b> the signature says what goes in and out.</li>\n<li><b>Tooling:</b> autocomplete and refactoring work better.</li>\n<li><b>Safety:</b> a checker catches a <code>None</code> that could reach a call site.</li>\n</ul>\n<p>Pydantic and FastAPI use hints at runtime to validate data, which is a different use. Say that when asked whether hints slow code: they do not, because they are not checked during normal execution.</p>",
+  "followups": [
+   "Do type hints make Python faster?"
+  ],
+  "mistakes": [
+   "Thinking hints are enforced at runtime"
+  ],
+  "sources": [
+   {
+    "label": "techinterview.org: Python interview questions 2025",
+    "url": "https://www.techinterview.org/post/3233474450/python-interview-questions-2025-generators-decorators-async-await-type-hints-dataclasses-concurrency-gil-memory-management/",
+    "company": "",
+    "year": 2025,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "python-core-12",
+  "q": "What is the difference between is and == when comparing values?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 7,
+  "short": "== compares values by calling __eq__, and is compares identity, meaning the same object in memory. Use is for None and singletons, and == for everything else.",
+  "long": "<p><code>==</code> asks whether two objects have equal values. <code>is</code> asks whether the two names refer to the same object, which <code>id()</code> shows.</p>\n<pre><code class=\"py\">a = [1]\nb = [1]\nprint(a == b, a is b)   # True False\nprint(a is None)        # the one common correct use of is</code></pre>\n<p>Small integers and some short strings are cached by CPython, so <code>is</code> sometimes appears to work. That is an implementation detail, not a language rule, so it must not be relied on.</p>",
+  "followups": [
+   "Why is 'x is None' preferred to 'x == None'?"
+  ],
+  "mistakes": [
+   "Using is for string or number comparison"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "python-core-13",
+  "q": "Why does a default argument such as items=[] cause a bug?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Default values are evaluated once, when the def statement runs. A mutable default is therefore one shared object for every call that omits the argument, so data leaks between calls. Use None and create the object in the body.",
+  "long": "<pre><code class=\"py\">def add(item, bucket=[]):\n    bucket.append(item)\n    return bucket\n\nprint(add(1))   # [1]\nprint(add(2))   # [1, 2]  the default list kept the first value\n\ndef add_safe(item, bucket=None):\n    if bucket is None:\n        bucket = []\n    bucket.append(item)\n    return bucket\n\nprint(add_safe(1), add_safe(2))   # [1] [2]</code></pre>\n<p><b>How to answer.</b> Explain that the default is part of the function object, not created per call. Then give the fix, and mention that the same trap applies to a class attribute holding a list, shared by all instances.</p>",
+  "followups": [
+   "Where is the default stored?",
+   "Does this apply to tuples?"
+  ],
+  "mistakes": [
+   "Fixing it with a copy inside the function after the mutation has already happened"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

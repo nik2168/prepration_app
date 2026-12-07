@@ -1,0 +1,230 @@
+<p class="key">Interviewers check three things: that you can choose between fan-out on write and fan-out on read and say why, that you handle the celebrity problem with a hybrid rather than a single rule, and that you keep the feed fast by treating it as eventually consistent. Expect 45 minutes: requirements, the read and write paths, then one deep dive into fan-out.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Picture a morning newspaper. One way is for the delivery boy to drop a copy at every house before dawn, so breakfast is ready when you wake. The other way is to walk to the newsstand and collect the papers from every publisher you follow when you want to read. A news feed is the same choice: pre-deliver the posts into each user's list, or gather them when the user opens the app.</div>
+<div class="def"><b>Definition</b> A news feed is the ordered list of recent posts from the accounts a user follows. It is built from many authors' posts (fan-in) and shown to many readers (fan-out), so the system must choose where the work happens: at write time, at read time, or both.</div>
+<ul>
+<li><b>Read-heavy:</b> people open the feed far more often than they post, often 100 times more. Optimise the read path first.</li>
+<li><b>Fan-out on write (push):</b> when someone posts, copy the post ID into every follower's cached feed. Reads are then one cache lookup.</li>
+<li><b>Fan-out on read (pull):</b> store each author's posts once, and merge the people you follow when you open the feed. Writes are cheap, reads are costly.</li>
+<li><b>The celebrity problem:</b> one account with millions of followers makes push writes explode. Real systems push for normal accounts and pull for celebrities (a hybrid).</li>
+<li><b>Consistency:</b> a feed can be a few seconds stale. Nobody notices a post appearing two seconds late, so you do not need strong consistency here.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p><b>Functional</b></p>
+<ul>
+<li>A user creates a post (text, and media uploaded separately).</li>
+<li>A user follows and unfollows other users.</li>
+<li>A user opens a home feed: posts from people they follow, newest first or ranked, in pages.</li>
+<li>A user opens a profile: one author's posts, newest first.</li>
+</ul>
+<p><b>Non-functional</b></p>
+<ul>
+<li>Feed reads are fast: about 200 ms or less at the 99th percentile (p99, the slowest 1 in 100 requests). This is an assumption to state out loud.</li>
+<li>A new post appears in followers' feeds within a few seconds (eventual consistency is acceptable).</li>
+<li>Highly available: a failed cache node should degrade the feed, not take it down.</li>
+<li>No post is lost once the API has said 201 Created.</li>
+</ul>
+<p><b>Out of scope (say it):</b> ads, direct messages, full-text search, likes and comments internals, and the machine-learning ranking model itself. Ranking is covered as a stage, not as a model.</p>
+
+<h2>Estimates</h2>
+<p>All numbers are assumptions you state, then round. The point is the shape of the load, not the exact figure.</p>
+<ul>
+<li>200 million daily active users (DAU). Each opens the feed 10 times a day.</li>
+<li>20 million new posts a day. Average user has 200 followers.</li>
+</ul>
+<p><b>Read load</b></p>
+<p class="eq"><span>200 M users</span> × <span>10 opens</span> = <b>2 billion reads a day</b></p>
+<p class="eq"><span>2 × 10⁹</span> ÷ <span>86,400 s</span> = <b>about 23,000 reads/s average</b>, and about <b>70,000 reads/s at peak</b> (×3).</p>
+<p><b>Write load (posts)</b></p>
+<p class="eq"><span>20 M posts</span> ÷ <span>86,400 s</span> = <b>about 230 posts/s average</b>, about 700/s at peak.</p>
+<p><b>Fan-out work with push</b></p>
+<p class="eq"><span>20 M posts</span> × <span>200 followers</span> = <b>4 billion feed inserts a day</b></p>
+<p class="eq"><span>4 × 10⁹</span> ÷ <span>86,400 s</span> = <b>about 46,000 inserts/s average</b>. This is why push is affordable for normal accounts but not for a user with 50 million followers.</p>
+<p><b>Storage</b></p>
+<p class="eq"><span>Post row ≈ 1 KB</span> × <span>20 M/day</span> = <b>20 GB a day</b>, about <b>7 TB a year</b>, before media.</p>
+<p class="eq"><span>200 M users</span> × <span>800 cached post IDs</span> × <span>8 bytes</span> = <b>about 1.3 TB</b> of raw IDs.</p>
+<p>That is the floor, not the bill. A Redis sorted set spends memory on each member and score, so the real footprint is several times larger. Say so, and say that it is why the feed length is capped and the cache is sharded across many nodes.</p>
+<div class="ex"><b>Example</b> Say the numbers out loud: "Reads are about 23k a second on average, so a single database cannot serve them. Writes are small, but push turns each post into 200 inserts. That is the trade-off I need to design around."</div>
+
+<h2>API</h2>
+<p>Keep it small and use cursors, not page numbers, for scrolling.</p>
+<pre><code class="json">POST /v1/posts
+  body:  {"text": "...", "media_ids": ["m_91"]}
+  201:   {"post_id": "p_7f3a", "created_at": "2026-12-07T10:00:00Z"}
+
+GET /v1/feed?limit=20&amp;cursor=eyJ0Ijo...
+  200:   {"items": [{"post_id": "p_7f3a", "author_id": "u_12",
+                    "text": "...", "media_urls": ["..."]}],
+          "next_cursor": "eyJ0Ijo..."}
+
+POST   /v1/users/{id}/follow      204
+DELETE /v1/users/{id}/follow      204
+GET    /v1/users/{id}/posts?cursor=...   same shape as /feed
+</code></pre>
+<p><b>Why a cursor.</b> An offset (<code>page=5</code>) breaks when new posts arrive: items shift and the user sees duplicates. A cursor holds the position as a timestamp and post ID, so the next page starts exactly after the last one. The API stays fast because the cursor is an index seek, not a scan that skips N rows.</p>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Store</th><th>Key and main fields</th><th>Why there</th></tr></thead>
+<tbody>
+<tr><td>Posts</td><td>post_id (time-sortable 64-bit ID), author_id, text, created_at</td><td>Source of truth; sharded by post_id</td></tr>
+<tr><td>Follows</td><td>(follower_id, followee_id), created_at; index on followee_id</td><td>Graph lookups in both directions</td></tr>
+<tr><td>Feed cache</td><td>Redis sorted set <code>feed:{user_id}</code>, member = post_id, score = time</td><td>Fast newest-first reads; capped at about 800 entries</td></tr>
+<tr><td>Author timeline</td><td>Per-author recent posts (list or sorted set)</td><td>Used by pull for celebrities</td></tr>
+<tr><td>Counters</td><td>follower_count per user</td><td>Decides push or pull for a given author</td></tr>
+</tbody>
+</table>
+<p>Time-sortable IDs matter. Instagram has described 64-bit IDs that embed time, so sorting by ID is sorting by time, and cursors can use the ID directly.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Mobile app, Web
+tier Edge: API gateway
+tier Services: Post service, Feed service, Graph service
+tier Async: Fan-out queue, Fan-out workers
+tier Data: Post store, Follow graph, Feed cache, Media store + CDN
+Mobile app -> API gateway
+Web -> API gateway
+API gateway -> Post service
+API gateway -> Feed service
+API gateway -> Graph service
+Post service -> Post store: write post
+Post service -> Fan-out queue: post event
+Fan-out queue -> Fan-out workers
+Fan-out workers -> Graph service: get followers
+Fan-out workers -> Feed cache: ZADD into each feed
+Feed service -> Feed cache: read IDs
+Feed service -> Post store: hydrate posts
+Graph service -> Follow graph
+Media store + CDN = images, video
+@hi Feed cache
+</pre><figcaption>Figure. Writes are acknowledged after the post is stored; the copy into followers' feeds happens asynchronously, so the feed read never waits for a fan-out.</figcaption></figure>
+<p>The write path returns as soon as the post is durable. Fan-out runs behind a queue (see <a data-topic="kafka">Kafka</a> and <a data-topic="queues">queues</a>), so a spike in posting builds a backlog instead of slow API calls. The read path is one cache read for IDs, then one batch read to hydrate the post bodies.</p>
+
+<h3>Going deeper: the write must not lose its event</h3>
+<p>The post write and the fan-out event must both happen, or neither. If the post is saved and the process crashes before the event is sent, the post exists but never reaches any feed.</p>
+<ol class="steps">
+<li>Write the post row and an outbox row in one database transaction.</li>
+<li>A relay reads new outbox rows and publishes them to the queue, marking each one sent after the broker confirms.</li>
+<li>Workers consume events. A duplicate publish is harmless, because the ZADD is idempotent.</li>
+</ol>
+<p>This is the transactional outbox pattern. It trades a small delay (the relay poll) for never losing an event. Say the delay is seconds, which the product already accepts.</p>
+
+<h2>Deep dives</h2>
+
+<h3>1. Fan-out on write versus on read</h3>
+<p>Both approaches must answer the same question: when a user opens the feed, where are the posts?</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Author, Post service, Fan-out worker, Feed cache, Reader
+== on write (push) ==
+Author -> Post service: create post
+Post service -> Fan-out worker: post event (async)
+Fan-out worker -> Feed cache: ZADD feed:follower_1, feed:follower_2 ...
+Reader -> Feed cache: ZRANGE feed:reader REV (one read)
+Feed cache --> Reader: 20 post IDs
+== on read (pull) ==
+Reader -> Feed cache: ZRANGE feed:reader REV (cached IDs)
+Reader -> Post service: newest posts of each followee
+Post service --> Reader: merged, sorted result
+</pre><figcaption>Figure. Push moves the work to the write; pull moves it to every read. Push wins when reads dominate and author follower counts are modest.</figcaption></figure>
+<p><b>Push</b> makes the feed read O(1) in practice: one sorted-set range read. The cost is paid by the post, and it grows with follower count. <b>Pull</b> keeps writes cheap, but every feed open does N reads for N followees, which blows up the latency budget when a user follows thousands of accounts.</p>
+<div class="easy"><b>In simple words</b> Push pays once per post. Pull pays once per open. Most users open far more often than authors post, so push wins for them.</div>
+
+<h3>2. The celebrity problem and the hybrid</h3>
+<p>A celebrity with 50 million followers makes one post that must become 50 million inserts. That is a burst of work that delays every other fan-out behind it. The fix is a threshold on follower count (a number you pick, for example 1 million, and say so).</p>
+<figure class="dg" data-type="flow"><pre>
+Post created -> Check author follower count
+Check author follower count -> Push to follower feeds: under threshold
+Check author follower count -> Store in author timeline only: over threshold
+Push to follower feeds -> Feed cache
+Store in author timeline only --> Merge at read time
+Merge at read time = read the feed, then add recent posts from celebrity follows
+Feed cache -> Merge at read time
+@hi Merge at read time
+</pre><figcaption>Figure. Normal authors are pushed; celebrities are pulled and merged in only when a follower opens the feed. Each feed open then pays for a few extra reads, not 50 million writes.</figcaption></figure>
+<p><b>Read path for a hybrid user.</b> Read the cached IDs, then for each celebrity the user follows, read that author's recent posts, merge by time, and return the top page. Keep the number of celebrities a user follows small in practice, or cache the merged result for a few seconds.</p>
+<div class="def"><b>Definition</b> <b>Hybrid fan-out</b> pushes posts from accounts below a follower threshold and pulls posts from accounts above it at read time.</div>
+
+<h3>3. Ranking: what happens between the cache and the screen</h3>
+<p>Time order is the simplest ranking. Real feeds rank by predicted interest, but you can describe the pipeline without the model. Each stage narrows the list.</p>
+<figure class="dg" data-type="layers"><pre>
+Candidate generation = recent posts from follows, from the cache and celebrity merge
+Filtering = remove blocked, muted, deleted and already-seen posts
+Ranking = score each candidate with a model or a time-decay formula
+Hydration = fetch text, media and counts for the top 20 only
+@arrows
+@hi Ranking
+</pre><figcaption>Figure. Generate many, filter, rank a few hundred, then hydrate only the final page. Expensive work touches as few posts as possible.</figcaption></figure>
+<p>Ranking needs the candidate list to be large (a few hundred) but the hydration to be small (20). That is why the feed cache stores IDs and not full posts: IDs are cheap to hold for 1.3 TB of feeds, and bodies are fetched only for the page shown.</p>
+
+<h3>Going deeper: keeping feeds capped</h3>
+<p>After each ZADD, trim the set back to its cap so memory stays bounded. In Redis that is <code>ZREMRANGEBYRANK feed:{user_id} 0 -801</code>, which removes everything except the newest 800 entries. Doing it in the same pipeline as the ZADD keeps the cost to one extra command.</p>
+<p>A rebuild after a cache loss is the dangerous path. If a whole shard is lost, thousands of users ask for their feed at once, and each rebuild reads the follow graph and recent posts. Protect it with a per-user lock (only one rebuild runs for a user at a time) and a global limit on rebuilds per second, so the database does not take the full load.</p>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Shard the feed cache by user_id</b> with consistent hashing, so adding a Redis node moves only a fraction of users (see <a data-topic="sharding">sharding</a> and <a data-topic="load-balancing">load balancing</a>).</li>
+<li><b>Shard posts by post_id</b> for even writes, and keep an author index for profile pages.</li>
+<li><b>Fan-out lag</b> is the number to watch. If workers fall behind, followers see stale feeds. Alert when the oldest unprocessed event is older than a few seconds.</li>
+<li><b>Retries are safe.</b> A ZADD of the same post ID into the same sorted set updates the score instead of adding a duplicate, so a retried fan-out does not double a post in a feed (see <a data-topic="idempotency">idempotency</a>).</li>
+<li><b>Cache node loss.</b> Rebuild the feed for affected users from the follow graph and recent posts. This is slow, so keep a replica of each feed shard and rebuild lazily on the first read.</li>
+<li><b>Hot authors.</b> A viral post drives many reads of one row. The hybrid handles the write side; for reads, cache the author's timeline at the edge for a few seconds.</li>
+<li><b>Monitor:</b> feed p99 latency, fan-out lag, cache hit rate, the share of reads that needed the celebrity merge, and how many posts each worker processes per second.</li>
+</ul>
+<p>Failure in one line: a feed that is a few seconds stale is a degraded product, not a broken one. Design the system so every failure degrades freshness, not availability.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Write cost</th><th>Read cost</th><th>Pick it when</th></tr></thead>
+<tbody>
+<tr><td>Push (fan-out on write)</td><td>High: followers per post</td><td>Low: one range read</td><td>Normal accounts; reads dominate</td></tr>
+<tr><td>Pull (fan-out on read)</td><td>Low: one insert</td><td>High: N followee reads</td><td>Few follows per user; writes are the bottleneck</td></tr>
+<tr><td>Hybrid</td><td>Bounded by threshold</td><td>Low plus a small merge</td><td>Mixed audience with celebrities (the real-world answer)</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Start with push, because it matches the read-heavy shape. Name the celebrity problem before the interviewer does, and give the threshold as a tunable setting. Mention pull as the fallback for the celebrity path, not as the main design.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>What happens on unfollow?</b> Future posts stop being pushed. Posts already in the cached feed stay until they age out, so filter them on read against the current follow list.</li>
+<li><b>How do you delete a post?</b> Mark it deleted in the post store. Remove it from hot feeds lazily, and filter tombstoned IDs at read time. Do not try to scrub every feed synchronously.</li>
+<li><b>Time order or ranked?</b> Start with time order for the product, add ranking as a stage between candidates and hydration. Explain that the pipeline does not change.</li>
+<li><b>A new user follows nobody.</b> Show a backfill: recent popular posts or suggested accounts, cached globally.</li>
+<li><b>How do you show "3 new posts" without a jump?</b> Poll with the newest cursor, or push a small event over a WebSocket (see <a data-topic="http">HTTP</a>), and insert only after the user scrolls to the top.</li>
+<li><b>What if the ranker is slow?</b> Give it a time budget. If it misses the budget, return the time-ordered candidates. A slightly worse order beats a slow page.</li>
+<li><b>How do you count likes on a viral post?</b> Shard the counter, sum on read, and batch the updates. Do not run one row-level UPDATE per like.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Read-heavy: optimise the feed read. Reads are roughly 100 times writes.</li>
+<li>Push (fan-out on write) makes reads one cache lookup; pull (fan-out on read) makes writes cheap.</li>
+<li>Normal accounts push; celebrities pull and merge at read time. That is the hybrid.</li>
+<li>Feed cache holds post IDs, not bodies. Hydrate only the final page.</li>
+<li>Use time-sortable IDs and cursor pagination so new posts do not shift pages.</li>
+<li>Fan-out runs behind a queue. Writes return fast; the feed is eventually consistent by a few seconds.</li>
+<li>Retries are safe because a sorted-set ZADD of the same member is idempotent.</li>
+<li>Filter deletes, blocks and unfollows on read; do not rewrite every cached feed.</li>
+</ul></div>
+<details class="quiz"><summary>What is fan-out on write?</summary><p>When a post is created, its ID is copied into each follower's cached feed at write time, so a feed read is one cache lookup.</p></details>
+<details class="quiz"><summary>What is fan-out on read?</summary><p>Each author's posts are stored once, and the feed is assembled by reading every followed author's posts when the user opens the app.</p></details>
+<details class="quiz"><summary>What is the celebrity problem?</summary><p>One post by an account with millions of followers needs millions of feed inserts. Push then creates a write burst that delays all other fan-out.</p></details>
+<details class="quiz"><summary>How does the hybrid approach solve it?</summary><p>Accounts above a follower threshold are not pushed. Their recent posts are merged into the follower's feed at read time, so writes stay bounded.</p></details>
+<details class="quiz"><summary>Why store post IDs in the feed cache and not full posts?</summary><p>IDs are small, so far more feeds fit in memory. Bodies are fetched in one batch for only the posts on the page being shown.</p></details>
+<details class="quiz"><summary>Why use a cursor instead of page numbers?</summary><p>New posts shift items between pages, causing duplicates or gaps with offsets. A cursor marks the exact position, so the next page starts after the last item seen.</p></details>
+<details class="quiz"><summary>Why put fan-out behind a queue?</summary><p>A spike in posting builds a backlog instead of slowing the post API. Workers process events at their own pace, and the post is already durable.</p></details>
+<details class="quiz"><summary>Is it a problem if a feed is a few seconds stale?</summary><p>Usually no. Feeds are eventually consistent by design; the goal is that a missed or late fan-out degrades freshness, not availability.</p></details>
+<details class="quiz"><summary>What happens to cached feed entries when a user unfollows?</summary><p>Future posts are not pushed. Older cached entries are filtered on read against the current follow list, so they disappear without a costly rewrite.</p></details>
+<details class="quiz"><summary>Why is a retried fan-out safe?</summary><p>A Redis ZADD of an existing member only updates its score. The same post ID cannot appear twice in a sorted set.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.infoq.com/presentations/Twitter-Timeline-Scalability/">Timelines at Scale</a>, Twitter engineering talk on fan-out and timeline caches, InfoQ</li>
+<li><a href="https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala">Scaling Memcache at Facebook</a>, NSDI 2013, USENIX</li>
+<li><a href="https://www.usenix.org/conference/atc13/technical-sessions/presentation/bronson">TAO: Facebook's Distributed Data Store for the Social Graph</a>, USENIX ATC 2013</li>
+<li><a href="https://redis.io/docs/latest/develop/data-types/sorted-sets/">Redis sorted sets</a>, Redis documentation</li>
+<li><a href="https://redis.io/docs/latest/commands/zadd/">ZADD</a>, Redis command reference</li>
+<li><a href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a>, Apache Software Foundation</li>
+</ul>

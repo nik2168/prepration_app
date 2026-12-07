@@ -1,0 +1,232 @@
+<p class="key">Interviewers check that you know the OWASP Top 10 categories well enough to name them, that you can point to the code pattern behind each one, and that you know the fix. Most weight goes to broken access control, injection, cross-site scripting, cross-site request forgery and server-side request forgery. Expect "how would you find an IDOR bug?" or "how do you stop SQL injection?" as the follow-up.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a bank branch. A security guard who checks IDs at the door is good, but he also has to check that you may open <i>this</i> locker, and that the form you filled in does not contain a hidden instruction for the teller. OWASP is the list of the most common ways web apps fail these checks. Its Top 10 tells you where to look first.</div>
+<div class="def"><b>Definition</b> The <b>OWASP Top 10</b> is a ranked list of the most critical categories of web application security risk, published by the Open Web Application Security Project. The current edition is <b>OWASP Top 10:2025</b>. Each category groups many weaknesses (CWEs) and names the fix pattern.</div>
+<ul>
+<li><b>A01 Broken Access Control</b> is the top risk: users doing things they should not, including SSRF (server-side request forgery), which the 2025 list folds in here.</li>
+<li><b>A05 Injection</b> covers SQL, OS command, LDAP and cross-site scripting (XSS): untrusted text is read as code.</li>
+<li><b>Cross-site request forgery (CSRF)</b> is not its own category in the 2025 list, but it is a classic access-control and session problem you must still defend against.</li>
+<li><b>The fix pattern</b> is usually the same: never trust input, check permission on every request, use parameterised APIs, escape output for its context, and keep secrets and errors out of responses.</li>
+<li><b>Secure defaults</b> matter more than clever fixes: deny by default, use libraries that already escape and check, and keep components patched.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Access control</h3><p>Authentication says who you are; authorisation says what you may do. Broken access control is when a check is missing, or checks the wrong thing: a logged-in user can read <code>/orders/1042</code> that belongs to someone else (an IDOR, insecure direct object reference).</p></div>
+<div><h3>Injection</h3><p>When data is concatenated into a command, the data can change the command. The fix is to keep code and data separate: placeholders in SQL, argument lists in shell calls, context-aware escaping in HTML.</p></div>
+<div><h3>XSS</h3><p>Attacker-controlled text is rendered as HTML or script in another user's browser. It steals session data or acts as the victim. Output must be escaped for the place it lands (HTML body, attribute, JavaScript, URL).</p></div>
+<div><h3>CSRF and SSRF</h3><p><b>CSRF</b> makes the victim's browser send a request with the victim's cookie. <b>SSRF</b> makes your server fetch a URL the attacker chose, which can reach internal services such as cloud metadata at 169.254.169.254.</p></div>
+<div><h3>Security misconfiguration</h3><p>Default passwords, debug mode on, open storage buckets, verbose stack traces, permissive CORS. Often the easiest entry point, and found by configuration review and scanning.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Attacker input -> Input handling: untrusted text
+Input handling -> Database: parameterised query
+Input handling -> Template: escaped output
+Input handling -> Access check: owner or role
+Access check -> Handler: allowed
+Access check --> Client: 404 or 403
+Logs = record denials, not secrets
+@hi Access check
+</pre><figcaption>Figure. Each request crosses three gates: input is treated as data, output is escaped for its context, and the access check runs on every object, not just once at login.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>How to review an endpoint for the common Top 10 problems, in order of how often they are found:</p>
+<ol class="steps">
+<li><b>Access control first.</b> For every route that takes an id, ask: does the check compare the owner with the current user, or only check that someone is logged in? Check it for every method, including PUT and DELETE.</li>
+<li><b>Input into queries.</b> Find every string placed into SQL, shell commands, file paths and URLs. Replace concatenation with placeholders, argument lists and allow-lists.</li>
+<li><b>Output into pages.</b> Check every template and every <code>innerHTML</code>, <code>dangerouslySetInnerHTML</code> or <code>v-html</code>. Escape by default; sanitise only the rich text you must allow, with a tested library.</li>
+<li><b>State changes.</b> POST, PUT and DELETE need CSRF protection when they use cookies (SameSite, token or Origin check).</li>
+<li><b>Outbound requests.</b> Any URL from a user (webhook, image fetch, import) goes through an allow-list of hosts, blocks private and metadata addresses, and does not follow redirects blindly.</li>
+<li><b>Errors and logs.</b> Responses show a generic message and an id; the full stack trace goes to logs. Logs record security events (failed logins, denied access) without passwords or tokens.</li>
+</ol>
+
+<h3>Going deeper: the 2025 categories at a glance</h3>
+<table>
+<thead><tr><th>Rank</th><th>Category</th><th>Typical fix</th></tr></thead>
+<tbody>
+<tr><td>A01</td><td>Broken Access Control (with SSRF)</td><td>Deny by default; check owner on every object; allow-list outbound hosts</td></tr>
+<tr><td>A02</td><td>Security Misconfiguration</td><td>Hardened defaults; no debug in production; review configs</td></tr>
+<tr><td>A03</td><td>Software Supply Chain Failures</td><td>Lock dependencies; scan; verify build provenance</td></tr>
+<tr><td>A04</td><td>Cryptographic Failures</td><td>TLS everywhere; strong modern algorithms; secrets in a vault</td></tr>
+<tr><td>A05</td><td>Injection (including XSS)</td><td>Parameterised queries; context-aware output escaping</td></tr>
+<tr><td>A06</td><td>Insecure Design</td><td>Threat modelling; abuse cases; rate limits in the design</td></tr>
+<tr><td>A07</td><td>Authentication Failures</td><td>MFA; strong password hashing; rate limits; secure sessions</td></tr>
+<tr><td>A08</td><td>Software or Data Integrity Failures</td><td>Signed artefacts; safe deserialisation; integrity checks</td></tr>
+<tr><td>A09</td><td>Security Logging and Alerting Failures</td><td>Log security events; alert on them; keep logs safe</td></tr>
+<tr><td>A10</td><td>Mishandling of Exceptional Conditions</td><td>Fail closed; handle errors without leaking state</td></tr>
+</tbody>
+</table>
+<p>Source: OWASP Top 10:2025 (top10.owasp.org). The table lists the names; the one-line fixes are the usual answer, not the whole category.</p>
+
+<h2>Hands-on</h2>
+<h3>SQL injection: concatenation against a placeholder</h3>
+<p>This runs on an in-memory SQLite database, so it works on any machine.</p>
+<pre><code class="py">import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE users (id INTEGER, name TEXT, email TEXT)")
+db.executemany("INSERT INTO users VALUES (?, ?, ?)",
+               [(1, "asha", "contact-1"),
+                (2, "ravi", "contact-2")])
+
+user_input = "x' OR '1'='1"
+
+# Unsafe: the input becomes part of the SQL text
+unsafe = f"SELECT name FROM users WHERE name = '{user_input}'"
+print("unsafe rows:", db.execute(unsafe).fetchall())
+
+# Safe: a placeholder keeps the input as data
+safe = "SELECT name FROM users WHERE name = ?"
+print("safe rows:  ", db.execute(safe, (user_input,)).fetchall())</code></pre>
+<pre><code class="txt">unsafe rows: [('asha',), ('ravi',)]
+safe rows:   []</code></pre>
+<p>The attacker's quote closed the string and added <code>OR '1'='1'</code>, which is true for every row. The placeholder version treats the whole string as one name, so nothing matches. Note that a placeholder works for values only. Table and column names cannot be parameterised: use an allow-list for those.</p>
+
+<h3>XSS: escape for the context</h3>
+<pre><code class="py">import html
+
+comment = "&lt;img src=x onerror=\"steal()\"&gt;"
+print("escaped:", html.escape(comment))</code></pre>
+<pre><code class="txt">escaped: &amp;lt;img src=x onerror=&amp;quot;steal()&amp;quot;&amp;gt;</code></pre>
+<p>The escaped text is shown on the page as the characters, not run as a tag. <code>html.escape</code> is right for HTML body and quoted attributes. It is not enough inside a JavaScript string, a URL or a CSS value: each needs its own encoding, which is why template engines that escape by default are the first line of defence.</p>
+
+<h3>Broken access control: check the owner, not only the login</h3>
+<pre><code class="py">def get_order(current_user_id, order, owner_of):
+    if owner_of[order] != current_user_id:
+        return "404 not found"        # do not reveal that it exists
+    return "200 " + order
+
+owners = {"ord-7": 2}
+print("owner asks:", get_order(2, "ord-7", owners))
+print("other user asks:", get_order(3, "ord-7", owners))</code></pre>
+<pre><code class="txt">owner asks: 200 ord-7
+other user asks: 404 not found</code></pre>
+<p>Logging in is not authorisation. The check runs on every object: the user with id 3 is logged in, but the order is not theirs. Returning 404 instead of 403 hides whether the id exists, which is a useful extra step against enumeration.</p>
+
+<h3>Finding an IDOR with a two-account test</h3>
+<pre><code class="sh"># Log in as user A and user B, create one object as A
+# Then, as B, request A's object id directly
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -H "Authorization: Bearer $TOKEN_B" \
+  https://api.example.test/orders/1042
+
+# Expected: 403 or 404. A 200 here is a broken access control bug.</code></pre>
+<p>This is the cheapest access control test: two accounts, one object, and a request for the object from the wrong account. Automate it for every route that takes an id.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: WAF, Load balancer
+tier Services: Web API, Admin API, Webhook worker
+tier Data: PostgreSQL, Object storage
+tier Outside: Partner webhook, Cloud metadata
+Browser -> WAF: HTTPS
+Mobile app -> WAF: HTTPS
+WAF -> Web API: filtered requests
+Web API -> Admin API: role checked here
+Web API -> PostgreSQL: parameterised SQL
+Webhook worker -> Partner webhook: allow-listed host only
+@hi Admin API
+</pre><figcaption>Simplified. The worker's outbound calls are limited to allow-listed hosts, so metadata and private addresses are not reachable. The WAF catches some attacks but is not the fix.</figcaption></figure>
+<p><b>How it scales.</b> Put the authorisation decision in one shared library or policy engine, so every service asks the same question in the same way. Rate-limit login and sensitive actions. Keep the dependency scanner in the CI pipeline, since supply-chain risk grows with every package added.</p>
+<p><b>How it fails.</b> A missed owner check exposes other users' data, often without any error in the logs. An injection bug can read or change the whole database. SSRF from an image or webhook feature can reach internal admin endpoints. A verbose error page leaks stack traces, framework versions and file paths. Each has a fix in the sections above; the lesson is to test them, not to hope.</p>
+<p><b>How you monitor it.</b> Alert on spikes of 403 and 404 for the same user, failed logins per account, WAF rule hits, unusual outbound requests from workers, and new admin role grants. Keep security logs separate from application logs, with restricted access.</p>
+
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>OWASP Top 10 edition</td><td>2025</td><td>10 categories, ranked</td></tr>
+<tr><td>Metadata address (AWS, and similar)</td><td>169.254.169.254</td><td>block it in outbound fetches</td></tr>
+<tr><td>Common access response</td><td>404 or 403</td><td>404 hides existence</td></tr>
+<tr><td>Cookie flags</td><td>HttpOnly, Secure, SameSite</td><td>all three for session cookies</td></tr>
+</tbody>
+</table>
+
+<h2>Design it</h2>
+<p>Designing for these risks means one policy path that every request crosses, and one place where data is made safe before it reaches the database or a page.</p>
+<figure class="dg" data-type="class"><pre>
+class Principal
+  - user_id: uuid
+  - tenant_id: uuid
+  - roles: list
+class Policy
+  + can(principal, action, resource): bool
+class Repository
+  + find_owned(principal, id): Row
+  - run(sql, params): rows
+class OutboundFetcher
+  - allowed_hosts: list
+  + fetch(url): bytes
+Repository ..> Policy : asks
+OutboundFetcher ..> Policy : asks
+</pre><figcaption>Figure. Every read goes through a repository that filters by owner and tenant, and every outbound fetch is checked against an allow-list. Nothing reaches the database or the network without passing these two gates.</figcaption></figure>
+<pre><code class="py">from ipaddress import ip_address
+from urllib.parse import urlparse
+
+ALLOWED_HOSTS = {"images.partner.example"}
+
+def is_safe_url(url: str) -> bool:
+    parts = urlparse(url)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS:
+        return False
+    return True              # resolve and check the IP too, see below
+
+def is_private(host_ip: str) -> bool:
+    addr = ip_address(host_ip)
+    return addr.is_private or addr.is_loopback or addr.is_link_local</code></pre>
+<p>An allow-list of hosts is the first check. The second is to resolve the host name and reject private, loopback and link-local addresses, because a public name can point at an internal address (DNS rebinding). Resolve once, connect to that address, and do not follow redirects without running the same checks.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Defence</th><th>Good at</th><th>Limits</th></tr></thead>
+<tbody>
+<tr><td>WAF rules</td><td>Quick blocks for known patterns; buys time</td><td>Bypassable; not a fix for logic bugs</td></tr>
+<tr><td>Framework escaping and ORM</td><td>Stops most injection and XSS by default</td><td>Raw SQL and <code>innerHTML</code> bypass it</td></tr>
+<tr><td>Code review and tests</td><td>Finds missing owner checks</td><td>Depends on reviewer knowledge</td></tr>
+<tr><td>Dependency scanning</td><td>Finds known vulnerable packages</td><td>Misses unknown bugs and new supply-chain attacks</td></tr>
+</tbody>
+</table>
+<p>To prioritise, follow the Top 10 order for a web product: access control first, then injection and output handling, then authentication and misconfiguration. Use the framework's defaults, add a WAF as a layer, and put the most effort into tests that check the owner on every object. A WAF alone is not a defence.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: checking only that the user is logged in.</b> Every object route needs an owner or tenant check. Test it with two accounts.</div>
+<div class="trap"><b>Pitfall: escaping once and then rendering with a raw-HTML flag.</b> Any <code>innerHTML</code> or <code>dangerouslySetInnerHTML</code> with user text is an XSS bug, even if the rest of the app is safe. Search the codebase for these flags.</div>
+<div class="trap"><b>Pitfall: string-building SQL with an ORM's raw mode.</b> The ORM protects you only until someone writes <code>text(f"...")</code>. Use bound parameters everywhere, and lint for f-strings in queries.</div>
+<div class="trap"><b>Pitfall: a URL fetch feature with no host check.</b> An image or webhook feature can be pointed at the metadata service or an internal admin API. Allow-list hosts and block private addresses.</div>
+<div class="mine"><b>From my projects: VoiceLens</b> I shipped OTP signup, and an admin console for KYC review and account suspension. Both sit on the OWASP risks above: OTP flows need rate limits and an answer that does not reveal which numbers are registered (authentication failures), and an admin console is exactly where broken access control hurts most, so every admin action must check the admin role on the server. Interview answer to prepare: the role is checked on the server for every admin route, not only hidden in the UI. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which admin routes check the role on the server, and how is OTP rate limiting done? Have the middleware and the limit values from the code ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>OWASP Top 10:2025 ranks A01 Broken Access Control first; SSRF is now part of A01.</li>
+<li>Check the owner or tenant on every object request, not just that a user is logged in.</li>
+<li>Injection is fixed by keeping code and data apart: placeholders for values, allow-lists for names.</li>
+<li>Escape output for its context; avoid raw-HTML sinks; use a CSP as a second layer.</li>
+<li>CSRF is stopped by SameSite cookies plus a token or Origin check; SSRF by allow-listed hosts and blocked private addresses.</li>
+<li>Test with two accounts, log security events, and never show stack traces to users.</li>
+</ul></div>
+<details class="quiz"><summary>What are the first and last categories in the OWASP Top 10:2025?</summary><p>A01 Broken Access Control is first. A10 Mishandling of Exceptional Conditions is last.</p></details>
+<details class="quiz"><summary>Where does SSRF sit in the 2025 list?</summary><p>Inside A01 Broken Access Control, which was broadened to include it. Fixes are the same: allow-list outbound hosts and block private addresses.</p></details>
+<details class="quiz"><summary>What is an IDOR, and how do you test for it?</summary><p>An insecure direct object reference: a logged-in user accesses another user's object by changing its id. Test with two accounts: create an object as A, request it as B, and expect 403 or 404.</p></details>
+<details class="quiz"><summary>Why does a parameterised query stop SQL injection?</summary><p>The database receives the SQL text and the values separately, so the values are always data and cannot change the query's structure. Table and column names need an allow-list instead.</p></details>
+<details class="quiz"><summary>What is the difference between stored and reflected XSS?</summary><p>Stored XSS is saved in the database and shown to other users later. Reflected XSS comes from the current request, such as a search term echoed in the page. Both are fixed by output escaping for the context.</p></details>
+<details class="quiz"><summary>Why is html.escape not enough inside a JavaScript string?</summary><p>JavaScript has its own quoting and escape rules, and so do URLs and CSS. Each context needs its own encoding, so use the framework's context-aware templating.</p></details>
+<details class="quiz"><summary>How does SameSite help against CSRF?</summary><p>SameSite=Lax or Strict stops the browser from sending the session cookie on most cross-site requests, including cross-site POSTs, so a forged form from another site arrives without the victim's cookie.</p></details>
+<details class="quiz"><summary>Why should an outbound URL check resolve the host name?</summary><p>A public name can point at a private or metadata address, a technique known as DNS rebinding. Checking only the name misses this; check the resolved IP and connect to it.</p></details>
+<details class="quiz"><summary>Why return 404 instead of 403 for another user's object?</summary><p>A 403 confirms the object exists, which helps an attacker enumerate ids. A 404 reveals nothing about another user's data.</p></details>
+<details class="quiz"><summary>Why must stack traces stay out of responses?</summary><p>They reveal file paths, framework versions and query text, which help an attacker. Show a generic error with an id, and keep the details in server logs.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://top10.owasp.org/2025">OWASP Top 10:2025</a>, OWASP Foundation</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention Cheat Sheet</a>, OWASP</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html">Cross Site Scripting Prevention Cheat Sheet</a>, OWASP</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">Cross-Site Request Forgery Prevention Cheat Sheet</a>, OWASP</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">Server Side Request Forgery Prevention Cheat Sheet</a>, OWASP</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a>, OWASP</li>
+<li><a href="https://docs.python.org/3/library/sqlite3.html">sqlite3: DB-API interface (parameter substitution)</a>, Python docs</li>
+<li><a href="https://docs.python.org/3/library/html.html">html: escape and unescape</a>, Python docs</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies">HTTP cookies and SameSite</a>, MDN Web Docs</li>
+</ul>

@@ -1,0 +1,290 @@
+[
+ {
+  "id": "kubernetes-01",
+  "q": "Walk me through the control plane components and how they work together.",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "The API server is the front door and the only writer to etcd. The scheduler assigns pods to nodes, controllers reconcile desired state, and the kubelet on each node runs the pods.",
+  "long": "<p>Everything goes through the <b>API server</b>. It authenticates, checks RBAC and admission rules, and stores objects in <b>etcd</b>, the consistent key-value store that holds all cluster state.</p><ul><li><b>Scheduler:</b> watches for pods with no node, filters and scores nodes, and writes the binding.</li><li><b>Controller manager:</b> runs loops such as the Deployment, ReplicaSet and node controllers. Each compares desired and actual state and acts on the gap.</li><li><b>kubelet:</b> on each node, watches pods assigned to it, starts containers through the runtime, runs probes and reports status.</li><li><b>kube-proxy or an eBPF datapath:</b> implements Service routing on each node.</li></ul><p>The pattern to name: components watch the API server and never call each other directly.</p>",
+  "followups": [
+   "What happens if the scheduler is down?"
+  ],
+  "mistakes": [
+   "Saying the scheduler starts pods"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-02",
+  "q": "What is a Pod, and why not run containers directly?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "A Pod is the smallest unit Kubernetes schedules: one or more containers sharing an IP and volumes. It is disposable, and a controller replaces it rather than repairing it.",
+  "long": "<p>A Pod groups containers that must run together, such as an app and a log shipper. They share a network namespace (one IP, localhost between them) and can share volumes.</p><p>Running containers without a Pod would mean the scheduler and controllers would have no unit to manage. Pods are also ephemeral: a new Pod gets a new IP, which is why Services exist. You rarely create bare Pods in practice; a Deployment or Job creates them, so they are replaced when they fail.</p>",
+  "followups": [
+   "Why does a bare Pod not come back after a node fails?"
+  ],
+  "mistakes": [
+   "Treating a Pod as a permanent server"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "kubernetes-03",
+  "q": "When would you use a Deployment, a StatefulSet, a DaemonSet or a Job?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Deployment for stateless apps that can be replaced anywhere; StatefulSet for stable names and per-pod storage; DaemonSet for one pod per node; Job for finite work.",
+  "long": "<p>Pick by the identity and lifetime the workload needs.</p><ul><li><b>Deployment:</b> pods are interchangeable. Rolling updates and rollbacks come with it. Right for APIs and workers.</li><li><b>StatefulSet:</b> pods get stable names (<code>db-0</code>, <code>db-1</code>) and their own volumes, and start and stop in order by default. Right for databases that need identity.</li><li><b>DaemonSet:</b> runs one pod on every node, for log and metrics agents.</li><li><b>Job and CronJob:</b> run to completion, for batch work, migrations and reports.</li></ul><p>A StatefulSet pod on a failed node is not replaced until the old pod is confirmed gone, which protects its data but needs operator action if the node is truly dead.</p>",
+  "followups": [
+   "Why is a database often better on a managed service?"
+  ],
+  "mistakes": [
+   "Using a StatefulSet for a stateless API just because it is 'stateful'"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "akhileshmishra.substack.com",
+    "url": "https://akhileshmishra.substack.com/p/these-advanced-kubernetes-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "kubernetes-04",
+  "q": "What happens if etcd goes down, and what would you do?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "The API server cannot read or write state, so no changes or new scheduling are possible. Running pods often keep running for a while. Restore etcd from a backup, and check quorum and disk health first.",
+  "long": "<p>etcd holds the cluster's whole desired and actual state. Without it, the API server cannot serve reads or accept writes, so you cannot deploy, scale or heal anything.</p><ol><li>Check the members and quorum. A three-node etcd survives one failure; losing two means no quorum.</li><li>Check disk latency and space. Slow disks are the common cause of etcd trouble.</li><li>If quorum is lost, restore from a snapshot taken with <code>etcdctl snapshot save</code>.</li><li>Afterwards, check that controllers reconcile and that nothing was lost since the snapshot.</li></ol><p>Prevention: regular snapshots, an odd number of members spread across failure domains, and monitoring of commit latency.</p>",
+  "followups": [
+   "Why does etcd need an odd number of members?"
+  ],
+  "mistakes": [
+   "Saying the running pods stop immediately"
+  ],
+  "sources": [
+   {
+    "label": "akhileshmishra.substack.com",
+    "url": "https://akhileshmishra.substack.com/p/these-advanced-kubernetes-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "kubernetes-05",
+  "q": "How does the scheduler place a pod, and what are taints and tolerations?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "The scheduler filters nodes by requests, taints, affinity and topology, then scores the rest. A taint repels pods from a node; a toleration lets a specific pod accept that taint.",
+  "long": "<p>Placement works in two steps. <b>Filter:</b> drop nodes with too little free requested CPU or memory, nodes whose taints the pod does not tolerate, and nodes that fail node affinity or a nodeSelector. <b>Score:</b> rank the rest, for example to spread pods out or pack them tightly.</p><p>A <b>taint</b> on a node (for example <code>dedicated=gpu:NoSchedule</code>) keeps ordinary pods away. A <b>toleration</b> on a pod lets it land there. A toleration does not attract the pod; combine it with node affinity for that.</p>",
+  "followups": [
+   "What is the difference between NoSchedule and NoExecute?"
+  ],
+  "mistakes": [
+   "Thinking a toleration pins a pod to a node"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-06",
+  "q": "How do you drain a node for maintenance?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 3,
+  "short": "Cordon the node so nothing new lands there, then drain it, which evicts pods through the eviction API. Respect PodDisruptionBudgets, skip DaemonSets, do the maintenance, then uncordon.",
+  "long": "<ol><li><code>kubectl cordon node-2</code> marks it unschedulable.</li><li><code>kubectl drain node-2 --ignore-daemonsets --delete-emptydir-data</code> evicts pods. Eviction respects PodDisruptionBudgets, so the drain waits if too many pods would go down.</li><li>Do the maintenance, then <code>kubectl uncordon node-2</code>.</li></ol><p>Watch for pods with local data (emptyDir) and pods that have no controller, which the drain refuses to evict unless forced. Those are the two common reasons a drain hangs.</p>",
+  "followups": [
+   "What does a PodDisruptionBudget do during a drain?"
+  ],
+  "mistakes": [
+   "Using --force casually, which deletes controllerless pods"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-07",
+  "q": "Describe the CRI, CNI and CSI interfaces and their roles.",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "CRI lets the kubelet talk to any container runtime. CNI plugs pod networking into the cluster. CSI lets storage vendors add volume drivers without changing Kubernetes.",
+  "long": "<p>Kubernetes separates three jobs behind plug-in interfaces:</p><ul><li><b>CRI (Container Runtime Interface):</b> the kubelet asks a runtime such as containerd or CRI-O to pull images and run containers.</li><li><b>CNI (Container Network Interface):</b> a plugin (Calico, Cilium, Flannel and others) gives each pod an IP and routes traffic. It also enforces NetworkPolicy if it supports it.</li><li><b>CSI (Container Storage Interface):</b> a driver (for example an EBS or disk driver) provisions and attaches volumes.</li></ul><p>The point: the core stays small, and vendors ship drivers for each interface.</p>",
+  "followups": [
+   "Which CNI would you choose for NetworkPolicy support?"
+  ],
+  "mistakes": [
+   "Mixing up CRI with CNI"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-08",
+  "q": "How would you secure a Kubernetes cluster?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "Layer it: least-privilege RBAC, Pod Security standards, NetworkPolicies, encrypted and restricted Secrets, scanned images, and audit logging on the API server.",
+  "long": "<p>Walk through the layers, from identity inward:</p><ol><li><b>Access:</b> RBAC with least privilege, short-lived credentials for humans and CI, and no shared admin accounts.</li><li><b>Pods:</b> Pod Security Admission (restricted profile): no privileged containers, run as non-root, read-only root filesystem where possible.</li><li><b>Network:</b> default-deny NetworkPolicies and a CNI that enforces them.</li><li><b>Secrets:</b> encryption at rest for Secrets in etcd, RBAC on Secrets, and an external secret store for high-value credentials.</li><li><b>Supply chain:</b> scan and sign images, pin digests.</li><li><b>Visibility:</b> API audit logs and alerts on RBAC changes.</li></ol>",
+  "followups": [
+   "What is the restricted Pod Security profile?"
+  ],
+  "mistakes": [
+   "Relying only on network policies"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-09",
+  "q": "What is a CRD, and what is the Operator pattern?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "A CRD adds a new object type to the Kubernetes API. An operator is a custom controller that watches those objects and reconciles real resources to match, such as creating a database cluster from a spec.",
+  "long": "<p>A <b>Custom Resource Definition</b> lets you define a new kind, such as <code>PostgresCluster</code>, and store instances of it in the API server like any built-in object.</p><p>An <b>operator</b> is a controller for that kind. It runs the same reconcile loop as built-in controllers: read the spec, compare with reality, act, repeat. Operators encode operational knowledge, such as failover or backups, so the spec stays short.</p><p>Trade-off: operators add another system to run and upgrade, and a buggy one can damage the resources it manages.</p>",
+  "followups": [
+   "How is a CRD different from a ConfigMap?"
+  ],
+  "mistakes": [
+   "Saying a CRD runs code by itself"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-10",
+  "q": "How do you troubleshoot a pod stuck in CrashLoopBackOff?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "The container starts and exits repeatedly, and the kubelet backs off between restarts. Read the previous container's logs, the exit code, and the events, then fix the cause.",
+  "long": "<ol><li><code>kubectl logs pod --previous</code> shows the last run's output. A plain <code>logs</code> may show an empty new container.</li><li><code>kubectl describe pod</code>: check <code>Last State</code> for the exit code and reason, such as OOMKilled (137) or Error (1).</li><li>Check the events for failing probes, missing ConfigMap or Secret keys, and image pull errors.</li><li>Check the container's command and args, the env vars, and the mounted config.</li><li>If the app dies too fast to inspect, run the same image with a shell (a debug copy of the pod or <code>kubectl debug</code>) and run the start command by hand.</li></ol><p>CrashLoopBackOff is a symptom. The back-off is capped, about five minutes, so the restarts continue but slow down.</p>",
+  "followups": [
+   "Why is --previous needed?"
+  ],
+  "mistakes": [
+   "Restarting the pod hoping it clears"
+  ],
+  "sources": [
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "kubernetes-11",
+  "q": "A node has gone NotReady. What do you do?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 4,
+  "short": "Check whether the node is reachable and whether the kubelet is running. Cordon it if it is unhealthy, let pods move, and fix or replace the node.",
+  "long": "<p>NotReady means the node controller has not heard a heartbeat from the kubelet for about 40 seconds by default.</p><ol><li><code>kubectl describe node</code>: read the conditions (MemoryPressure, DiskPressure, PIDPressure, Ready) and the events.</li><li>On the node: check the kubelet service and logs, disk space, and the container runtime.</li><li>Check networking from the node to the API server, and any cloud instance health.</li><li>If the node cannot be saved, cordon and drain it if reachable, or delete it from the cluster and replace it.</li></ol><p>Pods on a NotReady node are evicted after about five minutes by default, so a short outage moves workloads, and a StatefulSet pod waits for confirmation before it is recreated.</p>",
+  "followups": [
+   "Why does a StatefulSet pod not move straight away?"
+  ],
+  "mistakes": [
+   "Force-deleting pods before you know the node is dead"
+  ],
+  "sources": [
+   {
+    "label": "akhileshmishra.substack.com",
+    "url": "https://akhileshmishra.substack.com/p/these-advanced-kubernetes-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to",
+    "url": "https://dev.to/immanuel_vibe/55-advanced-kubernetes-interview-questions-172p",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ }
+]

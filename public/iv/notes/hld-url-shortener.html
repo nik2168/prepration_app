@@ -1,0 +1,268 @@
+<p class="key">Interviewers check four things: that you can size the system with real arithmetic, that you can generate short codes that never collide, that you treat redirects as a read-heavy path that must be fast, and that you can keep click analytics from slowing the redirect down. Expect it as a 45-minute round, with the key generator and the 301 versus 302 choice as the usual follow-ups.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A URL shortener is like a parcel slip at a courier desk. You hand over a long address and get back a short tracking code. When someone shows the short code, the desk looks up the long address and sends them there. The hard part is not the lookup. It is making sure two people never get the same code, and that the desk can serve millions of look-ups a day without a queue.</div>
+<div class="def"><b>Definition</b> A URL shortener maps a short key (for example <code>aB3xK9</code>) to a long URL. Creating a link writes one mapping. Opening a link reads that mapping and answers with an HTTP redirect to the long URL.</div>
+<ul>
+<li><b>Read-heavy:</b> a link is created once and clicked many times, so reads outnumber writes by about 100 to 1 or more.</li>
+<li><b>Short keys must be unique:</b> two long URLs must never share a key, and one long URL can have several keys (one per user or campaign).</li>
+<li><b>Redirects must be fast:</b> the redirect path has a tight latency budget, so it uses a cache and never waits on analytics.</li>
+<li><b>Analytics are separate:</b> count clicks through an event stream, not an extra database write in the redirect path.</li>
+<li><b>Links can expire:</b> store an expiry time and clean up old rows in the background.</li>
+</ul>
+
+<h2>Requirements</h2>
+<h3>Functional</h3>
+<ul>
+<li>Create a short link from a long URL, optionally with a custom alias (for example <code>/brand-sale</code>) and an expiry date.</li>
+<li>Redirect a short link to its long URL.</li>
+<li>Show click counts per link, by day, country and device (basic analytics).</li>
+<li>Let the owner list and delete their links.</li>
+</ul>
+<h3>Non-functional</h3>
+<ul>
+<li><b>Availability:</b> redirects must work even when writes or analytics are degraded. Target about 99.99 percent for redirects.</li>
+<li><b>Latency:</b> redirects in well under 100 ms at the 99th percentile, from the cache.</li>
+<li><b>Durability:</b> a link that was created must not disappear. Losing analytics for a few minutes is acceptable.</li>
+<li><b>Uniqueness:</b> no two links share a key, even when many servers create links at the same time.</li>
+</ul>
+<h3>Out of scope (say this out loud)</h3>
+<ul>
+<li>Payments, billing and user sign-up flows.</li>
+<li>Full malware scanning of destination pages (mention it as a follow-up).</li>
+</ul>
+
+<h2>Estimates</h2>
+<p>Assume 100 million new links a month, and a read to write ratio of 100 to 1. These are illustrative numbers you can change. Say the assumptions first, then the arithmetic.</p>
+<p class="eq"><span>100 M links ÷ (30 × 86,400 s)</span> ≈ <b>39 writes per second</b> on average</p>
+<p class="eq"><span>39 writes/s × 100</span> ≈ <b>3,900 redirects per second</b> on average</p>
+<p class="eq"><span>3,900 × 3 (peak factor)</span> ≈ <b>about 12,000 redirects per second</b> at peak</p>
+<p class="eq"><span>100 M × 12 months × 5 years</span> = <b>6 billion rows</b></p>
+<p class="eq"><span>6 B rows × 500 bytes</span> ≈ <b>3 TB</b> before indexes and replicas</p>
+<p class="eq"><span>Daily new links 3.3 M × 20% hot set × 500 bytes</span> ≈ <b>330 MB</b> of cache</p>
+<p><b>Key length.</b> With base62 (digits, lower-case and upper-case letters, 62 symbols), a 7-character key gives 62<sup>7</sup> ≈ <b>3.5 trillion</b> keys. Six characters give about 57 billion. Seven is enough for a 5-year plan with room to spare.</p>
+<div class="ex"><b>Example</b> Say "about 40 writes a second and about 4,000 reads a second on average, so a single database could handle the writes, but the reads need a cache and replicas." That one sentence shows the reader that the design follows the numbers.</div>
+
+<h2>API</h2>
+<pre><code class="sh">POST /api/v1/links
+{"long_url": "https://example.com/sale?id=42",
+ "alias": "brand-sale",        // optional
+ "expires_at": "2027-01-31"}   // optional
+-&gt; 201 {"short_url": "https://sho.rt/brand-sale", "code": "brand-sale"}
+-&gt; 409 if the alias is taken
+
+GET /{code}
+-&gt; 302 Found, Location: https://example.com/sale?id=42
+-&gt; 404 unknown code, 410 Gone if expired
+
+GET /api/v1/links/{code}/stats?from=2027-01-01&amp;to=2027-01-07
+-&gt; {"clicks": 18342, "by_day": [...], "by_country": {...}}</code></pre>
+<p>The redirect is a plain <code>GET</code> so any browser, QR code and chat app can follow it. The create call is a <code>POST</code>. Add an <code>Idempotency-Key</code> header to the create call so a retried request does not make a second link.</p>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Table</th><th>Key columns</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>links</td><td>code (PK), long_url, owner_id, created_at, expires_at</td><td>One row per short code; code is the primary key</td></tr>
+<tr><td>clicks</td><td>code, ts, country, device</td><td>Append-only; written in batches, not per click</td></tr>
+<tr><td>daily_stats</td><td>code, day, clicks</td><td>Rolled up from the click events</td></tr>
+</tbody>
+</table>
+<pre><code class="sql">CREATE TABLE links (
+  code        VARCHAR(16) PRIMARY KEY,
+  long_url    TEXT        NOT NULL,
+  owner_id    BIGINT      NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at  TIMESTAMPTZ
+);
+CREATE INDEX links_owner_idx ON links (owner_id, created_at);
+CREATE INDEX links_expiry_idx ON links (expires_at) WHERE expires_at IS NOT NULL;</code></pre>
+<p>The primary key on <code>code</code> is the uniqueness guarantee. A custom alias that is already taken fails with a unique-key violation, which the API turns into a 409. Keep long URLs in the same table; they are small and read together with the code.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, App, QR scan
+tier Edge: CDN, Load balancer
+tier Services: Redirect service, Link API, Stats API
+tier Async: Click queue, Batch aggregator
+tier Data: Redis cache, Links DB, Analytics store
+Browser -> CDN: GET /code
+CDN -> Load balancer
+Load balancer -> Redirect service
+Link API -> Links DB: insert
+Redirect service -> Redis cache: lookup
+Redirect service -> Links DB: on miss
+Redirect service --> Click queue: click event
+Click queue --> Batch aggregator
+Batch aggregator -> Analytics store: roll up
+Stats API -> Analytics store: read
+Redis cache = hot codes, 1 day TTL
+@hi Redirect service
+</pre><figcaption>Figure. The redirect path touches only the cache and, rarely, the database. Clicks leave through a queue, so analytics never slow a redirect.</figcaption></figure>
+<p>The redirect service and the link API are separate processes. They scale on different numbers: redirects on traffic, the link API on writes. Both are stateless, so you can add servers behind the load balancer without any coordination.</p>
+
+<h2>Deep dives</h2>
+
+<h3>1. Generating a unique short code</h3>
+<p>There are three common ways. Know all three and say which one you pick, and why.</p>
+<ol class="steps">
+<li><b>Random base62 plus a retry.</b> Pick 7 random characters and try to insert. If the primary key already exists, try again. Simple and hard to guess, but every insert can collide, and the collision rate rises as the table fills.</li>
+<li><b>Counter, then encode.</b> Take a unique number and write it in base62. The number comes from a sequence (a database sequence or Redis <code>INCRBY</code>). It never collides, but the codes are guessable in order, so hide them with a shuffle or a mixing step if that matters.</li>
+<li><b>Key range service.</b> A small service hands each app server a block of, say, 1,000 numbers at a time. The server encodes numbers locally with no network call per link. This is the usual choice at scale: unique, fast, and only one remote call per 1,000 links.</li>
+</ol>
+<pre><code class="py">ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+def base62_encode(n: int) -&gt; str:
+    if n == 0:
+        return ALPHABET[0]
+    out = []
+    while n:
+        n, rem = divmod(n, 62)
+        out.append(ALPHABET[rem])
+    return "".join(reversed(out))
+
+def base62_decode(s: str) -&gt; int:
+    n = 0
+    for ch in s:
+        n = n * 62 + ALPHABET.index(ch)
+    return n
+
+print(base62_encode(125))                  # 21
+print(base62_encode(1_000_000_000))        # 15FTGg
+print(base62_decode("15FTGg"))             # 1000000000</code></pre>
+<p>The encoder is pure arithmetic, so it is fast and needs no lock. Each app server asks the range service for a block, then uses <code>next_id += 1</code> from that block until it runs out.</p>
+
+<h3>2. The redirect path: cache first</h3>
+<p>Almost every request is a read of a code that was created long ago. Put the codes in Redis (or Memcached) with a time to live. Use an eviction policy that drops the least recently used keys when memory is full. Redis calls this <code>allkeys-lru</code>, and it fits this workload well.</p>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Redirect, Redis, Links DB
+@num
+Client -> Redirect: GET /aB3xK9
+Redirect -> Redis: GET link:aB3xK9
+Redis --> Redirect: long URL (hit)
+Redirect --> Client: 302 Location
+== cache miss ==
+Client -> Redirect: GET /zz91Qp
+Redirect -> Redis: GET link:zz91Qp
+Redis --> Redirect: nil
+Redirect -> Links DB: SELECT long_url
+Links DB --> Redirect: long URL
+Redirect -> Redis: SET with TTL
+Redirect --> Client: 302 Location
+</pre><figcaption>Figure. A hit never touches the database. A miss fills the cache once, so the next click is a hit.</figcaption></figure>
+<p><b>301 or 302?</b> A <b>301 Moved Permanently</b> lets browsers cache the redirect, so repeat clicks never reach your server, which saves load but also hides those clicks from your analytics. A <b>302 Found</b> is temporary, so every click comes back to you. Most shorteners that sell analytics use 302. The HTTP rules are in RFC 9110.</p>
+
+<h3>3. Click analytics without slowing the redirect</h3>
+<p>Do not write a row to the database inside the redirect. Put a small event on a queue, reply to the user, and let a consumer batch the events.</p>
+<ul>
+<li>The redirect service sends a fire-and-forget event (code, time, country from the IP, device from the user agent). It does not wait for the acknowledgement.</li>
+<li>A consumer reads many events at a time and writes one summary row per code per minute, or one batch insert.</li>
+<li>If the queue is down, drop or sample events and say so. Analytics are allowed to be a few minutes late or slightly low; the redirect is not.</li>
+</ul>
+<figure class="dg" data-type="flow"><pre>
+Redirect service --> Event queue: click event
+Event queue --> Batch consumer: many events
+Batch consumer -> Analytics store: 1 row per code per minute
+Stats API -> Analytics store: read daily totals
+@hi Event queue
+</pre><figcaption>Figure. The redirect only publishes an event. Counting happens later, off the request path.</figcaption></figure>
+
+<h3>Going deeper: a range allocator with Redis</h3>
+<p>The range service can be very small. Redis <code>INCRBY</code> adds a block size to a counter and returns the new value in one atomic step, so two servers can never receive the same block.</p>
+<pre><code class="py">import redis
+
+r = redis.Redis()
+BLOCK = 1000
+
+class CodeRange:
+    def __init__(self):
+        self.next_id = 0
+        self.end = 0
+
+    def next_code_number(self) -&gt; int:
+        if self.next_id == self.end:
+            # one round trip per 1,000 links
+            end = r.incrby("code:counter", BLOCK)
+            self.end = end
+            self.next_id = end - BLOCK
+        n = self.next_id
+        self.next_id += 1
+        return n</code></pre>
+<p>Each server keeps its own block in memory. The only shared work is one <code>INCRBY</code> every 1,000 creates. If a server restarts, the numbers it did not use are lost, which is acceptable because the code space is so large. Never reuse a block number; the only rule is that the counter only goes up.</p>
+<p>Two details interviewers like. First, start the counter at a random offset or shuffle the output, so codes do not look sequential to a casual visitor. Second, keep the allocator behind a small interface, so you can swap Redis for a database sequence later without touching the create API.</p>
+<div class="ex"><b>Example</b> Server A takes numbers 0 to 999, server B takes 1000 to 1999. A creates link number 0 and encodes it as <code>0</code>; B creates number 1000 and encodes it as <code>g8</code>. Neither needs to talk to the other for the next 999 creates.</div>
+
+<h3>Going deeper: the cache stampede</h3>
+<p>A stampede happens when a popular code expires and thousands of requests miss at once. Each one hits the database. Three fixes work together:</p>
+<ul>
+<li><b>Single flight:</b> the first miss takes a short lock on the key, reads the database and fills the cache. Other requests wait a few milliseconds and read the fresh value.</li>
+<li><b>Jittered TTL:</b> add a random few percent to each TTL, so popular keys do not all expire at the same second.</li>
+<li><b>Refresh early:</b> when a hot key is near expiry, refresh it in the background while the old value still serves reads.</li>
+</ul>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Reads:</b> the cache absorbs most redirects. Add read replicas for the rare misses, and put a CDN in front of hot codes if you can cache a 302 safely (you usually cannot, because the target can change, so measure first).</li>
+<li><b>Writes:</b> at about 40 writes a second, one primary database is enough. Plan for sharding by <code>code</code> only if writes grow a hundredfold.</li>
+<li><b>Cache down:</b> redirects fall through to the database. Protect it with a connection limit and a short timeout, and avoid a stampede by letting one request fill a missing key while others wait for it.</li>
+<li><b>Database down:</b> cached codes keep working; new links fail with a 503 and a retry hint. Do not guess a key when the database is unreachable.</li>
+<li><b>Expired links:</b> check <code>expires_at</code> on read and return 410 Gone. A nightly job deletes rows that expired long ago.</li>
+<li><b>Monitoring:</b> redirect latency at p50 and p99, cache hit ratio (a drop means a memory or key-pattern problem), 404 and 410 rates, queue lag, and the number of key collisions on insert.</li>
+</ul>
+<div class="mine"><b>From my projects: PGRS</b> The grievance dashboard had the same read-heavy shape: a few queries served many users. It cut response time from 90 seconds to 4 seconds through database indexes and API, LLM-response and frontend caching. The lesson carries over: cache the hot read path first and keep it off the slow work. Say it in an interview as "I cached the read path and measured the hit ratio before I tuned anything else." <a data-proj="pgrs">Read the project</a></div>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Choose when</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Random code plus retry</td><td>Small scale, simplest build</td><td>Collisions rise as the table fills</td></tr>
+<tr><td>Counter plus base62</td><td>One database, sequential codes are fine</td><td>Guessable order; one sequence is a bottleneck</td></tr>
+<tr><td>Key range service</td><td>Many app servers, high create rate</td><td>One more service to run and monitor</td></tr>
+<tr><td>301 redirect</td><td>Pure speed, no analytics</td><td>Browsers cache it; clicks disappear from your logs</td></tr>
+<tr><td>302 redirect</td><td>You need click counts</td><td>Every click hits your servers</td></tr>
+</tbody>
+</table>
+<p>Pick the range service for the code generator and the 302 for redirects, unless the brief says otherwise. For a small first version, a sequence plus base62 is enough and easy to explain. Name the switch point: when one sequence becomes the bottleneck, move to ranges.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>Two users shorten the same long URL at the same time.</b> Two codes is fine and often wanted (separate analytics). If the brief says one code per URL, add a unique index on a hash of the URL, and handle the conflict by returning the existing code.</li>
+<li><b>How do you stop phishing and spam links?</b> Check the destination against a safe-browsing list when the link is created and again on a schedule; rate-limit creates per account; let users report links.</li>
+<li><b>How would you add custom domains?</b> Store the domain with the code as the key, and route by the host header.</li>
+<li><b>How do you delete a link safely?</b> Mark it deleted, return 410 at once, purge the cache entry, then remove the row later.</li>
+<li><b>How do you keep the cache correct when the owner edits the target?</b> Either do not allow edits (create a new code), or invalidate the cache key on update and accept a few seconds of stale reads.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Reads outnumber writes about 100 to 1: design the redirect path first.</li>
+<li>Seven base62 characters give about 3.5 trillion codes.</li>
+<li>Generate codes from key ranges, or use a sequence, so inserts do not collide.</li>
+<li>The primary key on the code is the uniqueness guarantee; alias conflicts return 409.</li>
+<li>Serve redirects from Redis with LRU eviction; fill the cache on a miss.</li>
+<li>Use 302 when you need click counts; 301 hides clicks from you.</li>
+<li>Send click events to a queue and batch them; never write analytics in the redirect.</li>
+<li>Expired links return 410; purge them in the background.</li>
+<li>Scale stateless services horizontally; shard the database only when writes outgrow one primary.</li>
+</ul></div>
+<details class="quiz"><summary>How many characters does a base62 short code need for about 3.5 trillion links?</summary><p>Seven. 62 to the power of 7 is about 3.5 trillion, while 62 to the power of 6 is about 57 billion.</p></details>
+<details class="quiz"><summary>Why is a counter plus base62 encoding collision-free?</summary><p>Each number is unique, and base62 is a one-to-one encoding, so two different numbers give two different codes.</p></details>
+<details class="quiz"><summary>What is the trade-off between random codes and a counter?</summary><p>Random codes are hard to guess but can collide, so inserts need a retry. Counter codes never collide but are sequential and guessable.</p></details>
+<details class="quiz"><summary>Why does a key range service help at scale?</summary><p>Each app server takes a block of numbers, such as 1,000, and encodes them locally. That avoids a network call to a shared counter for every link.</p></details>
+<details class="quiz"><summary>What does the redirect return, and why?</summary><p>A 302 Found with a Location header, so each click returns to the server and can be counted.</p></details>
+<details class="quiz"><summary>What is the problem with a 301 redirect for analytics?</summary><p>Browsers cache a 301, so repeat clicks never reach your server and are not counted.</p></details>
+<details class="quiz"><summary>How should click events reach the analytics store?</summary><p>The redirect publishes an event to a queue and does not wait. A consumer batches events and writes summary rows.</p></details>
+<details class="quiz"><summary>What happens on a cache miss?</summary><p>The service reads the database, writes the value back to Redis with a TTL, and returns the redirect. The next click is a cache hit.</p></details>
+<details class="quiz"><summary>How do you handle a custom alias that someone already took?</summary><p>The primary key or a unique index rejects the insert, and the API returns 409 Conflict.</p></details>
+<details class="quiz"><summary>What should the redirect do when the cache is down?</summary><p>Fall back to the database with a short timeout and a connection limit, so the database is protected from a stampede. Redirects keep working, just slower.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110: HTTP Semantics (301, 302, 404, 410, 409 status codes)</a>, IETF</li>
+<li><a href="https://redis.io/docs/latest/develop/reference/eviction/">Key eviction</a>, Redis documentation</li>
+<li><a href="https://redis.io/docs/latest/commands/incrby/">INCRBY</a>, Redis command reference</li>
+<li><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">Constraints: unique and primary keys</a>, PostgreSQL documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/functions-sequence.html">Sequence manipulation functions</a>, PostgreSQL documentation</li>
+<li><a href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a>, Apache Software Foundation</li>
+<li><a href="https://blog.twitter.com/engineering/en_us/a/2010/announcing-snowflake">Announcing Snowflake</a>, Twitter Engineering (unique ID generation, for the alternative to sequences)</li>
+</ul>

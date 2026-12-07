@@ -1,0 +1,194 @@
+<p class="key">Interviewers check that you can get from a vague product to a defensible order of magnitude in a few minutes: state your assumptions, do the arithmetic in plain steps, round sensibly, and say which number drives the design. They do not check the decimal places.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Imagine you are asked how many cups of chai a station stall sells in a day. You do not count. You say: about 2,000 people pass in an hour, maybe one in ten buys chai, so 200 an hour, and the stall works 12 hours, so about 2,400 cups. That rough chain is a back-of-envelope estimate. It is good enough to decide whether you need one stall or ten.</div>
+<div class="def"><b>Definition</b> A back-of-envelope estimate is a quick calculation from stated assumptions, done in rounded numbers, to size load (requests per second), storage (bytes) and bandwidth (bits per second) for a system before you design it.</div>
+<ul>
+<li><b>The chain:</b> users, then actions per user per day, then requests per day, then requests per second, then peak requests per second.</li>
+<li><b>One day is about 86,400 seconds</b> (roughly 10 to the power 5). Divide daily volume by it to get average per-second load.</li>
+<li><b>Size for the peak,</b> not the average. A common rule of thumb is a peak of 2 to 3 times the average.</li>
+<li><b>Storage</b> is items times size per item times retention, times the number of copies.</li>
+<li><b>Say the assumptions out loud</b> and round to one significant figure when the input is itself a guess.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Powers of ten</h3><p>Most estimates need only the order of magnitude. Keep a few anchors in your head: 1 thousand is 10 to the power 3, 1 million is 10 to the power 6, 1 billion is 10 to the power 9. Powers of two are close enough for storage: 2 to the power 10 is about 1 thousand, 2 to the power 20 about 1 million, 2 to the power 30 about 1 billion.</p></div>
+<div><h3>Per day to per second</h3><p>Divide by 86,400. Ten million actions a day is about 116 a second on average. Do not divide by 1,000 or by 24 separately and forget the rest. Keeping the 86,400 in one place avoids the most common slip.</p></div>
+<div><h3>Peak, not average</h3><p>Traffic is not flat. Lunch hour, the end of a sale and an IPL match all bunch requests. Systems fail at the peak, so the design is sized for it. A peak factor of 2 to 3 is a starting point; say that it is an assumption.</p></div>
+<div><h3>Storage and retention</h3><p>Items per day times size times days kept, then times replicas. A 1 KB record written 5 million times a day is 5 GB a day, about 9 TB over five years, and about 27 TB with three copies. Retention is often the number the interviewer forgets to ask about, so ask it.</p></div>
+<div><h3>Bandwidth</h3><p>Requests per second times response size gives bytes per second. Multiply by 8 to get bits per second, which is how network links are sold. A 2 KB response at 3,500 requests a second is about 7 MB a second, or 56 Mbps.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Users = daily active, assumed
+Users -> Actions: per user per day
+Actions -> Average QPS: divide by 86,400
+Average QPS -> Peak QPS: times 2 to 3
+Peak QPS -> Servers: per-server capacity
+Actions -> Storage: items x size x days
+Peak QPS -> Bandwidth: x response size
+@hi Peak QPS
+</pre><figcaption>Figure. The chain of an estimate. The peak per-second number is what sizes servers, and storage and bandwidth come off the same daily volume.</figcaption></figure>
+<figure class="ch" data-type="line" data-x="Daily active users (millions)" data-y="Average QPS"><pre>
+x: 1, 10, 100
+Average QPS: 58, 579, 5787
+</pre><figcaption>Figure. Five actions per user per day, so average QPS grows in step with users (illustrative numbers). A hundred times the users means a hundred times the load, which is why the scale question comes first.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Work through the same seven steps every time, so the arithmetic is easy to follow and easy to check.</p>
+<ol class="steps">
+<li><b>State the users.</b> Ask for daily active users or total users with an active fraction. If the interviewer gives none, assume a round figure such as 10 million and say so.</li>
+<li><b>Estimate actions per user per day.</b> A few for a simple app, 20 to 50 for a feed, and more for a sensor or a log. Write reads and writes separately, because they are sized differently.</li>
+<li><b>Convert to requests per second.</b> Multiply users by actions, then divide by 86,400. Round to a whole number.</li>
+<li><b>Apply the peak factor.</b> Multiply the average by 2 to 3, and state the factor.</li>
+<li><b>Size storage.</b> Take the bytes written per day, multiply by the retention in days, then by the number of replicas. Add 20 to 50 percent for indexes and overhead if the interviewer cares.</li>
+<li><b>Size bandwidth.</b> Peak requests per second times the response size, then in bits per second.</li>
+<li><b>Say the consequence.</b> "At 3,500 reads a second, one database replica will struggle, so I add a cache." The number is only useful if it changes the design.</li>
+</ol>
+<div class="ex"><b>Worked example</b> A grievance portal has 100,000 monthly users. Assume (say so out loud) that each user views the dashboard about 10 times a month. That is one million dashboard views a month. Divided by a 2,592,000-second month, that is about 0.4 requests a second on average. Even with a peak factor of 3, the request rate is small, so the risk is the cost of each query, not the number of requests. That is a useful finding: the estimate told you where to look.</div>
+
+<h2>Hands-on</h2>
+<p>Keep the calculation in code during practice, so that you can change one assumption and see the result. This script sizes an order API for a food-delivery app. It prints the same numbers you would say in the interview.</p>
+<pre><code class="py">SECONDS_PER_DAY = 86_400
+
+orders_per_day = 5_000_000
+reads_per_order = 20          # status checks, menu lookups
+order_bytes = 1_000           # about 1 KB per order row
+response_bytes = 2_000        # about 2 KB per read response
+peak_factor = 3               # peak hour vs average
+retention_years = 5
+replicas = 3
+
+write_qps = orders_per_day / SECONDS_PER_DAY
+read_qps = orders_per_day * reads_per_order / SECONDS_PER_DAY
+print(f"writes: avg {write_qps:,.0f}/s, peak {write_qps * peak_factor:,.0f}/s")
+print(f"reads:  avg {read_qps:,.0f}/s, peak {read_qps * peak_factor:,.0f}/s")
+
+day_bytes = orders_per_day * order_bytes
+total_tb = day_bytes * 365 * retention_years / 1e12
+print(f"storage per day: {day_bytes / 1e9:.1f} GB")
+print(f"storage over {retention_years} years: {total_tb:.1f} TB, "
+      f"x{replicas} replicas = {total_tb * replicas:.1f} TB")
+
+peak_mbps = read_qps * peak_factor * response_bytes * 8 / 1e6
+print(f"peak read bandwidth: {peak_mbps:,.0f} Mbps")</code></pre>
+<pre><code class="py">writes: avg 58/s, peak 174/s
+reads:  avg 1,157/s, peak 3,472/s
+storage per day: 5.0 GB
+storage over 5 years: 9.1 TB, x3 replicas = 27.4 TB
+peak read bandwidth: 56 Mbps</code></pre>
+<p>Save the script as <code>estimate_orders.py</code>, run it from the terminal, then change one number, such as the peak factor, and run it again:</p>
+<pre><code class="sh">python3 -I estimate_orders.py</code></pre>
+<p>The output tells you that 3,500 reads a second is the number that matters. Storage is large over years but modest per second, and bandwidth is under 100 Mbps. In the interview, that sentence is the answer: the reads need a cache and replicas, and the storage needs a plan for cold data.</p>
+
+<p>Once the main script is clear, a second snippet helps you build a feel for scale. It converts round daily volumes into per-second rates, so you can say "about 1,200 a second" without pausing.</p>
+<pre><code class="py">for label, per_day in [("1 M/day", 1e6), ("100 M/day", 1e8), ("1 B/day", 1e9)]:
+    print(label, "-&gt;", round(per_day / 86_400), "per second")</code></pre>
+<pre><code class="py">1 M/day -&gt; 12 per second
+100 M/day -&gt; 1157 per second
+1 B/day -&gt; 11574 per second</code></pre>
+<p>Notice that a billion a day is still only about 11,500 a second on average. The per-second rate is what the servers see, and it is often far lower than the daily number suggests. Peak and fan-out, not the daily total, decide the design.</p>
+
+<h2>In a real system</h2>
+<p>Estimates are not only for interviews. Teams use them to plan capacity, budget cloud spend and decide when to add a shard. They are also the baseline for the first load test: if production shows ten times the estimated peak, the assumptions are wrong somewhere, and that is worth finding out.</p>
+<p><b>How it scales.</b> The estimate sets the first capacity: how many servers, how big the database, how many cache nodes. Recheck it when a number changes by a factor of about three, because that is when a design choice changes.</p>
+<p><b>How it fails.</b> Size for the peak with headroom. A common rule is to run at no more than about 60 to 70 percent of capacity at peak, so that losing one server does not overload the rest. Estimates that ignore failure headroom look optimistic.</p>
+<p><b>How you monitor it.</b> Compare measured requests per second, storage growth and bandwidth with the estimate each month. A gap of more than a factor of two is a signal to revisit the assumptions.</p>
+<table>
+<thead><tr><th>Number to know</th><th>Value (about)</th></tr></thead>
+<tbody>
+<tr><td>Seconds in a day</td><td>86,400</td></tr>
+<tr><td>Seconds in a month</td><td>2.6 million</td></tr>
+<tr><td>Seconds in a year</td><td>31.5 million</td></tr>
+<tr><td>Main memory read</td><td>100 ns</td></tr>
+<tr><td>Round trip in one datacenter</td><td>0.5 ms</td></tr>
+<tr><td>Round trip across continents</td><td>150 ms</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>2<sup>10</sup></span> ≈ <b>1 thousand</b> &nbsp; <span>2<sup>20</sup></span> ≈ <b>1 million</b> &nbsp; <span>2<sup>30</sup></span> ≈ <b>1 billion</b></p>
+<span class="fx">Average QPS = requests per day ÷ 86,400. Size for peak, which is often 2 to 3 times the average.</span>
+
+<h2>Design it</h2>
+<p>The estimate is a worksheet, and a good one has the same shape each time. Writing the worksheet as a tree makes it easy to fill in on a whiteboard, and it shows the interviewer which assumption each number depends on.</p>
+<figure class="dg" data-type="tree"><pre>
+Estimate
+  Assumptions
+    Users and active fraction
+    Actions per user per day (reads, writes)
+    Peak factor
+  Load
+    Average QPS = per day / 86,400
+    Peak QPS = average x peak factor
+  Storage
+    Per day = items x size
+    Total = per day x days x replicas
+  Bandwidth
+    Peak bytes per second = peak QPS x response size
+    Bits per second = bytes x 8
+  Consequence
+    Servers, cache, shards, or none
+</pre><figcaption>Figure. The worksheet. Read it top to bottom; each number traces back to an assumption you stated.</figcaption></figure>
+
+<h3>Going deeper: sanity checks</h3>
+<p>Before you say a final number, test it from a second direction. Most bad estimates fail one of these checks, and catching one yourself is worth more than a precise figure.</p>
+<table>
+<thead><tr><th>Check</th><th>Ask yourself</th></tr></thead>
+<tbody>
+<tr><td>Two routes</td><td>Does storage per second, derived from write QPS times item size, agree with the storage total divided by the seconds in the retention period?</td></tr>
+<tr><td>Known product</td><td>Is the answer in the same range as a product you know? A college app with 10,000 writes a second is suspicious.</td></tr>
+<tr><td>Units</td><td>Did you divide once by 86,400, and did you multiply by 8 for bits?</td></tr>
+<tr><td>Ratio</td><td>Are reads and writes in a sensible ratio for this product? Feeds and catalogues are read-heavy; logs and sensors are write-heavy.</td></tr>
+</tbody>
+</table>
+<p>If a check fails, say so and fix the input rather than the output. "My first answer was off by a factor of 10 because I used per hour, so here is the corrected figure" reads as strong reasoning, not weakness.</p>
+<p>A useful habit is to write the answer in one line the interviewer can hold: "About 600 writes a second on average, about 1,800 at peak, which one primary can take, with replicas for reads." That line is what people remember.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Choice</th><th>Use it when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Round to one significant figure</td><td>Inputs are guesses</td><td>Looks rough, but honest</td></tr>
+<tr><td>Exact arithmetic</td><td>A number sets a hard limit, such as a licence cap</td><td>Looks precise on shaky inputs</td></tr>
+<tr><td>Size for average</td><td>Almost never for serving traffic</td><td>Fails at the first spike</td></tr>
+<tr><td>Size for peak plus headroom</td><td>User-facing traffic</td><td>Pays for idle capacity</td></tr>
+</tbody>
+</table>
+<p>Pick by what the number decides. For a server count, round up and size for peak with headroom. For a conversation about direction, one significant figure is enough. A precise answer on an unstated assumption is worse than a rough answer whose assumption you named.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: dividing by the wrong number.</b> Using 1,000 instead of 86,400 is off by a factor of about 86. Fix: write 86,400 in the worksheet and check the unit (per day, per second, per month) beside each figure.</div>
+<div class="trap"><b>Pitfall: forgetting replicas.</b> A 27 TB total becomes 9 TB if you forget the three copies. Fix: list replicas as a line item in storage.</div>
+<div class="trap"><b>Pitfall: units in bytes and bits.</b> A 7 MB a second link needs 56 Mbps, not 7. Fix: say bytes or bits every time.</div>
+<div class="trap"><b>Pitfall: false precision.</b> Writing 578.7 a second implies you know the input. Fix: round at the end and say "about".</div>
+<div class="trap"><b>Pitfall: counting page views instead of requests.</b> One page view often makes 5 to 20 backend calls for images, user data and recommendations. Fix: name the unit you are counting (page, API call, message) and multiply by the calls each unit makes.</div>
+<div class="trap"><b>Pitfall: forgetting fan-out.</b> One post seen by 1,000 followers can be 1,000 writes to timelines or 1,000 notifications. Fix: multiply the write rate by the fan-out factor, and check whether that factor is a constant or depends on who posts.</div>
+<div class="mine"><b>From my projects: PGRS</b> The scale I can state from the source is a dataset of 14 million records or more, 100,000 or more monthly users and 2,000 or more government officers. I do not have the request rate, so in an interview I say so and show the arithmetic with a labelled assumption. The result I can state is that dashboard API response time fell from 90 seconds to 4 seconds through indexing and caching, which is a query-cost finding more than a request-rate one. <a data-proj="pgrs">Read the project</a></div>
+<div class="ex"><b>Prepare</b> What was the real peak request rate on the dashboards, and which queries did the indexes serve? Have the before and after timings and the query plans ready.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Work the chain in order: users, actions, requests per day, requests per second, peak.</li>
+<li>One day is about 86,400 seconds; divide by it once and keep the unit beside each number.</li>
+<li>Size for the peak, using a peak factor of about 2 to 3 that you say out loud.</li>
+<li>Storage is items times size times retention times replicas.</li>
+<li>Bandwidth is peak requests per second times response size, then times 8 for bits.</li>
+<li>Round at the end, and say "about" when inputs are guesses.</li>
+<li>An estimate is useful when a number changes the design, so finish with the consequence.</li>
+</ul></div>
+<details class="quiz"><summary>How many seconds are in a day, and why does it matter?</summary><p>About 86,400. It converts daily volume into per-second load, which is the figure that sizes servers.</p></details>
+<details class="quiz"><summary>Ten million actions a day is how many requests a second on average?</summary><p>About 116 a second (10,000,000 divided by 86,400, rounded). Multiply by a peak factor of 2 to 3 for the busy hour.</p></details>
+<details class="quiz"><summary>Why size for the peak rather than the average?</summary><p>Systems fail under load, and traffic bunches at busy hours. Sizing for the average leaves the service overloaded for part of every day.</p></details>
+<details class="quiz"><summary>How do you estimate storage for five years of records?</summary><p>Multiply records per day by size per record, by 365 times 5 days, then by the number of replicas. Ask about retention if the interviewer has not said.</p></details>
+<details class="quiz"><summary>How do you go from bytes per second to bits per second?</summary><p>Multiply by 8. Network links are rated in bits, so a 7 MB a second stream needs about 56 Mbps.</p></details>
+<details class="quiz"><summary>What peak factor should you use, and how do you handle it?</summary><p>A common starting point is 2 to 3 times the average. State it as an assumption and change it if the product has a known spike, such as a sale.</p></details>
+<details class="quiz"><summary>What is the first step of an estimate?</summary><p>Stating the assumptions, starting with daily active users and actions per user. If the interviewer has not given them, assume round numbers and say so.</p></details>
+<details class="quiz"><summary>Why do you round at the end of an estimate?</summary><p>Rounding early compounds errors and implies false precision. Keep the working unrounded, then round the final figures to one or two significant figures.</p></details>
+<details class="quiz"><summary>What is the purpose of the estimate in the interview?</summary><p>To decide which design is needed. A number matters when it changes the design, such as needing a cache, replicas or shards. Finish each estimate with that consequence.</p></details>
+<details class="quiz"><summary>How do you check an estimate once the system is live?</summary><p>Compare measured requests per second, storage growth and bandwidth with the estimate. A gap of more than about two times means an assumption is wrong.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.educative.io/blog/back-of-envelope-estimation-system-design-interview">Back-of-the-envelope estimation for system design interviews</a>, Educative</li>
+<li><a href="https://github.com/donnemartin/system-design-primer">System Design Primer</a>, Donne Martin (GitHub)</li>
+<li><a href="https://gist.github.com/jboner/2841832">Latency numbers every programmer should know</a>, widely circulated list (values vary by hardware and year)</li>
+</ul>

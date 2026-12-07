@@ -1,0 +1,239 @@
+<p class="key">Interviewers check that you can choose between a cascade (speech recognition, then an LLM, then speech synthesis) and a speech-to-speech realtime model, that you can explain the latency budget for one turn, and that you can keep a long streaming session alive. Expect a comparison question first, then a design or latency question that asks you to start speaking before the model has finished.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a relay race. In a cascade, three people pass the baton: one listens and writes notes, one thinks and writes a reply, one reads it aloud. Each waits for the previous one. A speech-to-speech model is one person who hears the question and speaks the answer directly. Realtime voice means every stage streams, so the first words come out while the rest is still being thought.</div>
+<div class="def"><b>Definition</b> A <b>realtime voice</b> system streams audio in both directions over a long-lived session (WebSocket or WebRTC) and minimises <b>time to first audio</b>. It is built either as a <b>cascade</b> of ASR (automatic speech recognition), an LLM and TTS (text to speech), or as a <b>speech-to-speech</b> model that takes audio in and gives audio out.</div>
+<ul>
+<li><b>Cascade:</b> full control over each stage, and each stage can be swapped. Latency is the sum of the stages unless you stream them.</li>
+<li><b>Speech-to-speech:</b> one model session, fewer hops and often lower latency, with less control over the wording and the stages in between.</li>
+<li><b>Frameworks:</b> Pipecat (open source, Python) and LiveKit Agents wire audio, VAD, models and tools into a pipeline you can test.</li>
+<li><b>Time to first audio:</b> the delay from the caller finishing their sentence to the first sound of the reply. It is the number that users feel.</li>
+<li><b>Streaming everywhere:</b> partial transcripts, token streams and audio chunks, so no stage waits for the whole output of the stage before it.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>The cascade</h3><p>Speech-to-text turns audio into words, an LLM writes the reply, text-to-speech says it. You can see and log each stage, pick the best ASR for Indian languages and change the LLM without touching the voice path.</p></div>
+<div><h3>Speech-to-speech</h3><p>A realtime model accepts audio and produces audio in one session. It keeps tone and pauses, and it can be faster, but you have less visibility into the text and fewer places to add a guardrail between stages.</p></div>
+<div><h3>Latency budget</h3><p>Add up the stages for one turn: endpointing, final ASR, LLM first token, TTS first audio and the network. The sum, not any single stage, is what the caller hears.</p></div>
+<div><h3>Long-lived sessions</h3><p>A call lasts minutes. The socket and the model session stay open, the conversation state lives on the server, and a dropped socket must be detected and handled, not just retried.</p></div>
+<div><h3>Pipeline frames</h3><p>Pipecat-style systems pass small typed frames (audio, text, control) through processors. Interruptions are control frames that flush the rest of the pipeline. This makes barge-in a design feature, not a patch.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Caller audio -> ASR: partial and final text
+ASR -> LLM: final turn text
+LLM -> TTS: sentences as they finish
+TTS -> Caller audio: first audio chunk
+Caller audio --> Speech model: speech-to-speech path
+Speech model --> Caller audio: audio reply
+@hi LLM
+</pre><figcaption>Figure. The cascade streams text between stages; the speech-to-speech path skips the text stages. In both cases the first audio chunk is what matters.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>One turn of a streaming cascade, from the caller's last word to the first sound of the reply.</p>
+<ol class="steps">
+<li><b>Stream the caller's audio.</b> Chunks of about 20 to 40 ms flow to the ASR as they arrive. The ASR returns partial transcripts while the caller is still talking.</li>
+<li><b>Decide the turn is over.</b> Endpointing (silence or a turn model) triggers the final transcript. This step alone can take 300 to 800 ms.</li>
+<li><b>Start the LLM with the final text.</b> The prompt includes the conversation so far and any retrieved facts. The model streams tokens back as they are generated.</li>
+<li><b>Cut the stream into speakable pieces.</b> Send each finished sentence to TTS, not the whole reply. The first sentence can be spoken while the second is still being written.</li>
+<li><b>Play audio as it arrives.</b> TTS returns audio chunks; the transport sends them to the caller in real time. The caller hears the first sentence at once.</li>
+<li><b>Handle tools mid-turn.</b> If the LLM calls a tool (order lookup, booking), speak a short filler ("let me check that") so the call does not go silent, then continue the reply with the result.</li>
+<li><b>Handle barge-in.</b> On an interruption, send a control frame that stops TTS playback, cancels the LLM stream and records the heard text (see the turn-taking page).</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Caller, ASR, LLM, TTS
+@num
+Caller -> ASR: audio chunks (20 ms)
+ASR --> Caller: partial transcript
+ASR -> LLM: final text after endpoint
+LLM --> TTS: sentence 1 ready
+TTS --> Caller: first audio chunk
+LLM --> TTS: sentence 2 ready
+TTS --> Caller: second audio chunk
+== caller interrupts ==
+Caller -> ASR: speech continues
+LLM -> LLM: cancel stream
+</pre><figcaption>Figure. Streaming means the caller hears sentence one while sentence two is still being generated.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Start speaking before the reply is finished</h3>
+<p>This runnable sketch takes a stream of LLM tokens and yields each complete sentence as soon as it ends. A TTS engine would receive these pieces one by one.</p>
+<pre><code class="py">def sentences_from_stream(tokens):
+    buffer = ""
+    for tok in tokens:
+        buffer += tok
+        end = -1
+        for i in range(len(buffer) - 1):
+            if buffer[i] in ".?!" and buffer[i + 1] == " ":
+                end = i
+        if end &gt;= 0:                       # a sentence finished: speak it now
+            yield buffer[:end + 1].strip()
+            buffer = buffer[end + 2:]
+    if buffer.strip():                    # the last sentence may not end with a space
+        yield buffer.strip()
+
+tokens = ["Your ", "order ", "ships ", "today. ", "Expect ", "it ",
+          "by ", "evening", "."]
+for sentence in sentences_from_stream(tokens):
+    print("TTS:", sentence)</code></pre>
+<pre><code class="txt">TTS: Your order ships today.
+TTS: Expect it by evening.</code></pre>
+<p>The first sentence is ready after the fourth token, so the caller would hear it while the model is still writing the second. The final sentence has no trailing space, so the last yield catches it. In production the same loop runs with real tokens, and each sentence goes to a TTS request that is cancellable.</p>
+
+<h3>Setting up a framework and a realtime session</h3>
+<p>Two starting points. The first installs Pipecat, an open-source Python framework for voice pipelines. The second is a realtime session over a WebSocket, which is how most speech-to-speech APIs are called. Check the current docs for the exact package names and models, because these change quickly.</p>
+<pre><code class="sh">pip install "pipecat-ai[google,silero]"   # pipeline framework plus extras (check current extras)
+export GOOGLE_API_KEY=...                  # keep keys in the environment, never in code</code></pre>
+<pre><code class="txt">client connects over WebSocket
+client sends: session.setup (model, voice, system instructions, tools)
+client streams: audio chunks as they are captured
+server streams: audio chunks and text events back
+client sends: interrupt (on barge-in)
+server sends: turn.complete when the model finishes a reply</code></pre>
+<p>The message names above are illustrative. Each provider uses its own event names, so read the provider's event reference for the real ones before writing code.</p>
+
+<h2>In a real system</h2>
+<p>A realtime voice service is a fleet of long-lived sessions. Each call holds a socket to the gateway and a session to the model, and the bot process runs the pipeline.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Phone caller, App user
+tier Edge: Telephony gateway, WebRTC or WebSocket server
+tier Voice: Pipeline worker, VAD and turn control, Barge-in handler
+tier Models: ASR, LLM, TTS, Speech-to-speech model
+tier State: Session store, Traces and metrics
+Phone caller -> Telephony gateway: audio
+App user -> WebRTC or WebSocket server: audio
+Telephony gateway -> Pipeline worker: frames
+WebRTC or WebSocket server -> Pipeline worker: frames
+Pipeline worker -> ASR: audio stream
+Pipeline worker -> LLM: turn text
+LLM -> TTS: sentences
+Pipeline worker -> Session store: turn state
+Pipeline worker -> Traces and metrics: timings
+@hi Pipeline worker
+</pre><figcaption>Figure. Simplified. The pipeline worker holds the session; the model services are called as streams, so the worker can cancel them on barge-in.</figcaption></figure>
+
+<h3>How it scales and fails</h3>
+<ul>
+<li><b>Scale per session:</b> each live call costs CPU for audio, memory for buffers, a socket and a model stream. Measure how many sessions one worker handles at your audio rate, then add workers. Keep a session on one worker, so its state stays local.</li>
+<li><b>Deploys:</b> draining is the hard part. Stop new calls on an old worker, let live calls finish or hand them off, and only then stop the process.</li>
+<li><b>Provider limits:</b> model services have quotas on concurrent sessions and on tokens per minute. Check them before the launch date, and add a queue or a fallback route.</li>
+<li><b>Model failure:</b> if the model stream errors mid-call, play a short apology, keep the conversation state and retry once. Do not leave the caller in silence.</li>
+<li><b>Monitor:</b> time to first audio at P50 and P95, interruption rate, false barge-ins, session drop rate, tool latency and cost per minute.</li>
+</ul>
+
+<h3>Numbers to know</h3>
+<p class="eq"><span>Time to first audio</span> target ≈ <b>about 1 s</b> for a cascade; <b>under 500 ms</b> usually needs a speech-to-speech model and tight streaming</p>
+<p class="eq"><span>Example budget</span> = endpoint <b>400</b> + final ASR <b>150</b> + LLM first token <b>400</b> + TTS first audio <b>200</b> + network <b>100</b> = <b>1,250 ms</b> (illustrative)</p>
+<p class="eq"><span>Audio chunk</span> ≈ <b>20 to 40 ms</b> per frame from the caller</p>
+<p class="eq"><span>Sample rate</span>: phone audio <b>8 kHz</b>; many realtime APIs take <b>16 kHz</b> input and return <b>24 kHz</b> output (check your provider)</p>
+
+<h2>Design it</h2>
+<p>Model the pipeline as stages that share one interface, so you can swap ASR, LLM or TTS without rewriting the call loop.</p>
+<figure class="dg" data-type="class"><pre>
+interface Processor
++ process(frame: Frame): Frame
+class Pipeline
++ stages: list
++ push(frame: Frame): void
++ interrupt(): void
+class ASRStage
++ language: str
+class LLMStage
++ model: str
++ cancel(): void
+class TTSStage
++ voice: str
++ cancel(): void
+class VoiceSession
++ session_id: str
++ state: str
+Processor <|.. ASRStage : implements
+Processor <|.. LLMStage : implements
+Processor <|.. TTSStage : implements
+VoiceSession *-- Pipeline : owns
+Pipeline o-- Processor : runs
+</pre><figcaption>Figure. Each stage implements one interface, and the pipeline can flush them all on an interrupt.</figcaption></figure>
+<p><b>Data model.</b> A session row: id, call or user id, language, model and voice, state, start and last-activity times, and a turn count. Each turn stores the final user text, the bot text, the heard text, timings per stage and any tool calls.</p>
+<p><b>API.</b> The client connects to <code>/session/{id}</code> over WebSocket. Upstream messages carry audio chunks and control events (start, end, interrupt). Downstream messages carry audio chunks, partial transcripts and turn-complete events. Use one JSON envelope with a type field, and keep audio as binary frames.</p>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass
+class Frame:
+    kind: str          # "audio", "text" or "control"
+    payload: bytes | str | None = None
+
+class Stage:
+    async def process(self, frame: Frame):
+        """Return the frame to pass on, or None to drop it."""
+        return frame
+
+    async def cancel(self):
+        """Stop any work in flight, for example on barge-in."""
+        pass
+
+class Pipeline:
+    def __init__(self, stages):
+        self.stages = stages
+
+    async def interrupt(self):
+        for stage in self.stages:
+            await stage.cancel()</code></pre>
+
+<h3>Going deeper</h3>
+<p>Latency has a floor set by physics and by the audio itself. A 20 ms frame cannot be processed before it has been received, and the endpointer needs silence before it can call the turn over. So the first few hundred milliseconds of any voice reply are mostly waiting for the caller to finish. Speed up the rest of the path by streaming, by running models close to the callers and by keeping a warm connection to each provider, so no request pays a connection setup cost.</p>
+<p>Speech-to-speech models keep prosody, emphasis and pauses from the input. That is why they sound natural, and also why their output is harder to check word by word. If you need a fixed script for part of a call (a consent line, a disclosure), either play it from a recording or send it to TTS directly, and do not rely on the model to say it exactly.</p>
+<p>Cost follows the audio. Most realtime APIs bill audio minutes or tokens, and idle time with an open socket can still cost money. Close idle sessions and count the cost per call in your dashboard.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Approach</th><th>Latency</th><th>Control</th><th>Pick it when</th></tr></thead>
+<tbody>
+<tr><td>Cascade (ASR, LLM, TTS)</td><td>Good with streaming; a few hundred ms more</td><td>High: swap and log each stage</td><td>Indian languages, strict wording, guardrails between stages</td></tr>
+<tr><td>Speech-to-speech realtime model</td><td>Often lowest</td><td>Lower: fewer hooks between stages</td><td>Natural chat, fast replies, simple flows</td></tr>
+<tr><td>Framework (Pipecat, LiveKit Agents)</td><td>Depends on the services under it</td><td>High: you own the pipeline</td><td>Mixing providers, tests, a team that wants one codebase</td></tr>
+</tbody>
+</table>
+<p>Start from the requirement. If the caller needs exact wording, checks or heavy tool use with logs at each stage, use a cascade with a framework. If the goal is the most natural conversation at the lowest latency and the flow is simple, try a speech-to-speech model. Measure both on the same call set before you commit.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: waiting for the full reply</b> Sending the whole LLM output to TTS adds the full generation time to the first sound. Fix it by sending each finished sentence as it arrives.</div>
+<div class="trap"><b>Pitfall: TTS reads markup aloud</b> Bullets, asterisks and URLs sound bad in speech. Fix it by asking the model for plain spoken sentences and stripping markdown before TTS.</div>
+<div class="trap"><b>Pitfall: silent tool calls</b> A 2-second lookup with no sound feels like a dead line. Fix it with a short filler line and a timeout on the tool.</div>
+<div class="trap"><b>Pitfall: session expiry</b> Realtime sessions have limits set by the provider, such as a maximum duration or idle timeout. Plan a reconnect that restores the conversation summary, and test it.</div>
+<div class="trap"><b>Pitfall: sample-rate mix-ups</b> Phone audio at 8 kHz sent to a 16 kHz input, or 24 kHz output played as 8 kHz, produces fast or slow voices. Convert once at the edge and log the rate on each stream.</div>
+<div class="mine"><b>From my projects: VoiceLens and PGRS</b> VoiceLens is built with Pipecat and Gemini Live, and PGRS's multilingual voice IVR also uses Pipecat, alongside Exotel and Asterisk for the telephony. Describe the stack as built, and the reliability work as it was: early hang-ups, dropped sockets and duplicate dials. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> What was the time to first audio on your calls, and which stage made up most of it? Have the per-stage numbers ready, and how you measured them.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A cascade chains ASR, LLM and TTS; a speech-to-speech model takes audio in and gives audio out.</li>
+<li>Latency is the sum of the stages for one turn, so the budget matters more than any single stage.</li>
+<li>Stream everything: partial transcripts, token streams and sentence-level TTS.</li>
+<li>Speak a filler line during slow tool calls, so the line does not go silent.</li>
+<li>Barge-in is a control frame that cancels every stage; record only the heard text.</li>
+<li>Keep each session on one worker, and plan a drain for deploys.</li>
+<li>Check provider quotas and session limits before a launch.</li>
+<li>Choose by requirement: control and logging favour a cascade; natural speed favours speech-to-speech.</li>
+</ul></div>
+
+<details class="quiz"><summary>What is a cascade voice agent?</summary><p>A chain of ASR (speech to text), an LLM (text reply) and TTS (text to speech). Each stage can be logged and swapped, but the latency adds up unless the stages stream.</p></details>
+<details class="quiz"><summary>What is a speech-to-speech model?</summary><p>A realtime model that takes audio in and gives audio out in one session, skipping the text stages. It is often faster and more natural, with less control between stages.</p></details>
+<details class="quiz"><summary>What is time to first audio?</summary><p>The delay from the caller finishing a sentence to the first sound of the reply. It is the latency users feel most.</p></details>
+<details class="quiz"><summary>How do you start speaking before the LLM finishes?</summary><p>Stream the tokens and send each finished sentence to TTS as soon as it is complete. The caller hears the first sentence while the model writes the rest.</p></details>
+<details class="quiz"><summary>What is a latency budget?</summary><p>A breakdown of one turn into stages: endpointing, final ASR, LLM first token, TTS first audio and network. It shows which stage to fix first.</p></details>
+<details class="quiz"><summary>Why use a filler phrase?</summary><p>A tool call or a slow lookup can leave the caller in silence for seconds. A short spoken filler keeps the call feeling alive while the work finishes.</p></details>
+<details class="quiz"><summary>What does Pipecat provide?</summary><p>An open-source Python framework for voice pipelines. It connects transport, VAD, ASR, LLM, TTS and tools as frames passing through processors, and handles interruptions.</p></details>
+<details class="quiz"><summary>How is a realtime voice session transported?</summary><p>Usually over a WebSocket, and in some APIs over WebRTC. The session stays open for the call and carries audio chunks and control events both ways.</p></details>
+<details class="quiz"><summary>Why keep a session on one worker?</summary><p>The conversation state and the audio buffers live in that worker. Moving a live call between workers is hard, so routing should be sticky and deploys should drain old workers.</p></details>
+<details class="quiz"><summary>When would you choose a cascade over speech-to-speech?</summary><p>When you need exact wording, guardrails between stages, per-stage logs, or a specific ASR for a language. A cascade also lets you switch providers stage by stage.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://platform.openai.com/docs/guides/realtime">OpenAI Realtime API guide</a>, OpenAI</li>
+<li><a href="https://ai.google.dev/gemini-api/docs/live">Gemini Live API documentation</a>, Google</li>
+<li><a href="https://docs.pipecat.ai/">Pipecat documentation</a>, open-source voice pipeline framework</li>
+<li><a href="https://docs.livekit.io/agents/">LiveKit Agents documentation</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455: The WebSocket Protocol</a>, IETF</li>
+<li><a href="https://www.w3.org/TR/webrtc/">WebRTC 1.0: Real-Time Communication Between Browsers</a>, W3C</li>
+<li><a href="https://www.pnas.org/doi/10.1073/pnas.0903616106">Universals and cultural variation in turn-taking in conversation</a>, Stivers et al., PNAS (2009)</li>
+</ul>

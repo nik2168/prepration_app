@@ -1,0 +1,230 @@
+[
+ {
+  "id": "nextjs-01",
+  "q": "What is the difference between SSG, SSR and ISR in Next.js?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "SSG builds the page once at build time. SSR renders it on each request. ISR serves a cached page and regenerates it in the background after a time or on demand, so you get near-static speed with fresher data.",
+  "long": "<p>Static generation produces HTML during the build and serves it from a CDN, which is the fastest option, but the content is only as new as the last build. Server-side rendering renders on every request, so the data is always current, at the cost of server time per request. Incremental static regeneration keeps the static model and adds a revalidation time: the cached page is served, and after the time passes the next request triggers a background regeneration.</p><p>Choose by how often the data changes and how much server load you can carry. Catalogues and news suit ISR; per-user dashboards suit SSR.</p>",
+  "followups": [
+   "What is the stale window in ISR?",
+   "Which option is best for SEO?"
+  ],
+  "mistakes": [
+   "Describing ISR as a full rebuild of the site",
+   "Saying SSR is always slower; the CDN may cache it too"
+  ],
+  "sources": [],
+  "freq": 0,
+  "reported": false
+ },
+ {
+  "id": "nextjs-02",
+  "q": "What is the difference between Server Components and Client Components?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Server Components run only on the server, can read data directly, and send no component code to the browser. Client Components are marked with use client, run in the browser too, and can use state, effects and event handlers.",
+  "long": "<p>In the App Router, components are Server Components unless the file or its parent is marked <code>\"use client\"</code>. Server Components can use <code>await</code> on a database or internal API, and their code stays on the server, so the bundle is smaller. They cannot use hooks such as <code>useState</code>, browser APIs or event handlers.</p><p>Client Components are pre-rendered on the server for the first HTML and then hydrated in the browser. Keep the client boundary as low in the tree as possible, and pass server-rendered content into client components as children.</p>",
+  "followups": [
+   "Can a Server Component import a Client Component?",
+   "What props can you pass from server to client?"
+  ],
+  "mistakes": [
+   "Adding use client to a whole page by habit",
+   "Importing a server-only module into a client file"
+  ],
+  "sources": [
+   {
+    "label": "React docs: use client directive",
+    "url": "https://react.dev/reference/rsc/use-client",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "nextjs-03",
+  "q": "When should you use use client?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "When a component needs state, effects, browser-only APIs or event handlers. Put it on the smallest interactive component, not on the page, so most of the tree stays on the server.",
+  "long": "<p>The directive marks a module boundary. The marked file and everything it imports become client code. A page marked as a client component pulls its whole subtree into the browser bundle, which defeats the point of Server Components.</p><p>Good candidates are a search box, an accordion, a chart that needs the DOM, or an add-to-cart button. Keep the data fetching and layout in server components and pass the data down as props.</p>",
+  "followups": [
+   "What happens if a client component imports a server module?",
+   "Can you put use client on a layout?"
+  ],
+  "mistakes": [
+   "Marking the page file as client to get useState",
+   "Putting database calls in a client file"
+  ],
+  "sources": [],
+  "freq": 0,
+  "reported": false
+ },
+ {
+  "id": "nextjs-04",
+  "q": "What is the App Router, and how is it different from the Pages Router?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "The App Router, in the app folder, is the default in new Next.js projects. It uses nested layouts, Server Components, streaming and route segment files. The Pages Router, in the pages folder, is the older model with getServerSideProps and getStaticProps.",
+  "long": "<p>The App Router organises routes as folders with <code>page</code>, <code>layout</code>, <code>loading</code>, <code>error</code> and <code>not-found</code> files. Layouts persist across navigation, and components can fetch data directly with <code>await</code>. The Pages Router uses one file per route and data functions such as <code>getServerSideProps</code> and <code>getStaticProps</code>.</p><p>Both are supported; new code should use the App Router. Mention the migration cost when you answer, because existing Pages Router apps are common.</p>",
+  "followups": [
+   "Where do you put a loading state in the App Router?",
+   "What replaces getStaticProps?"
+  ],
+  "mistakes": [
+   "Mixing the two models on the same route",
+   "Assuming the Pages Router is removed"
+  ],
+  "sources": [],
+  "freq": 0,
+  "reported": false
+ },
+ {
+  "id": "nextjs-05",
+  "q": "How does caching work in Next.js, and what changed in version 15 and 16?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 1,
+  "short": "Next.js caches data fetches, rendered routes and client navigation. Since Next.js 15, fetch is not cached by default. In Next.js 16 with Cache Components, you opt in with use cache and control lifetimes, instead of caching implicitly.",
+  "long": "<p>There are several layers: the data cache for fetch results, the full route cache for rendered output, and the client router cache for visited pages. Revalidation by time or by tag refreshes them. Next.js 15 changed the default so fetches are fresh unless you ask for caching, because the old default surprised teams with stale data.</p><p>Next.js 16 added Cache Components, a model using Partial Prerendering and <code>use cache</code> (enabled with the <code>cacheComponents</code> flag in the config), so static shells and cached parts are explicit. In an interview, name the layers, say which default applies to your version, and say how you invalidate after a write.</p>",
+  "followups": [
+   "How do you invalidate a tag?",
+   "What is Partial Prerendering?"
+  ],
+  "mistakes": [
+   "Quoting the Next.js 13 caching defaults",
+   "Forgetting the client router cache"
+  ],
+  "sources": [
+   {
+    "label": "Next.js 16 release",
+    "url": "https://nextjs.org/blog/next-16",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "nextjs-06",
+  "q": "What are Server Actions, and what are the risks?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 7,
+  "short": "Server Actions are async functions marked use server that the app calls directly, such as from a form. They run on the server and are exposed as POST endpoints. Validate the input and check the user's session inside each one, because anyone can call them.",
+  "long": "<p>A Server Action lets a form or a client component call a server function without writing an API route. Next.js creates an endpoint for it. Because the endpoint is public, the action must check authentication, authorisation and input, just like a route handler.</p><p>Call <code>revalidatePath</code> or a tag revalidation after writes so cached pages refresh. Return small serialisable results, and handle errors so the UI can show them.</p>",
+  "followups": [
+   "How is a Server Action different from a route handler?",
+   "How do you protect an action from CSRF?"
+  ],
+  "mistakes": [
+   "Trusting the client to send only valid data",
+   "Forgetting to revalidate cached pages after a write"
+  ],
+  "sources": [],
+  "freq": 0,
+  "reported": false
+ },
+ {
+  "id": "nextjs-07",
+  "q": "How do you secure a route handler?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Authenticate the caller with a session or token, check that they may do this action (authorisation), validate the body with a schema, and return a clear status code. Never trust client-side checks alone.",
+  "long": "<p>Route handlers are public HTTP endpoints. Read the session cookie or bearer token and verify it on the server. Check the user's role or ownership of the resource before reading or writing. Parse and validate the body with a schema library such as Zod, and return 400 for bad input, 401 for no session and 403 for a forbidden action.</p><p>Also set rate limits on sensitive endpoints, and do not leak internal error messages in responses.</p>",
+  "followups": [
+   "Where do you run the auth check: middleware or the handler?",
+   "How do you handle webhooks that cannot send a session?"
+  ],
+  "mistakes": [
+   "Checking only that a cookie exists",
+   "Returning stack traces to the client"
+  ],
+  "sources": [],
+  "freq": 0,
+  "reported": false
+ },
+ {
+  "id": "nextjs-08",
+  "q": "A page shows old prices after the database changed. Why, and how do you fix it?",
+  "kind": "debug",
+  "level": "senior",
+  "sec": 7,
+  "short": "The page is cached (static or ISR) and has not been revalidated. Revalidate the path or tag from the write path, or lower the revalidate time if the data must be fresher.",
+  "long": "<p>Start by checking whether the route is static, ISR or dynamic in the build output. A static page keeps its build-time HTML until the next build. An ISR page keeps the cached version for the revalidate window, so users may see data up to that old. A fetch with caching enabled can also hold old data.</p><p>Fix: after the write, call <code>revalidatePath</code> for the page or <code>revalidateTag</code> for the data it used. If the data must be near-live, render that part dynamically, in a smaller component, and keep the rest cached.</p>",
+  "followups": [
+   "How would you explain the staleness to a product manager?",
+   "What is the cost of a shorter revalidate time?"
+  ],
+  "mistakes": [
+   "Clearing the browser cache and assuming it is fixed",
+   "Forcing all pages dynamic instead of fixing the one stale part"
+  ],
+  "sources": [
+   {
+    "label": "Next.js 16 release",
+    "url": "https://nextjs.org/blog/next-16",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 0
+ },
+ {
+  "id": "nextjs-09",
+  "q": "How would you improve performance in a Next.js application?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 6,
+  "short": "Make pages static or ISR where possible, keep Client Components small, run independent fetches in parallel, use the image and font components, split heavy client code with dynamic imports, and measure Core Web Vitals in the field.",
+  "long": "<p>Start with the rendering mode: a page that can be static should be, because the CDN does the work. Reduce client JavaScript by moving interactive parts to small client components. Fix waterfalls by starting independent fetches together. Use <code>next/image</code> for sized, lazy images and <code>next/font</code> to avoid layout shift from fonts. Use <code>next/dynamic</code> or React lazy for heavy widgets that are not needed first.</p><p>Measure with real-user data and a bundle report, then change the largest cost first.</p>",
+  "followups": [
+   "What is a request waterfall?",
+   "How does next/image help LCP?"
+  ],
+  "mistakes": [
+   "Making every page dynamic for simplicity",
+   "Optimising client code while the page waits on a slow sequential fetch"
+  ],
+  "sources": [],
+  "freq": 0,
+  "reported": false
+ },
+ {
+  "id": "nextjs-10",
+  "q": "What is middleware, and what should it not do?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Code that runs before a request reaches a route, used for redirects, rewrites, headers and simple cookie checks. In Next.js 16 the file is proxy.ts. Keep it light: it should not run heavy database queries or full page logic.",
+  "long": "<p>It runs before the route is rendered, for every request its matcher covers. It is the right place for a redirect to login when a cookie is missing, for A/B bucketing, or for geographic rules. Next.js 16 renamed the file to <code>proxy.ts</code> to make the network boundary clearer.</p><p>Do not put full authorisation with database lookups there, because it runs on every matched request and adds latency. Check the cookie, and do the authoritative check in the route or server action.</p>",
+  "followups": [
+   "Is a cookie check in middleware enough for security?",
+   "What runs on the edge?"
+  ],
+  "mistakes": [
+   "Doing database work on every request in middleware",
+   "Treating a redirect in middleware as access control"
+  ],
+  "sources": [
+   {
+    "label": "Next.js 16 release",
+    "url": "https://nextjs.org/blog/next-16",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

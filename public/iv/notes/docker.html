@@ -1,6 +1,271 @@
+<p class="key">Interviewers check that you know the difference between an image and a container, that you can write a small and cache-friendly Dockerfile, and that you can debug a container that exits or keeps restarting. Expect a 10-minute warm-up on layers, CMD vs ENTRYPOINT, volumes and networking, then a Dockerfile review in a backend or DevOps round.</p>
+
 <h2>In one minute</h2>
-<p>An image contains filesystem layers and startup settings. A container runs an isolated process using an image, runtime config, networking, and optional persistent storage.</p>
-<div class="ex"><b>Example</b> Use a build stage to compile dependencies and a smaller runtime stage to run the app as a non-root user. Pass configuration when starting containers.</div>
-<figure class="dg" data-type="flow"><pre>Dockerfile -&gt; Build layers -&gt; Registry -&gt; Container process with runtime configuration</pre><figcaption>How docker images, builds, and runtime works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Baking secrets into image layers or persisting business data in an ephemeral writable layer.</div>
+<div class="easy"><b>In simple words</b> Think of a sealed shipping container. It has the same size and the same lock everywhere, so a crane, a truck or a ship can move it without knowing what is inside. A Docker <b>image</b> is that sealed box with your app and everything it needs. A <b>container</b> is one running copy of the box. Your laptop, the CI server and the production server all run the same box, so "it works on my machine" becomes much rarer.</div>
+<div class="def"><b>Definition</b> A container is an isolated process, or group of processes, started from an image. It shares the host's Linux kernel but has its own view of files, processes and network, set up with Linux namespaces, and its resources are capped with cgroups. An image is a read-only stack of layers plus metadata that says what to run.</div>
+<ul>
+<li><b>Image vs container:</b> the image is the frozen recipe; the container is a running instance. One image can start many containers.</li>
+<li><b>Not a virtual machine:</b> a VM runs its own guest operating system kernel. A container shares the host kernel, so it starts in about a second and uses far less memory.</li>
+<li><b>Build once, run anywhere:</b> tag the image with a version (or pin its digest) and deploy that exact artifact to every environment.</li>
+<li><b>Where it runs:</b> Docker Engine starts containers through containerd and runc, which follow the open OCI (Open Container Initiative) standards, so images also run on Kubernetes and other tools.</li>
+<li><b>Why interviewers ask:</b> nearly every backend and cloud role now ships containers, so a weak answer here looks bad in any round.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Image</h3><p>A stack of <b>read-only layers</b> plus a config (the start command, environment variables, exposed port). Each layer holds the files one Dockerfile step added or changed. Images are named <code>registry/name:tag</code> and identified by a <b>digest</b>, a hash that never changes.</p></div>
+<div><h3>Container</h3><p>An image plus one thin <b>writable layer</b> on top. Anything the app writes inside the container goes into that layer, and it disappears when the container is removed. That is why data that must survive needs a volume.</p></div>
+<div><h3>Dockerfile</h3><p>A text file of instructions (<code>FROM</code>, <code>COPY</code>, <code>RUN</code>, <code>CMD</code> and so on). Each instruction that changes files creates a layer, which is what the build cache reuses.</p></div>
+<div><h3>Registry</h3><p>A server that stores images, such as Docker Hub, AWS ECR or GitHub Container Registry. <code>docker push</code> uploads layers; <code>docker pull</code> downloads only the layers you do not already have.</p></div>
+<div><h3>Volume</h3><p>Storage that Docker manages and keeps outside the container's lifecycle. Use it for database files and any state you need after a restart.</p></div>
+<div><h3>Network</h3><p>Each container gets its own network stack. Containers on the same <b>user-defined</b> network find each other by name. Ports are published to the host only when you ask with <code>-p</code>.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Dockerfile -> Build = docker build
+Build -> Image: layers + config
+Image -> Registry: docker push
+Registry --> Host: docker pull
+Image -> Container: docker run
+Container -> Host = writes go to the thin top layer
+@hi Image
+</pre><figcaption>Figure. You build an image from a Dockerfile, push it to a registry, and run containers from it on any host.</figcaption></figure>
+<figure class="dg" data-type="layers"><pre>
+Container layer = writable, deleted with the container
+App code = COPY . . (changes on almost every commit)
+Dependencies = pip install (changes when requirements change)
+Base image = python:3.12-slim (changes rarely)
+@hi Dependencies
+</pre><figcaption>Figure. Order matters. Put the layers that change least at the bottom so the build cache can reuse them.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>Here is what happens from <code>docker build</code> to a running, stopped container.</p>
+<ol class="steps">
+<li><b>Build the image.</b> <code>docker build</code> sends the build context (the folder you point at, minus anything in <code>.dockerignore</code>) to the builder. Each instruction runs in order and produces a layer.</li>
+<li><b>Reuse the cache.</b> If an instruction and its inputs are unchanged, Docker reuses the cached layer. The first changed instruction invalidates every layer below it, so a <code>COPY . .</code> placed before <code>pip install</code> reinstalls all packages on every code change.</li>
+<li><b>Start the container.</b> <code>docker run</code> pulls the image if it is missing, creates the container with its writable layer, attaches the network and volumes, and starts the command from <code>CMD</code> or <code>ENTRYPOINT</code> as PID 1.</li>
+<li><b>Stop it cleanly.</b> <code>docker stop</code> sends SIGTERM, waits 10 seconds by default, then sends SIGKILL. Your app must handle SIGTERM to finish requests and close connections. Use the exec form of <code>CMD</code> so the app, not a shell, is PID 1 and receives the signal.</li>
+<li><b>Restart when needed.</b> A restart policy decides what the daemon does after an exit: <code>no</code> (default), <code>on-failure</code>, <code>always</code> or <code>unless-stopped</code>.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Docker CLI, dockerd, Registry, containerd
+@num
+Docker CLI -> dockerd: docker run orders-api:1.4.0
+dockerd -> Registry: pull image if missing
+Registry --> dockerd: layers
+dockerd -> containerd: create container
+containerd --> dockerd: started, PID 1
+dockerd --> Docker CLI: container id
+== app exits with code 137 ==
+dockerd -> dockerd: restart policy check
+</pre><figcaption>Figure. The CLI talks to the daemon, which pulls the image and hands the work to containerd. The restart policy is checked by the daemon after the process exits.</figcaption></figure>
+<p>The fastest way to see layers and the cache working is a build that changes only the source file. Watch which steps say <code>CACHED</code>.</p>
+
+<h3>Going deeper</h3>
+<p>Docker runs an OCI runtime (runc) that calls the Linux kernel to create namespaces (PID, mount, network, user and others) and cgroups (CPU, memory, I/O limits). A container is therefore an ordinary Linux process with fences around it. Two consequences matter in interviews: a container cannot see host processes unless you share that namespace, and a kernel bug affects all containers on that host.</p>
+
+<h2>Hands-on</h2>
+<h3>A small, cache-friendly Dockerfile for a FastAPI service</h3>
+<p>Two stages: the first installs packages, the second copies only the result. The app runs as a non-root user.</p>
+<pre><code class="sh"># syntax=docker/dockerfile:1
+FROM python:3.12-slim AS build
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install \
+    -r requirements.txt
+
+FROM python:3.12-slim
+WORKDIR /app
+RUN useradd --create-home appuser
+COPY --from=build /install /usr/local
+COPY app/ ./app/
+USER appuser
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", \
+     "--host", "0.0.0.0", "--port", "8000"]</code></pre>
+<pre><code class="txt"># .dockerignore (keeps the build context small)
+.git
+__pycache__/
+*.pyc
+.env
+tests/</code></pre>
+<p>Notes on the file. <code>requirements.txt</code> is copied before the code, so editing <code>app/</code> reuses the install layer. <code>EXPOSE</code> documents the port but does not publish it. The exec-form <code>CMD</code> (a JSON array) makes uvicorn PID 1 so it gets SIGTERM. The <code>.env</code> file is excluded so secrets are not baked into the image.</p>
+
+<h3>The commands people actually type</h3>
+<pre><code class="sh"># build and tag with a version, not "latest"
+docker build -t orders-api:1.4.0 .
+
+# run detached, publish 8000 to the host, cap memory and CPU
+docker run -d --name orders -p 8000:8000 \
+  --memory 512m --cpus 1 \
+  --restart unless-stopped \
+  --env-file .env orders-api:1.4.0
+
+docker ps                      # running containers
+docker logs -f orders          # follow stdout and stderr
+docker exec -it orders sh      # shell inside a running container
+docker inspect orders \
+  --format '{{.State.ExitCode}} {{.State.OOMKilled}}'
+docker stats --no-stream       # CPU and memory per container
+
+# build for a server that is not your laptop (Apple Silicon to amd64)
+docker build --platform linux/amd64 -t orders-api:1.4.0 .
+
+docker volume create pgdata
+docker run -d -v pgdata:/var/lib/postgresql/data postgres:16
+
+docker system df               # how much disk images and volumes use
+docker image prune -f          # remove dangling (untagged) images</code></pre>
+<p>Typical output of a rebuild after editing one file in <code>app/</code> (trimmed):</p>
+<pre><code class="txt">$ docker build -t orders-api:1.4.0 .
+ => CACHED [build 2/4] WORKDIR /app
+ => CACHED [build 3/4] COPY requirements.txt .
+ => CACHED [build 4/4] RUN pip install ...
+ => [stage-1 4/5] COPY app/ ./app/
+ => exporting to image</code></pre>
+<p>Only the step that copies the changed file runs again. The install step is <code>CACHED</code> because <code>requirements.txt</code> did not change.</p>
+<pre><code class="sh"># docker compose: the v2 plugin (the old docker-compose is retired)
+docker compose up -d --build
+docker compose logs -f api
+docker compose down        # stop and remove; -v drops volumes</code></pre>
+
+<h2>In a real system</h2>
+<p>A container is the unit that a scheduler runs. Where it sits in a typical stack:</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Mobile app, Web browser
+tier Edge: Load balancer
+tier Services: Orders API (containers), Worker (containers)
+tier Data: Postgres, Redis
+Mobile app -> Load balancer: HTTPS
+Web browser -> Load balancer: HTTPS
+Load balancer -> Orders API: HTTP
+Orders API -> Worker: queue job
+Orders API -> Postgres: SQL
+Worker -> Redis: cache
+@hi Orders API
+</pre><figcaption>Simplified. Containers run the stateless services; the database keeps its state in a volume or a managed service, not in a container's writable layer.</figcaption></figure>
+<p><b>How it scales.</b> One Docker host runs a handful of containers well. For more, a scheduler starts several copies (replicas) across machines and load-balances them. Docker Compose and <code>docker run</code> do not do this across hosts; Kubernetes, ECS or Swarm do. Keep containers stateless so any replica can serve any request.</p>
+<p><b>How it fails.</b> The common failures are: the process crashes (the restart policy brings it back); the kernel OOM killer stops it for exceeding its memory limit (exit code 137, <code>OOMKilled: true</code>); the disk fills with logs or old images; the registry rate-limits pulls; or the image runs on the wrong CPU architecture and fails with "exec format error".</p>
+<p><b>How you monitor it.</b> Export health from the app, not only from Docker. Use a health check (a <code>HEALTHCHECK</code> line or the orchestrator's probe) so "running" does not mean "healthy". Ship stdout and stderr to a central log store (CloudWatch, Loki or similar) because the default <code>json-file</code> log driver stores logs on the host with no size limit unless you configure one. Track restart counts and memory against the limit.</p>
+<p><b>Numbers to know.</b></p>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td><code>docker stop</code> grace</td><td>10 s default</td><td>Time to finish requests before SIGKILL</td></tr>
+<tr><td>Exit 137</td><td>128 + 9 (SIGKILL)</td><td>Often an OOM kill</td></tr>
+<tr><td>Exit 143</td><td>128 + 15 (SIGTERM)</td><td>Clean stop request</td></tr>
+<tr><td>HEALTHCHECK defaults</td><td>30 s interval, 3 retries</td><td>Slow to mark unhealthy</td></tr>
+</tbody>
+</table>
+<div class="mine"><b>From my projects: VoiceLens</b> The AWS setup for VoiceLens ran Docker images on ECS Fargate behind a load balancer, with the VPC, RDS and CloudWatch logs defined in Terraform and GitHub Actions running the CI. Trade-off to name: Fargate removes the servers to manage, at the cost of less control over the host and a tighter tie to AWS. In an interview, say: "I shipped containers to ECS Fargate with CI from GitHub Actions; the image was the unit of deployment." <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which base image did the VoiceLens Dockerfile use, how did you tag images, and how long did a build and deploy take? Have the answers ready from memory.</div>
+
+<h2>Design it</h2>
+<p>The objects you would describe when someone asks how a container setup is put together:</p>
+<figure class="dg" data-type="class"><pre>
+class Image
+  + name: string
+  + tag: string
+  + digest: sha256
+  + layers: list
+class Container
+  + id: string
+  + state: running, exited
+  + exitCode: int
+  + memoryLimit: bytes
+class Volume
+  + name: string
+  + driver: local
+class Network
+  + name: string
+  + driver: bridge, overlay
+Container --> Image : runs from
+Container o-- Volume : mounts
+Container ..> Network : joins
+</pre><figcaption>Simplified. A container runs from one image, mounts zero or more volumes, and joins one or more networks. The image itself is never changed by running it.</figcaption></figure>
+<p>A minimal Compose file for an API and its database, with the database health-checked before the API starts:</p>
+<pre><code class="yaml">services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+volumes:
+  pgdata:</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use it for</th><th>Cost or limit</th></tr></thead>
+<tbody>
+<tr><td>Named volume</td><td>Database files, state</td><td>Lives on one host; back it up separately</td></tr>
+<tr><td>Bind mount</td><td>Local code during development</td><td>Depends on host paths and permissions</td></tr>
+<tr><td>tmpfs</td><td>Scratch space, secrets in RAM</td><td>Uses memory; gone when the container stops</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Tool</th><th>Best for</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td><code>docker run</code></td><td>One container, one host</td><td>No restart across reboots without a policy</td></tr>
+<tr><td>Docker Compose</td><td>Local dev, small single-host apps</td><td>Not a multi-host scheduler</td></tr>
+<tr><td>Swarm</td><td>Simple multi-host clusters</td><td>Small ecosystem; few new projects choose it</td></tr>
+<tr><td>Kubernetes</td><td>Many services, scaling, self-healing</td><td>More moving parts to run and learn</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> For one app on one machine, use <code>docker run</code> or Compose. For a team running many services on a cloud, use a managed orchestrator (Kubernetes, ECS) and keep Docker for building images. Pick the simplest tool that meets the availability and scaling need. Say the trade-off out loud: a single host is cheap and simple, but when it dies, everything on it dies too.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: copying all the code before installing packages.</b> A <code>COPY . .</code> above <code>pip install</code> makes every code change reinstall everything, so builds take minutes. Fix: copy the requirements file first, install, then copy the code.</div>
+<div class="trap"><b>Pitfall: deploying the <code>latest</code> tag.</b> <code>latest</code> is just a name that moves; you cannot tell which build is running. Fix: tag with the git commit or a version, and deploy by digest if you need exact reproducibility.</div>
+<div class="trap"><b>Pitfall: secrets in <code>ENV</code> or <code>ARG</code>.</b> Values set with <code>ARG</code> or <code>ENV</code> stay in the image history, and anyone who pulls the image can read them. Fix: pass secrets at run time (an env file or the platform's secret store), or use <code>RUN --mount=type=secret</code> at build time.</div>
+<div class="trap"><b>Pitfall: running as root and a shell as PID 1.</b> A root process in the container is root on the host if the container escapes, and <code>sh -c "app"</code> swallows SIGTERM so the stop takes 10 seconds and then SIGKILL. Fix: add <code>USER</code>, and use the exec form of <code>CMD</code>.</div>
+<div class="trap"><b>Pitfall: exit 137 treated as a random crash.</b> Exit code 137 with <code>OOMKilled: true</code> means the container hit its memory limit. Fix: read <code>docker inspect</code>, raise the limit or fix the leak, and do not just restart it.</div>
+<div class="trap"><b>Pitfall: the image runs on your laptop and fails on the server.</b> An image built on Apple Silicon is arm64 by default; an amd64 server rejects it with "exec format error". Fix: build with <code>--platform linux/amd64</code> or a multi-platform build.</div>
+
+<div class="mine"><b>From my projects: VoiceLens</b> The same container problems show up in a real deploy: a task that fails its health check gets replaced, so the health check must reflect real readiness, not just "the process is alive". Prepare to explain how you would check the logs in CloudWatch and the load balancer's target health when a task fails. <a data-proj="voicelens">Read the project</a></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>An image is read-only layers plus config; a container is a running instance with a thin writable layer.</li>
+<li>Containers share the host kernel; a VM runs its own kernel, so containers start faster and use less memory.</li>
+<li>Order Dockerfile steps from least to most changing so the build cache works.</li>
+<li>Multi-stage builds keep compilers and build tools out of the final image.</li>
+<li>Use exec-form <code>CMD</code>, handle SIGTERM, and run as a non-root <code>USER</code>.</li>
+<li>Data that must survive lives in a named volume (or a managed database), not the writable layer.</li>
+<li>Containers on a user-defined network find each other by name; <code>-p</code> publishes a port to the host.</li>
+<li>Set memory and CPU limits; exit 137 with <code>OOMKilled</code> means the memory limit was hit.</li>
+<li>Never put secrets in <code>ENV</code> or <code>ARG</code>, and never deploy <code>latest</code>.</li>
+<li>One host is simple; many services across machines need an orchestrator such as Kubernetes or ECS.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between an image and a container?</summary><p>An image is a read-only stack of layers plus config. A container is a running instance of an image with a thin writable layer on top. One image can start many containers.</p></details>
+<details class="quiz"><summary>How is a container different from a virtual machine?</summary><p>A container shares the host's Linux kernel and is isolated with namespaces and cgroups. A VM runs its own guest kernel on virtualised hardware. Containers start faster and use less memory, but they are not a security boundary as strong as a VM.</p></details>
+<details class="quiz"><summary>Why copy requirements.txt before the rest of the code?</summary><p>Each Dockerfile step creates a cached layer. Copying requirements first means the install layer stays cached while code changes, so only the code layer is rebuilt.</p></details>
+<details class="quiz"><summary>What is the difference between CMD and ENTRYPOINT?</summary><p>ENTRYPOINT sets the executable that always runs. CMD gives default arguments to it, and <code>docker run</code> arguments replace CMD. Use the exec (JSON array) form so the app is PID 1 and receives signals.</p></details>
+<details class="quiz"><summary>What does a multi-stage build do?</summary><p>It uses one stage with build tools to compile or install packages, then copies only the results into a smaller final stage. The final image has no compilers, caches or build secrets.</p></details>
+<details class="quiz"><summary>What is the difference between a named volume, a bind mount and tmpfs?</summary><p>A named volume is managed by Docker and survives container removal. A bind mount maps a host path into the container. tmpfs lives in memory and is gone when the container stops.</p></details>
+<details class="quiz"><summary>How do containers reach each other by name?</summary><p>On a user-defined bridge network, Docker runs an embedded DNS server, so containers resolve each other by container or service name. The default bridge network does not offer name resolution.</p></details>
+<details class="quiz"><summary>A container exited with code 137. What do you check?</summary><p>Exit 137 is 128 plus 9, a SIGKILL, most often the kernel OOM killer. Run <code>docker inspect</code> to see <code>OOMKilled</code>, check the memory limit and the app's memory use, then fix the leak or raise the limit.</p></details>
+<details class="quiz"><summary>Why should you avoid the latest tag in production?</summary><p>latest is a moving name, so you cannot tell which build is running or roll back to a known build. Use a version or commit tag, or a digest.</p></details>
+<details class="quiz"><summary>How do you pass a secret to a container without baking it into the image?</summary><p>Pass it at run time through an environment file or the platform's secret store. For build-time needs, use <code>RUN --mount=type=secret</code>, which does not persist the value in a layer.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/">What is a container?</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/reference/dockerfile/">Dockerfile reference</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/build/building/multi-stage/">Multi-stage builds</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/build/cache/">Build cache</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/build/building/best-practices/">Building best practices</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/engine/storage/volumes/">Volumes</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/engine/network/">Networking overview</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/engine/containers/resource_constraints/">Resource constraints</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/engine/containers/start-containers-automatically/">Start containers automatically</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/compose/">Docker Compose</a>, Docker docs</li>
+<li><a href="https://docs.docker.com/engine/security/rootless/">Rootless mode</a>, Docker docs</li>
+<li><a href="https://opencontainers.org/">Open Container Initiative specifications</a>, OCI</li>
+</ul>

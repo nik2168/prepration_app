@@ -19,7 +19,7 @@ function appKeyMatches(header,expected){
  if(!expected||typeof header!=='string'||!header.startsWith('Bearer '))return false;
  const hash=v=>createHash('sha256').update(v).digest();
  return timingSafeEqual(hash(header.slice(7)),hash(expected))}
-const strip=h=>h.replace(/<(script|style)[\s\S]*?<\/\1>/g,'').replace(/<\/(p|li|h\d|div|tr|pre)>/g,'\n').replace(/<[^>]+>/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();
+const strip=h=>h.replace(/<(script|style)[\s\S]*?<\/\1>/g,'').replace(/<figure class="dg"[\s\S]*?<\/figure>/g,'').replace(/<\/(p|li|h\d|div|tr|pre)>/g,'\n').replace(/<[^>]+>/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();
 function projectText(p){try{return strip(fs.readFileSync(path.join(__dirname,'../public/iv/projects',p.id+'.html'),'utf8')).slice(0,7000)}catch{return ''}}
 // what the model knows about the scope: the outline part, the lesson's section headings, and the most-listed questions
 function scopeContext(sc,{qs=8}={}){const T=sc.topics,L=[`Scope (${sc.kind}): ${sc.path}`];

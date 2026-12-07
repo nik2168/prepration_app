@@ -1,0 +1,276 @@
+[
+ {
+  "id": "hld-url-shortener-01",
+  "q": "How would you build TinyURL, or design a URL shortener like bit.ly?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Two APIs: create a link and redirect. Store code to URL in a database with the code as the primary key. Put a Redis cache in front of the redirect path, since reads outnumber writes about 100 to 1. Generate codes from a key range service, and send clicks to a queue for analytics.",
+  "long": "<p>Start with the two APIs. <code>POST /links</code> creates a mapping and returns a short code. <code>GET /{code}</code> returns a 302 redirect to the long URL.</p><p>Do the arithmetic next. At 100 million new links a month, writes are about 40 a second. With a 100 to 1 read ratio, redirects are about 4,000 a second on average and about 12,000 at peak. One primary database handles the writes. The reads need a cache.</p><p>Generate codes with a key range service, so each app server encodes its own block of numbers in base62. Seven base62 characters give about 3.5 trillion codes. The code is the primary key, so a duplicate fails on insert.</p><p>Put redirects behind Redis with LRU eviction, and fill the cache on a miss. Publish each click to a queue and batch it into daily totals, so analytics never slow a redirect.</p>",
+  "followups": [
+   "Why a 302 and not a 301?",
+   "How do you make sure two servers never produce the same code?",
+   "Where does the cache sit, and what if it goes down?"
+  ],
+  "mistakes": [
+   "Doing a database write for each click inside the redirect",
+   "Using a random code with no uniqueness check"
+  ],
+  "sources": [
+   {
+    "label": "aced.io",
+    "url": "https://www.aced.io/blog/rate-limiter-system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "roadmap.sh",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "dev.to: top 30 system design questions",
+    "url": "https://dev.to/stack_overflowed/top-30-system-design-interview-questions-in-2026-35cc",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "black-shadows System-Design",
+    "url": "https://github.com/black-shadows/System-Design",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 4
+ },
+ {
+  "id": "hld-url-shortener-02",
+  "q": "Design Pastebin.com, or bit.ly.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Same core as a URL shortener: a key maps to content, a cache serves reads, and object storage holds large pastes. Add an expiry time, and background cleanup for expired rows.",
+  "long": "<p>The pattern is the same as a URL shortener. Each paste has a short key. The metadata (key, owner, created time, expiry) goes in a database. Large text goes in object storage such as S3, referenced by the key, because big blobs slow a relational database.</p><p>Reads dominate, so cache the hot pastes. Expiry is a column plus a nightly job, and the read path checks the expiry too, so an expired paste returns 404 or 410 even before the job runs.</p>",
+  "followups": [
+   "Where do you store a 10 MB paste?",
+   "How do you delete pastes that expired?"
+  ],
+  "mistakes": [
+   "Storing large blobs in the main table"
+  ],
+  "sources": [
+   {
+    "label": "donnemartin system-design-primer",
+    "url": "https://github.com/donnemartin/system-design-primer",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-url-shortener-03",
+  "q": "How many characters should a short code have, and why?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Seven base62 characters: 62 to the power of 7 is about 3.5 trillion, far more than 100 million links a month needs for five years.",
+  "long": "<p>Base62 uses 0 to 9, a to z and A to Z, which gives 62 symbols per character. Each extra character multiplies the space by 62. Six characters give about 57 billion codes. Seven give about 3.5 trillion.</p><p>Show the arithmetic. At 100 million links a month for five years, you need about 6 billion codes. Seven characters leave a huge margin, and the code stays easy to type and read. Avoid symbols that need escaping in a URL.</p>",
+  "followups": [
+   "What if you ran out of codes?",
+   "Why not use base64?"
+  ],
+  "mistakes": [
+   "Choosing a length without showing the arithmetic"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-url-shortener-04",
+  "q": "How do you generate unique short codes when many servers create links at the same time?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Use a key range service: it hands each app server a block of numbers, the server encodes them in base62 locally, and no two blocks overlap. Random codes need a retry on collision.",
+  "long": "<p>Three options. Random codes with a retry on collision are simple, but collisions grow as the table fills. A single counter (a database sequence or Redis <code>INCRBY</code>) is unique, but every create calls one shared place, and the codes are guessable.</p><p>The usual answer at scale is a key range service. Each app server asks for a block, such as 1,000 numbers, and uses them in order. The block is only handed out once, so no two servers overlap. A server that crashes wastes its unused numbers, which is fine because the space is huge. Encode each number in base62 to get the code.</p>",
+  "followups": [
+   "What if a server crashes with numbers unused?",
+   "Can someone guess the next code?"
+  ],
+  "mistakes": [
+   "Calling a central counter for every single link"
+  ],
+  "sources": [
+   {
+    "label": "Announcing Snowflake, Twitter Engineering",
+    "url": "https://blog.twitter.com/engineering/en_us/a/2010/announcing-snowflake",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-url-shortener-05",
+  "q": "Why does the redirect return a 302 and not a 301?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 3,
+  "short": "A 301 is permanent, so browsers cache it and repeat clicks never reach your server, which hides them from analytics. A 302 is temporary, so each click comes back to you and can be counted.",
+  "long": "<p>Both send the user to the Location header. The difference is caching. A <b>301 Moved Permanently</b> tells the browser it may remember the new location, so the next click skips your server. That saves load, but you lose click counts.</p><p>A <b>302 Found</b> is temporary, so browsers ask again each time. You pay a little more load, and you get accurate analytics. Most shorteners that sell analytics use 302. If the brief says analytics do not matter, a 301 is a valid choice, and you should say so.</p>",
+  "followups": [
+   "Does a 307 or 308 change anything?",
+   "What is the cost of 302 at 12,000 requests a second?"
+  ],
+  "mistakes": [
+   "Saying 301 is always better because it is faster"
+  ],
+  "sources": [
+   {
+    "label": "RFC 9110: HTTP Semantics",
+    "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-url-shortener-06",
+  "q": "How do you count clicks without slowing the redirect?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "The redirect publishes a click event to a queue and does not wait. A consumer batches the events and writes rolled-up counts. Analytics can lag a few minutes; the redirect cannot.",
+  "long": "<p>Never write a row inside the redirect. A database write adds latency to every click, and a slow analytics store would slow every link.</p><p>Instead, send a small event (code, time, country, device) to a queue such as Kafka. The redirect does not wait for the acknowledgement. A consumer reads thousands of events at once and writes one summary row per code per minute. The stats API reads those summaries.</p><p>If the queue is unavailable, drop or sample events and say so. The trade-off is explicit: analytics may be late or slightly low, and the redirect always works.</p>",
+  "followups": [
+   "What if the queue is full?",
+   "How do you count unique visitors?"
+  ],
+  "mistakes": [
+   "Synchronous insert per click"
+  ],
+  "sources": [
+   {
+    "label": "Apache Kafka documentation",
+    "url": "https://kafka.apache.org/documentation/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-url-shortener-07",
+  "q": "How do you scale the redirect path to billions of redirects a day?",
+  "kind": "design-hld",
+  "level": "senior",
+  "sec": 7,
+  "short": "Stateless redirect servers behind a load balancer, a Redis cache with a high hit ratio, read replicas for misses, and a CDN only if the 302 target is safe to cache.",
+  "long": "<p>Start from the numbers. At 12,000 redirects a second, a few stateless servers handle the load, and you add more as traffic grows, because they keep no state.</p><p>The cache does most of the work. Measure the hit ratio: above 95 percent, the database barely notices. Shard the cache by key when one Redis node is not enough, and use replicas for the misses.</p><p>Put a CDN in front only for links you know are safe to cache, since a 302 can change. Watch p99 latency, hit ratio and queue lag.</p>",
+  "followups": [
+   "When would you shard the database?",
+   "What happens if one cache node dies?"
+  ],
+  "mistakes": [
+   "Sharding the database before the cache is measured"
+  ],
+  "sources": [
+   {
+    "label": "Key eviction, Redis documentation",
+    "url": "https://redis.io/docs/latest/develop/reference/eviction/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-url-shortener-08",
+  "q": "What happens if the cache or the database is down?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Cached codes keep working. Redirects that miss fall back to the database with a short timeout and a connection limit. New links fail with 503, and you never guess a code when storage is unreachable.",
+  "long": "<p>Split the paths. The redirect path needs the cache and then the database. If the cache is down, misses go straight to the database, so set a short timeout and a connection limit to stop a stampede from taking the database down too.</p><p>If the database is down, redirects for cached codes still work. New links return 503 with a retry hint. Do not generate a code that cannot be saved.</p>",
+  "followups": [
+   "How do you prevent a stampede on one hot key?"
+  ],
+  "mistakes": [
+   "Letting the redirect path retry without a timeout"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-url-shortener-09",
+  "q": "How do custom aliases and expiry dates work?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 4,
+  "short": "An alias is just a code the user picks. The primary key rejects a taken alias with 409. Expiry is a timestamp column: reads return 410 Gone after it passes, and a nightly job deletes old rows.",
+  "long": "<p>A custom alias goes through the same insert as a generated code. If it already exists, the unique key fails and the API returns 409 Conflict. Validate the alias for length and reserved words first.</p><p>Expiry is a nullable <code>expires_at</code> column with a partial index. The read path checks it and returns 410 Gone, so an expired link is never served even before the cleanup job runs. The cleanup job deletes old rows in small batches to avoid locking the table.</p>",
+  "followups": [
+   "What if a user extends an expiry date?"
+  ],
+  "mistakes": [
+   "Deleting expired rows inside the redirect request"
+  ],
+  "sources": [
+   {
+    "label": "Constraints, PostgreSQL documentation",
+    "url": "https://www.postgresql.org/docs/current/ddl-constraints.html",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-url-shortener-10",
+  "q": "How do you stop a URL shortener from being used for spam or phishing?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 9,
+  "short": "Check destinations against a safe-browsing list at creation and again later, rate-limit creates per account, and let people report links so you can disable them.",
+  "long": "<p>Abuse is a real product risk for a shortener, because a short link hides the destination. Check the target when the link is created, against a safe-browsing list, and recheck it on a schedule, since a page can turn bad later.</p><p>Rate-limit link creation per account and per IP, so spammers cannot create links in bulk. Give people a report button. When a link is disabled, return 410 at once and purge the cache entry.</p>",
+  "followups": [
+   "How do you rate-limit creates?",
+   "What do you log for an abuse review?"
+  ],
+  "mistakes": [
+   "Checking only at creation and never again"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-url-shortener-11",
+  "q": "How do you delete a link safely?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 9,
+  "short": "Mark the row deleted, return 410 Gone right away, remove the cache entry, and purge the row later in the background.",
+  "long": "<p>Deletion has to take effect everywhere at once. Mark the row as deleted, so every read path sees it. Evict the cache key, so no server serves the old target. Return 410 Gone, which tells clients the link is gone for good.</p><p>Remove the row later in a background job, once analytics for it are rolled up. Hard-deleting first would lose the click history that the owner may still want.</p>",
+  "followups": [
+   "Should a deleted code ever be reused?"
+  ],
+  "mistakes": [
+   "Deleting the row but leaving the cache entry for an hour"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

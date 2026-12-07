@@ -1,0 +1,219 @@
+[
+ {
+  "id": "heaps-01",
+  "q": "Find the k-th largest element in an unsorted array.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Keep a min-heap of size k. Push each number, and pop when the size passes k. The top is the k-th largest. O(n log k) time, O(k) space.",
+  "long": "<p>A heap of size k holds the k largest numbers seen so far, and its top is the smallest of them, which is the k-th largest overall once the scan ends. Push each value; when the heap has k+1 items, pop the smallest. Sorting also works in O(n log n), but this uses O(k) memory and works on a stream. The run in the notes printed 5 for k = 2 and 4 for k = 3 on the list 3, 2, 1, 5, 6, 4.</p><pre><code class=\"py\">def kth_largest(nums, k):\n    \"\"\"Keep a min-heap of the k biggest values seen so far.\"\"\"\n    heap = []\n    for x in nums:\n        heapq.heappush(heap, x)\n        if len(heap) &gt; k:\n            heapq.heappop(heap)  # drop the smallest of k+1\n    return heap[0]</code></pre>",
+  "followups": [
+   "Why is a min-heap right for the k largest?",
+   "What is the quickselect alternative and its worst case?"
+  ],
+  "mistakes": [
+   "Using a max-heap of all items, which is O(n log n) and needs O(n) memory",
+   "Keeping a max-heap of size k, which drops the wrong item"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "heaps-02",
+  "q": "Find the k-th smallest element in an array.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Mirror of the k-th largest: keep a max-heap of size k by pushing negated values. Its top is the k-th smallest. O(n log k) time, O(k) space.",
+  "long": "<p>Flip the logic. To keep the k smallest, the heap must drop the largest item it holds, so it has to be a max-heap. Python has only min-heaps, so push negated values; the top of the heap is then the largest of the k smallest, which is the k-th smallest overall. The code below was run on 3, 2, 1, 5, 6, 4 with k = 2 and printed 2.</p><pre><code class=\"py\">def kth_smallest(nums, k):\n    heap = []  # max-heap via negation, holds the k smallest\n    for x in nums:\n        heapq.heappush(heap, -x)\n        if len(heap) &gt; k:\n            heapq.heappop(heap)\n    return -heap[0]</code></pre><p>Complexity: O(n log k) time, O(k) space.</p>",
+  "followups": [
+   "How does this differ from the k-th largest problem?",
+   "What if the array does not fit in memory?"
+  ],
+  "mistakes": [
+   "Forgetting to negate values, which makes the heap drop the wrong item"
+  ],
+  "sources": [
+   {
+    "label": "interviewing.io: sliding window and heap interview questions",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "heaps-03",
+  "q": "Return the k points closest to the origin.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Use squared distance and a size-k heap of negated distances, so the top is the farthest point and gets popped. O(n log k) time, O(k) space.",
+  "long": "<p>Squared distance (x * x + y * y) gives the same order without a square root. Keep a heap of size k with the negated distance, so the min-heap top is the farthest of the k closest so far. Pop it when the heap grows past k. Sorting by distance is O(n log n). The notes' run on five points with k = 2 returned (-2, 2) and (1, 3).</p>",
+  "followups": [
+   "Why square the distance instead of taking the square root?",
+   "What if k is larger than n?"
+  ],
+  "mistakes": [
+   "Storing the distance without the negation, which pops the closest point instead of the farthest"
+  ],
+  "sources": [
+   {
+    "label": "interviewing.io: sliding window and heap interview questions",
+    "url": "https://interviewing.io/sliding-window-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "heaps-04",
+  "q": "Merge k sorted lists into one sorted list.",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Min-heap of (value, list index, position), one item per list. Pop the smallest, push the next item from the same list. O(N log k) time, O(k) space.",
+  "long": "<p>Keep one item per list in a min-heap. Each entry carries the list index and position as tie-breakers, so Python never compares two lists. Pop the smallest, add it to the output, and push the next item from that same list. The heap never holds more than k entries. The notes' run merged [1, 4, 7], [2, 5] and [0, 3, 6, 8] into 0 to 8 in order.</p>",
+  "followups": [
+   "How does this change if the lists are linked lists?",
+   "When is a divide-and-conquer merge better?"
+  ],
+  "mistakes": [
+   "Pushing bare values without a tie-breaker, which fails on equal values in some types",
+   "Forgetting to push the next item from the list just popped"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "heaps-05",
+  "q": "Find the median of a stream of numbers, after each new number.",
+  "kind": "coding",
+  "level": "senior",
+  "sec": 3,
+  "short": "Two heaps: a max-heap for the lower half and a min-heap for the upper half, sizes within one. Each add is O(log n), the median is O(1).",
+  "long": "<p>Keep the lower half in a max-heap (negated values in heapq) and the upper half in a min-heap. Push each number into the lower half, move its top to the upper half, and then move the upper top back if the upper half is bigger. With odd count, the median is the lower top; with even count, it is the average of both tops. The notes' run gave 5.0, 3.5, 5.0, 3.5, 5.0, 4.5 and matched statistics.median after every add.</p>",
+  "followups": [
+   "Why is a sorted list with insort worse here?",
+   "How would you support removing numbers?"
+  ],
+  "mistakes": [
+   "Letting the two halves drift more than one apart",
+   "Forgetting that the even case averages two values"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "heaps-06",
+  "q": "Why use a heap instead of a sorted list for a priority queue?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "A heap pushes and pops in O(log n). A sorted list keeps order but an insert shifts items, which is O(n). Use a sorted list only when you need the whole order and inserts are rare.",
+  "long": "<p>Both give you the smallest item. A sorted list gives it in O(1) but keeps every insert costly: finding the position takes O(log n) with bisect, but inserting shifts the items after it, which is O(n). A heap pushes and pops in O(log n) with no shifting of the whole structure. The heap wins when items arrive and leave one at a time. A sorted list wins when you need to read the whole order, find items in a range, or the data is small and rarely changes.</p>",
+  "followups": [
+   "When would you pick a balanced BST instead?",
+   "What does Redis sorted sets give you that a heap does not?"
+  ],
+  "mistakes": [
+   "Saying a heap keeps all items sorted, which it does not"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "heaps-07",
+  "q": "What is a heap, and how is it stored in an array?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "A heap is a complete binary tree where each parent is no bigger than its children (min-heap). It is stored in a list: the children of index i are at 2i + 1 and 2i + 2.",
+  "long": "<p>A heap is a complete binary tree: every level is full except possibly the last, which fills left to right. Because of that shape, it fits in a list with no gaps and no pointers. The root is index 0. The children of index i are 2i + 1 and 2i + 2, and the parent of index i is (i - 1) // 2. In a min-heap every parent is at most its children, so the root is the minimum. Only the top is known to be smallest; siblings are not sorted.</p>",
+  "followups": [
+   "What is the cost of push and pop?",
+   "Is a heap a sorted list?"
+  ],
+  "mistakes": [
+   "Saying the children are sorted, or that the whole list is sorted"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "heaps-08",
+  "q": "Why is building a heap from a list O(n) and not O(n log n)?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 2,
+  "short": "heapify sifts down each internal node from the bottom up. Most nodes are near the leaves and move only a few levels, so the total work adds up to O(n).",
+  "long": "<p>heapify works from the last parent back to the root and sifts each node down. A node at height h does at most h swaps. About half the nodes are leaves (no work), a quarter sit one level up (at most one swap each), and so on. Summing n/2^(h+1) * h over all heights gives a total of about 2n, which is O(n). Pushing the items one by one would cost O(n log n), so use heapify when you have the whole list.</p>",
+  "followups": [
+   "When is it still right to push one at a time?",
+   "What does heapq.heapify change in place?"
+  ],
+  "mistakes": [
+   "Saying heapify is n log n because it sifts each node"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "heaps-09",
+  "q": "A top-k list is wrong when two items have the same score, and sometimes the program throws a TypeError. What is happening?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Tuples compare field by field. When priorities tie, Python compares the next field, which may be a dict or an object with no ordering, and raises TypeError. Add a unique counter as the second field.",
+  "long": "<p>heapq compares tuples. If two entries have the same first field, Python compares the second, and if that is a dict or a custom object without ordering, it raises <code>TypeError: '&lt;' not supported</code>. The notes' demo shows this with a dict. The fix is a unique counter (<code>itertools.count</code>) as the second field, which also gives first-in, first-out order for ties.</p>",
+  "followups": [
+   "Why does it only sometimes fail?",
+   "How would you keep the order stable across restarts?"
+  ],
+  "mistakes": [
+   "Storing a dict as a heap item without a key that orders it"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "heaps-10",
+  "q": "Design a live top-10 leaderboard for 10 million players, updated by many servers.",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 4,
+  "short": "A single in-process heap is not shared. Use a sorted set in a shared store (for example Redis ZADD and ZRANGE with REV), so every server reads the same ranking, and shard only if needed.",
+  "long": "<p>The heap in one process is fast but not shared, so many servers would disagree. Put the scores in a sorted set in a shared store. A score update is <code>ZADD</code>, which costs O(log N). The top 10 is <code>ZRANGE</code> with the <code>REV</code> option over the first ten positions. Keep the write path idempotent, so a retried score does not double count. For very large volumes, shard by region or game and merge the top lists, and say how a tie is ordered (the member name, or the time of the score). Cache the top 10 for a second or so to cut reads.</p>",
+  "followups": [
+   "How do you show a player's own rank?",
+   "What breaks if two servers update the same player at once?"
+  ],
+  "mistakes": [
+   "Using a heap per server and merging on read without a shared ordering"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "heaps-11",
+  "q": "How do you implement Dijkstra's algorithm in Python when heapq cannot decrease a key?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 4,
+  "short": "Use lazy deletion: push a new (distance, node) pair each time you find a shorter path, and skip a popped pair if its distance is larger than the best known.",
+  "long": "<p>heapq has no decrease-key operation. When you find a shorter distance to a node, push a new (distance, node) pair. Later, when you pop a pair whose distance is larger than the best recorded for that node, skip it. The heap can hold up to E entries instead of V, which is still O(E log E), the same order as O(E log V) for practical graphs. This is the standard answer; a Fibonacci heap is the textbook alternative but is rare in Python.</p>",
+  "followups": [
+   "Why does Dijkstra fail with negative edges?",
+   "How would you return the path, not just the distance?"
+  ],
+  "mistakes": [
+   "Popping a node and then updating its distance, which lets stale values win"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

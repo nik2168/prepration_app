@@ -1,6 +1,281 @@
+<p class="key">Interviewers check that you model resources as nouns with the right HTTP methods and status codes, that you know which requests are safe and idempotent, that you can page large lists without offset traps, and that you can change an API without breaking clients. For payments and orders, they check that a retried POST cannot charge twice. Expect "design the API for X" or a follow-up on versioning and idempotency.</p>
+
 <h2>In one minute</h2>
-<p>REST endpoints define resource operations and response semantics. WebSockets keep a two-way connection. Identity tells you who the caller is; authorization checks what they may access.</p>
-<div class="ex"><b>Example</b> A chat app uses a REST endpoint for message history and a WebSocket for updates. Both enforce conversation membership. On reconnect, use a cursor to fetch missed messages.</div>
-<figure class="dg" data-type="flow"><pre>Client -&gt; Authenticate -&gt; Check resource permission -&gt; Read history or subscribe to events</pre><figcaption>How rEST, WebSockets, and authentication works</figcaption></figure>
-<h2>Pitfalls</h2>
-<div class="trap"><b>Pitfall</b> Checking that a token is valid while skipping permission for the requested resource.</div>
+<div class="easy"><b>In simple words</b> Ordering food on Swiggy is an API. The menu is something you read (GET). Placing an order is something you create (POST). Changing the quantity is an edit (PATCH). Cancelling is a delete (DELETE). If the network drops after you tap Pay, the app must not charge you twice when it retries: that is an idempotency key. The contract is the agreed menu, order slip and receipt format that both sides rely on.</div>
+<div class="def"><b>Definition</b> An API contract is the agreed shape of requests and responses: resource URLs, HTTP methods, status codes, field names and types, error format, pagination and versioning rules. Clients depend on it, so changes must be additive or versioned.</div>
+<ul>
+<li><b>Resources are nouns:</b> <code>/v1/orders/42/items</code>, not <code>/getOrderItems</code>. The method carries the verb.</li>
+<li><b>Methods mean something:</b> GET reads, POST creates, PUT replaces, PATCH changes some fields, DELETE removes.</li>
+<li><b>Status codes tell the client what to do:</b> 2xx success, 4xx the client should fix the request, 5xx the server failed.</li>
+<li><b>Lists are paged</b> with a cursor or a limit, never returned whole.</li>
+<li><b>Writes that may be retried</b> carry an idempotency key, so a repeat has the same effect as the first call.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Resources</h3><p>Plain words: the things your API lets people see or change, such as orders, payments and users. Name them in the plural, nest them one level at most, and use a sub-resource only when it cannot exist alone.</p></div>
+<div><h3>Methods and safety</h3><p><b>Safe</b> means the call changes nothing (GET). <b>Idempotent</b> means doing it twice has the same effect as doing it once (PUT, DELETE and the safe methods). POST is neither, which is why retries need a key.</p></div>
+<div><h3>Status codes</h3><p>Plain words: the answer's headline. 201 means created, 202 means accepted for later work, 409 means a conflict with current state, 422 means the body is well-formed but invalid, and 429 means slow down.</p></div>
+<div><h3>Pagination</h3><p>Plain words: a long list is read one page at a time. Offset paging ("skip 10,000 rows") gets slow and skips or repeats rows when data changes. Cursor paging ("give me rows after this one") stays fast and stable.</p></div>
+<div><h3>Compatibility</h3><p>Plain words: adding a field is safe for old clients; renaming or removing one breaks them. Version the contract for breaking changes, and give clients time to move.</p></div>
+</div>
+
+<figure class="dg" data-type="flow"><pre>
+Client -> API: POST /v1/payments + Idempotency-Key
+API -> Idempotency store: seen this key?
+Idempotency store --> API: no, first time
+API -> Payment gateway: charge
+API --> Client: 201 Created + payment
+Client --> API: retry, same key
+API -> Idempotency store: seen this key?
+Idempotency store --> API: yes, stored response
+API --> Client: 201 Created, same payment
+@hi Idempotency store
+</pre><figcaption>Figure. The retry never reaches the gateway. The stored response for the key is returned, so the customer is charged once.</figcaption></figure>
+
+<h3>Methods: which are safe and idempotent</h3>
+<table>
+<thead><tr><th>Method</th><th>Safe</th><th>Idempotent</th><th>Typical use</th></tr></thead>
+<tbody>
+<tr><td>GET</td><td>Yes</td><td>Yes</td><td>Read an order</td></tr>
+<tr><td>POST</td><td>No</td><td>No</td><td>Create an order or payment</td></tr>
+<tr><td>PUT</td><td>No</td><td>Yes</td><td>Replace the whole address</td></tr>
+<tr><td>PATCH</td><td>No</td><td>Not by definition</td><td>Change one field, such as quantity</td></tr>
+<tr><td>DELETE</td><td>No</td><td>Yes</td><td>Cancel or remove a draft</td></tr>
+</tbody>
+</table>
+<p>RFC 9110 defines safe and idempotent methods. PATCH is neither safe nor guaranteed idempotent, because a patch such as "add 1 to quantity" changes state each time it runs. So the answer to "is PATCH idempotent?" is "it depends on the patch": "set quantity to 3" is, "add 1" is not.</p>
+
+<h2>How it works</h2>
+<p>Design an endpoint in five steps. These steps give you the answer structure for "design the API for X".</p>
+<ol class="steps">
+<li><b>Name the resources.</b> From the requirement, list the nouns that clients read or change. Order, payment and address are resources. "Checkout" is a process, so it becomes a POST that creates an order.</li>
+<li><b>Pick the methods and URLs.</b> One collection URL and one item URL per resource: <code>POST /v1/orders</code>, <code>GET /v1/orders/{id}</code>, <code>PATCH /v1/orders/{id}</code>.</li>
+<li><b>Define the bodies and status codes.</b> One success code per method and the common errors: 400 malformed, 401 not authenticated, 403 not allowed, 404 not found, 409 conflict, 422 invalid, 429 rate limited.</li>
+<li><b>Add rules for lists, retries and changes.</b> Cursor pagination for lists, an Idempotency-Key header on any POST that moves money, and a version in the path or a header.</li>
+<li><b>Fix the error format and define a breaking change.</b> One error shape for all endpoints, and a rule that removing or renaming a field needs a new version.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Orders API, Orders DB
+@num
+Client -> Orders API: GET /v1/orders?limit=20
+Orders API -> Orders DB: rows after cursor, limit 21
+Orders DB --> Orders API: 21 rows
+Orders API --> Client: 200 + 20 items + next_cursor
+Client -> Orders API: GET /v1/orders?cursor=abc&limit=20
+Orders API --> Client: 200 + items + next_cursor (null at end)
+</pre><figcaption>Figure. Cursor pagination asks the database for one extra row to learn whether a next page exists. The cursor encodes where to resume.</figcaption></figure>
+<p>A 429 response is part of the contract too. Send a Retry-After header so a well-behaved client waits the right time instead of guessing. The rate-limiting topic covers how the limiter decides.</p>
+
+<h2>Hands-on</h2>
+<h3>A payment endpoint with an idempotency key (FastAPI)</h3>
+<p>The first call creates the payment and stores the response under the key. A retry with the same key returns the stored answer, not a new charge. The key is checked before any side effect.</p>
+<pre><code class="py">from fastapi import FastAPI, Header, status
+from pydantic import BaseModel, Field
+
+app = FastAPI()
+_store: dict[str, dict] = {}   # stand-in for Redis or a DB table
+
+class PaymentIn(BaseModel):
+    amount_paise: int = Field(gt=0)
+    to_account: str
+
+@app.post("/v1/payments", status_code=status.HTTP_201_CREATED)
+def create_payment(body: PaymentIn,
+                   idempotency_key: str = Header(...)):
+    if idempotency_key in _store:       # replay: same answer, no charge
+        return _store[idempotency_key]
+    payment = {"id": f"pay_{len(_store) + 1}", **body.model_dump()}
+    _store[idempotency_key] = payment
+    return payment</code></pre>
+<pre><code class="txt">$ curl -X POST https://api.example.com/v1/payments \
+    -H "Idempotency-Key: k-1" \
+    -d '{"amount_paise": 49900, "to_account": "acc-77"}'
+{"id":"pay_1","amount_paise":49900,"to_account":"acc-77"}
+
+$ curl -X POST https://api.example.com/v1/payments \
+    -H "Idempotency-Key: k-1" \
+    -d '{"amount_paise": 49900, "to_account": "acc-77"}'
+{"id":"pay_1","amount_paise":49900,"to_account":"acc-77"}</code></pre>
+<p>The second call returns the same payment and does not create <code>pay_2</code>. Two gaps to name in an interview. First, the check and the store are two steps, so two identical requests arriving together can both pass the check. The fix is an atomic insert keyed on the idempotency key (a unique constraint, or Redis <code>SET ... NX</code>). Second, the same key with a different body should be rejected, not silently replayed.</p>
+
+<h3>Cursor pagination in SQL</h3>
+<pre><code class="sql">-- $1 = user, $2 and $3 = last created_at and id from the previous page
+SELECT id, created_at, total_paise
+FROM orders
+WHERE user_id = $1
+  AND (created_at, id) &lt; ($2, $3)
+ORDER BY created_at DESC, id DESC
+LIMIT 21;   -- one extra row tells us a next page exists
+
+CREATE INDEX orders_user_page
+  ON orders (user_id, created_at DESC, id DESC);</code></pre>
+<p>The index matches the filter and the sort, so each page is a short index range scan. The <code>id</code> breaks ties when two orders share a timestamp; without it, rows can repeat or vanish at page boundaries. Postgres supports row-value comparisons such as <code>(a, b) &lt; (x, y)</code>.</p>
+
+<h3>An error body that clients can parse</h3>
+<pre><code class="txt">HTTP/1.1 422 Unprocessable Content
+Content-Type: application/problem+json
+
+{
+  "type": "https://api.example.com/problems/insufficient-funds",
+  "title": "Insufficient funds",
+  "status": 422,
+  "detail": "Balance is 120.00; this payment needs 499.00.",
+  "instance": "/v1/payments/pay_77"
+}</code></pre>
+<p>This follows the Problem Details format (RFC 9457). The fixed fields let a client branch on <code>type</code>, not on the English text in <code>detail</code>, which can change.</p>
+
+<h2>In a real system</h2>
+<p>An API contract sits at the edge of the system. Requests enter through a gateway that handles authentication and rate limits, reach a service, and write to a database. Idempotency keys live in a fast store with an expiry, so the check is cheap and old keys are removed.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Mobile app, Partner server
+tier Edge: API gateway (auth, rate limit)
+tier Services: Orders API, Payments API
+tier Data: Postgres, Redis keys
+Mobile app -> API gateway: HTTPS
+Partner server -> API gateway: HTTPS
+API gateway -> Orders API: route /v1/orders
+API gateway -> Payments API: route /v1/payments
+Payments API --> Redis keys: idempotency keys
+Orders API -> Postgres: orders
+Payments API -> Postgres: payments
+@hi Payments API
+</pre><figcaption>Figure. The gateway enforces rules that apply to every endpoint; each service owns its data and its idempotency store.</figcaption></figure>
+<ul>
+<li><b>Scaling:</b> stateless services scale behind the gateway. Pagination keeps each list call bounded no matter how large the table grows.</li>
+<li><b>Failure:</b> if the store is down, a payment endpoint should fail closed (return 503) rather than charge without the check. Time out upstream calls and say what the client should do: retry with the same key.</li>
+<li><b>Monitoring:</b> track 4xx and 5xx rates per endpoint, replay counts (a rising replay rate means clients are retrying a lot), and p99 latency for list calls.</li>
+</ul>
+<h3>Numbers to know</h3>
+<p class="eq"><span>Idempotency keys kept</span> ≥ <span>24 hours</span> (Stripe documents pruning after at least 24 hours)</p>
+<p class="eq"><span>Page size</span> = <span>default 20</span>, <span>max 100</span> (a common choice; state yours)</p>
+<p class="eq"><span>Retry-After</span> = <span>seconds to wait</span>, sent with every 429 and 503 you control</p>
+
+<h2>Design it</h2>
+<p>The LLD view of an orders API: a controller that handles HTTP, a service that holds the rules, a repository that talks to the database, and an idempotency store behind an interface.</p>
+<figure class="dg" data-type="class"><pre>
+class OrdersController
+  + create_order(key: str, body: dict): dict
+  + get_order(order_id: str): dict
+class OrderService
+  - repo: OrderRepository
+  - idem: IdempotencyStore
+  + place_order(key: str, user: str, body: dict): dict
+class OrderRepository
+  + insert(user: str, body: dict): dict
+  + find(order_id: str): dict
+class PostgresOrderRepository
+  + insert(user: str, body: dict): dict
+  + find(order_id: str): dict
+class IdempotencyStore
+  + get(user: str, key: str): dict
+  + put(user: str, key: str, resp: dict): None
+OrdersController o-- OrderService : uses
+OrderService o-- OrderRepository : uses
+OrderService o-- IdempotencyStore : uses
+OrderRepository <|.. PostgresOrderRepository
+</pre><figcaption>Figure. The controller only translates HTTP to calls. The service owns the idempotency rule, so the rule is tested without HTTP.</figcaption></figure>
+<table>
+<thead><tr><th>Method and path</th><th>Purpose</th><th>Success</th><th>Main errors</th></tr></thead>
+<tbody>
+<tr><td>POST /v1/orders</td><td>Place an order (idempotent)</td><td>201</td><td>400, 401, 409, 422</td></tr>
+<tr><td>GET /v1/orders/{id}</td><td>Read one order</td><td>200</td><td>401, 403, 404</td></tr>
+<tr><td>GET /v1/orders?cursor=</td><td>List own orders</td><td>200</td><td>400, 401</td></tr>
+<tr><td>PATCH /v1/orders/{id}</td><td>Change quantity while open</td><td>200</td><td>403, 409, 422</td></tr>
+<tr><td>DELETE /v1/orders/{id}</td><td>Cancel an unpaid order</td><td>204</td><td>403, 404, 409</td></tr>
+</tbody>
+</table>
+<pre><code class="sql">CREATE TABLE orders (
+  id          uuid PRIMARY KEY,
+  user_id     uuid NOT NULL,
+  status      text NOT NULL,          -- open, paid, cancelled
+  total_paise bigint NOT NULL CHECK (total_paise &gt;= 0),
+  created_at  timestamptz NOT NULL
+);
+CREATE TABLE idempotency_keys (
+  user_id      uuid NOT NULL,
+  key          text NOT NULL,
+  request_hash text NOT NULL,         -- reject a key reused with other data
+  response     jsonb NOT NULL,
+  created_at   timestamptz NOT NULL,
+  PRIMARY KEY (user_id, key)          -- per user, and unique
+);</code></pre>
+<p>Money is an integer in paise, never a float. The primary key on <code>(user_id, key)</code> is the atomic guard from the Hands-on section: a second insert with the same pair fails, so two parallel requests cannot both win. Scope keys per user, so one user's key cannot collide with another's.</p>
+<pre><code class="py">class OrderService:
+    def place_order(self, key: str, user: str, body: dict):
+        cached = self.idem.get(user, key)
+        if cached is not None:
+            return cached                       # replay, no new order
+        order = self.repo.insert(user, body)
+        self.idem.put(user, key, order)
+        return order</code></pre>
+<p>The skeleton shows the order of steps. A production version wraps the insert and the key write in one transaction, so a crash between them cannot leave an order without its key.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Versioning</th><th>Example</th><th>Good at</th><th>Costs</th></tr></thead>
+<tbody>
+<tr><td>In the URL</td><td>/v1/orders</td><td>Obvious; easy to route and cache</td><td>The URL changes with each major version</td></tr>
+<tr><td>In a header</td><td>Accept: application/vnd.acme.v2+json</td><td>Clean URLs</td><td>Harder to try in a browser</td></tr>
+<tr><td>By date</td><td>Stripe-Version: 2024-06-20</td><td>Many small changes, pinned per client</td><td>Server keeps old behaviour per date</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Pagination</th><th>Good at</th><th>Costs</th></tr></thead>
+<tbody>
+<tr><td>Offset and limit</td><td>Jump to page N; simple</td><td>Slow deep pages; rows skip or repeat as data changes</td></tr>
+<tr><td>Cursor (keyset)</td><td>Fast and stable; suits feeds</td><td>No random page jump; cursor must be opaque</td></tr>
+</tbody>
+</table>
+<p>Pick URL versioning by default: it is the easiest to explain and to route. Use cursor pagination for any list that can grow or change while the client reads it. Use offset only for small, mostly static lists, such as a dropdown of states. In an interview, name the breaking-change rule first (removing or renaming a field is breaking; adding an optional field is not), then choose the versioning style.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: 200 with an error inside.</b> The body says <code>{"error": "not found"}</code> with status 200. Why it bites: caches, monitors and client libraries treat it as success. Fix: return 404 and the error body.</div>
+<div class="trap"><b>Pitfall: GET with side effects.</b> A GET that marks a notification as read. Why it bites: browsers, crawlers and caches may call it again. Fix: use POST or PATCH for the change.</div>
+<div class="trap"><b>Pitfall: idempotency keys not scoped.</b> One global key table, so user A's key blocks user B. Why it bites: wrong responses and, worse, one user seeing another's payment. Fix: key on (user, key), and check the request hash.</div>
+<div class="trap"><b>Pitfall: sequential IDs and no ownership check.</b> <code>GET /v1/orders/1001</code> returns anyone's order. Why it bites: order IDs leak and enumeration is easy. Fix: check ownership on every read, return 404 for other users' data, and use non-guessable IDs.</div>
+<div class="trap"><b>Pitfall: a field rename counted as a small change.</b> <code>amount</code> becomes <code>amount_paise</code> with no new version. Why it bites: every old client breaks on deploy. Fix: add the new field, keep the old one for a deprecation window, and version the break.</div>
+
+<div class="mine"><b>From my projects: HomeKeyy</b> The app generates rent, electricity and water bills with cron jobs, and the team fixed duplicate and incorrect bills in production. A scheduled job that creates money records must be safe to run twice: a unique key per billing period turns a rerun into a no-op. Say it only as far as the code shows. <i>How to say it:</i> "A cron job must be safe to re-run, so the bill's natural key is unique and a second run changes nothing." <a data-proj="homekeyy">Read the project</a></div>
+<div class="ex"><b>Prepare</b> What caused the duplicate bills, and what stopped them: a unique constraint, a lock, or a changed schedule? Have the one-line answer and the query you would run to find duplicates.</div>
+
+<h3>Going deeper</h3>
+<p>Roy Fielding's dissertation defines REST as a set of constraints: client-server separation, statelessness, cacheability, a uniform interface and layered systems. Most "REST" APIs in practice are HTTP-with-resources and skip hypermedia (HATEOAS). Say that plainly if asked: the constraints matter more than the label.</p>
+<p>Google's API design guides (AIP) and Microsoft's REST API guidelines give concrete rules for paging, field masks, long-running operations (return 202 with a status resource) and backwards compatibility. Quoting one rule from a known guide is a strong interview move.</p>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Model resources as plural nouns; the HTTP method is the verb.</li>
+<li>GET is safe and idempotent; PUT and DELETE are idempotent; POST is neither; PATCH depends on the patch.</li>
+<li>Use the status code to tell the client what to do: 201 created, 409 conflict, 422 invalid, 429 slow down.</li>
+<li>Paginate every list. Prefer cursor (keyset) pagination for lists that grow or change.</li>
+<li>Any retried money-moving POST needs an idempotency key, scoped per user and checked atomically.</li>
+<li>Adding an optional field is safe; renaming or removing one is a breaking change and needs a version.</li>
+<li>Use one error format for all endpoints; RFC 9457 Problem Details is the standard shape.</li>
+<li>Check ownership on every read, and never trust an ID alone.</li>
+</ul></div>
+<details class="quiz"><summary>What is the difference between safe and idempotent methods?</summary><p>A safe method changes no state (GET). An idempotent method may change state, but doing it twice has the same effect as once (PUT, DELETE). All safe methods are idempotent, but not the reverse.</p></details>
+<details class="quiz"><summary>Is PATCH idempotent?</summary><p>Not by definition. It depends on the patch: "set quantity to 3" is idempotent, while "add 1 to quantity" is not. Design PATCH bodies to set values where you can.</p></details>
+<details class="quiz"><summary>How do you make a payment POST safe to retry?</summary><p>The client sends an Idempotency-Key header. The server stores the result under (user, key) and returns the stored result for a repeat. The check and store must be atomic, and a key reused with a different body should be rejected.</p></details>
+<details class="quiz"><summary>What is the difference between 401 and 403?</summary><p>401 means the request is not authenticated (missing or invalid credentials). 403 means the caller is authenticated but not allowed to do this action on this resource.</p></details>
+<details class="quiz"><summary>When would you use 409 Conflict?</summary><p>When the request is valid but clashes with the current state, such as cancelling an order that is already shipped, or a duplicate username. Use 422 for a body that is well-formed but fails validation.</p></details>
+<details class="quiz"><summary>Why is cursor pagination better than offset for a feed?</summary><p>Offset makes the database skip more rows as pages go deeper, and rows shift when items are added, so pages skip or repeat items. A cursor resumes from a known row and stays fast and stable.</p></details>
+<details class="quiz"><summary>What are the common API versioning strategies?</summary><p>A version in the URL path (/v1/), a version in a header or media type, and date-based versions pinned per client. Each trades off routing simplicity, URL cleanliness and the cost of keeping old behaviour.</p></details>
+<details class="quiz"><summary>What counts as a breaking change?</summary><p>Removing or renaming a field, changing a field's type or meaning, making an optional field required, and changing the meaning of a status code. Adding an optional field or a new endpoint is usually safe.</p></details>
+<details class="quiz"><summary>Why return 202 Accepted instead of 200 for a long job?</summary><p>202 says the request was accepted for processing but is not finished. Return a status resource (or a Location header) so the client can poll for the result. 200 would claim the work is done.</p></details>
+<details class="quiz"><summary>What should a 429 response include?</summary><p>Status 429 Too Many Requests, and a Retry-After header saying how long to wait. Rate-limit headers that show the remaining quota help well-behaved clients slow down.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110: HTTP Semantics</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6585">RFC 6585: Additional HTTP Status Codes (429)</a>, IETF</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457: Problem Details for HTTP APIs</a>, IETF</li>
+<li><a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">The Idempotency-Key HTTP Header Field</a>, IETF draft</li>
+<li><a href="https://docs.stripe.com/api/idempotent_requests">Idempotent requests</a>, Stripe documentation</li>
+<li><a href="https://docs.stripe.com/api/versioning">API versioning</a>, Stripe documentation</li>
+<li><a href="https://google.aip.dev/158">AIP-158: Pagination</a>, Google API Improvement Proposals</li>
+<li><a href="https://google.aip.dev/180">AIP-180: Backwards compatibility</a>, Google API Improvement Proposals</li>
+<li><a href="https://www.ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm">Architectural Styles and the Design of Network-based Software Architectures</a>, Roy Fielding</li>
+<li><a href="https://fastapi.tiangolo.com/tutorial/header-params/">Header parameters</a>, FastAPI documentation</li>
+<li><a href="https://www.postgresql.org/docs/current/functions-comparisons.html">Comparison functions and operators (row-wise comparison)</a>, PostgreSQL documentation</li>
+</ul>

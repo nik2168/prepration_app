@@ -1,0 +1,250 @@
+<p class="key">Interviewers check that you can run a voice agent after launch: when it hands a caller to a person and what context travels with them, how voicemail is handled, how calls are scheduled within calling windows, caps and gaps, how retries avoid duplicate dials, and how you monitor, evaluate and roll back. Expect a scenario question about a bad day in production, and a design question about scheduling thousands of outbound calls.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> A voice agent is like a new front-desk employee who works all day. Someone must decide when the employee hands a caller to a senior colleague, what notes they pass on, what to do when the line goes to a voicemail, and how many calls each person may receive in a day. Running voice at scale is mostly these rules, plus watching what happens and fixing it quickly.</div>
+<div class="def"><b>Definition</b> <b>Voice operations</b> is the set of rules and systems that run voice agents in production: <b>handoff</b> (passing a live call to a human), <b>voicemail handling</b> (answering machine detection and the rule that follows), <b>call scheduling</b> (when and how often to dial), <b>retries</b> (trying again without spamming), and <b>human in the loop</b> (people reviewing and overriding the bot).</div>
+<ul>
+<li><b>Handoff:</b> triggered by an explicit request, low confidence, a sensitive case or a rule. The human gets the summary, the transcript and the fields already collected.</li>
+<li><b>Voicemail:</b> detect it in the first seconds, then follow a rule: a short message, a retry, or drop the number.</li>
+<li><b>Scheduling:</b> calling windows in local time, holidays, per-number daily caps and minimum gaps between attempts.</li>
+<li><b>Retries:</b> exponential backoff with jitter, a maximum number of attempts, and no retry after a clear "do not call".</li>
+<li><b>Operations:</b> dashboards per call, evaluation sets before each release, and a rollback path for prompts and models.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Handoff triggers</h3><p>Decide in advance when the bot must stop and transfer: the caller asks for a person, the bot fails twice to understand, the topic is sensitive (a complaint, a legal or medical question), or a rule in the flow says so. Write the triggers down; do not leave them to the model's mood.</p></div>
+<div><h3>Context on transfer</h3><p>A transfer that drops the context makes the caller repeat everything. Send a short summary, the transcript, the collected fields and the reason for the transfer. The human should be able to say "I see you need a refund for order X" in the first sentence.</p></div>
+<div><h3>Voicemail and AMD</h3><p>Answering machine detection (AMD) classifies the answer in the first seconds. A long script read to a voicemail is wasted and annoying, so the rule after detection matters as much as the detection.</p></div>
+<div><h3>Scheduling rules</h3><p>A calling window (for example 09:00 to 20:00 in the callee's time zone), holidays, a daily cap per number, a minimum gap between attempts and a dry-run preview before a campaign goes live. These are business rules, so they live in a rule engine, not in code scattered across services.</p></div>
+<div><h3>Retries without spam</h3><p>Retry a failed or unanswered call with exponential backoff and jitter, up to a fixed number of attempts. Each attempt has a unique key, so a repeated job never dials the same person twice for one attempt.</p></div>
+</div>
+<figure class="dg" data-type="flow"><pre>
+Campaign list -> Rule engine: window, caps, gaps
+Rule engine --> Scheduler: eligible contacts
+Scheduler -> Dialer: call with attempt key
+Dialer -> Voice agent: call connected
+Voice agent -> AMD check: first seconds
+AMD check --> Voicemail rule: machine answered
+Voice agent -> Human queue: handoff trigger
+Voice agent -> Retry queue: no answer
+Retry queue -> Scheduler: backoff
+@hi Rule engine
+</pre><figcaption>Figure. The rule engine decides who may be called now. The voice agent decides what happens after the call connects, and both feed a retry queue.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>From a campaign of contacts to a finished, logged call.</p>
+<ol class="steps">
+<li><b>Load the campaign.</b> Each contact has a number, a time zone, consent status and the attempts so far. A dry run shows how many contacts are eligible before anything dials.</li>
+<li><b>Filter by rules.</b> Drop contacts outside the calling window, on the holiday calendar, over the daily cap, too soon after the last attempt, or marked do-not-call.</li>
+<li><b>Dial with an attempt key.</b> Each attempt has a key made from the campaign, the contact and the attempt number. A repeated job with the same key does nothing new.</li>
+<li><b>Detect the answer.</b> AMD classifies the first seconds as human, voicemail or unknown. A human starts the conversation; a voicemail follows the voicemail rule.</li>
+<li><b>Run the conversation.</b> The voice agent follows the flow and watches the handoff triggers on every turn.</li>
+<li><b>Hand off when a trigger fires.</b> Check a human is free, send the context, transfer, and log the reason. If nobody is free, offer a callback and schedule it.</li>
+<li><b>Record the outcome and retry.</b> Save the result (completed, no answer, voicemail, handed off, refused). A retryable outcome goes back into the queue with backoff; a refusal removes the contact from the campaign.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Scheduler, Dialer, Voice agent, Human agent
+@num
+Scheduler -> Dialer: dial with attempt key
+Dialer --> Scheduler: connected
+Voice agent -> Voice agent: AMD says human
+Voice agent -> Voice agent: trigger fires
+Voice agent -> Human agent: transfer with summary
+Human agent --> Voice agent: accepted
+== no answer ==
+Dialer --> Scheduler: no answer
+Scheduler -> Scheduler: retry in 60 min
+</pre><figcaption>Figure. The handoff carries a summary; a failed attempt goes back to the scheduler with a delay, not straight back to the dialer.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<h3>Calling window, caps, gaps and backoff</h3>
+<p>This sketch checks the three rules in order and computes a retry delay. It runs with fixed times, so the output is the same every time.</p>
+<pre><code class="py">from datetime import datetime, timedelta
+
+WINDOW = (9, 20)            # call between 09:00 and 20:00, callee's local time
+DAILY_CAP = 2               # attempts per number per day
+MIN_GAP = timedelta(hours=4)
+
+def can_dial(now, history):
+    """history: datetimes of past attempts for this number."""
+    hour = now.hour + now.minute / 60
+    if not (WINDOW[0] &lt;= hour &lt; WINDOW[1]):
+        return False, "outside calling window"
+    today = [t for t in history if t.date() == now.date()]
+    if len(today) &gt;= DAILY_CAP:
+        return False, "daily cap reached"
+    if history and now - max(history) &lt; MIN_GAP:
+        return False, "too soon after last attempt"
+    return True, "ok"
+
+def retry_delay(attempt):
+    """Exponential backoff: 30, 60, 120 ... minutes, capped at 8 hours."""
+    minutes = min(30 * 2 ** attempt, 8 * 60)
+    return timedelta(minutes=minutes)
+
+hist = [datetime(2026, 12, 7, 10, 0)]
+print(can_dial(datetime(2026, 12, 7, 12, 0), hist))
+print(can_dial(datetime(2026, 12, 7, 15, 0), hist))
+print(can_dial(datetime(2026, 12, 7, 21, 0), hist))
+print(can_dial(datetime(2026, 12, 7, 15, 0),
+               hist + [datetime(2026, 12, 7, 11, 0)]))
+print([retry_delay(i).total_seconds() / 60 for i in range(6)])</code></pre>
+<pre><code class="txt">(False, 'too soon after last attempt')
+(True, 'ok')
+(False, 'outside calling window')
+(False, 'daily cap reached')
+[30.0, 60.0, 120.0, 240.0, 480.0, 480.0]</code></pre>
+<p>Each call is refused for the first reason that applies, in a fixed order. That order matters for the log: a refusal should say which rule blocked it, so the campaign team can see that caps, not the window, are limiting reach. The retry delay doubles and then stops at 8 hours.</p>
+
+<h3>Making each attempt happen once</h3>
+<p>Queues redeliver jobs, and a worker can crash after dialing and before saving the result. A unique key on the attempt stops the second write from creating a second attempt.</p>
+<pre><code class="sql">CREATE TABLE call_attempts (
+  attempt_key   TEXT PRIMARY KEY,      -- campaign:contact:attempt_no
+  contact_id    BIGINT      NOT NULL,
+  attempted_at  TIMESTAMPTZ NOT NULL,
+  outcome       TEXT        NOT NULL
+);
+
+-- the worker writes the attempt first; a replay of the same job is a no-op
+INSERT INTO call_attempts (attempt_key, contact_id, attempted_at, outcome)
+VALUES ('spring:c-1042:2', 1042, now(), 'queued')
+ON CONFLICT (attempt_key) DO NOTHING;</code></pre>
+<p>The dial itself should also carry an idempotency key where the provider supports one. Stripe's documentation describes the pattern well, and the same idea applies to call APIs.</p>
+
+<h2>In a real system</h2>
+<p>Voice operations sit between the scheduler, the telephony provider, the voice agent and the people who take handoffs.</p>
+<figure class="dg" data-type="arch"><pre>
+tier Campaigns: Campaign console, Contact import, Dry run preview
+tier Rules: Rule engine, Holiday calendar, Consent list
+tier Dialing: Scheduler, Retry queue, Dialer
+tier Voice: Voice agent, AMD and handoff trigger, Voicemail rule
+tier Humans: Agent console, Callback queue
+tier Data: Attempt store, Transcripts and recordings, Metrics
+Campaign console -> Rule engine: campaign rules
+Contact import -> Rule engine: contacts
+Rule engine -> Scheduler: eligible contacts
+Scheduler -> Dialer: attempt key
+Dialer -> Voice agent: connected call
+Voice agent -> Agent console: handoff with summary
+Voice agent -> Callback queue: no agent free
+Scheduler -> Attempt store: attempts
+Voice agent -> Transcripts and recordings: turns
+@hi Rule engine
+</pre><figcaption>Figure. Simplified. Rules decide eligibility, the scheduler owns attempts, and the voice agent hands off to people or to a callback queue.</figcaption></figure>
+
+<h3>How it scales and fails</h3>
+<ul>
+<li><b>Concurrency:</b> a campaign is limited by the carrier's channels and the calls per second the provider allows, and by your voice workers. Set a concurrency cap per trunk and a pacing rate, and treat them as configuration, not code.</li>
+<li><b>Duplicate dials:</b> the most embarrassing failure. Use the attempt key, a database constraint and a check before dialing. Test it by killing a worker mid-batch.</li>
+<li><b>Handoff with no agent:</b> the queue can be full. Offer a callback, schedule it inside the calling window and log that the handoff was not possible.</li>
+<li><b>Model or prompt change:</b> a bad release can raise complaints without raising errors. Roll out to a small share of calls, compare containment and handoff rates, and keep the previous version ready to restore.</li>
+<li><b>Monitor:</b> per campaign, track attempts, connects, AMD results, handoffs, containment (calls resolved without a human), refusals, complaints and cost per completed call.</li>
+</ul>
+<div class="mine"><b>From my projects: VoiceLens and PGRS</b> VoiceLens built Smart Schedule, a rule engine for calling windows, holidays, per-number daily caps and minimum gaps, with a dry-run preview. It also added live handoff from the AI agent to a person over Exotel, code-level voicemail detection, and fixes for early hang-ups, dropped sockets and duplicate dials. PGRS added a call scheduler to its multilingual voice IVR. In an interview, the duplicate-dial fix is the story to tell, but describe only what you changed and how you confirmed it. <a data-proj="voicelens">Read the project</a></div>
+
+<h3>Numbers to know</h3>
+<p class="eq"><span>Retry backoff</span> = 30, 60, 120, 240 … minutes, <b>capped</b> at 8 hours (a starting policy to tune)</p>
+<p class="eq"><span>Calling window</span>: a common pattern is <b>09:00 to 20:00</b> local time (check the rules that apply to you)</p>
+<p class="eq"><span>Containment</span> = calls resolved without a human ÷ all calls handled by the bot</p>
+<p class="eq"><span>Cost per completed call</span> = total spend on calls, models and telephony ÷ calls that reached the outcome you wanted</p>
+
+<h2>Design it</h2>
+<p>Keep the rule engine, the scheduler and the call state apart, so a change to the calling window does not touch the voice code.</p>
+<figure class="dg" data-type="class"><pre>
+class Campaign
++ id: str
++ window: tuple
++ daily_cap: int
++ min_gap_minutes: int
+class Contact
++ id: str
++ timezone: str
++ consent: bool
+class RuleEngine
++ eligible(contact: Contact, now: datetime): tuple
+class Attempt
++ attempt_key: str
++ outcome: str
++ attempted_at: datetime
+class HandoffRequest
++ reason: str
++ summary: str
++ call_id: str
+Campaign o-- Contact : targets
+RuleEngine ..> Campaign : reads
+RuleEngine ..> Contact : checks
+Attempt --> Contact : for
+HandoffRequest --> Attempt : from
+</pre><figcaption>Figure. The rule engine reads campaigns and contacts; attempts and handoff requests record what happened.</figcaption></figure>
+<p><b>Data model.</b> Campaigns, contacts (with time zone and consent), attempts (with the unique key, outcome and timings), handoffs (reason, summary, the agent who took it and the wait time), and a holiday calendar per region.</p>
+<p><b>API.</b> Create and preview a campaign (returns the eligible count and the reasons for each exclusion), start and pause a campaign, and fetch an attempt with its transcript. Handoffs are internal events from the voice agent to the human console.</p>
+<pre><code class="py">from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class HandoffRequest:
+    call_id: str
+    reason: str          # "customer asked", "low confidence", "sensitive"
+    summary: str         # two or three sentences, written by the agent
+    fields: dict         # values already collected, such as order id
+
+def handoff_payload(req: HandoffRequest) -&gt; dict:
+    return {
+        "call_id": req.call_id,
+        "reason": req.reason,
+        "summary": req.summary,
+        "fields": req.fields,
+    }</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Strength</th><th>Weakness</th><th>Pick it when</th></tr></thead>
+<tbody>
+<tr><td>Warm transfer to a human</td><td>Best caller experience</td><td>Needs free agents</td><td>Sensitive or high-value calls</td></tr>
+<tr><td>Cold transfer with summary</td><td>Fast to set up</td><td>Caller waits on hold</td><td>High volume, simple queues</td></tr>
+<tr><td>Callback offer</td><td>No waiting in a queue</td><td>Needs scheduling and follow-up</td><td>Queues often full</td></tr>
+<tr><td>Voicemail: short message</td><td>Respects the caller</td><td>Needs AMD to be right</td><td>Reminders, outbound notices</td></tr>
+</tbody>
+</table>
+<p>Choose the handoff by the caller's need and the staff you have. A warm transfer is worth its cost for sensitive calls; a callback is better than a long hold. For voicemail, a short message with a callback number is usually the right default, and a full conversation is never the right default.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: the window uses the server's time zone</b> A campaign set to 09:00 to 20:00 on a server in another time zone calls people at the wrong hour. Fix it by storing the contact's time zone and checking the window in that zone.</div>
+<div class="trap"><b>Pitfall: retries ignore a refusal</b> A caller who said 'stop calling' is called again by the retry job. Fix it by making refusals permanent in the rule engine and checking them on every attempt.</div>
+<div class="trap"><b>Pitfall: handoff with no context</b> The human asks the caller the same questions again, and the caller is annoyed. Fix it by sending the summary and the fields with the transfer, and testing it with a real agent.</div>
+<div class="trap"><b>Pitfall: a long script on voicemail</b> The bot reads a full pitch to a machine. Fix it with AMD, a short message and a clear rule for what to do next.</div>
+<div class="trap"><b>Pitfall: a worker crash causes a double dial</b> The job runs again after the call was placed. Fix it with the unique attempt key checked before the dial, and a test that kills the worker between dial and save.</div>
+<div class="trap"><b>Pitfall: no record of why a call was refused</b> The team cannot explain why a list reached fewer people. Fix it by logging the first rule that blocked each contact, and showing the counts in the dry run.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Handoff triggers should be written down: an explicit request, repeated failure, sensitive topics or a rule.</li>
+<li>A transfer must carry a summary, the transcript and the collected fields.</li>
+<li>Detect voicemail with AMD and follow a rule; never read a full script to a machine.</li>
+<li>Scheduling rules are the calling window in the callee's time zone, holidays, daily caps and minimum gaps.</li>
+<li>Retries use exponential backoff with a maximum, and stop on any refusal.</li>
+<li>A unique attempt key and a database constraint prevent duplicate dials after a crash.</li>
+<li>Monitor containment, handoff rate, refusals and cost per completed call.</li>
+<li>Roll out prompt and model changes to a small share of calls, and keep the previous version ready.</li>
+</ul></div>
+
+<details class="quiz"><summary>When should a voice agent hand off to a human?</summary><p>When the caller asks for a person, the bot fails to understand twice, the topic is sensitive (complaint, legal, medical), or a rule in the flow says so. Write the triggers down and test them.</p></details>
+<details class="quiz"><summary>What context should travel with a handoff?</summary><p>A short summary, the transcript, the fields already collected and the reason for the transfer, so the human does not ask the caller to repeat everything.</p></details>
+<details class="quiz"><summary>What is answering machine detection?</summary><p>Classifying whether a human or a voicemail answered, usually in the first few seconds. The rule after detection decides whether to leave a short message, retry or drop the number.</p></details>
+<details class="quiz"><summary>What does a calling window protect against?</summary><p>Calls at unsuitable hours. Check the window in the contact's time zone, and respect the holiday calendar and the rules that apply to your calls.</p></details>
+<details class="quiz"><summary>What is a daily cap and a minimum gap?</summary><p>A cap limits attempts per number per day. A minimum gap sets the time between attempts. Both protect people from being overcalled, and both belong in the rule engine.</p></details>
+<details class="quiz"><summary>How should retries be spaced?</summary><p>With exponential backoff and jitter: the delay doubles after each attempt, has a maximum, and is randomised slightly so many jobs do not retry at the same moment.</p></details>
+<details class="quiz"><summary>How do you prevent a duplicate dial after a worker crash?</summary><p>Give each attempt a unique key, store it with a database constraint before or with the dial, and skip any job whose key already exists.</p></details>
+<details class="quiz"><summary>What does containment mean?</summary><p>The share of calls the bot resolves without a human handoff. It is useful, but it must be read together with complaints, because a bot that never transfers can hide poor service.</p></details>
+<details class="quiz"><summary>Why run a dry run before a campaign?</summary><p>It shows how many contacts are eligible and why others are excluded, before anything dials. It catches wrong windows, caps that are too low and missing consent data.</p></details>
+<details class="quiz"><summary>How do you release a new prompt or model safely?</summary><p>Roll it out to a small share of calls, compare containment, handoffs and complaints with the current version, and keep a one-step rollback ready.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://docs.stripe.com/api/idempotent_requests">Stripe: Idempotent requests</a>, idempotency key pattern</li>
+<li><a href="https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/">Exponential Backoff and Jitter</a>, AWS Architecture Blog</li>
+<li><a href="https://www.postgresql.org/docs/current/sql-insert.html">PostgreSQL: INSERT (ON CONFLICT)</a></li>
+<li><a href="https://www.twilio.com/docs/voice/answering-machine-detection">Twilio: Answering machine detection</a></li>
+<li><a href="https://www.twilio.com/docs/voice/twiml">Twilio: TwiML voice reference</a></li>
+<li><a href="https://docs.asterisk.org/">Asterisk documentation</a>, open-source PBX</li>
+</ul>

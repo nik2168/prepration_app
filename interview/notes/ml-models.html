@@ -1,0 +1,245 @@
+<p class="key">Interviewers check that you can choose a model for the data, not the fashionable one. They look for three things: that you explain overfitting and underfitting with the bias-variance trade-off, that you know what each classic family assumes (linear, tree, ensemble, distance), and that you use a simple baseline and cross-validation before anything fancy. Expect "why would you pick gradient boosting over a neural network for this table?" in a design round.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a student preparing for an exam. One memorises last year's paper word for word: perfect on that paper, lost on a new one. Another learns only a rough idea and misses the details. The right student learns the pattern and ignores the noise. A model has the same choice: how much to fit the training data, and how much to ignore.</div>
+<div class="def"><b>Definition</b> <b>Overfitting</b> is when a model learns the noise in the training data, so training error is low and error on new data is high. <b>Underfitting</b> is when the model is too simple to capture the pattern, so both errors are high. The <b>bias-variance trade-off</b> is the balance between them.</div>
+<ul>
+<li><b>Bias</b> is error from wrong assumptions (a straight line for a curve). High bias means underfitting.</li>
+<li><b>Variance</b> is error from sensitivity to the training sample (a deep tree changes a lot with new rows). High variance means overfitting.</li>
+<li><b>Start with a baseline.</b> Logistic or linear regression first, then trees, then boosting. If the simple model is close, the extra complexity may not pay.</li>
+<li><b>Tabular data:</b> gradient-boosted trees are the usual strong choice. Neural networks win mainly on images, audio and text.</li>
+<li><b>Regularize and cross-validate.</b> Penalties, depth limits and early stopping control variance; cross-validation tells you whether it helped.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Linear models</h3><p><b>Linear regression</b> fits a weighted sum. <b>Logistic regression</b> passes that sum through a sigmoid to get a probability between 0 and 1. Both are fast, explainable (each weight is a direction and size) and a strong baseline for tabular data.</p></div>
+<div><h3>Decision trees</h3><p>A tree asks a series of threshold questions, such as "is order value above 500?", and predicts the average or majority in each leaf. Trees capture interactions automatically, need no scaling, and overfit easily if grown deep.</p></div>
+<div><h3>Ensembles</h3><p>Combine many models. <b>Bagging</b> (random forest) trains trees on bootstrap samples in parallel and averages them, which mainly cuts variance. <b>Boosting</b> (gradient boosting, XGBoost, LightGBM) trains trees one after another, each fitting the mistakes of the ones before, which mainly cuts bias.</p></div>
+<div><h3>Distance and margin models</h3><p><b>k-nearest neighbours</b> predicts from the k closest training rows, with no training step but slow prediction at scale. <b>Support vector machines</b> find a boundary with the widest margin; a kernel lets them bend it. Both need scaled features.</p></div>
+<div><h3>Regularization</h3><p>A penalty on weight size. <b>L2</b> (ridge) shrinks all weights toward zero. <b>L1</b> (lasso) can set some weights exactly to zero, which selects features. Elastic net mixes the two. The strength is a hyperparameter you tune on validation data.</p></div>
+<div><h3>Naive Bayes</h3><p>Assumes features are independent given the class. It is wrong in most real data, yet it is very fast and often a good text baseline, which is why it still appears in interviews.</p></div>
+</div>
+<figure class="dg" data-type="tree"><pre>
+Classic models
+  Linear: linear and logistic regression
+  Trees: one decision tree
+  Ensembles
+    Bagging: random forest (parallel, cuts variance)
+    Boosting: gradient boosting (sequential, cuts bias)
+  Distance and margin: k-NN, SVM
+  Probabilistic: naive Bayes
+@hi Ensembles
+</pre><figcaption>Figure. The families differ in what they assume about the data; start with the simplest one that could work.</figcaption></figure>
+
+<h3>Bias and variance in one formula</h3>
+<p>For a new input, the expected squared error of a model splits into three parts: <b>bias squared</b>, <b>variance</b>, and <b>irreducible noise</b> that no model can remove. A simple model has high bias and low variance; a very complex one has low bias and high variance. The best model sits where their sum is smallest, which is usually not at the lowest training error.</p>
+<p class="eq"><span>Expected test error</span> = bias² + variance + noise</p>
+<figure class="ch" data-type="line" data-x="Polynomial degree" data-y="Mean squared error"><pre>
+x: 1, 2, 4, 6, 9, 12
+Train MSE: 0.220, 0.220, 0.038, 0.038, 0.036, 0.035
+Validation MSE: 0.234, 0.235, 0.046, 0.048, 0.051, 0.087
+</pre><figcaption>Figure. A polynomial fitted to a noisy sine curve, 60 training rows, measured on 200 new rows (numbers from the script in Hands-on). Degree 1 and 2 underfit; training error keeps falling after degree 4, but validation error rises again at degree 12.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>A practical model selection loop for tabular data.</p>
+<ol class="steps">
+<li><b>Set a baseline.</b> Fit a logistic or linear regression with default settings. Its score is the bar every other model must clear by a margin worth the complexity.</li>
+<li><b>Check the learning curve.</b> Train on growing fractions of the data and plot train and validation scores. A large gap that closes with more data points to variance; two low curves that stay close point to bias.</li>
+<li><b>Try the family that fits the problem.</b> For tabular data, try a random forest, then gradient boosting. Keep the same features and the same folds for each.</li>
+<li><b>Regularize or limit complexity.</b> For trees, cap the depth and the minimum leaf size. For linear models, tune the penalty. For boosting, use a small learning rate and early stopping on validation data.</li>
+<li><b>Tune with cross-validation.</b> Search the settings with k-fold scores on the training data (grid or random search). The test set stays untouched until the end.</li>
+<li><b>Refit and report.</b> Refit the chosen model on all training data, score the test set once, and report the gap against the baseline.</li>
+</ol>
+<figure class="dg" data-type="flow"><pre>
+Baseline = logistic or linear regression
+Learning curve = train vs validation by data size
+Family = forest, then boosting
+Regularize = depth, leaves, penalty, early stop
+Tune = cross-validated search
+Test once = final honest score
+Baseline --> Learning curve -> Family -> Regularize -> Tune -> Test once
+@hi Tune
+</pre><figcaption>Figure. Each step asks whether the extra complexity is paying for itself on validation data.</figcaption></figure>
+
+<h3>Bagging and boosting, in one picture</h3>
+<figure class="dg" data-type="flow"><pre>
+Training rows = one labelled table
+Bootstrap samples = random rows with repeats
+Trees in parallel = each sees its own sample
+Average the votes = lower variance
+Training rows --> Residuals = errors so far
+Residuals -> Next tree = fits what is left
+Next tree -> Sum of trees = lower bias
+@hi Residuals
+</pre><figcaption>Figure. Bagging trains trees side by side and averages them. Boosting trains them in order, each one correcting the last.</figcaption></figure>
+
+<h2>Hands-on</h2>
+<p>This script fits four models on the same 700 training rows and scores each with 5-fold cross-validation. The cv column is the honest estimate; the train column shows how well the model fits the rows it saw. Install once with <code>pip install scikit-learn numpy</code>.</p>
+<pre><code class="py">from sklearn.datasets import make_classification
+from sklearn.model_selection import cross_val_score
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier
+
+X, y = make_classification(n_samples=1000, n_features=20,
+                           n_informative=5, random_state=1)
+X_tr, y_tr = X[:700], y[:700]
+models = {
+    "logistic": LogisticRegression(max_iter=1000),
+    "tree, no limit": DecisionTreeClassifier(random_state=1),
+    "tree, depth 3": DecisionTreeClassifier(max_depth=3,
+                                            random_state=1),
+    "random forest": RandomForestClassifier(n_estimators=200,
+                                            random_state=1),
+}
+for name, m in models.items():
+    m.fit(X_tr, y_tr)
+    train = m.score(X_tr, y_tr)
+    cv = cross_val_score(m, X_tr, y_tr, cv=5).mean()
+    print(f"{name:16s} train={train:.2f} cv={cv:.2f}")</code></pre>
+<pre><code class="txt">logistic          train=0.80 cv=0.79
+tree, no limit   train=1.00 cv=0.81
+tree, depth 3    train=0.81 cv=0.76
+random forest    train=1.00 cv=0.87</code></pre>
+<p>Read the output as three lessons. The unlimited tree memorises the training rows (train 1.00) and only gets to 0.81 on folds it has not seen. Limiting the depth lowers the training score and the cross-validation score, so this data needs more depth than 3. The random forest has the same perfect training score but the best held-out score, because averaging many trees cancels the individual trees' noise.</p>
+<figure class="ch" data-type="bar" data-x="Model" data-y="Accuracy"><pre>
+x: Logistic, Tree no limit, Tree depth 3, Random forest
+Train: 0.80, 1.00, 0.81, 1.00
+Cross-validation: 0.79, 0.81, 0.76, 0.87
+</pre><figcaption>Figure. The gap between the two bars is the variance; the height of the cross-validation bar is what you can expect on new data (numbers from the script above, synthetic data).</figcaption></figure>
+
+<h3>Regularization: a penalty sweep</h3>
+<p>Ridge regression adds an L2 penalty controlled by alpha. Small alpha fits the training data almost perfectly; large alpha underfits. The test score peaks in between.</p>
+<pre><code class="py">from sklearn.datasets import make_regression
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import train_test_split
+
+X, y = make_regression(n_samples=80, n_features=120,
+                       n_informative=10, noise=10, random_state=0)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0)
+for alpha in [0.1, 1, 10, 100, 1000]:
+    m = Ridge(alpha=alpha).fit(X_tr, y_tr)
+    print(f"alpha={alpha:<7} train R2={m.score(X_tr, y_tr):.3f}"
+          f"  test R2={m.score(X_te, y_te):.3f}")</code></pre>
+<pre><code class="txt">alpha=0.1    train R2=1.000  test R2=0.623
+alpha=1      train R2=1.000  test R2=0.630
+alpha=10     train R2=0.990  test R2=0.652
+alpha=100    train R2=0.812  test R2=0.469
+alpha=1000   train R2=0.258  test R2=0.000</code></pre>
+
+<h3>Going deeper: why L1 selects features and L2 does not</h3>
+<p>Both penalties shrink weights, but the shape of the penalty differs. The L2 penalty is the sum of squared weights; its pull gets weaker as a weight approaches zero, so weights shrink but rarely become exactly zero. The L1 penalty is the sum of absolute weights; its pull stays constant, so small weights are pushed all the way to zero. That is why lasso gives a sparse model and ridge keeps every feature with a smaller weight. When features are correlated, ridge spreads weight across them, while lasso tends to pick one.</p>
+<p>For boosting, the same idea appears as the learning rate (smaller steps need more trees but generalise better) and as early stopping: watch the validation loss and stop when it stops improving.</p>
+
+<h2>In a real system</h2>
+<p>A model is a component with a cost. Tree ensembles are small and fast to score, so they fit an online API with a latency budget of a few milliseconds per request. Large neural networks and k-NN over big data need more serving infrastructure. Pick the family with the serving cost in mind, not only the offline score.</p>
+<ul>
+<li><b>Scale:</b> training a forest or booster on a table of millions of rows is a batch job. Scoring is cheap per row but the model file and its feature code must ship together, so version both.</li>
+<li><b>Failure modes:</b> a model trained on last year's data drifts when prices, users or language change. A tree can also fail silently on a value outside its training range, returning the edge leaf's answer.</li>
+<li><b>Monitoring:</b> track the score on fresh labelled data, the distribution of each input against training, and the output's score histogram. A shift in the histogram often shows up before the labels do.</li>
+</ul>
+<h3>Numbers to know</h3>
+<table>
+<thead><tr><th>Family</th><th>Training cost</th><th>Prediction cost</th></tr></thead>
+<tbody>
+<tr><td>Linear or logistic</td><td>Low, seconds</td><td>Very low, one dot product</td></tr>
+<tr><td>Random forest</td><td>Medium, parallel trees</td><td>Grows with the number of trees and depth</td></tr>
+<tr><td>Gradient boosting</td><td>Higher, sequential trees</td><td>Low to medium, one pass over the trees</td></tr>
+<tr><td>k-NN</td><td>None</td><td>High: scans or indexes all rows</td></tr>
+</tbody>
+</table>
+<p class="eq"><span>Ensemble of B trees</span>: prediction cost is about <b>B × depth</b> comparisons per row, so a limit on trees and depth sets the latency budget.</p>
+
+<h2>Design it</h2>
+<p>The design is mostly about an interface that lets you swap families without changing the pipeline: one training entry point, one scoring call, and a stored record of the settings and data that produced the model.</p>
+<figure class="dg" data-type="class"><pre>
+interface Estimator
+  + fit(X, y): Estimator
+  + predict_proba(X): Vector
+class Trainer
+  + train(family, params, data): Model
+class ModelRecord
+  + version: str
+  + params: dict
+  + train_rows: int
+  + cv_score: float
+Trainer ..> Estimator : builds
+class LogisticModel
+  + fit(X, y): Estimator
+class ForestModel
+  + fit(X, y): Estimator
+class BoostingModel
+  + fit(X, y): Estimator
+Estimator <|.. LogisticModel
+Estimator <|.. ForestModel
+Estimator <|.. BoostingModel
+</pre><figcaption>Figure. A shared interface lets the baseline and the candidates be compared with the same folds and the same record of settings.</figcaption></figure>
+<pre><code class="py">from sklearn.model_selection import cross_val_score
+
+def compare(candidates, X, y, cv=5):
+    """Same folds for every candidate, so the scores compare."""
+    results = {}
+    for name, model in candidates.items():
+        scores = cross_val_score(model, X, y, cv=cv)
+        results[name] = (scores.mean(), scores.std())
+    return results</code></pre>
+<p>Keeping one fold scheme in one place removes a common source of false wins: one model evaluated on easier folds than another.</p>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Model</th><th>Choose when</th><th>Costs and limits</th></tr></thead>
+<tbody>
+<tr><td>Logistic regression</td><td>A strong, explainable baseline; probabilities matter</td><td>Misses interactions unless you add them</td></tr>
+<tr><td>Random forest</td><td>Tabular data, little tuning, robust defaults</td><td>Large model; weaker calibration</td></tr>
+<tr><td>Gradient boosting</td><td>Best accuracy on tabular data, mixed feature types</td><td>More tuning; sensitive to leakage and noise</td></tr>
+<tr><td>k-NN</td><td>Small data, a similarity question</td><td>Slow prediction; needs scaling</td></tr>
+<tr><td>SVM</td><td>Medium data, clear margin, kernel needed</td><td>Slow to train on large data; no native probabilities</td></tr>
+<tr><td>Neural network</td><td>Images, audio, text, very large data</td><td>Needs data and compute; harder to explain</td></tr>
+</tbody>
+</table>
+<p>To pick, start with the baseline and ask what the extra complexity buys on validation data. For a table of business features, boosting is often the answer after logistic regression. For text or images, use pretrained models rather than classic ones. Always compare on the same folds, and prefer the simpler model when the gain is within the noise of the cross-validation spread.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: Judging a model by its training score</b> A deep tree scores 1.00 on rows it memorised and says nothing about new data. <b>Fix:</b> judge with cross-validation or a held-out set, and compare train and validation scores.</div>
+<div class="trap"><b>Pitfall: Tuning on the test set</b> Each tweak chosen by test score makes the final number optimistic. <b>Fix:</b> tune with cross-validation on training data and score the test set once.</div>
+<div class="trap"><b>Pitfall: Skipping the baseline</b> A boosted model that beats nothing by one point may not justify its serving cost. <b>Fix:</b> always report the simple model next to the complex one, on the same folds.</div>
+<div class="trap"><b>Pitfall: Using k-NN or SVM on unscaled features</b> A feature in lakhs dominates distance and margin, so the others are ignored. <b>Fix:</b> scale inside a pipeline, fitted on training folds.</div>
+<div class="trap"><b>Pitfall: Early stopping on the test set</b> Stopping when test loss is lowest leaks the test set into the model. <b>Fix:</b> hold out a validation set for early stopping and keep the test set separate.</div>
+<div class="mine"><b>From my projects: PGRS</b> I fine-tuned an intent classifier with the team for citizen grievances. In an interview, be ready to say why a fine-tuned model was the right choice over a simpler baseline, and what the baseline scored. <a data-proj="pgrs">Read the project</a>
+<div class="ex"><b>Prepare</b> What was the simpler baseline (if any), what accuracy or F1 did each reach, and how much labelled data was used? Those numbers are not in the project notes; have them ready from memory.</div></div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Overfitting: low training error, high error on new data. Underfitting: high error on both.</li>
+<li>Expected test error splits into bias squared, variance and irreducible noise.</li>
+<li>Start with a logistic or linear baseline; it sets the bar for everything else.</li>
+<li>Bagging (random forest) mainly cuts variance; boosting (gradient boosting) mainly cuts bias.</li>
+<li>Gradient-boosted trees are a strong default for tabular data; neural networks win mainly on images, audio and text.</li>
+<li>L2 shrinks weights; L1 can zero them out and select features.</li>
+<li>Compare candidates on the same folds, and tune on validation data, not the test set.</li>
+<li>Serving cost, latency and explainability are part of the model choice.</li>
+</ul></div>
+<details class="quiz"><summary>What is overfitting, in one sentence?</summary><p>The model learns noise and specifics of the training data, so its training error is low but its error on new data is high.</p></details>
+<details class="quiz"><summary>What is underfitting, and how do you recognise it?</summary><p>The model is too simple for the pattern. Both training and validation errors are high and close together, and adding data does not help much.</p></details>
+<details class="quiz"><summary>What are the three parts of expected test error?</summary><p>Bias squared (error from wrong assumptions), variance (sensitivity to the training sample), and irreducible noise that no model can remove.</p></details>
+<details class="quiz"><summary>How do bagging and boosting differ?</summary><p>Bagging trains models independently on bootstrap samples and averages them, which mainly reduces variance. Boosting trains models in sequence, each fitting the errors of the previous ones, which mainly reduces bias.</p></details>
+<details class="quiz"><summary>Why does a random forest use random feature subsets at each split?</summary><p>So the trees differ from each other. If one strong feature dominates every tree, averaging does little to reduce variance. Random feature selection decorrelates the trees.</p></details>
+<details class="quiz"><summary>What does L1 regularization do that L2 does not?</summary><p>L1 penalises the absolute value of weights, which can drive some weights exactly to zero, so it selects features. L2 shrinks all weights toward zero but rarely makes them exactly zero.</p></details>
+<details class="quiz"><summary>Why is logistic regression a good baseline?</summary><p>It is fast, explainable through its weights, gives probabilities, and sets an honest bar. A complex model that barely beats it may not justify its cost.</p></details>
+<details class="quiz"><summary>When would you pick gradient boosting over a neural network?</summary><p>For tabular data with mixed feature types and moderate size, where boosted trees are typically accurate with less tuning and less data. Neural networks are usually better for images, audio and text.</p></details>
+<details class="quiz"><summary>Why does k-NN need feature scaling?</summary><p>k-NN measures distance between rows. A feature with a large range dominates the distance, so the other features barely count unless the inputs are scaled.</p></details>
+<details class="quiz"><summary>What does a learning curve tell you?</summary><p>How train and validation scores change as training size grows. A large gap that narrows with data suggests variance; two low curves that stay close suggest bias.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://scikit-learn.org/stable/modules/linear_model.html">Linear models</a>, scikit-learn user guide (regularization, logistic regression)</li>
+<li><a href="https://scikit-learn.org/stable/modules/tree.html">Decision trees</a>, scikit-learn user guide</li>
+<li><a href="https://scikit-learn.org/stable/modules/ensemble.html">Ensembles: gradient boosting, random forests, bagging</a>, scikit-learn user guide</li>
+<li><a href="https://scikit-learn.org/stable/modules/neighbors.html">Nearest neighbors</a>, scikit-learn user guide</li>
+<li><a href="https://scikit-learn.org/stable/modules/learning_curve.html">Validation curves and learning curves</a>, scikit-learn user guide</li>
+<li><a href="https://scikit-learn.org/stable/auto_examples/model_selection/plot_underfitting_overfitting.html">Underfitting vs. overfitting</a>, scikit-learn example</li>
+<li><a href="https://link.springer.com/article/10.1023/A:1010933404324">Breiman, Random Forests (Machine Learning, 2001)</a></li>
+<li><a href="https://hastie.su.domains/ElemStatLearn/">Hastie, Tibshirani, Friedman: The Elements of Statistical Learning</a>, free PDF from the authors</li>
+<li><a href="https://xgboost.readthedocs.io/en/stable/">XGBoost documentation</a>, gradient boosting library reference</li>
+</ul>

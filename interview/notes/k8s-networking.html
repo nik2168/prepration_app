@@ -1,0 +1,252 @@
+<p class="key">Interviewers check that you know why a Service exists when pods come and go, how a request travels from the internet through an Ingress to a pod, how to keep config and secrets out of images, and how you would find a Service that has no working endpoints. Expect a concept question on Service types and Ingress, then a debugging scenario about a service that is "not reachable".</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a restaurant's phone number. The number stays the same, but the cook on duty changes every shift. A Kubernetes <b>Service</b> is that phone number: a stable name and IP that forwards each call to whichever pods are ready right now. An <b>Ingress</b> is the receptionist at the front door who reads the request ("this is for /orders") and sends it to the right Service.</div>
+<div class="def"><b>Definition</b> A Service gives a set of pods (picked by label) one stable virtual IP and DNS name, and load-balances traffic to the pods that are Ready. An Ingress defines HTTP(S) routing rules (host and path) into Services, and is carried out by an ingress controller running in the cluster.</div>
+<ul>
+<li><b>Pod IPs change:</b> every new pod gets a new IP, so clients must not use pod IPs directly.</li>
+<li><b>Flat network model:</b> every pod can reach every other pod by IP without NAT. A CNI plugin (Calico, Cilium, Flannel and others) provides this.</li>
+<li><b>Service types:</b> ClusterIP (inside the cluster, the default), NodePort, LoadBalancer (a cloud load balancer) and ExternalName.</li>
+<li><b>Ingress or Gateway:</b> one entry point for many HTTP services, with host and path routing and TLS termination.</li>
+<li><b>Config and secrets:</b> ConfigMaps hold plain settings; Secrets hold sensitive values. Neither belongs in the image.</li>
+</ul>
+
+<h2>Core ideas</h2>
+<div class="cards">
+<div><h3>Service</h3><p>A stable ClusterIP and DNS name (for example <code>orders.shop.svc.cluster.local</code>). It selects pods by label and sends traffic only to Ready pods, which it tracks in <b>EndpointSlices</b>.</p></div>
+<div><h3>Service types</h3><p><b>ClusterIP</b> is reachable only inside the cluster. <b>NodePort</b> opens a port (30000 to 32767 by default) on every node. <b>LoadBalancer</b> asks the cloud to create a load balancer that points at the nodes. <b>Headless</b> (<code>clusterIP: None</code>) returns pod IPs in DNS instead of one virtual IP.</p></div>
+<div><h3>Ingress</h3><p>An object with rules: "host <code>api.example.com</code>, path <code>/orders</code>, send to Service <code>orders</code>". It only does something when an ingress controller is installed to read it.</p></div>
+<div><h3>Gateway API</h3><p>The newer model that replaces Ingress for more advanced routing. It splits the job across a <b>GatewayClass</b>, a <b>Gateway</b> (the listener) and <b>HTTPRoute</b> objects. The community ingress-nginx controller has been retired, so check a controller's current status before you choose it, and mention Gateway API for new designs.</p></div>
+<div><h3>ConfigMap and Secret</h3><p>Both are key-value objects you mount as files or inject as environment variables. A Secret is only base64-encoded by default, not encrypted, unless the cluster enables encryption at rest.</p></div>
+<div><h3>NetworkPolicy</h3><p>A pod-level firewall. Until a policy selects a pod, all traffic to it is allowed. Once selected, only the traffic the policy lists is allowed. It needs a CNI that enforces it.</p></div>
+</div>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Browser, Mobile app
+tier Edge: DNS, Cloud load balancer
+tier Ingress: Ingress controller
+tier Services: orders Service, payments Service
+tier Pods: orders pods, payments pods
+Browser -> DNS: resolve api.example.com
+Browser -> Cloud load balancer: HTTPS
+Cloud load balancer -> Ingress controller: forward
+Ingress controller -> orders Service: host and path rule
+orders Service -> orders pods: label selector
+payments Service -> payments pods: label selector
+@hi orders Service
+</pre><figcaption>Simplified. Traffic enters at one address, the Ingress picks a Service by host and path, and the Service picks a Ready pod by label.</figcaption></figure>
+<figure class="dg" data-type="flow"><pre>
+Client -> Service: orders:80 (ClusterIP)
+Service -> Pod A: 10.1.0.12:8000
+Service --> Pod B: 10.1.1.7:8000 (when Ready)
+Pod C = not Ready, removed from endpoints
+@hi Service
+</pre><figcaption>Figure. A Service load-balances across Ready pods only. A pod that fails its readiness probe stays running but gets no traffic.</figcaption></figure>
+
+<h2>How it works</h2>
+<p>What happens when a browser calls <code>https://api.example.com/orders/42</code> on a managed cluster:</p>
+<ol class="steps">
+<li><b>Resolve.</b> DNS returns the address of the cloud load balancer that the Ingress controller's Service of type LoadBalancer created.</li>
+<li><b>Terminate TLS.</b> The Ingress controller holds the certificate (from a <code>kubernetes.io/tls</code> Secret) and decrypts the request.</li>
+<li><b>Route.</b> It matches the host and path rules and picks the Service <code>orders</code> on port 80.</li>
+<li><b>Pick a pod.</b> The Service sends the request to one of the Ready pod IPs on <code>targetPort</code> 8000. kube-proxy (iptables, IPVS, or an eBPF replacement) does the forwarding on each node.</li>
+<li><b>Answer.</b> The pod responds through the same path. If the pod is not Ready, it is not in the endpoints, so the request never reaches it.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Client, Ingress, orders Service, orders pod
+@num
+Client -> Ingress: GET /orders/42 (TLS)
+Ingress -> orders Service: route /orders
+orders Service -> orders pod: forward to Ready endpoint
+orders pod --> orders Service: 200 OK
+orders Service --> Ingress: 200 OK
+Ingress --> Client: 200 OK
+== pod fails readiness ==
+orders Service -> orders Service: remove endpoint, no new traffic
+</pre><figcaption>Figure. Routing decisions are made at the Ingress and the Service, and readiness decides which pods are eligible.</figcaption></figure>
+<p>Inside the cluster, a pod calls <code>http://orders</code> (same namespace) or <code>http://orders.shop</code> (another namespace). CoreDNS answers with the Service's ClusterIP.</p>
+
+<h3>Going deeper</h3>
+<p>The <code>externalTrafficPolicy</code> setting on a LoadBalancer or NodePort Service matters for client IPs. With <code>Cluster</code> (the default), traffic can hop to another node, and the source IP is rewritten, so the pod sees the node's address. With <code>Local</code>, the node forwards only to its own pods, keeping the client IP, but nodes without a local pod fail their health check and receive no traffic from the cloud balancer.</p>
+
+<h2>Hands-on</h2>
+<h3>Service, Ingress and config in one manifest set</h3>
+<pre><code class="yaml">apiVersion: v1
+kind: ConfigMap
+metadata: {name: orders-config}
+data:
+  LOG_LEVEL: "info"
+  PAYMENTS_URL: "http://payments:8000"
+---
+apiVersion: v1
+kind: Service
+metadata: {name: orders}
+spec:
+  selector: {app: orders}
+  ports: [{name: http, port: 80, targetPort: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: shop}
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [api.example.com]
+      secretName: api-tls
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - path: /orders
+            pathType: Prefix
+            backend:
+              service: {name: orders, port: {number: 80}}</code></pre>
+<p>Inject the ConfigMap as environment variables with <code>envFrom: [{configMapRef: {name: orders-config}}]</code> in the Deployment, and a Secret the same way with <code>secretRef</code>. Environment variables are read once at start, so a changed ConfigMap needs a new rollout; a volume mount updates files in place after a delay.</p>
+<h3>Commands people actually type</h3>
+<pre><code class="sh">kubectl get svc,ingress -n shop
+kubectl get endpointslices -l kubernetes.io/service-name=orders
+kubectl describe svc orders           # selector, ports, endpoints
+kubectl get pods -l app=orders --show-labels
+kubectl create secret generic db-creds \
+  --from-literal=password='s3cret'     # value is not shown in history
+kubectl get secret db-creds -o jsonpath='{.data.password}' | base64 -d
+kubectl port-forward svc/orders 8080:80   # test without an Ingress
+kubectl run dbg --rm -it --image=busybox:1.36 -- sh
+  # inside: nslookup orders.shop.svc.cluster.local
+kubectl get networkpolicy -A</code></pre>
+<p>A <code>describe svc</code> that shows no endpoints (trimmed):</p>
+<pre><code class="txt">Name:     orders
+Selector: app=orders
+Port:     http  80/TCP
+TargetPort: 8000/TCP
+Endpoints:  &lt;none&gt;</code></pre>
+<p>"Endpoints: none" means no pod matches the selector, or the matching pods are not Ready. Compare <code>--show-labels</code> with the selector first, then the readiness of the pods.</p>
+
+<h2>In a real system</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Web app, Partner API
+tier Edge: Cloud DNS, Web application firewall, Load balancer
+tier Ingress: Ingress controller with TLS
+tier Services: orders, payments, notifications
+tier Data: Postgres, Redis
+Web app -> Cloud DNS: resolve
+Partner API -> Cloud DNS: resolve
+Cloud DNS -> Web application firewall: address
+Web application firewall -> Load balancer: pass
+Load balancer -> Ingress controller: HTTPS
+Ingress controller -> orders: /orders
+Ingress controller -> payments: /pay
+orders -> payments: ClusterIP call
+orders -> Redis: cache
+payments -> Postgres: SQL
+@hi Ingress controller
+</pre><figcaption>Simplified. External traffic enters once; east-west calls between services use ClusterIP names inside the cluster.</figcaption></figure>
+<p><b>How it scales.</b> A Service spreads load across pods; the Ingress controller itself runs as several replicas behind the cloud load balancer. Scale the controller with its own replica count and its resource requests, because it is on every request's path.</p>
+<p><b>How it fails.</b> A bad readiness probe removes every endpoint, so the Service returns connection errors even though pods are running. A NetworkPolicy that is too strict blocks traffic silently. A cloud load balancer whose health check fails on <code>externalTrafficPolicy: Local</code> marks nodes unhealthy. A missing TLS Secret makes the Ingress controller serve its default certificate.</p>
+<p><b>How you monitor it.</b> Watch the Ingress controller's request rate, error rate (5xx) and latency per route, the number of endpoints per Service, and the cloud load balancer's healthy-target count. Log the host and path so you can tell which route failed.</p>
+<p><b>Numbers to know.</b></p>
+<table>
+<thead><tr><th>Item</th><th>Default</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>NodePort range</td><td>30000 to 32767</td><td>Ports a NodePort can use</td></tr>
+<tr><td>Service DNS form</td><td><code>svc.ns.svc.cluster.local</code></td><td>What pods resolve</td></tr>
+<tr><td>Secret encoding</td><td>base64, not encrypted</td><td>Enable encryption at rest</td></tr>
+<tr><td>Endpoint update</td><td>When readiness changes</td><td>Traffic stops at once, not after a timeout</td></tr>
+</tbody>
+</table>
+<div class="mine"><b>From my projects: VoiceLens</b> The VoiceLens AWS setup used a load balancer and a VPC in front of ECS Fargate tasks. The ideas map to an Ingress plus a Service: one public entry point, a stable name, and tasks that come and go. Say which layer you would change for a new route and why. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which load balancer type and routing rules did VoiceLens use, and how were the internal services reached? Write them down with the names from your own setup.</div>
+
+<h2>Design it</h2>
+<p>The objects to design for an externally reachable service, and how they relate:</p>
+<figure class="dg" data-type="class"><pre>
+class Ingress
+  + host: string
+  + path: string
+  + tlsSecret: Secret
+class Service
+  + type: ClusterIP
+  + port: int
+  + targetPort: int
+  + selector: labels
+class EndpointSlice
+  + addresses: list
+  + ready: bool
+class ConfigMap
+  + data: key-values
+class Secret
+  + data: key-values, encoded
+Ingress --> Service : routes to
+Service ..> EndpointSlice : publishes Ready pods
+Pod ..> ConfigMap : reads config
+Pod ..> Secret : reads secrets
+</pre><figcaption>Simplified. The Service owns no pods; it publishes the Ready ones. Config and secrets are read by pods at start or through mounts.</figcaption></figure>
+<p>A NetworkPolicy that makes the orders pods accept traffic only from the Ingress namespace and the payments pods:</p>
+<pre><code class="yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: orders-allow}
+spec:
+  podSelector: {matchLabels: {app: orders}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {name: ingress-nginx}
+        - podSelector: {matchLabels: {app: payments}}
+      ports: [{port: 8000, protocol: TCP}]</code></pre>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Option</th><th>Use when</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>ClusterIP + port-forward</td><td>Internal calls, debugging</td><td>Not reachable from outside</td></tr>
+<tr><td>LoadBalancer per Service</td><td>One or two public services</td><td>One cloud load balancer each; costs add up</td></tr>
+<tr><td>Ingress or Gateway</td><td>Many HTTP services, one entry</td><td>You run and upgrade a controller</td></tr>
+</tbody>
+</table>
+<p><b>How to pick.</b> Keep services internal by default. Expose one entry point with an Ingress or Gateway for HTTP traffic, and use a LoadBalancer Service only for non-HTTP protocols or a single service. Config goes in ConfigMaps and secrets go in a Secret store with access controls, never in the image or in Git. Say the cost out loud: each public load balancer is a bill line and an attack surface.</p>
+
+<h2>Pitfalls and debugging</h2>
+<div class="trap"><b>Pitfall: selector and labels do not match.</b> The Service silently finds zero pods. Fix: compare <code>kubectl get pods --show-labels</code> with the Service selector, and check that the Deployment labels match its selector.</div>
+<div class="trap"><b>Pitfall: <code>targetPort</code> is not the container port.</b> The Service forwards to a port nothing listens on, and the client sees a connection refused. Fix: match <code>targetPort</code> to the port the app binds, and check the app binds to <code>0.0.0.0</code>, not <code>127.0.0.1</code>.</div>
+<div class="trap"><b>Pitfall: a Secret treated as encrypted.</b> Base64 is an encoding, not protection; anyone with read access to the Secret reads it. Fix: enable encryption at rest, limit RBAC on Secrets, and use an external secret manager for high-value credentials.</div>
+<div class="trap"><b>Pitfall: a default-deny NetworkPolicy you forgot.</b> Once one policy selects a pod, unlisted traffic is dropped, and health checks from the kubelet can fail. Fix: allow the probe traffic and DNS egress explicitly, and test with a debug pod.</div>
+<div class="trap"><b>Pitfall: changing a ConfigMap and expecting pods to see it.</b> Environment variables are fixed at start. Fix: roll the Deployment (a checksum annotation or a new name) after changing config, or read the file from a mount.</div>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Pod IPs change; a Service gives a stable name and IP and sends traffic to Ready pods only.</li>
+<li>ClusterIP is internal; NodePort opens a port on every node; LoadBalancer asks the cloud for a load balancer.</li>
+<li>Headless Services return pod IPs in DNS, which suits clients that do their own balancing.</li>
+<li>An Ingress routes HTTP by host and path, but needs an ingress controller to act on it.</li>
+<li>Gateway API is the newer model for routing; prefer it for new designs.</li>
+<li>Readiness decides which pods get traffic; a failing pod stays up but is removed from endpoints.</li>
+<li>Use ConfigMaps for settings and Secrets for sensitive values; base64 is not encryption.</li>
+<li>NetworkPolicies are enforced by the CNI, and a policy that selects a pod makes everything else in it a deny.</li>
+<li>No endpoints usually means a label mismatch or a pod that is not Ready.</li>
+<li>Use <code>port-forward</code> and a debug pod to test a Service before you debug the Ingress.</li>
+</ul></div>
+<details class="quiz"><summary>Why do we need a Service if pods already have IPs?</summary><p>Pod IPs change when pods are replaced. A Service gives a stable name and virtual IP, and load-balances to whichever pods match its selector and are Ready.</p></details>
+<details class="quiz"><summary>What is the difference between ClusterIP, NodePort and LoadBalancer?</summary><p>ClusterIP is reachable only inside the cluster. NodePort opens the same high port on every node. LoadBalancer provisions a cloud load balancer that points at the nodes. Each type builds on the one before.</p></details>
+<details class="quiz"><summary>What is a headless Service and when do you use it?</summary><p>A Service with <code>clusterIP: None</code>. DNS returns the individual pod IPs instead of one virtual IP. It suits StatefulSets and clients that need to reach a specific pod.</p></details>
+<details class="quiz"><summary>What is the difference between a Service and an Ingress?</summary><p>A Service is a layer 4 stable endpoint for a set of pods. An Ingress is a layer 7 HTTP routing rule that sends host and path matches to Services, and needs an ingress controller to work.</p></details>
+<details class="quiz"><summary>How does a request reach a pod through an Ingress?</summary><p>DNS resolves to the cloud load balancer, which forwards to the ingress controller. The controller terminates TLS, matches the host and path, and forwards to the Service, which picks a Ready pod.</p></details>
+<details class="quiz"><summary>How do pods find each other by name?</summary><p>CoreDNS resolves <code>service</code> within the same namespace, or <code>service.namespace</code> across namespaces, to the Service's ClusterIP. Headless Services resolve to pod IPs instead.</p></details>
+<details class="quiz"><summary>A Service has no endpoints. What do you check?</summary><p>First the selector against the pod labels, then whether the pods are Ready, then the <code>targetPort</code> against the container port. Use <code>kubectl describe svc</code> and <code>get endpointslices</code>.</p></details>
+<details class="quiz"><summary>Is a Kubernetes Secret encrypted?</summary><p>By default it is base64-encoded and stored unencrypted in etcd. Encryption at rest must be enabled on the API server, and RBAC should limit who can read Secrets.</p></details>
+<details class="quiz"><summary>What does externalTrafficPolicy: Local change?</summary><p>The node forwards only to its own pods, which keeps the client source IP. Nodes with no local pod are not used by the cloud load balancer, so spread pods across nodes.</p></details>
+<details class="quiz"><summary>What does a NetworkPolicy do when no policy selects a pod?</summary><p>Nothing; all traffic to the pod is allowed. Once any policy selects the pod, only traffic that a policy allows is permitted. The CNI plugin must support NetworkPolicy for this to be enforced.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Service</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">Ingress</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/">Ingress controllers</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/gateway/">Gateway API</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Network Policies</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">DNS for Services and Pods</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">ConfigMaps</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/secret/">Secrets</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">Secrets good practices</a>, Kubernetes docs</li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/">Encrypting confidential data at rest</a>, Kubernetes docs</li>
+</ul>

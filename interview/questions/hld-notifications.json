@@ -1,0 +1,210 @@
+[
+ {
+  "id": "hld-notifications-01",
+  "q": "Explain how you would design a notification system for push, SMS and email.",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "Services publish a request to a notification API. It dedupes, checks preferences, renders the template, and queues the send in a priority lane. Channel workers call the providers with retries, and log every attempt.",
+  "long": "<p>Start with the flow, not the providers. A product service sends a request with the user, the template and the priority. It does not call SMS or push itself. The notification service validates the request, uses an idempotency key to drop duplicates, checks preferences and quiet hours, and renders the template.</p><p>The notification then goes to a lane: high for OTP and payments, normal for alerts, bulk for campaigns. Channel workers take messages from the lanes, call push, SMS, email or WhatsApp providers, and retry recoverable errors with exponential backoff and jitter. Each attempt goes to a delivery log, and provider webhooks update the status.</p>",
+  "followups": [
+   "How do you stop an OTP waiting behind a campaign?",
+   "What if a provider is down?"
+  ],
+  "mistakes": [
+   "Calling each provider directly from every product service"
+  ],
+  "sources": [
+   {
+    "label": "roadmap.sh",
+    "url": "https://roadmap.sh/questions/system-design",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "wecreateproblems.com",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 2
+ },
+ {
+  "id": "hld-notifications-02",
+  "q": "How would you design a notification service?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 5,
+  "short": "An API and a queue in front, preference and template services behind it, one worker pool per channel, and a status store. Separate lanes by priority, and rate-limit each provider.",
+  "long": "<p>Name the parts: the API, the preference store, the template store, the lanes, the channel workers and the delivery log. Show the numbers: about 1,700 sends a second at peak for 50 million a day, and a bulk campaign that runs at the provider's rate.</p><p>The points that earn credit are the lanes, the idempotency key on each request, and a rate limit per provider. Name one real constraint, such as DLT template registration for SMS in India, and show where it fits.</p>",
+  "followups": [
+   "How do you add a new channel?"
+  ],
+  "mistakes": [
+   "One queue for everything, so bulk blocks urgent messages"
+  ],
+  "sources": [
+   {
+    "label": "wecreateproblems.com",
+    "url": "https://wecreateproblems.com/interview-questions/system-design-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-notifications-03",
+  "q": "How do you avoid sending the same notification twice when a retry happens?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 6,
+  "short": "Give each business event a dedupe key and check it when the request arrives. Then, for the send itself, store the provider's message ID and pass a client reference, so a timed-out send is not repeated blindly.",
+  "long": "<p>There are two places a duplicate can come from. The first is the caller: a service retries its request. A unique key on the idempotency key makes the second request return the first notification.</p><p>The second is the provider: it accepts the send, but the response times out, so your worker retries. Store the provider's message ID the moment you get it. Pass your notification ID as the provider's client reference where its API allows. Then a retry can be checked against what the provider already accepted.</p>",
+  "followups": [
+   "What if the provider has no client reference?"
+  ],
+  "mistakes": [
+   "Retrying a timed-out send with no record of the first attempt"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-notifications-04",
+  "q": "How do you retry failed notifications without hammering a sick provider?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Exponential backoff with full jitter, a maximum number of attempts, a circuit breaker per provider, and a dead-letter queue for errors that will not recover.",
+  "long": "<p>Retry only what can recover: timeouts, and 429 or 503 from the provider. Wait longer after each failure, with exponential backoff, and randomise the wait with full jitter so retries do not land in the same second.</p><p>Stop after a set number of attempts, and park the job in a dead-letter queue for review. Open a circuit breaker per provider when errors spike, so workers stop calling it for a while. Invalid numbers and rejected templates go straight to the dead-letter queue, because retrying them only costs money.</p>",
+  "followups": [
+   "Why full jitter and not a fixed delay?"
+  ],
+  "mistakes": [
+   "Retrying a rejected number forever"
+  ],
+  "sources": [
+   {
+    "label": "AWS Architecture Blog: Exponential Backoff And Jitter",
+    "url": "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-notifications-05",
+  "q": "How do you handle user preferences and opt-outs at scale?",
+  "kind": "design-hld",
+  "level": "mid",
+  "sec": 6,
+  "short": "Store opt-ins per user, channel and category. Check them at send time, not only when the request arrives, so an unsubscribe during a campaign takes effect. Keep transactional messages separate from promotional ones.",
+  "long": "<p>Preferences are small per user but read on every send, so cache them with a short time to live, and invalidate on change. Store one row per user, channel and category, plus quiet hours and a time zone.</p><p>Check at send time. A campaign created yesterday must not reach a user who unsubscribed this morning. Keep transactional messages, such as OTPs and payment receipts, on their own rules, because the user asked for them by acting.</p>",
+  "followups": [
+   "How do you evaluate quiet hours across time zones?"
+  ],
+  "mistakes": [
+   "Checking preferences only when the campaign is created"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-notifications-06",
+  "q": "How do you send a campaign to 5 million users without overloading providers or your own systems?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "Run it in its own bulk lane at a set rate that the provider allows, in batches, with progress shown and a stop switch. Transactional lanes keep their own capacity.",
+  "long": "<p>Do the arithmetic first. At 500 messages a second, 5 million takes about 3 hours. The provider's cap, not your servers, sets the time. Put the campaign in the bulk lane, and use a token bucket per provider so the rate never goes over the limit.</p><p>Check preferences at send time, show progress, and keep a stop switch that halts the lane at once. The high lane keeps its capacity, so OTPs are not affected.</p>",
+  "followups": [
+   "What if the provider starts returning errors halfway?"
+  ],
+  "mistakes": [
+   "Queueing 5 million messages to every worker at once"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-notifications-07",
+  "q": "How do you track delivery status when providers send webhooks late or out of order?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Accept the webhook quickly, process it asynchronously, and update the status only if the new state is later than the stored one. Map each provider's states to your own.",
+  "long": "<p>Provider webhooks can arrive late or twice, and out of order. A late 'sent' must not overwrite a 'delivered' that came first. Store a rank for each state and update only when the new rank is higher.</p><p>Respond with 200 quickly, then process in a worker, so a slow database does not make the provider retry the webhook. Keep the raw payload for audit.</p>",
+  "followups": [
+   "What if a webhook never arrives?"
+  ],
+  "mistakes": [
+   "Letting the last webhook to arrive decide the status"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "hld-notifications-08",
+  "q": "Why is push notification not enough for an OTP?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 5,
+  "short": "Push is best effort: it can be delayed or dropped, and it needs a valid device token. An OTP needs a reliable channel, so use SMS as the fallback or the primary path.",
+  "long": "<p>Push runs through FCM on Android and APNs on Apple devices. Both are free and fast when they work, but delivery is not guaranteed. A device may be offline, the token may be stale, or the app may be uninstalled.</p><p>For an OTP, the user needs the code now, so the design uses SMS as the reliable path, or sends push and SMS together and accepts the duplicate. In India, SMS templates must be registered with DLT.</p>",
+  "followups": [
+   "How long should an OTP stay valid?"
+  ],
+  "mistakes": [
+   "Using push as the only path for OTPs"
+  ],
+  "sources": [
+   {
+    "label": "Firebase Cloud Messaging",
+    "url": "https://firebase.google.com/docs/cloud-messaging",
+    "company": "",
+    "year": null,
+    "reported": false
+   },
+   {
+    "label": "Apple: User Notifications",
+    "url": "https://developer.apple.com/documentation/usernotifications",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "hld-notifications-09",
+  "q": "How do you handle WhatsApp notifications from a business?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 6,
+  "short": "A business can start a conversation only with a pre-approved template message. Free-form messages are allowed inside the 24-hour customer service window that opens when the user writes to you.",
+  "long": "<p>The provider rules shape the design. Business-initiated messages need a template that Meta has approved, with variables filled in at send time. Once the user replies, a window opens, and you can send free-form messages until it closes.</p><p>Keep templates in the template store with the provider's template ID, and check the window before choosing between a template and a free-form message. Track template rejections, because a rejected template blocks the send.</p>",
+  "followups": [
+   "What happens after the 24-hour window closes?"
+  ],
+  "mistakes": [
+   "Sending free-form marketing with no template"
+  ],
+  "sources": [
+   {
+    "label": "WhatsApp Cloud API, Meta for Developers",
+    "url": "https://developers.facebook.com/docs/whatsapp/cloud-api/",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]

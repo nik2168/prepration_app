@@ -1,0 +1,233 @@
+<p class="key">Interviewers check four things: that you separate the request to notify from the delivery on each channel, that you respect user preferences and priority (an OTP must never wait behind a sale blast), that retries and duplicates are handled without double-sending, and that you know each provider's limits. Expect a 45-minute round with SMS, email, push and WhatsApp as the channels, and preferences and retries as the follow-ups.</p>
+
+<h2>In one minute</h2>
+<div class="easy"><b>In simple words</b> Think of a courier company's dispatch desk. A shop does not drive the parcel. It hands the order to the desk with the address and the kind of parcel. The desk checks whether the buyer accepts that kind of delivery, picks the right van (SMS, email, push or WhatsApp), and sends the parcel again if a van breaks down. An OTP is an urgent parcel and goes first.</div>
+<div class="def"><b>Definition</b> A notification system accepts a request to tell a user something, applies the user's preferences and the message's priority, renders the template, and delivers it through one or more channels (SMS, email, push, WhatsApp) with retries, deduplication and status tracking.</div>
+<ul>
+<li><b>Request, not send:</b> product services publish an event such as "order shipped for user 42". They never call SMS or push providers directly.</li>
+<li><b>Preferences first:</b> check the user's opt-ins and quiet hours before any send. Transactional messages (OTP, payment) have different rules from marketing.</li>
+<li><b>Priority lanes:</b> separate queues so an OTP is never stuck behind a campaign of 5 million messages.</li>
+<li><b>At least once, made safe:</b> retries can resend, so every notification has an ID and the send is deduplicated.</li>
+<li><b>Provider limits:</b> each provider caps throughput and has its own rules (for example, SMS templates registered in India).</li>
+</ul>
+
+<h2>Requirements</h2>
+<h3>Functional</h3>
+<ul>
+<li>Accept notification requests from many services through one API or event topic.</li>
+<li>Deliver through SMS, email, mobile push and WhatsApp, chosen by the user's preferences and the message type.</li>
+<li>Render templates with variables and support several languages.</li>
+<li>Honour preferences: opt-in and opt-out per channel and per category (transactional vs promotional), quiet hours.</li>
+<li>Scheduled and bulk sends (a campaign to 5 million users), with a status per notification.</li>
+<li>Track status: queued, sent, delivered, failed, opened if the channel allows.</li>
+</ul>
+<h3>Non-functional</h3>
+<ul>
+<li><b>Latency:</b> an OTP or payment alert is sent within a few seconds of the request, at the 99th percentile.</li>
+<li><b>Reliability:</b> no notification is silently lost; a failed send is retried, then parked for review.</li>
+<li><b>No duplicates in practice:</b> a user should not get the same OTP three times because of a retry.</li>
+<li><b>Isolation:</b> a bulk campaign must not slow transactional sends.</li>
+<li><b>Cost:</b> SMS and WhatsApp are billed per message, so a retry storm costs money.</li>
+</ul>
+<h3>Out of scope</h3>
+<ul>
+<li>The campaign builder UI and segmentation (mention as a follow-up).</li>
+<li>In-app inbox design (a read model over the same events).</li>
+</ul>
+<p>Ask first: which channels, and which are transactional? Does the user see a history? Is a bulk campaign a requirement? The answers decide the queues and the store.</p>
+
+<h2>Estimates</h2>
+<p>Assume 10 million users, 5 notifications per user per day, and about 300 bytes of log per notification. These are illustrative numbers. State them first.</p>
+<p class="eq"><span>10 M users × 5</span> = <b>50 million notifications a day</b></p>
+<p class="eq"><span>50 M ÷ 86,400 s</span> ≈ <b>580 per second</b> on average, <b>about 1,700 per second</b> at a 3× peak</p>
+<p class="eq"><span>A campaign of 5 M messages at 500 per second</span> ≈ <b>10,000 seconds, about 3 hours</b></p>
+<p class="eq"><span>50 M × 300 bytes</span> ≈ <b>15 GB of logs a day</b></p>
+<p>The campaign line is the interesting one. A bulk send is limited by the provider's rate, not by your servers. Say so: the campaign runs at the provider's rate, and the transactional lane keeps its own capacity.</p>
+<div class="ex"><b>Example</b> "At peak we need about 1,700 sends a second. A campaign of 5 million at 500 a second takes about 3 hours, so it runs in its own lane and never blocks OTPs." That is the trade-off the interviewer wants to hear.</div>
+
+<h2>API</h2>
+<pre><code class="sh"># Product services call this, or publish the same payload to a topic
+POST /v1/notifications
+Idempotency-Key: order-shipped-88231-push
+{"user_id": 42,
+ "category": "transactional",      // or "promotional"
+ "priority": "high",               // high = OTP and payment, normal, bulk
+ "template": "order_shipped",
+ "vars": {"order_id": "88231", "eta": "Tomorrow"},
+ "channels": ["push", "sms"],      // optional; preferences still apply
+ "send_after": null}
+-&gt; 202 Accepted {"notification_id": "n_9f1c", "status": "queued"}
+
+GET /v1/notifications/n_9f1c
+-&gt; {"status": "delivered", "channel": "push", "attempts": 1}
+
+# Provider webhooks (delivery reports)
+POST /v1/webhooks/sms-provider   -&gt; 200 quickly, then process asynchronously</code></pre>
+<p>The API returns <code>202 Accepted</code>, not 200, because the notification is queued and not yet sent. The <code>Idempotency-Key</code> header stops a caller's retry from creating a second notification.</p>
+
+<h2>Data model</h2>
+<table>
+<thead><tr><th>Store</th><th>Key</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td>notifications</td><td>notification_id (PK); unique idempotency_key</td><td>User, template, priority, status, created_at</td></tr>
+<tr><td>deliveries</td><td>notification_id, channel</td><td>Attempts, provider message ID, last error, status</td></tr>
+<tr><td>preferences</td><td>user_id, channel, category</td><td>Opt-in flag, quiet hours, language</td></tr>
+<tr><td>templates</td><td>template_id, channel, language, version</td><td>Body with variables; provider template ID for SMS and WhatsApp</td></tr>
+</tbody>
+</table>
+<pre><code class="sql">CREATE TABLE notifications (
+  notification_id  TEXT PRIMARY KEY,
+  idempotency_key  TEXT UNIQUE NOT NULL,   -- a retried request maps to the same row
+  user_id          BIGINT      NOT NULL,
+  template_id      TEXT        NOT NULL,
+  priority         SMALLINT    NOT NULL,   -- 1 high, 2 normal, 3 bulk
+  status           TEXT        NOT NULL,   -- queued, sent, delivered, failed
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);</code></pre>
+<p>The unique <code>idempotency_key</code> is the same guard as the chat client ID: a repeated request returns the existing row. Keep the status history in <code>deliveries</code>, one row per attempt, so you can see what each provider said.</p>
+
+<h2>High-level design</h2>
+<figure class="dg" data-type="arch"><pre>
+tier Clients: Orders service, Payments service, Marketing tool
+tier Edge: Notification API
+tier Services: Notification service, Preference service, Template service
+tier Async: High lane, Normal lane, Bulk lane, Channel workers
+tier Data: Notifications DB, Preferences DB, Delivery log
+Orders service -> Notification API: order event
+Payments service -> Notification API: OTP, receipt
+Marketing tool -> Notification API: campaign
+Notification API -> Notification service: validate, dedupe
+Notification service -> Preference service: allowed channels?
+Notification service -> Template service: render
+Notification service -> Notifications DB: save queued
+Notification service --> High lane: transactional
+Notification service --> Bulk lane: campaign
+High lane --> Channel workers: first
+Normal lane --> Channel workers
+Bulk lane --> Channel workers: slow, rate-limited
+Channel workers -> Delivery log: attempts, status
+Channel workers --> SMS and email providers: send
+Channel workers --> Push and WhatsApp providers: send
+@hi High lane
+</pre><figcaption>Figure. Each priority has its own lane, so bulk traffic cannot delay OTPs. Workers record every attempt in the delivery log.</figcaption></figure>
+<p>The notification service does three things before queueing: it dedupes, checks preferences, and renders the template. Rendering early means a template error fails fast, before anything is sent. Keep the queue payload small; workers look up the rest by ID.</p>
+
+<h2>Deep dives</h2>
+
+<h3>1. Fan-out, preferences and priority lanes</h3>
+<p>One request can become several sends: push, then SMS if push fails, or email for a receipt. Decide the channel plan once, in the notification service, and write it as one row per channel in <code>deliveries</code>.</p>
+<ol class="steps">
+<li><b>Dedupe.</b> If the idempotency key exists, return the stored notification.</li>
+<li><b>Check preferences.</b> Drop channels the user has turned off for this category. Transactional messages such as OTPs still go out, because the user asked for them by acting.</li>
+<li><b>Respect quiet hours.</b> Promotional messages wait until the morning window; transactional ones do not.</li>
+<li><b>Render.</b> Fill the template in the user's language. An error here fails the request, not a send.</li>
+<li><b>Route by priority.</b> Publish to the high, normal or bulk lane. Workers drain the high lane first.</li>
+</ol>
+<figure class="dg" data-type="seq"><pre>
+participants: Payments, Notif API, Prefs, Queue, Push worker, SMS worker
+@num
+Payments -> Notif API: OTP for user 42
+Notif API -> Prefs: channels for OTP?
+Prefs --> Notif API: push, sms
+Notif API -> Queue: high lane, 2 channels
+Queue -> Push worker: push
+Push worker --> Queue: ack
+Queue -> SMS worker: sms (only if push failed)
+</pre><figcaption>Figure. The OTP takes the high lane. The SMS is a fallback, queued only if the push attempt fails.</figcaption></figure>
+
+<h3>2. Retries, backoff and the duplicate problem</h3>
+<p>A provider can accept a send and then time out on the response. If you retry blindly, the user gets two messages. So retries need two things: a backoff so you do not hammer a sick provider, and a deduplication key that the provider honours.</p>
+<pre><code class="py">import random
+
+def next_delay(attempt: int, base=1.0, cap=300.0) -&gt; float:
+    """Exponential backoff with full jitter: 0 to min(cap, base * 2^attempt)."""
+    return random.uniform(0, min(cap, base * (2 ** attempt)))
+
+MAX_ATTEMPTS = 6
+
+def handle_failure(job, error):
+    job["attempts"] += 1
+    if not is_retryable(error) or job["attempts"] &gt;= MAX_ATTEMPTS:
+        dead_letter(job, reason=str(error))   # parked for review
+        return
+    schedule_retry(job, delay_s=next_delay(job["attempts"]))</code></pre>
+<p>Full jitter spreads retries out, so thousands of failed jobs do not all retry in the same second. Retry only errors that can recover, such as timeouts and 429 or 503 from a provider. Do not retry a rejected number or an invalid template, because they will fail again. Send those to the dead-letter queue at once.</p>
+<div class="trap"><b>Pitfall: the timeout that sent it anyway</b> A provider can deliver the SMS and still time out your request. Retrying without the provider's own idempotency key sends a second SMS. Store the provider's message ID as soon as you get it, and pass your notification ID as the provider's client reference where the API allows it.</div>
+
+<h3>3. Provider limits and the bulk lane</h3>
+<p>Each provider has a throughput cap on your account, and WhatsApp limits how many business-started conversations you can open. Put a token bucket per provider and per channel in front of its workers, the same idea as the rate limiter. When the bucket is empty, the worker waits instead of sending faster than the provider allows.</p>
+<ul>
+<li><b>SMS in India:</b> the sender ID and the message templates must be registered with the telecom operator's DLT platform under TRAI's rules. An unregistered template is blocked, so the template store must hold the registered text and ID.</li>
+<li><b>WhatsApp:</b> a business can start a conversation only with a pre-approved template message. Replies are free-form only inside the customer service window that opens when the user writes to you (24 hours in Meta's Cloud API).</li>
+<li><b>Push:</b> FCM and APNs can reject stale device tokens; delete the token and stop sending to it.</li>
+<li><b>Email:</b> bounces and complaints must be handled, or the sending domain's reputation drops.</li>
+</ul>
+<div class="mine"><b>From my projects: HomeKeyy</b> Rent and utility bills are generated by cron jobs, with reminders. We fixed duplicate and incorrect bills in production. That is the same problem as a retried notification: a scheduled job that runs twice must produce one result. In an interview, explain exactly what you changed to stop the duplicates, and only claim a unique key or a keyed upsert if that is what you built. <a data-proj="homekeyy">Read the project</a></div>
+<div class="mine"><b>From my projects: VoiceLens</b> Booking confirmations for AI candidate screening go out over WhatsApp through Meta's Cloud API, after the call ends. The design point is the same as above: the confirmation must go out once, and a failed send must be visible, not lost. <a data-proj="voicelens">Read the project</a></div>
+<div class="ex"><b>Prepare</b> Which WhatsApp templates did you register, and how did you handle a template that Meta rejected? Have the approval steps ready from memory, and do not guess them.</div>
+
+<h2>Scaling and failures</h2>
+<ul>
+<li><b>Lanes:</b> scale each lane's workers separately. The high lane is small and always has spare capacity; the bulk lane is large and rate-limited.</li>
+<li><b>Provider outage:</b> open a circuit breaker per provider, so workers stop calling a down provider for a short time, and fail over to a second provider for SMS if you have one.</li>
+<li><b>Queue backlog:</b> alarm on the age of the oldest message in each lane, not only the queue length. A high-lane age of more than a few seconds is an incident.</li>
+<li><b>Storage:</b> keep the delivery log for a while, then archive it. Partition notifications by user or by day.</li>
+<li><b>Webhooks:</b> providers send delivery reports late and out of order. Process them by updating the status only if the new state is later than the stored one.</li>
+<li><b>Monitoring:</b> send latency per lane, delivery rate per channel and provider, retry rate, dead-letter count, bounce and complaint rate for email, and cost per channel per day.</li>
+</ul>
+
+<h2>Trade-offs</h2>
+<table>
+<thead><tr><th>Channel</th><th>Use for</th><th>Limit or cost</th></tr></thead>
+<tbody>
+<tr><td>Push</td><td>Free, instant, app users</td><td>Best effort; needs a device token; not reliable for OTP alone</td></tr>
+<tr><td>SMS</td><td>OTP and urgent alerts, any phone</td><td>Billed per message; templates must be registered</td></tr>
+<tr><td>Email</td><td>Receipts, long content</td><td>Slow to read; deliverability depends on the domain</td></tr>
+<tr><td>WhatsApp</td><td>Rich, high-open-rate updates</td><td>Pre-approved templates to start; per-message cost</td></tr>
+</tbody>
+</table>
+<p>Pick push first for app users, and SMS as the fallback for OTP. Use email for receipts and long content. Use WhatsApp for updates users asked for, and keep it off the OTP path unless the product needs it. Push is free but not guaranteed, so never make it the only path for an OTP.</p>
+
+<h2>Follow-ups interviewers ask</h2>
+<ul>
+<li><b>How do you stop a user getting the same message from two services?</b> Use a dedupe key per business event, such as order 88231 shipped, and check it at the front door.</li>
+<li><b>How do you send a campaign to 5 million users without a spike?</b> Send it at a set rate in the bulk lane, in batches, and show progress. Stop it if the provider starts returning errors.</li>
+<li><b>How do you respect time zones for quiet hours?</b> Store the user's time zone, and evaluate quiet hours in local time when the send is due.</li>
+<li><b>What if a user unsubscribes mid-campaign?</b> Check preferences at send time, not only when the campaign was created.</li>
+<li><b>How do you add a new channel?</b> Add a worker and a provider adapter behind the same queue contract; the API and the preference model do not change.</li>
+</ul>
+
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>Services publish a request; they never call providers directly.</li>
+<li>Dedupe with an idempotency key; return 202 and track status.</li>
+<li>Check preferences and quiet hours before any send.</li>
+<li>Use separate priority lanes, so OTPs never wait behind a campaign.</li>
+<li>Retry with exponential backoff and full jitter; retry only recoverable errors.</li>
+<li>Use the provider's client reference to avoid duplicate sends after a timeout.</li>
+<li>Rate-limit each provider with a token bucket; the bulk lane runs at the provider's rate.</li>
+<li>Register SMS templates with DLT in India; WhatsApp starts with approved templates.</li>
+<li>Delete dead push tokens; handle email bounces.</li>
+<li>Monitor lane age, delivery rate by provider, retries and dead letters.</li>
+</ul></div>
+<details class="quiz"><summary>Why should services publish a request instead of calling SMS directly?</summary><p>The notification service can apply preferences, dedupe, lanes and retries in one place, so each product team does not rebuild them.</p></details>
+<details class="quiz"><summary>Why return 202 Accepted from the notification API?</summary><p>The notification is queued, not yet sent. 202 means accepted for processing, and the status is tracked separately.</p></details>
+<details class="quiz"><summary>How do priority lanes help?</summary><p>An OTP in the high lane never waits behind a bulk campaign on the same workers, so urgent messages keep their latency.</p></details>
+<details class="quiz"><summary>What is the duplicate risk with retries?</summary><p>A provider can send the message and time out the response. A blind retry sends it twice, so you need a dedupe key the provider honours, and to store the provider's message ID.</p></details>
+<details class="quiz"><summary>What does full jitter in backoff do?</summary><p>It picks a random delay up to the exponential cap, so many failed jobs do not retry in the same second and overload the provider again.</p></details>
+<details class="quiz"><summary>Which errors should you retry, and which should you dead-letter?</summary><p>Retry timeouts and provider overload such as 429 or 503. Dead-letter invalid numbers and rejected templates, because they will fail again.</p></details>
+<details class="quiz"><summary>Why are SMS templates a constraint in India?</summary><p>Sender IDs and templates must be registered with the telecom operator's DLT platform under TRAI's rules, and unregistered messages can be blocked.</p></details>
+<details class="quiz"><summary>When can a business start a WhatsApp conversation?</summary><p>Only with a pre-approved template message. Free-form replies are allowed inside the customer service window that opens when the user writes to you.</p></details>
+<details class="quiz"><summary>Why is push not enough for an OTP?</summary><p>Push is best effort: it can be delayed or dropped, and it needs a valid device token. SMS is the reliable fallback for an OTP.</p></details>
+<details class="quiz"><summary>How do late delivery webhooks cause problems, and how do you handle them?</summary><p>They can arrive out of order, so a late "sent" can overwrite "delivered". Update status only when the new state is later than the stored one.</p></details>
+
+<h2>Sources</h2>
+<ul class="src">
+<li><a href="https://firebase.google.com/docs/cloud-messaging">Firebase Cloud Messaging</a>, Google</li>
+<li><a href="https://developer.apple.com/documentation/usernotifications">User Notifications</a>, Apple Developer documentation (APNs)</li>
+<li><a href="https://developers.facebook.com/docs/whatsapp/cloud-api/">WhatsApp Cloud API</a>, Meta for Developers (templates and the customer service window)</li>
+<li><a href="https://www.trai.gov.in/">Telecom Regulatory Authority of India</a>, TRAI (DLT registration of sender IDs and templates for commercial SMS)</li>
+<li><a href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a>, Apache Software Foundation (topics for lanes and retries)</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110: HTTP Semantics (202 Accepted, 429 and 503)</a>, IETF</li>
+<li><a href="https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/">Exponential Backoff And Jitter</a>, AWS Architecture Blog</li>
+</ul>

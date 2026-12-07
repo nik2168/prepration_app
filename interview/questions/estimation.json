@@ -1,0 +1,170 @@
+[
+ {
+  "id": "estimation-01",
+  "q": "How many requests per second does a service with 10 million daily active users generate?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "About 116 requests a second on average if each user makes one request a day, and about 350 at peak with a factor of 3. I multiply users by actions per user, divide by 86,400, then apply the peak factor. Actions per user is the assumption I would ask about first.",
+  "long": "<p>I state the assumptions first: 10 million daily active users, and say about 5 actions per user per day, so 50 million requests a day. Then I divide by 86,400 seconds. 50 million divided by 86,400 is about 580 requests a second on average.</p><p>Next I apply a peak factor. Traffic is not flat, and the busy hour carries more load, so I use 2 to 3 times the average and say so. With a factor of 3 the peak is about 1,700 requests a second.</p><p>If the interviewer had said one request per user per day, the average would be about 116 a second. The result moves by a factor of five with that one assumption, which is why I ask for it before doing any arithmetic. I also split reads from writes, because they are sized differently.</p>",
+  "followups": [
+   "What if each user makes 50 requests a day instead?",
+   "Why do you apply a peak factor, and what value do you use?"
+  ],
+  "mistakes": [
+   "Dividing by 1,000 or 24 instead of 86,400",
+   "Stating the peak without saying which factor was used"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "estimation-02",
+  "q": "What is a back-of-envelope estimate, and why do interviewers ask for one?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "It is a quick calculation from stated assumptions, in rounded numbers, that sizes load, storage and bandwidth before any design. Interviewers ask for one to see whether you can turn a vague product into an order of magnitude that decides the architecture.",
+  "long": "<p>A back-of-envelope estimate is the kind of arithmetic you do on the back of an envelope. You start from a few stated inputs, such as users and actions per user, and move through simple steps to a rounded answer. The point is not precision. A system for 1,000 users and one for 100 million need different architectures, and the estimate tells you which one you are building.</p><p>Interviewers ask for it because the estimate is where design choices come from. A cache, a queue or sharding is justified by a number. A candidate who designs without numbers tends to over-engineer or under-provision, and both are costly.</p><p>A good estimate has three parts: the assumptions written down, the arithmetic in small steps, and the consequence in one sentence. The consequence is what makes the estimate useful.</p>",
+  "followups": [
+   "Give an example where the estimate changes the design.",
+   "How precise should the final number be?"
+  ],
+  "mistakes": [
+   "Presenting the number without the assumptions",
+   "Treating the estimate as a precise prediction"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "estimation-03",
+  "q": "How would a shift in usage pattern change your resource planning when you apply back-of-envelope estimates?",
+  "kind": "scenario",
+  "level": "senior",
+  "sec": 2,
+  "short": "I would recompute the per-second load for the new pattern, check which resource it affects (reads, writes, storage or bandwidth), and change only the parts of the plan that cross a limit. The rest of the plan stays.",
+  "long": "<p>A shift in usage can mean more users, a change in behaviour such as more uploads, a new feature that fans out writes, or a burst pattern such as a sale. The first step is to find which input changed. Users, actions per user, payload size and retention are the four levers in a basic estimate.</p><p>Then I recompute the affected figure. If the write pattern doubles, the write QPS doubles and the storage growth doubles, but the read path may not change. If each action now returns a larger payload, bandwidth grows even though the request count stays the same. Separating these effects is the point of the estimate.</p><p>Finally I check the limits. Does the new write rate exceed one primary? Does storage per node cross the disk budget? Only the resources that cross a limit need a plan change, such as a queue, a cache, or sharding. I say which part of the plan stays, because a senior candidate does not redesign everything for one change.</p>",
+  "followups": [
+   "How do you know when a new estimate means a new architecture?",
+   "What would you monitor to catch the shift early?"
+  ],
+  "mistakes": [
+   "Redesigning the whole system for a change that only touches storage",
+   "Recomputing the total without splitting reads from writes"
+  ],
+  "sources": [
+   {
+    "label": "Back-of-the-envelope estimation for system design interviews",
+    "url": "https://www.educative.io/blog/back-of-envelope-estimation-system-design-interview",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "estimation-04",
+  "q": "Estimate the storage needed for a photo-sharing app over five years.",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 2,
+  "short": "Assume 10 million uploads a day at about 2 MB per photo including a thumbnail, so about 20 TB a day. Over five years that is about 36 PB before replicas, which is a lot of object storage. Photos go to object storage; only metadata goes to the database.",
+  "long": "<p>State the assumptions: 10 million uploads a day, and each photo is about 2 MB after compression, with a thumbnail of about 200 KB. Per day that is about 22 TB, so I round to 20 TB for the main image alone, or about 22 TB with the thumbnail. The arithmetic is 10 million times 2 MB, which is 20 TB.</p><p>Over five years, 20 TB times 365 times 5 is about 36,500 TB, or about 36 PB. Replication in object storage usually multiplies that by a factor of about 2 to 3, depending on the erasure coding or replication policy, so I say the total is tens of petabytes and ask about retention and the share that is read often.</p><p>The consequence is architectural. This is far too big for a database, so the photos go to object storage, a CDN serves reads, and the metadata (owner, time, size, tags) goes into a database that is small by comparison, maybe a few hundred bytes per photo.</p>",
+  "followups": [
+   "How much metadata storage does that imply?",
+   "How would you reduce the cost of old photos?"
+  ],
+  "mistakes": [
+   "Putting image bytes in a relational database",
+   "Forgetting thumbnails and replicas"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "estimation-05",
+  "q": "How do you estimate the cost of running a self-hosted open source LLM against a SaaS API?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "I count tokens per request and requests per day, multiply by the price per token for the API, and compare with the cost of GPUs running around the clock plus the engineers to run them. The break-even depends on utilisation, so I show the formula and the assumption for each.",
+  "long": "<p>For a SaaS API the cost is roughly requests per day, times input and output tokens per request, times the price per million tokens for each side. That gives a daily or monthly figure I can check against the provider's pricing page, which changes often, so I use the current value rather than a remembered one.</p><p>For self-hosting, the cost is mostly fixed: GPU hours for the hours the service runs, whether or not requests arrive, plus storage, networking and the engineering time to operate it. The variable cost is low once the GPU is busy, so utilisation decides the answer. A GPU that is busy 80 percent of the time is cheap per token; one that is idle half the day is expensive.</p><p>So the honest answer is a comparison at two or three traffic levels. At low volume the API usually wins because you pay only for what you use. At high, steady volume the self-hosted option can win, and privacy, latency or customisation may win even at lower volume. I say which assumption I would verify first, usually the tokens per request.</p>",
+  "followups": [
+   "What changes the break-even point?",
+   "What do you leave out of the cost comparison, and why does it matter?"
+  ],
+  "mistakes": [
+   "Comparing per-token prices and ignoring idle GPU hours",
+   "Quoting a price from memory instead of the current pricing page"
+  ],
+  "sources": [
+   {
+    "label": "LLM interview questions (GitHub collection)",
+    "url": "https://github.com/SimranAnand1/LLMInterviewQuestions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "estimation-06",
+  "q": "Your estimate said 100 requests a second, but production sees 3,000. What went wrong?",
+  "kind": "debug",
+  "level": "mid",
+  "sec": 7,
+  "short": "Most often the unit was wrong (page views instead of API calls), the fan-out was missed, or the peak was taken as the average. I would check the logs for calls per user action and the ratio of peak to average before changing any design.",
+  "long": "<p>A thirty-fold gap is a sign of a modelling error, not bad luck. I would go through the usual suspects in order. First, the unit: one page view can make 10 to 20 backend calls, so 100 page views a second is 1,000 to 2,000 calls a second. Second, fan-out: a write that notifies or updates many users multiplies the load. Third, the peak: the estimate may have used an average where the real load is the busy hour, and a factor of 3 to 5 is not unusual for spiky products.</p><p>Fourth, the assumptions about users: a campaign, a press mention or a retry storm after a failure can add load that no daily model shows. Fifth, a bug: a client that retries on error, or a polling loop, can add many requests that are not user actions at all.</p><p>The fix starts with measurement. I would compare the real calls per user action in the logs, then update the estimate, and only then decide whether the architecture needs to change. Estimates are meant to be corrected this way.</p>",
+  "followups": [
+   "How would you find retry storms in the logs?",
+   "What would you add to the estimate so this does not happen again?"
+  ],
+  "mistakes": [
+   "Adding servers before checking the unit of the estimate",
+   "Ignoring retries and polling as a source of extra load"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "estimation-07",
+  "q": "How many app servers do you need for 3,500 reads a second?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 4,
+  "short": "It depends on how much one server handles, so I state that assumption. For example, if one server handles about 500 simple requests a second, I need 7 at the average and at least 8 to 10 at peak with headroom. I measure the real figure before buying hardware.",
+  "long": "<p>The number of servers is capacity divided by per-server throughput, and I do not know the throughput until I know the work each request does. A cached read that returns a small JSON object can be served by one server at several thousand requests a second. A request that runs a heavy database query may manage only tens. So I name the assumption: suppose one service instance handles about 500 requests a second for this endpoint.</p><p>Then 3,500 divided by 500 is 7 instances. But I size for peak with headroom, and I plan for the loss of one instance, so I would run at least 8 to 10 instances, and more if the rolling deploy takes capacity out at the same time.</p><p>I also say what would change the answer: a cache hit ratio of 90 percent would cut the load on the service and the database; a slow endpoint would need more instances. The interview answer is the formula, the assumed per-server number, and the plan to measure it with a load test.</p>",
+  "followups": [
+   "How do you measure per-server throughput?",
+   "What headroom do you keep for a deploy?"
+  ],
+  "mistakes": [
+   "Quoting a server count without stating per-server capacity",
+   "Sizing exactly to the average with no headroom"
+  ],
+  "sources": [],
+  "freq": 0
+ },
+ {
+  "id": "estimation-08",
+  "q": "Tell me about a time an estimate or a load assumption was wrong. What did you do?",
+  "kind": "behavioural",
+  "level": "mid",
+  "sec": 2,
+  "short": "I describe the assumption, how I found the gap (measurement or a complaint), what I changed in the system, and what I now check first. Keep it to real events from my own work, and say the number that was off.",
+  "long": "<p>Interviewers ask this to see whether you measure and correct, rather than defend an old estimate. A good answer has four short parts. First, the assumption: what I expected the load, the data size or the query cost to be. Second, the evidence: the metric, the log, the timing or the user report that showed the gap. Third, the change: a query rewritten, an index added, a cache put in front, or a limit set. Fourth, the lesson: the check I added to my own process.</p><p>I prepare this from my own work and only use numbers I can recall accurately. If the gap was large, say how large. If I do not remember the figure, say that I do not, and describe the shape of the change instead of inventing a number.</p><p>The worst answer is a story with no measurement in it. The best has a before and after and names the thing you now check first.</p>",
+  "followups": [
+   "How do you measure the real load before you change anything?",
+   "What would you check first next time?"
+  ],
+  "mistakes": [
+   "Inventing a number to make the story stronger",
+   "Telling a story with no measurement or lesson"
+  ],
+  "sources": [],
+  "freq": 0
+ }
+]

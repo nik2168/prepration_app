@@ -1,0 +1,380 @@
+[
+ {
+  "id": "typescript-01",
+  "q": "How is TypeScript different from JavaScript?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 0,
+  "short": "TypeScript is JavaScript plus a static type system. The compiler checks types before the code runs, then removes them, so the output is ordinary JavaScript. Every valid JavaScript program is valid TypeScript, but types catch mistakes such as wrong argument types or missing properties before you deploy.",
+  "long": "<p>TypeScript adds annotations, interfaces, generics and union types on top of JavaScript. You get editor autocomplete and refactoring that understands the code, and the compiler reports errors such as passing a string where a number is expected.</p>\n<p>Two points separate a good answer from a basic one. First, the types exist only at compile time: at runtime there is no check, so data from an API still needs validation. Second, the checking is structural, so compatible shapes fit without declaring that they implement anything.</p>\n<p>Mention the tooling: <code>tsconfig.json</code> controls strictness and output, <code>tsc --noEmit</code> runs the checks alone in CI, and Node can run <code>.ts</code> files directly by stripping the types.</p>",
+  "followups": [
+   "What does strict mode change?",
+   "Why does validation still matter at runtime?"
+  ],
+  "mistakes": [
+   "Saying TypeScript makes code faster at runtime",
+   "Treating a cast as a check"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-02",
+  "q": "What is type inference?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "Type inference is the compiler working out a type from the code, so you do not write it. const n = 5 infers number, and the return type of a function is inferred from its return statements. You annotate where inference is not enough, usually at function boundaries and for empty arrays.",
+  "long": "<p>Inference keeps code short: <code>const user = { name: 'Asha' }</code> gets the type <code>{ name: string }</code> without any annotation. Inference is also contextual: the parameter type of a callback passed to <code>map</code> comes from the array's element type.</p>\n<p>Where inference stops, write the annotation. An empty array <code>[]</code> has no element to learn from, so write <code>const items: Item[] = []</code> to say what it holds. Exported functions should have explicit return types, so that an internal change does not silently change the public type.</p>\n<p>A good habit: hover in the editor to see the inferred type before deciding whether to annotate.</p>",
+  "followups": [
+   "When would you annotate a return type?",
+   "What does the as const assertion do?"
+  ],
+  "mistakes": [
+   "Annotating everything, which makes the code noisy",
+   "Leaving public function return types to inference"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-03",
+  "q": "What is an interface in TypeScript?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "An interface names the shape of an object: the properties and methods it must have. Classes can implement it, and interfaces can extend each other. It exists only at compile time and produces no JavaScript.",
+  "long": "<p>An interface is a contract. Code that accepts a <code>User</code> interface does not care how the object was made: a class instance, an object literal or a parsed JSON value all work if the shape matches.</p>\n<p>Interfaces can be extended with <code>extends</code>, and two declarations with the same name merge. That merging is how libraries add properties to global types. For public API shapes, interfaces are a common choice.</p>\n<p>Interfaces cannot express a union or a computed type. For those, use a type alias.</p>",
+  "followups": [
+   "How is an interface different from a class?",
+   "What is declaration merging?"
+  ],
+  "mistakes": [
+   "Expecting an interface to exist at runtime",
+   "Using an interface where a union is needed"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-04",
+  "q": "What is the difference between a type and an interface?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 6,
+  "short": "Both describe object shapes. An interface can be extended and merged by declaration. A type alias can also name unions, tuples, primitives and mapped or conditional types, but it cannot be merged. I use interfaces for public object shapes and type aliases for everything else.",
+  "long": "<p>For plain object shapes, the two behave the same in most code. The differences show up at the edges. Only a <code>type</code> can be a union (<code>type Status = 'idle' | 'done'</code>), a tuple, or the result of a mapped or conditional type. Only an <code>interface</code> can be reopened to add members later.</p>\n<p>Performance and error messages are close enough not to decide the choice. Consistency matters more: pick one style for each kind of declaration and keep it, so readers know which one can be extended.</p>\n<p>In an interview, say that you use interfaces for objects that other code may extend or implement, and type aliases for unions and computed types.</p>",
+  "followups": [
+   "Can a class implement a type alias?",
+   "Which one would you use for a discriminated union?"
+  ],
+  "mistakes": [
+   "Saying one is faster at runtime",
+   "Using a type alias where declaration merging is needed"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-05",
+  "q": "What are union and intersection types?",
+  "kind": "concept",
+  "level": "junior",
+  "sec": 1,
+  "short": "A union (A | B) is a value of either type. An intersection (A & B) is a value that has both types' members. Unions model alternatives such as a string or a number; intersections combine shapes, such as a base user and an admin extension.",
+  "long": "<p>For a union, you may only use members that both types have, until you narrow the value with a check. <code>string | number</code> allows <code>.toString()</code> but not <code>.toUpperCase()</code> without a <code>typeof</code> check.</p>\n<p>For an intersection, the result has all the members: <code>{ id: number } &amp; { name: string }</code> needs both. If two parts define the same property with different types, the property becomes impossible to satisfy, and the type is effectively <code>never</code> for that member.</p>\n<p>A discriminated union combines a union with a literal tag, and it is the pattern that makes switch statements exhaustive.</p>",
+  "followups": [
+   "What is a discriminated union?",
+   "What happens when an intersection has conflicting property types?"
+  ],
+  "mistakes": [
+   "Using a union where you need every member",
+   "Confusing union with intersection in an error message"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-06",
+  "q": "What is type narrowing?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 2,
+  "short": "Narrowing is making a type more specific inside a branch of code. Checks such as typeof, instanceof, in, equality with a literal, or a tag property shrink a union, so the code in the branch can use members that exist only for that case.",
+  "long": "<p>A value of type <code>string | string[]</code> is narrowed by <code>Array.isArray(x)</code>: in the true branch it is an array, in the false branch a string. Narrowing works for <code>x !== null</code> too, which removes null from a union.</p>\n<p>Narrowing is reset when a value can change between the check and the use. For a <code>let</code> variable captured by a callback, the check may not hold, so copy the value into a <code>const</code> first.</p>\n<p>For your own checks, write a type predicate: <code>function isUser(x: unknown): x is User</code>. The function's body does the real check, and the compiler trusts the predicate after that.</p>",
+  "followups": [
+   "What is a type predicate?",
+   "Why does narrowing fail inside a callback?"
+  ],
+  "mistakes": [
+   "Using a cast where a check would narrow safely",
+   "Writing a predicate that does not really check"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-07",
+  "q": "What are generics in TypeScript?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Generics let a function, class or type work with many types while keeping the link between inputs and outputs. A type parameter such as T is filled in at each call. A constraint, T extends something, limits what can be passed.",
+  "long": "<p>Example: <code>function first&lt;T&gt;(items: T[]): T | undefined</code>. Pass numbers and you get back a number; pass users and you get a user. Without generics, you would return <code>any</code> and lose the type.</p>\n<p>Constraints express requirements: <code>function getId&lt;T extends { id: string }&gt;(x: T): string</code> accepts any type that has an <code>id</code> string, and keeps the rest of its shape. A <code>keyof</code> constraint, <code>K extends keyof T</code>, makes sure a key exists on the object.</p>\n<p>Defaults and inference: the compiler infers T from the arguments, and you can give an explicit default, <code>T = unknown</code>, for types that are not inferred.</p>",
+  "followups": [
+   "Write a generic function that returns the value for a key",
+   "What does a generic constraint do?"
+  ],
+  "mistakes": [
+   "Using generics where a union would do",
+   "Forgetting that the type parameter disappears at runtime"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-08",
+  "q": "What are utility types in TypeScript?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "Utility types are built-in generic types that transform other types. The common ones are Partial (all keys optional), Required, Readonly, Pick (choose keys), Omit (remove keys), Record (a map from keys to a type), ReturnType and Awaited.",
+  "long": "<p>Each one saves a manual copy of a type. <code>Partial&lt;User&gt;</code> is the input for a PATCH request. <code>Pick&lt;User, 'id' | 'name'&gt;</code> is the public view of a user. <code>Omit&lt;User, 'passwordHash'&gt;</code> removes a secret field before a response. <code>Record&lt;string, number&gt;</code> is a dictionary of counts.</p>\n<p><code>ReturnType&lt;typeof fn&gt;</code> gives the return type of a function, and <code>Awaited&lt;Promise&lt;User&gt;&gt;</code> unwraps the promise. These let you derive types from the code instead of repeating them.</p>\n<p>Caution: derive types from one source of truth, so that a change in the base type flows through to the derived types.</p>",
+  "followups": [
+   "How would you make only some keys optional?",
+   "What is the difference between Pick and Omit?"
+  ],
+  "mistakes": [
+   "Copying a type by hand instead of deriving it",
+   "Using Partial for a type that must be complete"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-09",
+  "q": "What is the difference between any and unknown?",
+  "kind": "concept",
+  "level": "mid",
+  "sec": 1,
+  "short": "any turns off type checking for the value: anything goes in and out. unknown accepts any value but you must narrow it before you use it. Use unknown for data from outside the program, such as JSON or catch variables, and avoid any in new code.",
+  "long": "<p>With <code>any</code>, <code>const n: any = 'x'; n.toFixed()</code> compiles, then fails at runtime. With <code>unknown</code>, the same line is a compile error until you check <code>typeof n === 'number'</code>.</p>\n<p>The catch variable in a <code>try</code> block is <code>unknown</code> in strict mode, which forces you to check <code>instanceof Error</code> before reading <code>message</code>.</p>\n<p>Use <code>any</code> only as a deliberate escape hatch with a comment explaining why, or in migration from plain JavaScript, and track how many there are.</p>",
+  "followups": [
+   "Where would unknown be better than any in an API client?",
+   "Is any the same as no types?"
+  ],
+  "mistakes": [
+   "Using any to silence a compile error",
+   "Casting unknown straight to a type without a check"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-10",
+  "q": "What are mapped types?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "A mapped type builds a new object type by looping over keys: { [K in keyof T]: ... }. Built-in types such as Partial and Readonly are mapped types. You use them to change every property in the same way, for example making all fields nullable or getter-only.",
+  "long": "<p>Syntax: <code>type Nullable&lt;T&gt; = { [K in keyof T]: T[K] | null }</code>. The compiler reads the keys of T, and for each key builds a property whose type you compute. Modifiers can be added or removed with <code>?</code> and <code>readonly</code>, using <code>-?</code> to remove optional.</p>\n<p>Mapped types combine with key remapping (<code>as</code>) and filtering with conditional types, so you can build a type that keeps only the string-valued keys of an object.</p>\n<p>In practice, a mapped type keeps a form type in sync with the entity type: add a field to User and the form type updates with it.</p>",
+  "followups": [
+   "Write a mapped type that makes every property readonly",
+   "How do you remove optional from a property?"
+  ],
+  "mistakes": [
+   "Writing the same type by hand for each variant",
+   "Forgetting that mapped types only see keys, not values"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-11",
+  "q": "What are conditional types?",
+  "kind": "concept",
+  "level": "senior",
+  "sec": 1,
+  "short": "A conditional type picks one of two types based on a check: T extends U ? X : Y. With infer you can capture a part of the type, such as the element type of an array. They are the basis for much of the type-level code in libraries.",
+  "long": "<p>Example: <code>type ElementOf&lt;T&gt; = T extends readonly (infer U)[] ? U : never</code>. For <code>number[]</code> the result is <code>number</code>; for a plain number it is <code>never</code>.</p>\n<p>When T is a union, the conditional type distributes over each member, so <code>ElementOf&lt;string[] | number[]&gt;</code> is <code>string | number</code>. That behaviour surprises people, and you can block it by wrapping T in brackets.</p>\n<p>Use conditional types for helper types, not for everyday code. If a reader cannot understand the type in one minute, write a simpler one.</p>",
+  "followups": [
+   "What does infer do?",
+   "Why does a conditional type distribute over a union?"
+  ],
+  "mistakes": [
+   "Building complex types that nobody can read",
+   "Forgetting the distribution rule"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-12",
+  "q": "An API response is typed as any. How would you improve it?",
+  "kind": "scenario",
+  "level": "mid",
+  "sec": 7,
+  "short": "Replace any with unknown at the boundary, validate the response with a schema or a type guard that checks each field, and only then give it a real type. Then the rest of the code works with the validated type, and a bad response becomes a clear error at the boundary.",
+  "long": "<p>Start by finding where the any comes from. Often it is <code>response.json()</code>, which returns <code>Promise&lt;any&gt;</code>. Change the call site to treat the result as <code>unknown</code>, then pass it through a validator.</p>\n<p>A validator can be a schema library such as Zod, which gives you the type and the check from one definition, or a hand-written type guard for a small shape. The guard checks <code>typeof</code> and presence of each field and returns <code>x is User</code>.</p>\n<p>Finally, handle the failure path: log the mismatch with the endpoint name, return an error the UI can show, and add a test that feeds a bad response. The interviewer wants to hear that you validate the data, not that you write a cast.</p>",
+  "followups": [
+   "Where would you put the validation in a React app?",
+   "Is a cast ever acceptable?"
+  ],
+  "mistakes": [
+   "Adding as User after the call",
+   "Validating only the first field"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-13",
+  "q": "How do you model loading states with a discriminated union?",
+  "kind": "coding",
+  "level": "mid",
+  "sec": 3,
+  "short": "Use one union with a literal status field on each branch, so a value can be idle, loading, succeeded with data, or failed with an error. A switch on status then covers each case, and a never check catches a case added later.",
+  "long": "<pre><code class=\"ts\">type Loading&lt;T&gt; =\n  | { status: 'idle' }\n  | { status: 'loading' }\n  | { status: 'done'; data: T }\n  | { status: 'failed'; error: Error };\n\nfunction label&lt;T&gt;(s: Loading&lt;T&gt;): string {\n  switch (s.status) {\n    case 'idle': return 'Not started';\n    case 'loading': return 'Loading';\n    case 'done': return 'Got data';\n    case 'failed': return s.error.message;\n  }\n}</code></pre>\n<p>Why not separate booleans such as <code>isLoading</code> and <code>error</code>? Because they can disagree: both true, or data present while loading. A single union makes illegal states unrepresentable. The same pattern is used for wizard steps and form submission.</p>",
+  "followups": [
+   "What is the never check for?",
+   "How would you add a retrying state?"
+  ],
+  "mistakes": [
+   "Using three booleans that can disagree",
+   "Forgetting a case and returning undefined"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ },
+ {
+  "id": "typescript-14",
+  "q": "How would you make only some keys of a type optional?",
+  "kind": "coding",
+  "level": "senior",
+  "sec": 3,
+  "short": "Intersect two parts: Omit for the keys that stay required, and Partial over Pick for the keys you want optional. Constrain the key parameter with extends keyof T so a typo fails at compile time.",
+  "long": "<pre><code class=\"ts\">type WithOptional&lt;T, K extends keyof T&gt; =\n  Omit&lt;T, K&gt; &amp; Partial&lt;Pick&lt;T, K&gt;&gt;;\n\ninterface Post {\n  id: string;\n  title: string;\n  draft: boolean;\n}\n\n// title and draft are optional, id stays required\ntype PostPatch = WithOptional&lt;Post, 'title' | 'draft'&gt;;</code></pre>\n<p>The intersection of the two parts gives the final shape, and the editor shows it flattened on hover. Mention the constraint <code>K extends keyof T</code>, which stops a typo in the key list from being accepted.</p>",
+  "followups": [
+   "Why use a constraint on K?",
+   "How would you make a key required instead?"
+  ],
+  "mistakes": [
+   "Making everything optional with Partial",
+   "Forgetting that intersections can hide conflicting members"
+  ],
+  "sources": [
+   {
+    "label": "Simplilearn: TypeScript interview questions",
+    "url": "https://www.simplilearn.com/tutorials/typescript-tutorial/typescript-interview-questions",
+    "company": "",
+    "year": null,
+    "reported": false
+   }
+  ],
+  "freq": 1
+ }
+]
