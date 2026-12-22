@@ -68,7 +68,7 @@ with sync_playwright() as p:
         g.evaluate("go('ivl','kafka')");g.wait_for_selector('.notes h2,.notes .sec,.notes figure.dg svg',timeout=8000);g.wait_for_timeout(300)
         check(g.evaluate("!!document.querySelector('.notes figure.dg svg')"),'draft diagram drawn')
         shot(g,T+'-topic')
-        g.click('[data-act=ivai][data-v=kafka] >> nth=0');g.wait_for_selector('#aiout .ai-txt');g.wait_for_timeout(300)
+        g.click('[data-act=ivai][data-v=kafka] >> nth=0');g.click('[data-act=ivaim][data-v=iv-explain]');g.wait_for_selector('#aiout .ai-txt');g.wait_for_timeout(300)
         check(g.evaluate("!!document.querySelector('#aiout figure.dg svg')"),'AI flow block drawn as a diagram');shot(g,T+'-ai',False)
         g.click('[data-act=ivaim][data-v=iv-quiz]');g.wait_for_selector('#aiout .ivquiz');g.evaluate('closeSide()')
         # a question: show the answer, rate it; then grade another

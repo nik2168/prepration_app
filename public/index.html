@@ -42,17 +42,20 @@ button,input,select{font:inherit;color:inherit}button{border:0;background:none;p
 /* frame (Focus): slim rail from 768px, floating tab bar and a small top bar on phones */
 .app{min-height:100dvh}.brand{display:none}
 .logo{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px}
-.topbar{display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 12px) 16px 0;max-width:1140px;margin:auto}.topbar b{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px}
+/* header: on every page, always visible; Back sits at its left */
+html{scroll-padding-top:calc(env(safe-area-inset-top) + 68px)}.col{min-width:0}
+.topbar{position:sticky;top:0;z-index:16;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding:calc(env(safe-area-inset-top) + 7px) 16px 7px;border-bottom:1px solid var(--line)}.topbar>div{display:flex;align-items:center;gap:10px;min-height:42px}.topbar b{font-weight:600;font-size:16.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hback.ib{width:42px;height:42px;background:var(--ice);color:var(--ink)}.hback .i{width:21px;height:21px}
 .logo.brand{display:none}
 .me{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--ice);color:var(--ink)}
 main{padding:14px 16px calc(env(safe-area-inset-bottom) + 112px);max-width:1140px;margin:0 auto}
 .nav{position:fixed;z-index:20;left:12px;right:12px;bottom:max(10px,env(safe-area-inset-bottom));max-width:520px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);padding:4px;border-radius:18px;background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);box-shadow:0 0 0 1px var(--line),var(--sh-float)}
 .nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px;border-radius:14px;font-size:11.5px;font-weight:500;color:var(--mut);min-height:54px}.nav button[aria-current]{color:var(--acc)}.nav .you{display:none}
-@media(min-width:768px){.app{display:grid;grid-template-columns:92px minmax(0,1fr)}.topbar{display:none}
+@media(min-width:768px){.app{display:grid;grid-template-columns:92px minmax(0,1fr)}.topbar{padding-inline:28px}.topbar .me,.topbar .logo{display:none}
  .side{position:sticky;top:0;height:100dvh;border-right:1px solid var(--line);padding:22px 0;display:flex;flex-direction:column;align-items:center}.logo.brand{display:grid;width:40px;height:40px;border-radius:10px;font-size:17px;margin-bottom:22px}
  .nav{position:static;flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;max-width:none;padding:0;background:none;box-shadow:none;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
  .nav button{width:72px;padding:10px 0 8px;border-radius:10px;min-height:0}.nav button:not([aria-current]):hover{background:var(--ice);color:var(--ink)}.nav button[aria-current]{background:var(--acc-bg)}.nav .you{display:flex;margin-top:auto}
- main{padding:48px 48px 64px;width:100%}}
+ main{padding:32px 48px 64px;width:100%}}
 .focus .side{display:none}.focus.app{display:block}
 /* buttons, chips, segments */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:var(--rb);font-weight:600;background:var(--sky);color:var(--ink);white-space:nowrap;transition:transform .12s,filter .2s}.btn:not(:disabled):active{transform:scale(.98)}.btn.p{background:var(--pri);color:var(--on)}.btn.l{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--ink)}.btn.s{min-height:40px;padding:7px 15px;font-size:14px}.btn.w{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
@@ -104,7 +107,7 @@ selectedcontent{display:block;overflow:hidden;text-overflow:ellipsis;white-space
 .tint .btn.l{background:var(--surface);box-shadow:none}.card .q{box-shadow:inset 0 0 0 1px var(--line)}
 .stats{display:grid;gap:14px;grid-template-columns:1fr 1fr}.stats>:first-child{grid-column:1/-1}@media(min-width:900px){.stats{grid-template-columns:1.2fr 1fr 1fr}.stats>:first-child{grid-column:auto}}
 .fil summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:28px}.fil summary::-webkit-details-marker{display:none}.fil[open] summary{margin-bottom:14px}.fil[open] summary .i{transform:rotate(180deg)}@media(min-width:900px){.fil summary{display:none}}
-@media(max-width:767px){.seg button{padding:6px 9px;font-size:13.5px}.mx th:first-child,.mx td:first-child{min-width:112px;max-width:112px;font-size:13.5px;line-height:1.3}.mx td,.mx th{min-width:48px}.wd{display:none}.mtop>div{gap:8px}#tm{font-size:17px}.paper{padding:15px}}
+@media(max-width:767px){.seg button{padding:6px 9px;font-size:13.5px}.mx th:first-child,.mx td:first-child{min-width:112px;max-width:112px;font-size:13.5px;line-height:1.3}.mx td,.mx th{min-width:48px}.wd,.btn.wdb{display:none}.mtop>div{gap:8px}#tm{font-size:17px}.paper{padding:15px}}
 @media(min-width:1000px){.g2 .acc summary{grid-template-columns:minmax(0,1fr) 110px 52px 18px}.g2 .acc .tr{grid-template-columns:minmax(0,1fr) 110px 82px}}
 
 .qt{white-space:pre-wrap;overflow-wrap:anywhere;max-width:640px}
@@ -217,7 +220,7 @@ figure.dg svg.dgv{display:block;width:auto;max-width:100%;height:auto;margin:0 a
 .ov{text-decoration:overline}
 /* Revise: past-question cards built from .ex blocks (revise.js exq) */
 .notes .exq{display:flex;flex-direction:column;gap:12px;padding:16px 18px}.notes .exq>*+*{margin-top:0}
-.notes .exq .qt{font-size:16.5px;max-width:none}.notes .exq .opts{gap:8px}.notes .exq .opts .ob{min-height:48px;padding:6px 12px}.notes .exq .opts .omr{width:32px;height:32px;font-size:14px}
+.notes .exq .qt{font-size:16.5px;max-width:none}.notes .exq .opts{gap:8px}.notes .exq .opts .ob{min-height:48px;padding:6px 12px;font-size:15px;line-height:1.5}.qprog{display:grid;gap:8px;margin-bottom:14px}.qprog .btn{flex:none}.tag.good{background:var(--good-bg);color:var(--good)}.notes .exq .opts .omr{width:32px;height:32px;font-size:14px}
 .notes .exq .sol{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);padding-top:10px;border-top:1px solid var(--line)}
 .notes .exq .steps{display:grid;gap:6px;margin:0}
 /* maths: root bar over exactly the radicand (C.mth in core.js) */
@@ -255,7 +258,7 @@ sup{font-size:.72em;line-height:0}
 .secs{display:grid;gap:18px 48px}@media(min-width:760px){.secs{grid-template-columns:1fr 1fr}}
 .srow{display:flex;justify-content:space-between;gap:12px;font-size:14.5px;margin-bottom:7px}.srow>span:last-child{white-space:nowrap}
 .phead p{color:var(--mut);margin-top:8px;font-size:16px}
-.prac{display:grid;gap:24px}@media(min-width:1000px){.prac{grid-template-columns:330px minmax(0,1fr);align-items:start}.panel{position:sticky;top:32px}}
+.prac{display:grid;gap:24px}@media(min-width:1000px){.prac{grid-template-columns:330px minmax(0,1fr);align-items:start}.panel{position:sticky;top:88px}}
 .panel .btn.p{width:100%}
 .mixrow{padding:18px 20px;border-radius:var(--r);box-shadow:inset 0 0 0 1.5px var(--line);background:none}
 @media(prefers-reduced-motion:no-preference){.rise{animation:rise .6s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i,0)*60ms)}@keyframes rise{from{opacity:0;transform:translateY(14px)}}
@@ -420,7 +423,8 @@ figure.ch{position:relative}figure.ch .chv{display:block;max-width:100%;height:a
 .ivproj{display:flex;flex-direction:column;gap:12px}.ivproj h3{font-size:17px;margin:2px 0 8px}
 .ivaiq{gap:6px}
 /* live interview: full screen while it runs */
-.live{min-height:100dvh;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 20px)}
+.live{min-height:100dvh;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding:0 16px calc(env(safe-area-inset-bottom) + 20px)}
+.live>header{position:sticky;top:0;z-index:12;margin:0 -16px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:var(--bg);border-bottom:1px solid var(--line)}
 .lvclock{font-weight:600;min-width:52px;text-align:right}
 .lvorb{--lv:0;position:relative;width:132px;height:132px;margin:12px auto 0;display:grid;place-items:center}
 .lvorb .ring{position:absolute;inset:0;border-radius:50%;background:var(--acc-bg);transform:scale(calc(.82 + var(--lv)*.3));transition:transform .08s linear}
@@ -508,17 +512,21 @@ function save(){try{localStorage.setItem(SK,JSON.stringify(S))}catch(e){if(!warn
 // Cloud sync (api/sync.js). Does nothing without a key or when opened as a local file; a failure leaves local results as they are.
 let syncMsg='';
 async function sync(){if(!U.key||!location.protocol.startsWith('http'))return;
- const sent=new Set(S.attempts.map(t=>t.id)),was=JSON.stringify([S.attempts,S.done,S.fc,S.star]);
+ const sent=new Map(S.attempts.map(t=>[t.id,t.at])),was=JSON.stringify([S.attempts,S.done,S.fc,S.star]);
  try{const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+U.key},body:JSON.stringify({attempts:S.attempts,cleared:S.cleared,done:S.done,fc:S.fc,star:S.star})}),o=await r.json().catch(()=>({}));
   if(!r.ok||!Array.isArray(o.attempts))throw Error(o.error||'Server error '+r.status);
   S.cleared=Math.max(S.cleared,o.cleared);S.done=mergeDone(S.done,o.done||{});S.fc=mergeFc(S.fc,o.fc||{});S.star=mergeDone(S.star,o.star||{});
-  // keep anything finished while the request was in flight
-  S.attempts=[...o.attempts,...S.attempts.filter(t=>!sent.has(t.id))].filter(t=>(t.at||t.date)>S.cleared&&t.ids.every(i=>Qm[i])).sort((a,b)=>a.date-b.date);
+  // keep anything finished, or answered in Learn (newer at), while the request was in flight
+  const mine=S.attempts.filter(t=>!sent.has(t.id)||sent.get(t.id)!==t.at),mid=new Set(mine.map(t=>t.id));
+  S.attempts=[...o.attempts.filter(t=>!mid.has(t.id)),...mine].filter(t=>(t.at||t.date)>S.cleared&&t.ids.every(i=>Qm[i])).sort((a,b)=>a.date-b.date);
   save();syncMsg='Last synced '+new Date().toLocaleTimeString()}
  catch(e){syncMsg='Not synced: '+e.message}
  if(!isInterviewView()&&(view==='data'||(view!=='mock'&&view!=='view'&&was!==JSON.stringify([S.attempts,S.done,S.fc,S.star]))))render()}
 // also sync on returning to an open app or reconnecting; focus and visibilitychange often fire together
-let autoAt=0;
+let autoAt=0,soon=0;
+// answers in Learn come one after another: sync once they pause, or when the page is hidden
+function syncSoon(){clearTimeout(soon);soon=setTimeout(()=>{soon=0;sync()},2500)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&soon){clearTimeout(soon);soon=0;sync()}});
 function autoSync(){if(document.visibilityState==='visible'&&Date.now()-autoAt>5000){autoAt=Date.now();isInterviewView()?ivSync():sync()}}
 addEventListener('focus',autoSync);addEventListener('online',autoSync);document.addEventListener('visibilitychange',autoSync);
 // newest tick or untick per topic wins (same rule as api/sync.js)
@@ -548,12 +556,18 @@ function readAppRoute(){
 readAppRoute();
 function go(v,a){closeSide();leaveInterview();view=v;arg=a;history.replaceState(null,'',location.pathname+location.search+'#'+v+(a==null?'':'/'+encodeURIComponent(a)));clearInterval(tick);tick=null;render();scrollTo(0,0)}
 const TABS=[['today','Today','sun'],['home','Practice','mock'],['rev','Learn','book'],['prog','Progress','prog']],TABOF={keys:'prog',result:'prog',revs:'rev',glance:'rev',cards:'rev',revt:'rev',guide:'rev',rep:'rev'};
+// Header: each page's title and the page above it, {t:title, b:[label, view, arg]}; only the workspace's first page has no way back.
+const crumb_=()=>{const m=D.mods.find(x=>x.id===arg),t=TM[arg],L=['Learn','rev'];return view==='today'?{t:'HTET Prep'}:view==='revt'&&t?{t:t.name,b:[t.m.name,'revs',t.m.id]}:view==='revs'&&m?{t:m.name,b:L}:
+ view==='glance'?{t:'Quick glance',b:m?[m.name,'revs',m.id]:L}:view==='cards'?{t:'Flashcards',b:t?[t.name,'revt',t.id]:m?[m.name,'revs',m.id]:['Today','today']}:
+ {t:{home:'Practice',rev:'Learn',prog:'Progress',data:'Settings',guide:'Exam guide',rep:'What repeats',keys:'Doubtful keys',result:'Result'}[view]||'HTET Prep',b:{guide:L,rep:L,keys:['Progress','prog'],result:['Progress','prog']}[view]||['Today','today']}};
+const topbar=W=>{const c=W.crumb(),root=view===W.you||W.tabs.some(([k])=>k===view)&&arg==null;return `<header class="topbar"><div>${c.b?`<button type="button" class="ib hback" data-act="hback" aria-label="Back to ${esc(c.b[0])}" title="Back to ${esc(c.b[0])}">${icon('back')}</button>`:`<button type="button" class="logo" data-act="wsmenu" aria-label="Switch workspace" title="Switch workspace">${W.letter}</button>`}<b class="grow">${esc(c.t)}</b>${root?'':`<button type="button" class="ib" data-act="${W.search[0]}" aria-label="Search" title="Search">${icon('search')}</button>`}<button type="button" class="me" data-go="${W.you}" aria-label="Settings">${icon('user')}</button></div></header>`};
+act.hback=()=>{const b=WS[wsOf(view)].crumb().b;if(b)go(b[1],b[2])};
 // Two workspaces share one shell: each names its logo letter, tabs (TABOF: which tab a sub-page belongs to), settings view, search, home view and full-screen views.
 // interview/workspace.js adds WS.iv; views named iv* belong to it. html[data-ws] picks the workspace accent in theme.css.
 const WS={htet:{id:'htet',letter:'H',name:'HTET Prep',tabs:TABS,of:TABOF,you:'data',home:'today',search:['find','Search topics, notes, questions'],
- focus:v=>v==='mock'||v==='view'||v==='chooser',wide:v=>/^rev[st]$/.test(v),bad:()=>(view==='revt'&&!TM[arg])||(view==='revs'&&!D.mods.some(m=>m.id===arg))}};
+ crumb:crumb_,focus:v=>v==='mock'||v==='view'||v==='chooser',wide:v=>/^rev[st]$/.test(v),bad:()=>(view==='revt'&&!TM[arg])||(view==='revs'&&!D.mods.some(m=>m.id===arg))}};
 const wsOf=v=>/^iv/.test(v)&&WS.iv?'iv':'htet',isInterviewView=()=>wsOf(view)==='iv'||view==='chooser';
-const shell=(W,h)=>`<button type="button" class="aifab" data-act="aiopen" aria-label="Ask AI" title="Ask AI">${icon('spark')}</button><div class="side"><button type="button" class="logo brand" data-act="wsmenu" aria-label="${W.name}. Switch workspace" title="Switch workspace">${W.letter}</button><nav class="nav" aria-label="Main">${W.tabs.map(([k,l,i])=>`<button type="button" data-go="${k}" ${view===k||W.of[view]===k?'aria-current="page"':''}>${icon(i)}${l}</button>`).join('')}<button type="button" class="you" data-go="${W.you}" ${view===W.you?'aria-current="page"':''}>${icon('user')}You</button></nav></div><div class="topbar"><b><button type="button" class="logo" data-act="wsmenu" aria-label="Switch workspace" title="Switch workspace">${W.letter}</button>${W.name}</b><span class="row" style="gap:6px"><button type="button" class="me" data-go="${W.you}" aria-label="Settings">${icon('user')}</button></span></div><main class="${W.wide(view)?'wide':''}"><button type="button" class="sbar" data-act="${W.search[0]}">${icon('search')}<span class="grow">${W.search[1]}</span><kbd>⌘K</kbd></button>${h}</main>`;
+const shell=(W,h)=>`<button type="button" class="aifab" data-act="aiopen" aria-label="Ask AI" title="Ask AI">${icon('spark')}</button><div class="side"><button type="button" class="logo brand" data-act="wsmenu" aria-label="${W.name}. Switch workspace" title="Switch workspace">${W.letter}</button><nav class="nav" aria-label="Main">${W.tabs.map(([k,l,i])=>`<button type="button" data-go="${k}" ${view===k||W.of[view]===k?'aria-current="page"':''}>${icon(i)}${l}</button>`).join('')}<button type="button" class="you" data-go="${W.you}" ${view===W.you?'aria-current="page"':''}>${icon('user')}You</button></nav></div><div class="col">${topbar(W)}<main class="${W.wide(view)?'wide':''}">${view===W.you||W.tabs.some(([k])=>k===view)&&arg==null?`<button type="button" class="sbar" data-act="${W.search[0]}">${icon('search')}<span class="grow">${W.search[1]}</span><kbd>⌘K</kbd></button>`:''}${h}</main></div>`;
 function render(){let W=WS[wsOf(view)];if(!V[view]||W.bad()){view=W.home;arg=null}document.title=W.name;document.documentElement.dataset.ws=view==='chooser'?'':W.id;
 const keep=[...document.querySelectorAll('.chips,.seg')].map(e=>e.scrollLeft),fk=document.activeElement?.dataset,h=V[view](),f=W.focus(view);$('#app').className='app'+(f?' focus':'');
 $('#app').innerHTML=f?h:shell(W,h);
@@ -647,7 +661,7 @@ function ohtml(q,a,show){const c=k=>show?(q.a==='*'?(a===k?'ok':''):q.a.includes
 const palette=()=>{const c=S.cur;return `<div class="pal">${c.ids.map((i,k)=>`<button type="button" data-act="jump" data-v="${k}" class="omr ${c.ans[i]?'a ':''}${c.mark[i]?'m ':''}${k===c.pos?'cur':''}" aria-label="Question ${k+1}${c.ans[i]?', answered':''}${c.mark[i]?', marked':''}">${c.year?Qm[i].n:k+1}</button>`).join('')}</div>`};
 const parts=()=>{const m=[];S.cur.ids.forEach((i,k)=>{const s=sub(Qm[i]),g=isCS(s)?D.ml:sn(s);if(!m.some(x=>x[1]===g))m.push([k,g])});return m};
 V.mock=()=>{const c=S.cur;if(!c){view='home';return V.home()}const q=Qm[c.ids[c.pos]],a=c.ans[q.i],show=c.mode==='practice'&&!!a,pt=parts(),g=isCS(sub(q))?D.ml:sn(sub(q)),n=Object.keys(c.ans).length;
-return `<div class="mtop"><div><div class="grow"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.label)}</h3><p class="sm mut">${n} of ${c.ids.length}<span class="wd"> answered</span></p></div><span id="tm" class="num" role="timer"></span>${btn('Pause','pause','','l s')}${btn('Submit','submit','','p s')}</div><div class="mline" style="margin:10px -16px -10px"><i style="width:${100*n/c.ids.length}%"></i></div></div>
+return `<div class="mtop"><div><button type="button" class="ib hback" data-act="pause" aria-label="Pause and go back" title="Pause and go back">${icon('back')}</button><div class="grow"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.label)}</h3><p class="sm mut">${n} of ${c.ids.length}<span class="wd"> answered</span></p></div><span id="tm" class="num" role="timer"></span>${btn('Pause','pause','','l s wdb')}${btn('Submit','submit','','p s')}</div><div class="mline" style="margin:10px -16px -10px"><i style="width:${100*n/c.ids.length}%"></i></div></div>
 <div class="mock"><section class="stack"><div class="row bet"><p class="mut">Question ${c.pos+1} of ${c.ids.length}, ${yl(q.y)} Q${q.n}</p>${c.year&&pt.length>1?`<div style="width:220px;max-width:100%"><select data-sel="part" aria-label="Go to subject"><button type="button"><selectedcontent></selectedcontent></button>${pt.map(x=>`<option value="${x[0]}" ${x[1]===g?'selected':''}>${esc(x[1])}</option>`).join('')}</select></div>`:''}</div>${qhtml(q)}${ohtml(q,a,show)}
 <div class="mbar">${btn('Previous','mv',-1,'l',!c.pos)}${btn(c.mark[q.i]?'Unmark':'Mark','mk')}${btn(icon('grid'),'pal','','l ph')}${btn('Next','mv',1,'p',c.pos>=c.ids.length-1)}</div>${a&&!show?`<div>${btn('Clear answer','clr','','l s')}</div>`:''}<p class="sm mut kb">Press 1 to 4 to answer, left and right arrows to move.</p></section>
 <aside><div class="card stack"><h3>Answer sheet</h3><p class="sm mut">Filled is answered. A dark dot is marked for review.</p>${palette()}</div></aside></div>`};
@@ -669,7 +683,7 @@ function vcard(q){const on=vshow(q);
 return `<article class="card vq stack" id="vq${q.i}" style="gap:14px"><div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><div class="grow"><p class="sm mut">${esc(sn(sub(q)))}: ${esc(tn(q.t))}</p></div><button type="button" class="btn s ${on?'p':'l'} eye" data-act="veye" data-v="${q.i}" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for question ${q.n}">${icon(on?'eye':'eyeoff')}<span class="wd2">${on?'Hide answer':'Show answer'}</span></button>${btn('Explain','ai',q.i,'l s')}</div>${qhtml(q)}
 ${optsHtml(q,on)}${on?`<p class="sm mut">${q.a==='*'?'Mark given to everyone.':'Answer: '+q.a.map(k=>'ABCD'[k-1]).join(' or ')+'.'} ${q.note?esc(q.note):''}</p>`:''}</article>`}
 V.view=()=>{if(!vw.y&&arg)vw.y=arg;const all=vpool(),L=vlist(),pres=[...new Set(all.map(q=>sub(q)))],tops=[...new Set(all.filter(q=>secF(vw.sec)(q)).map(q=>q.t))],key=D.papers.find(p=>p[0]===vw.y)?.[2],n=[vw.sec!=='all',vw.top!=='all',vw.q].filter(Boolean).length;
-return `<div class="mtop"><div><button type="button" class="btn l s" data-go="home">Back</button><div class="grow"><h3>${vw.y===2026?'July 2026':vw.y}</h3><p class="sm mut">${L.length} of ${all.length} questions${key&&key!=='final'?', '+key+' key':''}</p></div><button type="button" class="btn s ${vw.all?'p':'l'}" data-act="vall" aria-pressed="${vw.all}">${icon(vw.all?'eye':'eyeoff')}<span>${vw.all?'Hide all answers':'Show all answers'}</span></button></div></div>
+return `<div class="mtop"><div><button type="button" class="ib hback" data-go="home" aria-label="Back to Practice" title="Back to Practice">${icon('back')}</button><div class="grow"><h3>${vw.y===2026?'July 2026':vw.y}</h3><p class="sm mut">${L.length} of ${all.length} questions${key&&key!=='final'?', '+key+' key':''}</p></div><button type="button" class="btn s ${vw.all?'p':'l'}" data-act="vall" aria-pressed="${vw.all}">${icon(vw.all?'eye':'eyeoff')}<span>${vw.all?'Hide all answers':'Show all answers'}</span></button></div></div>
 <div class="vwrap stack"><div class="card"><div class="filters">${select('vq','Search text',[],'','wide').replace(/<select.*<\/select>/,`<input class="inp" id="vq" data-sel="vq" type="search" value="${esc(vw.q)}" placeholder="Words from a question or option" autocomplete="off">`)}${select('vsec','Subject',[['all','All subjects'],...(D.mp&&pres.some(isCS)?[['cs',D.ml+' (all areas)']]:[]),...pres.map(s=>[s,sn(s)])],vw.sec)}${select('vtop','Topic',[['all','All topics'],...tops.map(t=>[t,tn(t)])],vw.top)}</div>${n?`<div style="margin-top:12px">${btn('Clear filters','vclr','','l s')}</div>`:''}</div>
 ${L.length?L.map(vcard).join(''):'<div class="card tint"><p>No questions match. Clear a filter to see more.</p></div>'}</div>`};
 Object.assign(act,{view(v){vw={y:+v,sec:'all',top:'all',q:'',all:vw.all,flip:new Set()};go('view',vw.y)},
@@ -786,15 +800,15 @@ V.rev=()=>`<div class="stack"><div><h1>Learn</h1><p class="mut" style="margin-to
 // heat level of a share of past questions: chips and bars in Learn and Quick glance
 // level is against the average share, so a 32-topic subject still shows its hot topics
 const heat=(n,avg)=>n>=2*avg?3:n>=1.2*avg?2:n?1:0,hchip=(p,n,avg)=>`<span class="heat h${heat(n,avg)} num" title="${n} past question${n===1?'':'s'}, ${Math.round(p)}%">${Math.round(p)}% · ${n}Q</span>`;
-V.revs=()=>{const m=D.mods.find(x=>x.id===arg),L=mtop(m),d=L.filter(t=>isDone(t.id)).length,nq=L.reduce((s,t)=>s+tq(t).length,0),mx=Math.max(1,...L.map(t=>tq(t).length)),most=U.rsort==='most';
- const row=t=>{const n=tq(t).length,im=thumb(t.id);return `<div class="trow">${im?`<img class="th" src="${im}" alt="" loading="lazy">`:`<span class="th">${icon('book')}</span>`}<div class="grow"><button type="button" class="lnk" data-act="topen" data-v="${t.id}">${esc(t.name)}</button><p class="sm mut">${n?`${hchip(nq?100*n/nq:0,n,nq/L.length)} of this subject`:'Not asked yet'}${D.notes[t.id]?'':', notes coming'}</p>${n?bar(100*n/mx):''}</div>${tick_(t.id,t.name)}</div>`};
-return `<div class="topic"><div>${btn(icon('back')+'Learn','rev','','l s')}</div>${mcover(m)}<h1>${esc(m.name)}</h1>
+V.revs=()=>{QA=lastAns();const m=D.mods.find(x=>x.id===arg),L=mtop(m),d=L.filter(t=>isDone(t.id)).length,nq=L.reduce((s,t)=>s+tq(t).length,0),mx=Math.max(1,...L.map(t=>tq(t).length)),most=U.rsort==='most';
+ const row=t=>{const n=tq(t).length,[tr]=tried(tq(t)),im=thumb(t.id);return `<div class="trow">${im?`<img class="th" src="${im}" alt="" loading="lazy">`:`<span class="th">${icon('book')}</span>`}<div class="grow"><button type="button" class="lnk" data-act="topen" data-v="${t.id}">${esc(t.name)}</button><p class="sm mut">${n?`${hchip(nq?100*n/nq:0,n,nq/L.length)} of this subject${tr?`, ${tr} of ${n} tried`:''}`:'Not asked yet'}${D.notes[t.id]?'':', notes coming'}</p>${n?bar(100*n/mx):''}</div>${tick_(t.id,t.name)}</div>`};
+return `<div class="topic">${mcover(m)}<h1>${esc(m.name)}</h1>
 <div class="kpis">${kpi('grid','Topics',L.length)}${kpi('ok','Done',d+' of '+L.length)}${kpi('prog','Marks',m.marks)}${kpi('mock','Past questions',nq)}</div>
 <div class="row bet tools">${pick('seg','rsort',[['syl','Syllabus order'],['most','Most asked']],most?'most':'syl','Order')}<div class="row">${btn(icon('grid')+'Quick glance','glance',m.id,'l s')}${btn('Flashcards','cards',m.id,'l s')}</div></div><hr class="dash">
 ${most?`<div class="card body">${[...L].sort((a,b)=>tq(b).length-tq(a).length).map(row).join('')}</div>`:`<div class="secs">${m.units.map((u,i)=>`<details class="sec" open><summary>${icon('dn')}<span class="no">${two(i)}</span><h2 class="grow">${esc(u.name)}</h2><span class="sm mut num">${u.topics.filter(t=>isDone(t.id)).length}/${u.topics.length}</span></summary><div class="body">${u.topics.map(row).join('')}</div></details>`).join('')}</div>`}</div>`};
 V.revt=()=>{const t=TM[arg],Q=tq(t),G=D.rep.map((g,i)=>[g,i]).filter(([g])=>t.tags.includes(Qm[g[0]].t)),has=!!D.notes[t.id],[cov,n]=splitCover(C.mth(D.notes[t.id]||'')),
  secs=(n.match(/<h2[\s>]/g)||[]).length,min=Math.max(1,Math.round(n.replace(/<[^>]+>/g,' ').split(/\s+/).filter(Boolean).length/180));
-return `<div class="topic"><div>${btn(icon('back')+esc(t.m.name),'mod',t.m.id,'l s')}</div>${cov}
+return `<div class="topic">${cov}
 <div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><h1 class="grow">${esc(t.name)}</h1>${tick_(t.id,t.name)}</div>
 <div class="kpis">${kpi('mock','Past questions',Q.length)}${has?kpi('grid','Sections',secs)+kpi('clock','Read time',min+' min'):''}${kpi('prog','Subject marks',t.m.marks)}</div>
 <p class="sm syl"><b>Syllabus:</b> ${esc(t.syl)}</p><hr class="dash">
@@ -818,34 +832,76 @@ function wrapNoteTables(root){
   scroll.append(table);
  }
 }
-// "HTET 2020 Q74 ..." example blocks -> question card: stem, options with the key ticked, solution as steps
-function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChild:f,m=b?.tagName==='B'&&b.textContent.match(/^HTET (20\d\d) Q(\d+)/),q=m&&Qm[m[1]+'_'+m[2]];if(!q)return;
- let s=e.innerHTML,k=s.indexOf(b.outerHTML);s=s.slice(k+b.outerHTML.length).replace(/<\/?p>/g,'<br>');
+// Past questions. Notes label them in several ways (<div class="ex"><b>HTET 2020 Q74, <h3>HTET 2020 Q41</h3> + text, <p><b>..., .nq, .def); every one becomes the same card:
+// question, options to tap, and the note's own solution. A tap is saved as a practice attempt (learnAns), so it syncs and counts in Progress.
+const PQH=/HTET (past )?questions|HTET के प्रश्न|past questions/i,QLAB=/^\s*HTET (20\d\d) Q(\d+)(?!\d)/,qlab=x=>{const m=/^(H3|P|DIV)$/.test(x.tagName)&&x.textContent.match(QLAB);return m&&Qm[m[1]+'_'+m[2]]};
+const pqHead=a=>[...a.querySelectorAll(':scope>h2')].find(h=>PQH.test(h.textContent));
+// the topic's past-questions section: group each label with what follows it, up to the next label or heading, into one .ex block for exq; questions the note leaves out get their checked explanation
+function pastQs(a,t){const h=pqHead(a),Q=tq(t);if(!h||!Q.length)return;const have=new Set();let x=h.nextElementSibling,last=h,g=null;
+ while(x&&x.tagName!=='H2'){const n=x.nextElementSibling,q=qlab(x);
+  if(q&&!have.has(q.i)){have.add(q.i);g=document.createElement('div');g.className='ex';x.before(g);g.innerHTML=`<b>HTET ${q.y} Q${q.n}</b> `;last=g}
+  else if(q||/^H[34]$/.test(x.tagName))g=null;
+  if(g){if(x.tagName==='H3'){x.innerHTML=x.innerHTML.replace(QLAB,'').trim();if(x.textContent.replace(/[\s.:()]/g,''))g.insertAdjacentHTML('beforeend',`<p>${x.innerHTML}</p>`)}
+    else if(x.classList.contains('nq')){x.querySelector('.q')?.remove();const d=x.querySelector('dl');if(d&&/^Options/.test(d.textContent.trim()))d.remove();g.append(...x.childNodes)}
+    else if(q){const b=x.querySelector('b');if(b&&QLAB.test(b.textContent)){b.innerHTML=b.innerHTML.replace(QLAB,'').replace(/^[\s.:,]*(\(key [A-D]\)[\s.:,]*)?/i,'');if(!b.textContent.trim())b.remove()}x.classList.contains('trap')?g.append(...x.childNodes):g.insertAdjacentHTML('beforeend',x.tagName==='P'?`<p>${x.innerHTML}</p>`:x.innerHTML)}
+    else if(/\b(ex|def)\b/.test(x.className))g.insertAdjacentHTML('beforeend',x.innerHTML);
+    else g.append(x);
+   if(x.parentElement!==g)x.remove()}
+  else last=x;
+  x=n}
+ for(const q of Q.filter(q=>!have.has(q.i)).sort((x,y)=>x.y-y.y||x.n-y.n)){const e=document.createElement('div');last.after(e);last=e;
+  pqcard(e,q,exSol(q))}
+ h.insertAdjacentHTML('afterend','<div class="qprog"></div>')}
+// the checked explanation (htet/explain), without its answer line: the card already ticks the key
+const exSol=q=>md((D.ex[q.i]||'').replace(/^\*\*(Answer|उत्तर): [A-D][^\n]*\*\*\n?/,''));
+const WQ=x=>x.replace(/<[^>]+>/g,' ').toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu)||[];
+function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChild:f,m=b?.tagName==='B'&&b.textContent.match(QLAB),q=m&&Qm[m[1]+'_'+m[2]];if(!q)return;
+ let s=e.innerHTML,k=s.indexOf(b.outerHTML);s=s.slice(k+b.outerHTML.length).replace(/<p>([^]*?)<\/p>/g,'<br>$1<br>');
+ const QW=new Set(WQ(q.x+' '+q.o.join(' ')));
  // drop the restated question and key line: everything up to the bold key ("<b>Key: C</b>", "Key: <b>B ...</b>", "<b>C, ...</b>")
- if(k=s.match(/^[^]*?(<b>\s*(Key|Answer|उत्तर)\b[^]*?<\/b>|(Key|Answer|उत्तर)\s*:?\s*<b>[^]*?<\/b>)/i))s=s.slice(k[0].length);
- else if((k=s.match(/^[^]*?<b>\s*[A-D][,.)\s][^]*?<\/b>/))&&k[0].length<400)s=s.slice(k[0].length);
- s=s.replace(/^([\s.:;,]|<br>|\(key [^)]*\))*/i,'').trim();
- // block elements (trap box, list, table) stay whole after the steps
- const bi=s.search(/<(div|ul|ol|table|pre|figure)\b/),tail=bi<0?'':s.slice(bi);if(bi>=0)s=s.slice(0,bi);
+ // but only while that part says nothing new: with more than a few words that are not in the question, it is explanation and stays
+ const blk=/<((div|ul|ol|dl|table|pre|figure)\b|p )/,old=x=>{const w=WQ(x),n=w.filter(y=>!QW.has(y)).length;return !blk.test(x)&&(n<=6||n/w.length<.4)};
+ for(const re of[/^[^]*?(<b>\s*(Key|Answer|उत्तर)(?! note)(?![\p{L}\p{M}])[^]*?<\/b>|(Key|Answer|उत्तर)\s*:?\s*<b>[^]*?<\/b>)/iu,/^[^]*?<b>\s*[A-D][,.)\s][^]*?<\/b>/])if((k=s.match(re))&&old(k[0])){s=s.slice(k[0].length);break}
+ s=s.replace(/^([\s.:;,।]|<br>|\(key [^)]*\))*/i,'').trim();
+ // block elements (trap box, list, table, source line) stay whole after the steps
+ const bi=s.search(blk),tail=bi<0?'':s.slice(bi);if(bi>=0)s=s.slice(0,bi);
  // ponytail: sentence split is a heuristic (". " + capital); a bad split is fixed by editing that note
  let st=s.split(/<br\s*\/?>/).flatMap(p=>p.split(/(?<=[.?!।])\s+(?=[A-Z(<ऀ-ॿ])/)).map(x=>x.trim()).filter(x=>x.replace(/<[^>]+>/g,'').trim());
  // drop leading steps that only restate the question or options (already shown above)
- const W=x=>x.replace(/<[^>]+>/g,' ').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[],QW=new Set(W(q.x+' '+q.o.join(' ')));
- while(st.length){const w=W(st[0]);if(w.length&&w.filter(x=>QW.has(x)).length/w.length>=.8)st.shift();else break}
- e.className='ex exq';
- const sol=st.length||tail?`<p class="sol">Solution</p>${st.length>2?`<ol class="steps">${st.map(x=>`<li>${x}</li>`).join('')}</ol>`:st.length?`<p>${st.join(' ')}</p>`:''}${tail}`:'';
- // answer and solution hidden until asked for; shown ones are remembered while the page is open (ticking done re-renders)
- const draw=()=>{const on=SHOWN.has(q.i);e.innerHTML=`<div class="row bet"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span><span class="row" style="gap:6px">${starBtn('q:'+q.i)}<button type="button" class="btn s ${on?'p':'l'} eye" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for ${q.y} question ${q.n}">${icon(on?'eye':'eyeoff')}<span>${on?'Hide answer':'Show answer'}</span></button></span></div>${qhtml(q)}${optsHtml(q,on)}${on?(q.a==='*'?'<p class="sm mut">Mark given to everyone.</p>':'')+sol:''}`;
-  wrapNoteTables(e);
-  e.querySelector('.eye').onclick=()=>{on?SHOWN.delete(q.i):SHOWN.add(q.i);draw();e.querySelector('.eye').focus({preventScroll:true})}};
- draw()}
-const SHOWN=new Set();
+ while(st.length){const w=WQ(st[0]);if(w.length&&w.filter(x=>QW.has(x)).length/w.length>=.8)st.shift();else break}
+ const sol=(st.length>2?`<ol class="steps">${st.map(x=>`<li>${x}</li>`).join('')}</ol>`:st.length?`<p>${st.join(' ')}</p>`:'')+tail;
+ pqcard(e,q,WQ(sol).length>3?sol:exSol(q))}
+// Card state: an answer given in Learn shows again with its solution (QA, from the saved attempts); FRESH: "Try again" pressed, SHOWN: answer opened without answering (both last while the page is open).
+// An answer from a mock only shows as "last time", so the card can still be tried.
+const SHOWN=new Set(),FRESH=new Set(),LQ='HTET questions: ';let QA={};
+const lastAns=()=>{const m={};for(const t of [...S.attempts].sort((a,b)=>a.date-b.date))for(const i in t.ans)if(t.ans[i])m[i]={a:t.ans[i],l:t.label.startsWith(LQ)};return m};
+const yq=q=>`HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}`;
+function pqcard(e,q,sol){e.className='ex exq';e.dataset.q=q.i;
+ e.draw=()=>{const last=QA[q.i],a=last?.l&&!FRESH.has(q.i)?last.a:0,on=!!a||SHOWN.has(q.i),ok=last&&C.ok(q,last.a),
+   cls=k=>!on?'':q.a==='*'?(a===k?'ok':''):q.a.includes(k)?'ok':a===k?'bad':'';
+  e.innerHTML=`<div class="row bet"><span class="row" style="gap:6px"><span class="tag">${yq(q)}</span>${last?`<span class="tag ${ok?'good':'bad'}">${ok?'✓ Right':'✗ Wrong'}${a?'':' last time'}</span>`:''}</span><span class="row" style="gap:6px">${starBtn('q:'+q.i)}${a?btn('Try again','qagain',q.i,'s l'):`<button type="button" class="btn s ${on?'p':'l'} eye" data-act="qeye" data-v="${q.i}" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for ${q.y} question ${q.n}">${icon(on?'eye':'eyeoff')}<span>${on?'Hide answer':'Show answer'}</span></button>`}</span></div>${qhtml(q)}
+<div class="opts t" role="group" aria-label="Answer">${[1,2,3,4].map(k=>`<button type="button" class="ob ${cls(k)}" data-act="qpick" data-v="${q.i}:${k}" ${on?'disabled':''} aria-label="Option ${'ABCD'[k-1]} ${esc(q.o[k-1])}${cls(k)==='ok'?', correct':cls(k)==='bad'?', your answer, wrong':''}"><span class="omr">${cls(k)==='ok'?'✓':cls(k)==='bad'?'✗':'ABCD'[k-1]}</span><span>${fm(q.o[k-1])}</span></button>`).join('')}</div>${on?(q.a==='*'?'<p class="sm mut">Mark given to everyone.</p>':'')+(q.note?`<p class="sm mut">${esc(q.note)}</p>`:'')+(sol?`<p class="sol">Solution</p>${sol}`:''):''}`;
+  wrapNoteTables(e)};
+ e.draw()}
+const qredraw=i=>document.querySelectorAll(`.exq[data-q="${i}"]`).forEach(e=>e.draw());
+const tried=Q=>{const T=Q.filter(q=>QA[q.i]);return[T.length,T.filter(q=>C.ok(q,QA[q.i].a)).length]};
+function qprog(){const e=$('.qprog');if(!e)return;const Q=tq(TM[arg]),[n,c]=tried(Q);
+ e.innerHTML=`<div class="row bet"><span class="sm mut num" role="status">${n?`${n} of ${Q.length} tried, ${c} right`:`${Q.length} question${Q.length===1?'':'s'}. Tap an option to answer; it is saved.`}</span>${Q.some(q=>QA[q.i]?.l&&!FRESH.has(q.i))?btn('Try all again','qall','','s l'):''}</div>${bar(100*n/Q.length)}`}
+// save one answer: this device's attempt for the topic today; answering the same question again starts a new attempt, so a first wrong answer still counts for review
+function learnAns(id,i,k){const L=U.learn||={},now=Date.now();let x=S.attempts.find(a=>a.id===L[id]);
+ if(!x||new Date(x.date).toDateString()!==dayKey()||x.ans[i]){x={id:now,date:now,label:LQ+TM[id].name,kind:'practice',ids:[],neg:0,ans:{},time:0};L[id]=x.id;saveUI()}
+ x.ids.push(i);x.ans[i]=k;x.date=x.at=now;x.time=Math.round((now-x.id)/1000);
+ S.attempts=[...S.attempts.filter(a=>a!==x),x];save();syncSoon()}
+Object.assign(act,{qpick(v){const[i,k]=v.split(':');learnAns(TT[Qm[i].t],i,+k);FRESH.delete(i);SHOWN.delete(i);QA=lastAns();qredraw(i);qprog();document.querySelector(`.exq[data-q="${i}"] [data-act=qagain]`)?.focus({preventScroll:true})},
+ qagain(i){FRESH.add(i);SHOWN.delete(i);qredraw(i);qprog();document.querySelector(`.exq[data-q="${i}"] .ob`)?.focus({preventScroll:true})},
+ qeye(i){SHOWN.has(i)?SHOWN.delete(i):SHOWN.add(i);qredraw(i);document.querySelector(`.exq[data-q="${i}"] .eye`)?.focus({preventScroll:true})},
+ qall(){for(const q of tq(TM[arg])){FRESH.add(q.i);SHOWN.delete(q.i);qredraw(q.i)}qprog()}});
 // last topic and section read in Learn (U.last), shown on Today and Learn as "Continue reading"
 let jump=null;
 const contCard=()=>{const l=U.last,t=l&&TM[l.t];return t?`<button type="button" class="next cont" data-act="cont"><div><p class="sm mut">Continue reading, ${esc(t.m.name)}</p><h3>${esc(t.name)}</h3><p class="sm mut">${l.h?`Section ${two(l.s)}: ${esc(l.h)}`:'Pick up where you left off.'}</p></div><span class="go">${icon('go')}</span></button>`:''};
 A.revt=()=>{const a=$('.notes'),hs=[...a.querySelectorAll(':scope>h2')],o=OPEN[arg]||=new Set([0]),j=jump;jump=null;
  if(j!=null)o.add(j);if(U.last?.t!==arg){U.last={t:arg,s:0,h:hs[0]?.textContent||''};saveUI()}
- a.querySelectorAll('.ex').forEach(exq);mountViz(a);wrapNoteTables(a);
+ QA=lastAns();const pq=pqHead(a);if(pq)pq.dataset.pq=1;pastQs(a,TM[arg]);a.querySelectorAll('.ex:not(.exq)').forEach(exq);qprog();mountViz(a);wrapNoteTables(a);
  if(hs.length<2){$('[data-act=secall]')?.parentElement.remove();return secs_(a,arg)}
  noteSecs(a,{open:o,toggled:secLbl,read:(i,h)=>{U.last={t:arg,s:i,h:h.textContent};saveUI()},
   tools:i=>`${starBtn('s:'+arg+':'+i)}<button type="button" class="ib" data-act="tcopy" data-v="${i}" aria-label="Copy this section" title="Copy">${icon('copy')}</button><button type="button" class="ib" data-act="tai" data-v="${i}" aria-label="Ask AI about this section" title="Ask AI">${icon('spark')}</button>`});
@@ -856,12 +912,12 @@ secall(){const ds=[...document.querySelectorAll('.notes .sec')],o=ds.some(d=>!d.
 tprac(v){const t=TM[v];prac(shuf(tq(t)).map(q=>q.i),'Practice: '+t.name)}});
 // repeat % per section: each past question of the topic goes to the content section that shares most of its words (rarer words count more, long sections do not win by size)
 // ponytail: word-overlap guess, not a hand mapping; a wrong pick only moves a question between sibling sections
-const META=/past questions|questions, solved|recap|^practice|^quiz|^diagrams|^numericals|mcq|look-alike|^start here/i,WD=x=>new Set(x.replace(/<[^>]+>/g,' ').toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu)||[]);let SQ=[];
+const META=/past questions|questions, solved|recap|^practice|^quiz|^diagrams|^numericals|mcq|look-alike|^start here|^सार$|^अभ्यास|^चित्रों में/i,WD=x=>new Set(x.replace(/<[^>]+>/g,' ').toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu)||[]);let SQ=[];
 // best group for each question; groups: [{w:wordSet,q:[]}]
 function match_(Q,G){const df={};G.forEach(c=>c.w.forEach(k=>df[k]=(df[k]||0)+1));let other=0;
  for(const q of Q){let b=null,bs=0;for(const c of G){let sc=0;WD(q.x+' '+q.o.join(' ')).forEach(k=>{if(c.w.has(k))sc+=1/df[k]});sc/=Math.sqrt(c.w.size||1);if(sc>bs){bs=sc;b=c}}b?b.q.push(q):other++}return other}
 const chip_=(q,n,avg,h)=>hchip(100*q.length/n,q.length,avg).replace('<span','<button type="button" data-act="sprac" data-v="'+(SQ.push([q.map(x=>x.i),h])-1)+'"').replace('</span>','</button>');
-function secs_(a,id){const Q=tq(TM[id]),C_=[...a.querySelectorAll(':scope>.sec')].filter(d=>!META.test(d.querySelector('h2').textContent)).map(d=>({d,w:WD(d.querySelector('.body').textContent),q:[]}));SQ=[];
+function secs_(a,id){const Q=tq(TM[id]),C_=[...a.querySelectorAll(':scope>.sec')].filter(d=>{const h=d.querySelector('h2');return !h.dataset.pq&&!META.test(h.textContent.trim())}).map(d=>({d,w:WD(d.querySelector('.body').textContent),q:[]}));SQ=[];
  if(!Q.length||!C_.length)return;const other=match_(Q,C_);
  C_.forEach(c=>{if(!c.q.length)return;c.d.querySelector('.sa').insertAdjacentHTML('beforebegin',chip_(c.q,Q.length,Q.length/C_.length,c.d.querySelector('h2').textContent));
   // one level deeper: the section's h3 parts, text from each h3 to the next
@@ -874,7 +930,7 @@ const FX={},RP={};D.rep.forEach(g=>g.forEach(i=>RP[i]=g.length));
 const facts=m=>FX[m.id]??=mtop(m).flatMap(t=>{const d=document.createElement('template'),seen=new Set();d.innerHTML=C.mth(D.notes[t.id]||'');
  return [...d.content.querySelectorAll('.eq,.fx,mark.hi')].map(e=>e.classList.contains('eq')?e:e.closest('li,p,td,dd')||e).filter(e=>!seen.has(e)&&seen.add(e)).map(e=>({t,h:e.innerHTML}))});
 V.glance=()=>{const m=D.mods.find(x=>x.id===arg)||D.mods[0],L=mtop(m).map(t=>[t,tq(t)]).filter(x=>x[1].length).sort((a,b)=>b[1].length-a[1].length),nq=L.reduce((s,x)=>s+x[1].length,0),F=facts(m);
-return `<div class="topic"><div>${btn(icon('back')+esc(m.name),'mod',m.id,'l s')}</div><h1>Quick glance</h1>${pick('chips','glance',D.mods.map(x=>[x.id,x.name]),m.id,'Subject')}
+return `<div class="topic"><h1>Quick glance</h1>${pick('chips','glance',D.mods.map(x=>[x.id,x.name]),m.id,'Subject')}
 ${F.length?`<details class="card gl" open><summary><h2 class="grow">Formulas and key facts</h2><span class="sm mut num">${F.length}</span>${icon('dn')}</summary><div class="facts">${F.map(f=>`<div class="fact"><div>${f.h}</div><button type="button" class="lnk sm" data-act="topen" data-v="${f.t.id}">${esc(f.t.name)}</button></div>`).join('')}</div></details>`:''}
 <h2>Most asked topics</h2><p class="sm mut" style="margin-top:-8px">${nq} past questions. Open a topic for its questions with answers.</p>
 ${L.map(([t,Q])=>`<details class="card gl"><summary><div class="grow"><b>${esc(t.name)}</b>${bar(100*Q.length/L[0][1].length)}</div>${hchip(100*Q.length/nq,Q.length,nq/L.length)}${icon('dn')}</summary><div class="stack" data-t="${t.id}"></div></details>`).join('')||'<p class="mut">No past questions in this subject.</p>'}</div>`};
@@ -1131,9 +1187,9 @@ let deck=[],cpos=0,flip=false,ctally=[0,0],dk=null;
 function deal(a){const all=a==='due'?[...new Set(dueKeys().map(k=>k.split(':')[0]))].flatMap(cardsOf).filter(fcDue):TM[a]?cardsOf(a):mtop(D.mods.find(m=>m.id===a)||{units:[]}).flatMap(t=>cardsOf(t.id)),rank=c=>fcDue(c)?0:!S.fc[c.id]?1:2;
  dk=a;deck=(TM[a]?all:shuf(all)).sort((x,y)=>rank(x)-rank(y)).slice(0,a==='due'||TM[a]?999:30);cpos=0;flip=false;ctally=[0,0]}
 V.cards=()=>{if(dk!==arg)deal(arg);const c=deck[cpos],t=TM[arg],m=D.mods.find(x=>x.id===arg),back=t?btn(icon('back')+esc(t.name),'topen',t.id,'l s'):m?btn(icon('back')+esc(m.name),'mod',m.id,'l s'):btn(icon('back')+'Today','tday','','l s');
- if(!deck.length)return `<div class="topic"><div>${back}</div><h1>Flashcards</h1><p class="mut">${arg==='due'?'No cards are due today.':'No cards for this yet.'}</p></div>`;
- if(!c)return `<div class="topic"><div>${back}</div><h1>Done</h1><p class="mut">You knew ${ctally[1]} of ${deck.length}. Cards marked "again" come back tomorrow; known ones after 3, then 7 days.</p><div class="row">${btn('Go again','cagain',arg,'p')}${back}</div></div>`;
- return `<div class="topic fcw"><div class="row bet">${back}<span class="sm mut num">${cpos+1} of ${deck.length}</span></div>${bar(100*cpos/deck.length)}
+ if(!deck.length)return `<div class="topic"><h1>Flashcards</h1><p class="mut">${arg==='due'?'No cards are due today.':'No cards for this yet.'}</p></div>`;
+ if(!c)return `<div class="topic"><h1>Done</h1><p class="mut">You knew ${ctally[1]} of ${deck.length}. Cards marked "again" come back tomorrow; known ones after 3, then 7 days.</p><div class="row">${btn('Go again','cagain',arg,'p')}${back}</div></div>`;
+ return `<div class="topic fcw"><span class="sm mut num">${cpos+1} of ${deck.length}</span>${bar(100*cpos/deck.length)}
 <button type="button" class="fc ${flip?'on':''}" data-act="cflip" aria-label="${flip?'Answer shown':'Show answer'}">${t?'':`<span class="tag o">${esc(TM[c.t].name)}</span>`}<div class="fq">${c.f}</div>${flip?`<hr class="dash"><div class="fa">${c.b}</div>`:'<p class="sm mut">Tap or press space to see the answer</p>'}</button>
 <div class="row fcb">${btn('Again <kbd>1</kbd>','cgrade','0','l grow',!flip)}${btn('Knew it <kbd>2</kbd>','cgrade','1','p grow',!flip)}</div></div>`};
 A.cards=()=>{const f=$('.fc');if(!f)return;let x0=null;f.onpointerdown=e=>x0=e.clientX;f.onpointerup=e=>{const dx=x0==null?0:e.clientX-x0;x0=null;if(flip&&Math.abs(dx)>60){act.cgrade(dx>0?'1':'0')}}};
@@ -1352,8 +1408,8 @@ V.data=()=>`<div class="stack"><h1>Settings</h1>${startupSettings()}<div class="
 <section class="card stack"><h2>Appearance</h2>${select('theme','Theme',[['auto','Same as this device'],['light','Light'],['dark','Dark']],U.theme)}</section></div>
 <div class="stack"><section class="card stack"><div><h2>Backup: ${esc(D.name)}</h2><p class="mut">${S.attempts.length} results saved in this browser. Turn on cloud sync, or export a backup, before changing browser or device.</p></div><div class="row">${btn('Export backup','exp','','p')}${btn('Import backup','impb')}<input id="imp" type="file" accept=".json,application/json" hidden></div><div>${btn('Delete all results','reset','','l s')}</div></section>
 <section class="card tint"><h2>About the answers</h2><p class="mut" style="margin-top:6px">${esc(D.about)}</p></section></div></div></div>`;
-A.data=()=>{$('#key').onchange=e=>{U.key=e.target.value.trim();saveUI();syncMsg='';sync()};$('#imp').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text());const good=Array.isArray(o.attempts)&&o.attempts.every(t=>t&&Array.isArray(t.ids)&&t.ids.every(i=>Object.hasOwn(Qm,i))&&t.ans&&typeof t.ans==='object'&&Number.isFinite(t.date)&&Number.isFinite(t.id)&&typeof t.label==='string'&&Number.isFinite(t.time));if(!good)throw 0;if(await ask(`Replace current results with ${o.attempts.length} from the backup?${U.key?' Results already in the cloud will be added back.':''}`,[['Replace','p'],['Cancel']])===0){S={attempts:o.attempts.map(t=>({...t,at:Date.now()})),cur:null,pass:o.pass===55?55:60,cleared:S.cleared,done:S.done};save();go('prog');sync()}}catch(x){ask('That file is not a valid backup. Nothing was changed.',[['OK','p']])}}};
-Object.assign(act,{exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='htet-mock-backup-cs.json';a.click()},impb(){$('#imp').click()},async slink(){const l=location.origin+location.pathname+'#setup='+encodeURIComponent(U.key);try{await navigator.clipboard.writeText(l);syncMsg='Setup link copied. Keep it private: it opens your results.'}catch(e){syncMsg='Copy failed. The link is: '+l}render()},sync(){U.key=$('#key').value.trim();saveUI();syncMsg=U.key?'Syncing…':'Enter the sync key first.';render();sync()},async reset(){if(await ask('Delete every saved result, here and in the cloud? This cannot be undone.',[['Delete','p'],['Cancel']])===0){S={attempts:[],cur:null,pass:S.pass,cleared:Date.now(),done:S.done};save();render();sync()}}});
+A.data=()=>{$('#key').onchange=e=>{U.key=e.target.value.trim();saveUI();syncMsg='';sync()};$('#imp').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text());const good=Array.isArray(o.attempts)&&o.attempts.every(t=>t&&Array.isArray(t.ids)&&t.ids.every(i=>Object.hasOwn(Qm,i))&&t.ans&&typeof t.ans==='object'&&Number.isFinite(t.date)&&Number.isFinite(t.id)&&typeof t.label==='string'&&Number.isFinite(t.time));if(!good)throw 0;if(await ask(`Replace current results with ${o.attempts.length} from the backup?${U.key?' Results already in the cloud will be added back.':''}`,[['Replace','p'],['Cancel']])===0){S={attempts:o.attempts.map(t=>({...t,at:Date.now()})),cur:null,pass:o.pass===55?55:60,cleared:S.cleared,done:S.done,fc:S.fc,star:S.star};save();go('prog');sync()}}catch(x){ask('That file is not a valid backup. Nothing was changed.',[['OK','p']])}}};
+Object.assign(act,{exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='htet-mock-backup-cs.json';a.click()},impb(){$('#imp').click()},async slink(){const l=location.origin+location.pathname+'#setup='+encodeURIComponent(U.key);try{await navigator.clipboard.writeText(l);syncMsg='Setup link copied. Keep it private: it opens your results.'}catch(e){syncMsg='Copy failed. The link is: '+l}render()},sync(){U.key=$('#key').value.trim();saveUI();syncMsg=U.key?'Syncing…':'Enter the sync key first.';render();sync()},async reset(){if(await ask('Delete every saved result, here and in the cloud? This cannot be undone.',[['Delete','p'],['Cancel']])===0){S={attempts:[],cur:null,pass:S.pass,cleared:Date.now(),done:S.done,fc:S.fc,star:S.star};save();render();sync()}}});
 SEL.theme=v=>{U.theme=v;saveUI();setTheme()};
 // 'auto' follows the device: resolve it here so theme.css needs only a light and a dark block
 const darkQ=matchMedia('(prefers-color-scheme: dark)');function setTheme(){document.documentElement.dataset.theme=U.theme==='auto'?(darkQ.matches?'dark':'light'):U.theme}
@@ -1389,7 +1445,7 @@ if(typeof module!=='undefined')module.exports=ivMergeRules;
 // Content is fetched, not inlined (interview/build.py writes public/iv/): index.json on first use, a topic's notes or a subject's answers when opened.
 const IVTABS=[['iv','Today','sun'],['ivl','Learn','book'],['ivq','Questions','mock'],['ivp','Projects','grid'],['ivg','Progress','prog']];
 const ROLES=[['ai','AI / GenAI'],['be','Backend'],['fs','Full-stack'],['cl','Cloud / DevOps']],LEVELS=[['junior','Junior'],['mid','Mid (2–5 yrs)'],['senior','Senior']];
-WS.iv={id:'iv',letter:'I',name:'Interview Prep',tabs:IVTABS,of:{ivlive:'ivl'},you:'ivs',home:'iv',search:['ivfind','Search topics and questions'],
+WS.iv={id:'iv',letter:'I',name:'Interview Prep',tabs:IVTABS,of:{ivlive:'ivl'},you:'ivs',home:'iv',search:['ivfind','Search topics and questions'],crumb:()=>ivCrumb(),
  focus:v=>v==='ivlive'&&!!activeInterview,wide:v=>v==='ivl'&&IX.get(arg)?.k==='topic'||v==='ivp'&&!!arg,
  bad:()=>!!IV&&((view==='ivl'||view==='ivq')&&arg!=null&&!IX.has(arg)||view==='ivp'&&arg!=null&&!IX.has('proj:'+arg))};
 
@@ -1442,7 +1498,13 @@ const ivActions=(scope,more='')=>`<div class="row tools">${btn(icon('spark')+'Ex
 const ivTag=(t,c='')=>`<span class="tag ${c}">${t}</span>`;
 const ivEmpty=(t,b='')=>`<div class="card stack ivempty"><p class="mut">${t}</p>${b?`<div>${b}</div>`:''}</div>`;
 const ivHead=(t,sub='',back='')=>`<div class="stack ivhead">${back}<div><h1 tabindex="-1">${esc(t)}</h1>${sub?`<p class="mut">${sub}</p>`:''}</div></div>`;
-const ivBack=(l,v,a)=>`<div>${btn(icon('back')+esc(l),'ivgo',a?v+'/'+a:v,'l s')}</div>`;
+// header title and the page above (see crumb_ in htet/src/app.js)
+const ivCrumb=()=>{const T=['Today','iv'],x=IV&&arg!=null&&IX.get(view==='ivp'?'proj:'+arg:arg);
+ if(view==='iv')return{t:'Interview Prep'};
+ if(view==='ivlive'){const s=String(arg||'role:mix'),q=IV&&s.startsWith('q:')&&IV.q.find(q=>q.id===s.slice(2)),y=IV&&IX.get(q?q.t:s);return{t:'Live interview',b:!y?T:y.k==='project'?[y.n.title,'ivp',s.slice(5)]:[y.n.title,'ivl',q?q.t:s]}}
+ if(x&&view==='ivl')return{t:x.k==='topic'?x.t.title:x.s.title,b:x.k==='topic'?[x.s.title,'ivl',x.s.id]:['Learn','ivl']};
+ if(x&&view==='ivp')return{t:x.n.title,b:['My projects','ivp']};
+ return{t:{ivl:'Learn',ivq:'Questions',ivp:'My projects',ivg:'Progress',ivs:'Settings'}[view]||'Interview Prep',b:view==='ivq'&&arg!=null?['Questions','ivq']:T}};
 
 // ---- launch: HTET, Interview, or ask once per app launch (sessionStorage lasts while the tab or installed app stays open)
 const startupOptions=[['htet','HTET'],['interview','Interview Prep'],['ask','Ask every time']];
@@ -1543,13 +1605,12 @@ ${pick('chips','ivrole',[['','All roles'],...ROLES],U.ivrole||'','Target role')}
 <div class="grid"><button type="button" class="card paper tint" data-act="ivgo" data-v="ivp"><b>My projects</b><span class="sm">Your real projects as interview stories: pitch, design, numbers and follow-ups.</span></button><button type="button" class="card paper tint" data-act="ivgo" data-v="ivl/system-design"><b>The design interview</b><span class="sm">A 45-minute plan for any HLD round, then 12 worked cases.</span></button><button type="button" class="card paper tint" data-act="ivgo" data-v="ivq"><b>Question bank</b><span class="sm">${IV.q.length} questions with model answers and spaced review.</span></button></div></div>`}
 const ivRow=t=>{const n=IVQS.get(t.id)?.length||0;return `<div class="trow"><span class="th">${icon(ivReal(t)?'book':'info')}</span><div class="grow"><button type="button" class="lnk" data-act="ivgo" data-v="ivl/${t.id}">${esc(t.title)}</button><p class="sm mut">${esc(t.intro)}</p><p class="sm mut num">${n} question${n===1?'':'s'}${t.page?`, ${t.page.min} min`:''}${ivReal(t)?'':t.page?', short draft':', lesson coming'}</p></div>${ivTick(t.id,t.title)}</div>`};
 function ivSubject(x){const s=x.s,T=x.topics,d=T.filter(t=>ivDone(t.id)).length,nq=T.reduce((n,t)=>n+(IVQS.get(t.id)?.length||0),0),open=x.k==='section'?x.x.id:null;
- return `<div class="topic">${ivBack('Learn','ivl')}<h1 tabindex="-1">${esc(s.title)}</h1><p class="mut">${esc(s.intro)}</p>
+ return `<div class="topic"><h1 tabindex="-1">${esc(s.title)}</h1><p class="mut">${esc(s.intro)}</p>
 <div class="kpis">${kpi('grid','Topics',T.length)}${kpi('ok','Studied',d+' of '+T.length)}${kpi('mock','Questions',nq)}</div>
 ${ivActions(s.id,btn('Questions','ivgo','ivq/'+s.id,'l s'))}<hr class="dash">
 <div class="secs">${s.sections.map((y,i)=>`<details class="sec" id="s${i}" ${open==null||open===y.id?'open':''}><summary>${icon('dn')}<span class="no">${two(i)}</span><h2 class="grow">${esc(y.title)}</h2><span class="sm mut num">${y.topics.filter(t=>ivDone(t.id)).length}/${y.topics.length}</span><span class="sa">${ivIcons(s.id+':'+y.id,y.title)}</span></summary><div class="body">${y.topics.map(ivRow).join('')}</div></details>`).join('')}</div></div>`}
 function ivTopic(x){const t=x.t,Q=IVQS.get(t.id)||[],p=t.page,i=IVTOP.indexOf(t),next=IVTOP[i+1],P=IV.projects.filter(r=>r.related.includes(t.id));
- return `<div class="topic">${ivBack(x.s.title,'ivl',x.s.id)}
-<div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><h1 class="grow" tabindex="-1">${esc(t.title)}</h1>${ivTick(t.id,t.title)}</div><p class="mut">${esc(t.intro)}</p>
+ return `<div class="topic"><div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><h1 class="grow" tabindex="-1">${esc(t.title)}</h1>${ivTick(t.id,t.title)}</div><p class="mut">${esc(t.intro)}</p>
 <div class="kpis">${kpi('mock','Questions',Q.length)}${p?kpi('grid','Sections',p.secs.length)+kpi('clock','Read time',p.min+' min'):''}</div>
 ${p&&p.draft?`<p class="sm ivnote">${icon('info')}<span>A short draft lesson. The full lesson (diagrams, code, design and trade-offs) is being written. Questions, Explain with AI and live interviews already work.</span></p>`:''}
 <hr class="dash">${ivActions(t.id,btn(icon('copy')+'Copy','ivcopy',t.id,'l s'))}
@@ -1587,7 +1648,7 @@ const ivSecLbl=()=>{const b=$('[data-act=ivsecall]');if(b)b.textContent=[...docu
 V.ivp=()=>{if(!ivLoad())return ivWait();const p=arg&&IV.projects.find(r=>r.id===arg);
  if(!p)return `<div class="stack">${ivHead('My projects','Your own work, told the way interviewers want it: a 60-second pitch, the design, the numbers, the trade-offs and the follow-ups. Practise each with a live project deep-dive.')}
 <div class="ivprojs">${IV.projects.map(r=>`<div class="card ivproj"><div class="grow"><p class="sm mut">${esc(r.org)}</p><h3><button type="button" class="lnk" data-act="ivgo" data-v="ivp/${r.id}">${esc(r.title)}</button></h3><div class="row ivqt">${r.related.slice(0,5).map(id=>ivTag(esc(IX.get(id).n.title))).join('')}</div></div><div class="row">${btn('Read','ivgo','ivp/'+r.id,'l s')}${btn(icon('mic')+'Deep-dive','ivlive','proj:'+r.id,'p s')}</div></div>`).join('')}</div></div>`;
- return `<div class="topic">${ivBack('My projects','ivp')}<p class="sm mut">${esc(p.org)}</p><h1 tabindex="-1">${esc(p.title)}</h1>
+ return `<div class="topic"><p class="sm mut">${esc(p.org)}</p><h1 tabindex="-1">${esc(p.title)}</h1>
 ${p.page?`<div class="kpis">${kpi('grid','Sections',p.page.secs.length)}${kpi('clock','Read time',p.page.min+' min')}</div>`:''}
 <hr class="dash">${ivActions('proj:'+p.id)}${p.page?`<div class="row bet"><span class="sm mut">Tap a section to open it</span>${btn('Expand all','ivsecall','','l s')}</div>`:''}
 <article class="notes">${p.page?'<p class="mut" aria-busy="true">Loading…</p>':'<p class="mut">The write-up for this project is coming. You can already run a live deep-dive on it.</p>'}</article>
@@ -1709,9 +1770,9 @@ V.ivlive=()=>{if(!ivLoad())return ivWait();const s=arg||'role:mix',q=s.startsWit
  if(!q&&!s.startsWith('role:')&&!IX.has(s))return ivEmpty('This interview scope is not in the course.',btn('Back to Learn','ivgo','ivl','l'));
  const x=activeInterview;if(x&&x.scope===s)return lvSession(x);
  if(ivLast&&ivLast.scope===s)return lvDone(ivLast);
- const o={round:roundFor(s),level:U.ivlevel||'mid',role:U.ivrole||'',mins:q?5:10,voice:U.ivvoice||'Zephyr',...lvOpt[s]},back=q?ivBack(IX.get(q.t).n.title,'ivl',q.t):s.startsWith('role:')?ivBack('Today','iv'):s.startsWith('proj:')?ivBack('Project','ivp',s.slice(5)):ivBack(ivName(s),'ivl',s);lvOpt[s]=o;
+ const o={round:roundFor(s),level:U.ivlevel||'mid',role:U.ivrole||'',mins:q?5:10,voice:U.ivvoice||'Zephyr',...lvOpt[s]};lvOpt[s]=o;
  const past=IS.mocks.filter(m=>m.scope===s).slice(-3).reverse();
- return `<div class="stack lvstart">${back}<div><p class="eyebrow">Live AI interview</p><h1 tabindex="-1">${esc(name)}</h1></div>
+ return `<div class="stack lvstart"><div><p class="eyebrow">Live AI interview</p><h1 tabindex="-1">${esc(name)}</h1></div>
 <section class="card stack"><div class="stack" style="gap:8px"><b class="sm">Round</b>${pick('chips','lvround',ROUNDS,o.round,'Round')}</div>
 <div class="g2"><div class="stack" style="gap:8px"><b class="sm">Level</b>${pick('seg','lvlevel',LEVELS.map(([k,l])=>[k,l.split(' ')[0]]),o.level,'Level')}</div><div class="stack" style="gap:8px"><b class="sm">Length</b>${pick('seg','lvmins',[5,10,15,30].map(n=>[String(n),n+' min']),String(o.mins),'Length')}</div></div>
 <div class="g2">${select('lvrole','Role',[['','Any role'],...ROLES],o.role)}${select('lvvoice','Voice',IVVOICES.map(v=>[v,v]),o.voice)}</div>
@@ -1867,8 +1928,7 @@ async function lvFinish(x){if(x!==activeInterview||x.finishing)return;x.finishin
  for(const n of x.notes)if(n.qid&&IS.srs!=null&&IV.q.some(q=>q.id===n.qid)&&n.score)ivRate(n.qid,n.score<=2?0:n.score===3?1:n.score===4?2:3);
  if(!d.error){IS.mocks.push(m);if(IS.mocks.length>200)IS.mocks.splice(0,IS.mocks.length-200);ivToday();ivSave()}
  ivLast=m;if(view==='ivlive'&&arg===x.scope)render()}
-const lvDone=m=>`<div class="stack">${ivBack('Back','ivgo',m.scope.startsWith('proj:')?'ivp/'+m.scope.slice(5):m.scope.startsWith('role:')?'iv':m.scope.startsWith('q:')?'ivq':'ivl/'+m.scope)}
-<div><p class="eyebrow">Debrief</p><h1 tabindex="-1">${esc(ivName(m.scope)||'Mock interview')}</h1></div>
+const lvDone=m=>`<div class="stack"><div><p class="eyebrow">Debrief</p><h1 tabindex="-1">${esc(ivName(m.scope)||'Mock interview')}</h1></div>
 ${m.empty?ivEmpty('The interview ended before you answered, so there is nothing to score.'):m.pending?'<p class="mut" aria-busy="true">Scoring your answers…</p>':m.error?ivEmpty('Could not make the debrief: '+esc(m.error)):ivDebrief(m)}
 <div class="row">${btn(icon('mic')+'Practise again','lvagain','','p')}${btn('All mocks','ivgo','ivg','l')}</div></div>`;
 act.lvagain=()=>{ivLast=null;render()};

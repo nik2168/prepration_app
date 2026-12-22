@@ -4,7 +4,7 @@
 // Content is fetched, not inlined (interview/build.py writes public/iv/): index.json on first use, a topic's notes or a subject's answers when opened.
 const IVTABS=[['iv','Today','sun'],['ivl','Learn','book'],['ivq','Questions','mock'],['ivp','Projects','grid'],['ivg','Progress','prog']];
 const ROLES=[['ai','AI / GenAI'],['be','Backend'],['fs','Full-stack'],['cl','Cloud / DevOps']],LEVELS=[['junior','Junior'],['mid','Mid (2–5 yrs)'],['senior','Senior']];
-WS.iv={id:'iv',letter:'I',name:'Interview Prep',tabs:IVTABS,of:{ivlive:'ivl'},you:'ivs',home:'iv',search:['ivfind','Search topics and questions'],
+WS.iv={id:'iv',letter:'I',name:'Interview Prep',tabs:IVTABS,of:{ivlive:'ivl'},you:'ivs',home:'iv',search:['ivfind','Search topics and questions'],crumb:()=>ivCrumb(),
  focus:v=>v==='ivlive'&&!!activeInterview,wide:v=>v==='ivl'&&IX.get(arg)?.k==='topic'||v==='ivp'&&!!arg,
  bad:()=>!!IV&&((view==='ivl'||view==='ivq')&&arg!=null&&!IX.has(arg)||view==='ivp'&&arg!=null&&!IX.has('proj:'+arg))};
 
@@ -57,7 +57,13 @@ const ivActions=(scope,more='')=>`<div class="row tools">${btn(icon('spark')+'Ex
 const ivTag=(t,c='')=>`<span class="tag ${c}">${t}</span>`;
 const ivEmpty=(t,b='')=>`<div class="card stack ivempty"><p class="mut">${t}</p>${b?`<div>${b}</div>`:''}</div>`;
 const ivHead=(t,sub='',back='')=>`<div class="stack ivhead">${back}<div><h1 tabindex="-1">${esc(t)}</h1>${sub?`<p class="mut">${sub}</p>`:''}</div></div>`;
-const ivBack=(l,v,a)=>`<div>${btn(icon('back')+esc(l),'ivgo',a?v+'/'+a:v,'l s')}</div>`;
+// header title and the page above (see crumb_ in htet/src/app.js)
+const ivCrumb=()=>{const T=['Today','iv'],x=IV&&arg!=null&&IX.get(view==='ivp'?'proj:'+arg:arg);
+ if(view==='iv')return{t:'Interview Prep'};
+ if(view==='ivlive'){const s=String(arg||'role:mix'),q=IV&&s.startsWith('q:')&&IV.q.find(q=>q.id===s.slice(2)),y=IV&&IX.get(q?q.t:s);return{t:'Live interview',b:!y?T:y.k==='project'?[y.n.title,'ivp',s.slice(5)]:[y.n.title,'ivl',q?q.t:s]}}
+ if(x&&view==='ivl')return{t:x.k==='topic'?x.t.title:x.s.title,b:x.k==='topic'?[x.s.title,'ivl',x.s.id]:['Learn','ivl']};
+ if(x&&view==='ivp')return{t:x.n.title,b:['My projects','ivp']};
+ return{t:{ivl:'Learn',ivq:'Questions',ivp:'My projects',ivg:'Progress',ivs:'Settings'}[view]||'Interview Prep',b:view==='ivq'&&arg!=null?['Questions','ivq']:T}};
 
 // ---- launch: HTET, Interview, or ask once per app launch (sessionStorage lasts while the tab or installed app stays open)
 const startupOptions=[['htet','HTET'],['interview','Interview Prep'],['ask','Ask every time']];

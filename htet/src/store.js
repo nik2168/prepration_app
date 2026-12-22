@@ -11,17 +11,21 @@ function save(){try{localStorage.setItem(SK,JSON.stringify(S))}catch(e){if(!warn
 // Cloud sync (api/sync.js). Does nothing without a key or when opened as a local file; a failure leaves local results as they are.
 let syncMsg='';
 async function sync(){if(!U.key||!location.protocol.startsWith('http'))return;
- const sent=new Set(S.attempts.map(t=>t.id)),was=JSON.stringify([S.attempts,S.done,S.fc,S.star]);
+ const sent=new Map(S.attempts.map(t=>[t.id,t.at])),was=JSON.stringify([S.attempts,S.done,S.fc,S.star]);
  try{const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+U.key},body:JSON.stringify({attempts:S.attempts,cleared:S.cleared,done:S.done,fc:S.fc,star:S.star})}),o=await r.json().catch(()=>({}));
   if(!r.ok||!Array.isArray(o.attempts))throw Error(o.error||'Server error '+r.status);
   S.cleared=Math.max(S.cleared,o.cleared);S.done=mergeDone(S.done,o.done||{});S.fc=mergeFc(S.fc,o.fc||{});S.star=mergeDone(S.star,o.star||{});
-  // keep anything finished while the request was in flight
-  S.attempts=[...o.attempts,...S.attempts.filter(t=>!sent.has(t.id))].filter(t=>(t.at||t.date)>S.cleared&&t.ids.every(i=>Qm[i])).sort((a,b)=>a.date-b.date);
+  // keep anything finished, or answered in Learn (newer at), while the request was in flight
+  const mine=S.attempts.filter(t=>!sent.has(t.id)||sent.get(t.id)!==t.at),mid=new Set(mine.map(t=>t.id));
+  S.attempts=[...o.attempts.filter(t=>!mid.has(t.id)),...mine].filter(t=>(t.at||t.date)>S.cleared&&t.ids.every(i=>Qm[i])).sort((a,b)=>a.date-b.date);
   save();syncMsg='Last synced '+new Date().toLocaleTimeString()}
  catch(e){syncMsg='Not synced: '+e.message}
  if(!isInterviewView()&&(view==='data'||(view!=='mock'&&view!=='view'&&was!==JSON.stringify([S.attempts,S.done,S.fc,S.star]))))render()}
 // also sync on returning to an open app or reconnecting; focus and visibilitychange often fire together
-let autoAt=0;
+let autoAt=0,soon=0;
+// answers in Learn come one after another: sync once they pause, or when the page is hidden
+function syncSoon(){clearTimeout(soon);soon=setTimeout(()=>{soon=0;sync()},2500)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&soon){clearTimeout(soon);soon=0;sync()}});
 function autoSync(){if(document.visibilityState==='visible'&&Date.now()-autoAt>5000){autoAt=Date.now();isInterviewView()?ivSync():sync()}}
 addEventListener('focus',autoSync);addEventListener('online',autoSync);document.addEventListener('visibilitychange',autoSync);
 // newest tick or untick per topic wins (same rule as api/sync.js)

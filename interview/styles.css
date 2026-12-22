@@ -72,7 +72,8 @@
 .ivproj{display:flex;flex-direction:column;gap:12px}.ivproj h3{font-size:17px;margin:2px 0 8px}
 .ivaiq{gap:6px}
 /* live interview: full screen while it runs */
-.live{min-height:100dvh;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 20px)}
+.live{min-height:100dvh;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding:0 16px calc(env(safe-area-inset-bottom) + 20px)}
+.live>header{position:sticky;top:0;z-index:12;margin:0 -16px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:var(--bg);border-bottom:1px solid var(--line)}
 .lvclock{font-weight:600;min-width:52px;text-align:right}
 .lvorb{--lv:0;position:relative;width:132px;height:132px;margin:12px auto 0;display:grid;place-items:center}
 .lvorb .ring{position:absolute;inset:0;border-radius:50%;background:var(--acc-bg);transform:scale(calc(.82 + var(--lv)*.3));transition:transform .08s linear}

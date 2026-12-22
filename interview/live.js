@@ -13,9 +13,9 @@ V.ivlive=()=>{if(!ivLoad())return ivWait();const s=arg||'role:mix',q=s.startsWit
  if(!q&&!s.startsWith('role:')&&!IX.has(s))return ivEmpty('This interview scope is not in the course.',btn('Back to Learn','ivgo','ivl','l'));
  const x=activeInterview;if(x&&x.scope===s)return lvSession(x);
  if(ivLast&&ivLast.scope===s)return lvDone(ivLast);
- const o={round:roundFor(s),level:U.ivlevel||'mid',role:U.ivrole||'',mins:q?5:10,voice:U.ivvoice||'Zephyr',...lvOpt[s]},back=q?ivBack(IX.get(q.t).n.title,'ivl',q.t):s.startsWith('role:')?ivBack('Today','iv'):s.startsWith('proj:')?ivBack('Project','ivp',s.slice(5)):ivBack(ivName(s),'ivl',s);lvOpt[s]=o;
+ const o={round:roundFor(s),level:U.ivlevel||'mid',role:U.ivrole||'',mins:q?5:10,voice:U.ivvoice||'Zephyr',...lvOpt[s]};lvOpt[s]=o;
  const past=IS.mocks.filter(m=>m.scope===s).slice(-3).reverse();
- return `<div class="stack lvstart">${back}<div><p class="eyebrow">Live AI interview</p><h1 tabindex="-1">${esc(name)}</h1></div>
+ return `<div class="stack lvstart"><div><p class="eyebrow">Live AI interview</p><h1 tabindex="-1">${esc(name)}</h1></div>
 <section class="card stack"><div class="stack" style="gap:8px"><b class="sm">Round</b>${pick('chips','lvround',ROUNDS,o.round,'Round')}</div>
 <div class="g2"><div class="stack" style="gap:8px"><b class="sm">Level</b>${pick('seg','lvlevel',LEVELS.map(([k,l])=>[k,l.split(' ')[0]]),o.level,'Level')}</div><div class="stack" style="gap:8px"><b class="sm">Length</b>${pick('seg','lvmins',[5,10,15,30].map(n=>[String(n),n+' min']),String(o.mins),'Length')}</div></div>
 <div class="g2">${select('lvrole','Role',[['','Any role'],...ROLES],o.role)}${select('lvvoice','Voice',IVVOICES.map(v=>[v,v]),o.voice)}</div>
@@ -171,8 +171,7 @@ async function lvFinish(x){if(x!==activeInterview||x.finishing)return;x.finishin
  for(const n of x.notes)if(n.qid&&IS.srs!=null&&IV.q.some(q=>q.id===n.qid)&&n.score)ivRate(n.qid,n.score<=2?0:n.score===3?1:n.score===4?2:3);
  if(!d.error){IS.mocks.push(m);if(IS.mocks.length>200)IS.mocks.splice(0,IS.mocks.length-200);ivToday();ivSave()}
  ivLast=m;if(view==='ivlive'&&arg===x.scope)render()}
-const lvDone=m=>`<div class="stack">${ivBack('Back','ivgo',m.scope.startsWith('proj:')?'ivp/'+m.scope.slice(5):m.scope.startsWith('role:')?'iv':m.scope.startsWith('q:')?'ivq':'ivl/'+m.scope)}
-<div><p class="eyebrow">Debrief</p><h1 tabindex="-1">${esc(ivName(m.scope)||'Mock interview')}</h1></div>
+const lvDone=m=>`<div class="stack"><div><p class="eyebrow">Debrief</p><h1 tabindex="-1">${esc(ivName(m.scope)||'Mock interview')}</h1></div>
 ${m.empty?ivEmpty('The interview ended before you answered, so there is nothing to score.'):m.pending?'<p class="mut" aria-busy="true">Scoring your answers…</p>':m.error?ivEmpty('Could not make the debrief: '+esc(m.error)):ivDebrief(m)}
 <div class="row">${btn(icon('mic')+'Practise again','lvagain','','p')}${btn('All mocks','ivgo','ivg','l')}</div></div>`;
 act.lvagain=()=>{ivLast=null;render()};

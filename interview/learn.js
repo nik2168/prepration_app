@@ -11,13 +11,12 @@ ${pick('chips','ivrole',[['','All roles'],...ROLES],U.ivrole||'','Target role')}
 <div class="grid"><button type="button" class="card paper tint" data-act="ivgo" data-v="ivp"><b>My projects</b><span class="sm">Your real projects as interview stories: pitch, design, numbers and follow-ups.</span></button><button type="button" class="card paper tint" data-act="ivgo" data-v="ivl/system-design"><b>The design interview</b><span class="sm">A 45-minute plan for any HLD round, then 12 worked cases.</span></button><button type="button" class="card paper tint" data-act="ivgo" data-v="ivq"><b>Question bank</b><span class="sm">${IV.q.length} questions with model answers and spaced review.</span></button></div></div>`}
 const ivRow=t=>{const n=IVQS.get(t.id)?.length||0;return `<div class="trow"><span class="th">${icon(ivReal(t)?'book':'info')}</span><div class="grow"><button type="button" class="lnk" data-act="ivgo" data-v="ivl/${t.id}">${esc(t.title)}</button><p class="sm mut">${esc(t.intro)}</p><p class="sm mut num">${n} question${n===1?'':'s'}${t.page?`, ${t.page.min} min`:''}${ivReal(t)?'':t.page?', short draft':', lesson coming'}</p></div>${ivTick(t.id,t.title)}</div>`};
 function ivSubject(x){const s=x.s,T=x.topics,d=T.filter(t=>ivDone(t.id)).length,nq=T.reduce((n,t)=>n+(IVQS.get(t.id)?.length||0),0),open=x.k==='section'?x.x.id:null;
- return `<div class="topic">${ivBack('Learn','ivl')}<h1 tabindex="-1">${esc(s.title)}</h1><p class="mut">${esc(s.intro)}</p>
+ return `<div class="topic"><h1 tabindex="-1">${esc(s.title)}</h1><p class="mut">${esc(s.intro)}</p>
 <div class="kpis">${kpi('grid','Topics',T.length)}${kpi('ok','Studied',d+' of '+T.length)}${kpi('mock','Questions',nq)}</div>
 ${ivActions(s.id,btn('Questions','ivgo','ivq/'+s.id,'l s'))}<hr class="dash">
 <div class="secs">${s.sections.map((y,i)=>`<details class="sec" id="s${i}" ${open==null||open===y.id?'open':''}><summary>${icon('dn')}<span class="no">${two(i)}</span><h2 class="grow">${esc(y.title)}</h2><span class="sm mut num">${y.topics.filter(t=>ivDone(t.id)).length}/${y.topics.length}</span><span class="sa">${ivIcons(s.id+':'+y.id,y.title)}</span></summary><div class="body">${y.topics.map(ivRow).join('')}</div></details>`).join('')}</div></div>`}
 function ivTopic(x){const t=x.t,Q=IVQS.get(t.id)||[],p=t.page,i=IVTOP.indexOf(t),next=IVTOP[i+1],P=IV.projects.filter(r=>r.related.includes(t.id));
- return `<div class="topic">${ivBack(x.s.title,'ivl',x.s.id)}
-<div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><h1 class="grow" tabindex="-1">${esc(t.title)}</h1>${ivTick(t.id,t.title)}</div><p class="mut">${esc(t.intro)}</p>
+ return `<div class="topic"><div class="row bet" style="flex-wrap:nowrap;align-items:flex-start"><h1 class="grow" tabindex="-1">${esc(t.title)}</h1>${ivTick(t.id,t.title)}</div><p class="mut">${esc(t.intro)}</p>
 <div class="kpis">${kpi('mock','Questions',Q.length)}${p?kpi('grid','Sections',p.secs.length)+kpi('clock','Read time',p.min+' min'):''}</div>
 ${p&&p.draft?`<p class="sm ivnote">${icon('info')}<span>A short draft lesson. The full lesson (diagrams, code, design and trade-offs) is being written. Questions, Explain with AI and live interviews already work.</span></p>`:''}
 <hr class="dash">${ivActions(t.id,btn(icon('copy')+'Copy','ivcopy',t.id,'l s'))}
@@ -55,7 +54,7 @@ const ivSecLbl=()=>{const b=$('[data-act=ivsecall]');if(b)b.textContent=[...docu
 V.ivp=()=>{if(!ivLoad())return ivWait();const p=arg&&IV.projects.find(r=>r.id===arg);
  if(!p)return `<div class="stack">${ivHead('My projects','Your own work, told the way interviewers want it: a 60-second pitch, the design, the numbers, the trade-offs and the follow-ups. Practise each with a live project deep-dive.')}
 <div class="ivprojs">${IV.projects.map(r=>`<div class="card ivproj"><div class="grow"><p class="sm mut">${esc(r.org)}</p><h3><button type="button" class="lnk" data-act="ivgo" data-v="ivp/${r.id}">${esc(r.title)}</button></h3><div class="row ivqt">${r.related.slice(0,5).map(id=>ivTag(esc(IX.get(id).n.title))).join('')}</div></div><div class="row">${btn('Read','ivgo','ivp/'+r.id,'l s')}${btn(icon('mic')+'Deep-dive','ivlive','proj:'+r.id,'p s')}</div></div>`).join('')}</div></div>`;
- return `<div class="topic">${ivBack('My projects','ivp')}<p class="sm mut">${esc(p.org)}</p><h1 tabindex="-1">${esc(p.title)}</h1>
+ return `<div class="topic"><p class="sm mut">${esc(p.org)}</p><h1 tabindex="-1">${esc(p.title)}</h1>
 ${p.page?`<div class="kpis">${kpi('grid','Sections',p.page.secs.length)}${kpi('clock','Read time',p.page.min+' min')}</div>`:''}
 <hr class="dash">${ivActions('proj:'+p.id)}${p.page?`<div class="row bet"><span class="sm mut">Tap a section to open it</span>${btn('Expand all','ivsecall','','l s')}</div>`:''}
 <article class="notes">${p.page?'<p class="mut" aria-busy="true">Loading…</p>':'<p class="mut">The write-up for this project is coming. You can already run a live deep-dive on it.</p>'}</article>

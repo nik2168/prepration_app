@@ -6,6 +6,9 @@ assert.deepStrictEqual(ids(merge({attempts:[t(1,10),t(2,30)]},{attempts:[],clear
 assert.deepStrictEqual(ids(merge({attempts:[],cleared:20},{attempts:[t(1,10,{at:25})],cleared:0})),[1]); // import after delete survives
 assert.deepStrictEqual(merge({attempts:[],done:{a:5,b:9}},{attempts:[],cleared:0,done:{a:-7,b:3,c:1}}).done,{a:-7,b:9,c:1}); // newest tick/untick wins
 assert.deepStrictEqual(merge({attempts:[]},{attempts:[],cleared:0}).done,{});                                          // old clients send no done
+// a Learn attempt grows as questions are answered: the copy with the newer `at` wins, whichever side it is on
+{const old=t(1,10,{at:10,ans:{a:1}}),now=t(1,20,{at:20,ans:{a:1,b:2}});
+ assert.deepStrictEqual(merge({attempts:[old]},{attempts:[now],cleared:0}).attempts,[now]);assert.deepStrictEqual(merge({attempts:[now]},{attempts:[old],cleared:0}).attempts,[now])}
 (async()=>{
  process.env.SYNC_KEY='k';process.env.MONGOURL='x';
  const db={},col={findOne:async q=>db[q._id],replaceOne:async(q,d)=>{db[q._id]=d}};

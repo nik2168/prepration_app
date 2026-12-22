@@ -10,9 +10,9 @@ let deck=[],cpos=0,flip=false,ctally=[0,0],dk=null;
 function deal(a){const all=a==='due'?[...new Set(dueKeys().map(k=>k.split(':')[0]))].flatMap(cardsOf).filter(fcDue):TM[a]?cardsOf(a):mtop(D.mods.find(m=>m.id===a)||{units:[]}).flatMap(t=>cardsOf(t.id)),rank=c=>fcDue(c)?0:!S.fc[c.id]?1:2;
  dk=a;deck=(TM[a]?all:shuf(all)).sort((x,y)=>rank(x)-rank(y)).slice(0,a==='due'||TM[a]?999:30);cpos=0;flip=false;ctally=[0,0]}
 V.cards=()=>{if(dk!==arg)deal(arg);const c=deck[cpos],t=TM[arg],m=D.mods.find(x=>x.id===arg),back=t?btn(icon('back')+esc(t.name),'topen',t.id,'l s'):m?btn(icon('back')+esc(m.name),'mod',m.id,'l s'):btn(icon('back')+'Today','tday','','l s');
- if(!deck.length)return `<div class="topic"><div>${back}</div><h1>Flashcards</h1><p class="mut">${arg==='due'?'No cards are due today.':'No cards for this yet.'}</p></div>`;
- if(!c)return `<div class="topic"><div>${back}</div><h1>Done</h1><p class="mut">You knew ${ctally[1]} of ${deck.length}. Cards marked "again" come back tomorrow; known ones after 3, then 7 days.</p><div class="row">${btn('Go again','cagain',arg,'p')}${back}</div></div>`;
- return `<div class="topic fcw"><div class="row bet">${back}<span class="sm mut num">${cpos+1} of ${deck.length}</span></div>${bar(100*cpos/deck.length)}
+ if(!deck.length)return `<div class="topic"><h1>Flashcards</h1><p class="mut">${arg==='due'?'No cards are due today.':'No cards for this yet.'}</p></div>`;
+ if(!c)return `<div class="topic"><h1>Done</h1><p class="mut">You knew ${ctally[1]} of ${deck.length}. Cards marked "again" come back tomorrow; known ones after 3, then 7 days.</p><div class="row">${btn('Go again','cagain',arg,'p')}${back}</div></div>`;
+ return `<div class="topic fcw"><span class="sm mut num">${cpos+1} of ${deck.length}</span>${bar(100*cpos/deck.length)}
 <button type="button" class="fc ${flip?'on':''}" data-act="cflip" aria-label="${flip?'Answer shown':'Show answer'}">${t?'':`<span class="tag o">${esc(TM[c.t].name)}</span>`}<div class="fq">${c.f}</div>${flip?`<hr class="dash"><div class="fa">${c.b}</div>`:'<p class="sm mut">Tap or press space to see the answer</p>'}</button>
 <div class="row fcb">${btn('Again <kbd>1</kbd>','cgrade','0','l grow',!flip)}${btn('Knew it <kbd>2</kbd>','cgrade','1','p grow',!flip)}</div></div>`};
 A.cards=()=>{const f=$('.fc');if(!f)return;let x0=null;f.onpointerdown=e=>x0=e.clientX;f.onpointerup=e=>{const dx=x0==null?0:e.clientX-x0;x0=null;if(flip&&Math.abs(dx)>60){act.cgrade(dx>0?'1':'0')}}};
