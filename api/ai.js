@@ -28,6 +28,9 @@ const PLAN='You are a study coach for the HTET PGT Computer Science exam (Haryan
  'Write "## Today" with 3-5 time blocks (about 3 hours total), each: time, subject and topic in **bold**, and the task (read the notes page, practise past questions, a timed section mock). '+
  'Favour weak topics that carry many marks and topics not yet revised; keep one block for a weak non-CS subject if the student is below the pass mark. '+
  'Then "## Why" (2 lines) and "## Tomorrow" (one line). At most 220 words. Plain text, **bold** and "- " bullets. No LaTeX or $ signs: write maths as plain text (sec θ, 1/x, r²).';
+// The prompts above are written for HTET; Haryana Police (exam 'hp') swaps the exam's name and facts
+const HP=s=>s.replace(/HTET PGT Computer Science exam \(Haryana, India; 150 MCQs, no negative marking\)/,'Haryana Police Male Constable (GD) knowledge test (HSSC, India)').replace(/an HTET PGT Computer Science exam coach/,'a Haryana Police Constable exam coach')
+ .replace(/HTET PGT(?: Computer Science)?(?: \(Haryana\))? exam(?: \(Haryana, India\))?/g,'Haryana Police Male Constable (GD) knowledge test (HSSC, India)').replace('a weak non-CS subject','Haryana GK');
 const MODES={simple:[()=>SIMPLE,2048],explain:[()=>EXP,4096],review:[()=>REV,2048],quiz:[()=>QUIZ,4096,true],plan:[()=>PLAN,2048]};
 const geminiKey=()=>process.env.GEMINI_API_KEY||process.env.GEMINI_KEY; // Google's standard name, or the older one
 module.exports=async(req,res)=>{
@@ -40,11 +43,12 @@ module.exports=async(req,res)=>{
  if(isIv&&!iv)return res.status(400).json({error:'Choose a valid interview topic'});
  const q=req.body?.q,M=iv?[()=>iv.sys,iv.max,iv.json]:Object.hasOwn(MODES,mode)?MODES[mode]:null,ex=!!M;
  if(typeof q!=='string'||!q.trim()||q.length>8000)return res.status(400).json({error:'Bad request'});
+ const sys=!iv&&req.body?.exam==='hp'?HP(M?M[0]():SYS):M?M[0]():SYS;
  // try each model in turn: Google often answers 503 (busy) or 404 (model retired) for one model while another works
  const models=[...(ex?['gemini-3.8-flash']:[]),process.env.GEMINI_MODEL,'gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash'].filter((m,i,l)=>m&&l.indexOf(m)===i);
  for(const m of models){try{const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',
    headers:{'Content-Type':'application/json','x-goog-api-key':geminiKey()},signal:AbortSignal.timeout(ex?25000:15000),
-   body:JSON.stringify({systemInstruction:{parts:[{text:M?M[0]():SYS}]},contents:[{role:'user',parts:[{text:q}]}],generationConfig:{maxOutputTokens:M?M[1]:1024,...(M?.[2]?{responseMimeType:'application/json'}:{})}})}),o=await r.json().catch(()=>({}));
+   body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:[{role:'user',parts:[{text:q}]}],generationConfig:{maxOutputTokens:M?M[1]:1024,...(M?.[2]?{responseMimeType:'application/json'}:{})}})}),o=await r.json().catch(()=>({}));
   const text=o.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('').trim();
   if(r.ok&&text)return res.status(200).json({text});
   console.error(m,r.status,iv?'Interview AI request failed':JSON.stringify(o).slice(0,300))}

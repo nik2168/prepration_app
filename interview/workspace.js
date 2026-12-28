@@ -66,23 +66,14 @@ const ivCrumb=()=>{const T=['Today','iv'],x=IV&&arg!=null&&IX.get(view==='ivp'?'
  return{t:{ivl:'Learn',ivq:'Questions',ivp:'My projects',ivg:'Progress',ivs:'Settings'}[view]||'Interview Prep',b:view==='ivq'&&arg!=null?['Questions','ivq']:T}};
 
 // ---- launch: HTET, Interview, or ask once per app launch (sessionStorage lasts while the tab or installed app stays open)
-const startupOptions=[['htet','HTET'],['interview','Interview Prep'],['ask','Ask every time']];
 function startWorkspace(){
  if(view==='interview'){const[p,id]=String(arg||'').split('/');view={learn:'ivl',questions:'ivq',projects:'ivp',progress:'ivg',settings:'ivs',live:'ivlive'}[p]||'iv';arg=id||null} // Codex's links
  if(!location.hash){const w=U.workspace,seen=sessionStorage.getItem('ws');arg=null;
+  if(w==='police'||w==='ask'&&seen==='police')return location.replace('police.html');
   view=w==='interview'?'iv':w==='ask'?(seen==='iv'?'iv':seen==='htet'?'today':'chooser'):'today'}
  if(isInterviewView())ivLoad();render();if(fromSyncSetup||!isInterviewView())sync()}
 addEventListener('hashchange',()=>{if(location.hash.startsWith('#setup=')){location.reload();return}
  closeSide();leaveInterview();clearInterval(tick);tick=null;readAppRoute();startWorkspace();scrollTo(0,0)});
-function switchWorkspace(w,remember){if($('#dlg').open)$('#dlg').close();sessionStorage.setItem('ws',w==='interview'?'iv':'htet');
- if(remember){U.workspace=w;saveUI()}
- if(w==='interview'){ivLoad();go('iv')}else{go('today');sync()}$('#app h1')?.focus({preventScroll:true})}
-function startupSettings(){const c=startupOptions.some(([id])=>id===U.workspace)?U.workspace:'htet';
- return `<section class="card stack"><h2>Study workspace</h2>${select('workspace','Open on launch',startupOptions,c)}<p class="sm mut">Tap the ${isInterviewView()?'I':'H'} logo at any time to switch.</p>
- <div class="row">${btn('Open HTET','wsgo','htet','l')}${btn('Open Interview Prep','wsgo','interview','l')}</div></section>`}
-SEL.workspace=c=>{if(startupOptions.some(([id])=>id===c)){U.workspace=c;saveUI();render()}};
-const wsCards=()=>`<div class="wsgrid"><button type="button" class="card wscard" data-act="wspick" data-v="htet"><span class="logo">H</span><span class="stack" style="gap:4px"><b>HTET Prep</b><span class="sm mut">PGT Computer Science: mocks, notes and past papers.</span></span>${icon('go')}</button>
-<button type="button" class="card wscard iv" data-act="wspick" data-v="interview"><span class="logo">I</span><span class="stack" style="gap:4px"><b>Interview Prep</b><span class="sm mut">AI, backend, full-stack and cloud interviews: lessons, questions, live mocks.</span></span>${icon('go')}</button></div>`;
 V.chooser=()=>`<main class="chooser stack"><div><p class="eyebrow">Welcome back</p><h1 tabindex="-1">What are you studying today?</h1></div>${wsCards()}
 <label class="row chk"><input type="checkbox" id="wsrem"> Remember my choice <span class="sm mut">(change it later in Settings)</span></label></main>`;
 
@@ -132,10 +123,6 @@ Object.assign(act,{
  ivgo(p){const[v,...a]=p.split('/');go(v,a.length?a.join('/'):null);$('#app h1')?.focus({preventScroll:true})},
  ivretry(){ivErr='';ivLoad();render()},
  ivrole(v){U.ivrole=v;saveUI();render()},
- wsgo(w){switchWorkspace(w)},
- wspick(w){switchWorkspace(w,!!$('#wsrem')?.checked)},
- // logo: switch workspace sheet
- wsmenu(){sheet(`<h2 style="margin-bottom:6px">Switch workspace</h2><p class="sm mut" style="margin-bottom:16px">You are in ${isInterviewView()?'Interview Prep':'HTET Prep'}.</p>${wsCards()}<div style="margin-top:16px">${select('workspace','Open on launch',startupOptions,startupOptions.some(([id])=>id===U.workspace)?U.workspace:'htet')}</div>`)},
  ivdone(id){IS.done[id]=ivDone(id)?-Date.now():Date.now();if(ivDone(id))ivToday();ivSave();document.querySelectorAll(`[data-act=ivdone][data-v="${id}"]`).forEach(b=>{b.setAttribute('aria-pressed',ivDone(id));b.textContent=ivDone(id)?'✓':''})},
  ivstar(k){IS.star[k]=ivStarred(k)?-Date.now():Date.now();ivSave();document.querySelectorAll(`[data-act=ivstar][data-v="${k}"]`).forEach(b=>b.setAttribute('aria-pressed',ivStarred(k)))},
  ivcont(){ivJump=IS.last.s;const id=IS.last.t;id.startsWith('proj:')?go('ivp',id.slice(5)):go('ivl',id)},

@@ -1,7 +1,7 @@
 // Cloud sync of finished mocks. One user, one shared key; one MongoDB document.
 const {createHash,timingSafeEqual}=require('crypto');
 const IV=require('../interview/merge.js'); // Interview Prep progress: document _id 'iv', body {ws:'iv',...}
-const ID='cs',MAX=5000;
+const ID='cs',IDS={hp:'hp'},MAX=5000; // HTET sends ws 'htet' (older copies none) -> 'cs'; Haryana Police -> 'hp'
 const num=Number.isFinite,hash=s=>createHash('sha256').update(String(s)).digest();
 const good=t=>!!t&&num(t.id)&&num(t.date)&&num(t.time)&&typeof t.label==='string'&&Array.isArray(t.ids)&&!!t.ans&&typeof t.ans==='object';
 // union by id; anything saved (or imported: t.at) before the latest "delete all" stays deleted
@@ -29,8 +29,8 @@ const handler=open=>async(req,res)=>{
   try{const col=await open(),old=await col.findOne({_id:'iv'}),out=IV.merge(old||{},doc);delete out._id;await col.replaceOne({_id:'iv'},out,{upsert:true});return res.status(200).json(out)}
   catch(e){console.error(e);return res.status(500).json({error:'Database error'})}}
  if(!b||!Array.isArray(b.attempts)||b.attempts.length>MAX||!b.attempts.every(good)||!num(b.cleared)||!goodDone(b.done)||!goodFc(b.fc)||!goodStar(b.star))return res.status(400).json({error:'Bad request'});
- try{const col=await open(),old=await col.findOne({_id:ID}),out=merge(old||{attempts:[]},b);
-  await col.replaceOne({_id:ID},out,{upsert:true});res.status(200).json(out)}
+ try{const _id=Object.hasOwn(IDS,b.ws)?IDS[b.ws]:ID,col=await open(),old=await col.findOne({_id}),out=merge(old||{attempts:[]},b);
+  await col.replaceOne({_id},out,{upsert:true});res.status(200).json(out)}
  // ponytail: read then write, no lock; a lost write is re-sent by that device on its next sync
  catch(e){console.error(e);res.status(500).json({error:'Database error'})}};
 module.exports=handler(mongo);

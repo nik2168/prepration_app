@@ -1,0 +1,386 @@
+<figure class="cover"><img src="revise/img/cs-sys.webp" alt="ENIAC, one of the first electronic computers, with its panels, switches and cables" loading="lazy"><figcaption>ENIAC, an early electronic computer. Its panels and cables show how the first machines were built from vacuum tubes and wiring. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AENIAC_Penn1.jpg" target="_blank" rel="noopener">The original uploader was TexasDex at English Wikipedia, CC BY-SA 3.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What the 27 papers asked:</b> computer basics is large: about 3 or 4 questions a paper. Most are <b>full forms</b> (BIOS, SCSI, SMPS, CMYK), <b>one-word devices</b> (printers, input and output, ports, buses), <b>memory types and units</b>, <b>screen terms</b> and a few <b>history names</b>.</p>
+<h2>Introduction: what a computer system is</h2>
+<div class="def"><b>Computer</b> An electronic device that can be programmed to accept data (input), process it, and give results (output).</div>
+<div class="def"><b>Computer system</b> A computer together with its additional hardware and software. It has a CPU, memory, input and output devices, and storage devices. All these parts work together as one unit to give the output.</div>
+<p>A computer system can be a high-end server, a desktop, a laptop, a tablet or a smartphone. The core idea is the same in all of them: <b>input, process, store, output</b>. The four steps are described in NIOS 330, Lesson 1 (Working of a Computer). The hardware is split into two parts: the processing hardware (the CPU) and the peripheral devices (input, output and storage).</p>
+<p class="src">Source: NCERT CS Class 11, Ch 1 (Computer System), Section 1.1, pp. 1 to 3; NIOS 330, Lesson 1, Section 1.1 and the working of a computer.</p>
+<h2>History of computing</h2>
+<p>Each step below is one thing an exam can ask. Learn the name, the inventor and the idea.</p>
+<table><tr><th>Device or idea</th><th>Who / when</th><th>What it did</th></tr>
+<tr><td>Abacus</td><td>About 3000 years ago</td><td>A mechanical aid for simple arithmetic (NCERT).</td></tr>
+<tr><td>Pascaline (Pascal calculator)</td><td>Blaise Pascal, 1642</td><td>Did addition and subtraction directly. Multiplication and division by repeated addition or subtraction (NCERT).</td></tr>
+<tr><td>Analytical Engine</td><td>Charles Babbage, 1834</td><td>A mechanical design for input, processing, storage and output. It is the basis of the modern computer (NCERT).</td></tr>
+<tr><td>Tabulating machine</td><td>Herman Hollerith, 1890</td><td>Summarised data stored on punched cards. A step towards programming (NCERT).</td></tr>
+<tr><td>Stored-program concept</td><td>John von Neumann</td><td>Data and programs are both stored in the same memory. EDVAC and ENIAC were built on this idea (NCERT).</td></tr>
+<tr><td>Transistor</td><td>Bell Labs, 1947</td><td>Replaced vacuum tubes (NCERT).</td></tr>
+<tr><td>Integrated circuit (IC)</td><td>Late 1950s</td><td>A whole electronic circuit on one small silicon chip (NCERT).</td></tr>
+<tr><td>Microprocessor</td><td>Early 1970s</td><td>The whole CPU on one chip. Intel 4004 (1971) was the first (NCERT, Table 1.2).</td></tr></table>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.2, pp. 3 to 4. The IC date is from standard history texts, not from the NCERT figure.</p>
+<h2>Generations of computers</h2>
+<p>The computer generations are set by the main electronic component of each period. Each generation is smaller, faster and cheaper than the one before. Dates are approximate: textbooks differ by a year or two at the edges. Exam keys follow the textbook scheme below.</p>
+<table><tr><th>Generation</th><th>Period</th><th>Main component</th><th>Language</th><th>Main features</th></tr>
+<tr><td>1st</td><td>1940 to 1956</td><td>Vacuum tubes</td><td>Machine language</td><td>Very large, very hot, unreliable. ENIAC is an example.</td></tr>
+<tr><td>2nd</td><td>1956 to 1964</td><td>Transistors</td><td>Assembly language</td><td>Smaller, cheaper, used less power and gave off less heat than tubes.</td></tr>
+<tr><td>3rd</td><td>1964 to 1971</td><td>Integrated circuits (IC)</td><td>High-level languages</td><td>Many transistors on one small chip. Smaller and more reliable than the 2nd generation.</td></tr>
+<tr><td>4th</td><td>1971 to present</td><td>Microprocessor (LSI, then VLSI)</td><td>High-level languages</td><td>The CPU on one chip. Personal computers and GUI-based systems came in.</td></tr>
+<tr><td>5th</td><td>Present</td><td>VLSI and beyond, multi-core processors</td><td>High-level, AI tools</td><td>Parallel processing, artificial intelligence, very fast networks and very large memory.</td></tr></table>
+<div class="trap"><b>Trap: VLSI is not the 3rd generation.</b> An option may say "third generation computers were the first to use VLSI". It is wrong. The third generation used ICs (small-scale and medium-scale). VLSI came with the 4th generation microprocessors. Also, "vacuum tubes replaced by transistors" describes the 2nd generation, not the 3rd.</div>
+<p>NCERT does not use this five-generation table. It lists <b>microprocessor</b> generations (Table 1.2): 1st (1971 to 1973, 4/8-bit, Intel 8080 as the example), 2nd (1974 to 1978, 8-bit, Motorola 6800 and Intel 8085), 3rd (1979 to 1980, 16-bit, Intel 8086), 4th (1981 to 1995, 32-bit, Intel 80386 and Motorola 68030) and 5th (1995 onwards, 64-bit, multi-core, Pentium, Celeron and Xeon). Know both schemes, because a question may use either one.</p>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.2 (timeline and Table 1.2), pp. 3 to 5 and p. 9. Generation dates and the 5th-generation AI label: standard textbook scheme; NIOS 330, Lesson 1 (Working of a Computer).</p>
+<h2>Characteristics of a computer</h2>
+<div class="cards">
+<div><h3>Speed</h3><p>It executes millions of instructions per second. Time is measured in microseconds and nanoseconds.</p></div>
+<div><h3>Accuracy</h3><p>Results are correct if the data and instructions are correct. A wrong input gives a wrong output (garbage in, garbage out).</p></div>
+<div><h3>Diligence</h3><p>It does the same task for hours or days without tiredness or loss of attention.</p></div>
+<div><h3>Versatility</h3><p>The same machine can do word processing, calculation, games and design, just by changing the program.</p></div>
+<div><h3>Storage</h3><p>It stores large amounts of data and programs, and it retrieves them quickly.</p></div>
+<div><h3>Automation</h3><p>It works without a human doing each step, once a program is loaded.</p></div>
+</div>
+<h2>Advantages and limitations</h2>
+<div class="cards">
+<div><h3>Advantages</h3><p>Fast and accurate calculation. Large storage in small space. Work is automatic and repeatable. Data can be shared and copied with no loss. Helps in research, medicine, banking, and education.</p></div>
+<div><h3>Limitations</h3><p>It has no intelligence of its own: it only follows instructions. It has no feelings or judgement. It depends on the quality of the data (garbage in, garbage out). It needs electricity and maintenance. It can be damaged by viruses, theft, heat and dust.</p></div>
+</div>
+<div class="trap"><b>Trap</b> A computer is fast and accurate but has no IQ. "Computer can think" is a false statement. It needs a program to do every step.</div>
+<h2>Types of computer systems</h2>
+<p>A computer can be classified in three ways. Each classification has its own examples.</p>
+<table><tr><th>Basis</th><th>Types</th><th>Meaning and example</th></tr>
+<tr><td>Working principle</td><td>Analog</td><td>Works on continuous quantities such as voltage or speed. Example: the speedometer of a car.</td></tr>
+<tr><td>Working principle</td><td>Digital</td><td>Works on discrete values, 0 and 1. Almost every modern computer is digital.</td></tr>
+<tr><td>Working principle</td><td>Hybrid</td><td>Uses both analog and digital parts. Example: an ICU monitor that measures analog signals and shows digital values.</td></tr>
+<tr><td>Purpose</td><td>General-purpose</td><td>Can do many kinds of work. Example: a desktop or a laptop.</td></tr>
+<tr><td>Purpose</td><td>Special-purpose</td><td>Built for one job. Example: a traffic controller or a washing-machine controller.</td></tr>
+<tr><td>Size and power</td><td>Supercomputer</td><td>Largest and fastest. Used for weather forecasting, space and nuclear research.</td></tr>
+<tr><td>Size and power</td><td>Mainframe</td><td>Very large, used by banks and large organisations for huge volumes of data.</td></tr>
+<tr><td>Size and power</td><td>Minicomputer (mid-range)</td><td>Smaller than a mainframe. Used by departments and small businesses.</td></tr>
+<tr><td>Size and power</td><td>Microcomputer (PC)</td><td>Personal computer. Includes desktop, laptop, tablet and smartphone (NCERT, Section 1.1).</td></tr>
+<tr><td>Size and power</td><td>Server</td><td>Provides services to other computers over a network. NCERT lists servers at the top of the range.</td></tr></table>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.1, p. 1 (range of computer forms); NIOS 330, Lesson 1 (classification of computers). Working-principle and purpose classes: standard textbook classification.</p>
+<h2>Applications of computer systems</h2>
+<div class="cards">
+<div><h3>Business</h3><p>Accounts, payroll, billing, stock and banking transactions.</p></div>
+<div><h3>Education and research</h3><p>Teaching software, e-learning, simulation and data analysis.</p></div>
+<div><h3>Medicine</h3><p>Scans and imaging, patient records and, in research, 3D printing of body parts (NCERT).</p></div>
+<div><h3>Science and engineering</h3><p>Design (CAD), simulations of weather, space and chemistry.</p></div>
+<div><h3>Communication</h3><p>E-mail, video calls, the World Wide Web (NCERT, Section 1.2).</p></div>
+<div><h3>Government and defence</h3><p>Census, tax records, radar and missile guidance systems.</p></div>
+</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Sections 1.1 and 1.2; NIOS 330, Lesson 1. The list of examples is standard textbook content.</p>
+<h2>CPU, ALU, CU and registers</h2>
+<div class="def"><b>CPU (Central Processing Unit)</b> The electronic circuitry that carries out the actual processing. It has three main parts: the ALU, the CU and the registers. In a microcomputer the CPU is one chip, called the microprocessor.</div>
+<div class="def"><b>ALU (Arithmetic Logic Unit)</b> Performs arithmetic operations (addition, subtraction, multiplication, division, shifting) and logical operations (AND, OR, NOT, comparison). Decision making is done here.</div>
+<div class="def"><b>CU (Control Unit)</b> Manages the instructions. It fetches instructions from memory, decodes them, and sends control signals that run the other parts. It controls the flow of data between memory, the ALU and input and output devices.</div>
+<div class="def"><b>Registers</b> Very small, very fast storage inside the CPU. They hold data, instructions and intermediate results during processing. They hold data for less than a millisecond (NIOS 330, Lesson 1).</div>
+<p>The CU sends instructions. The ALU does the work. The registers hold the values in use. A typical cycle is <b>fetch, decode, execute, store</b> (see the Diagrams section).</p>
+<div class="ex"><b>Who does what?</b> A student asks "Add 5 and 7 and store the answer." The CU fetches this instruction from memory and decodes it. The ALU adds 5 and 7. The result is kept in a register, and the CU moves it to memory.</div>
+<div class="trap"><b>Trap</b> The CU does not do arithmetic, and the ALU does not decide the order of instructions. A question may ask which part does addition, subtraction, multiplication, division and comparison: that is the ALU, not the memory or the CPU as a whole.</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.1.1 (CPU, p. 1 to 2); NIOS 330, Lesson 1, Sections 1.4.1 to 1.4.3 (Control Unit, ALU, Memory Registers).</p>
+<h2>Input and output devices</h2>
+<p>An input device gives data and control signals to the computer and converts them into a form the computer can use. An output device gives results to the user in a form the user can read or use.</p>
+<div class="cards">
+<div><h3>Input devices</h3><p>Keyboard (text and numbers). Mouse (pointing). Scanner (text and pictures from paper). Touch screen. Light pen (sketching on screen). Joystick. Microphone and speech input. Barcode reader (BCR, supermarkets). OCR (Optical Character Recognition): reads printed or typed text. OMR (Optical Mark Recognition): reads marks on answer sheets. MICR (Magnetic Ink Character Recognition): reads the magnetic ink on cheques, used by banks.</p></div>
+<div><h3>Output devices</h3><p>Monitor or VDU (Visual Display Unit): shows soft copy. Printer: hard copy (inkjet, laser, dot matrix). Plotter: large drawings and designs. Speaker and headphone: sound. Projector. 3D printer: a physical copy of a 3D design (NCERT). Braille display for visually challenged users.</p></div>
+</div>
+<div class="def"><b>VGA</b> Video Graphics Array. It is a display standard and adapter for the monitor, not an output device by itself.</div>
+<div class="trap"><b>Trap: a device is input or output, not both.</b> MICR, OCR, OMR and the barcode reader are input devices. Printer, plotter, VDU, speaker and headphone are output devices. So in a question asking for an all-output set, "Plotter, VDU, Headphone" is one. Option A (MICR, Barcode Reader) and option B (OMR) contain input devices.</div>
+<div class="def"><b>Output interface</b> A part that converts the binary data of the computer into a form that people can read (for example, the screen driver and the printer port).</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.1.2 and 1.1.3 (Figures 1.2 and 1.3), pp. 2 to 3; NIOS 330, Lesson 1, Section 1.3 (input devices) and Section 1.5 (output devices, monitor and printer).</p>
+<h2>Introduction: what memory is</h2>
+<div class="def"><b>Memory</b> The part of a computer that stores the data and the instructions it needs for processing. Without memory, the CPU cannot hold a program or the values it works on.</div>
+<div class="def"><b>Bit</b> A binary digit, 0 or 1. It is the basic unit of memory. Data is stored and processed as bits (NCERT CS Class 11, Ch 1).</div>
+<p>Memory is split into two main groups. <b>Primary memory</b> (main memory) is directly accessed by the CPU. <b>Secondary memory</b> (storage) keeps data for a long time, even with the power off. The rest of this page follows that split, then the units and the operating-system side.</p>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.3 (Computer Memory), p. 5; NIOS 330, Lesson 1, Section 1.6 (Memory).</p>
+<h2>Units of memory</h2>
+<p>Data is grouped into bigger and bigger units. The binary base means each step is <b>2<sup>10</sup> = 1024</b>, not 1000. This is the rule that decides most unit questions.</p>
+<table><tr><th>Unit</th><th>Size</th><th>In bits</th><th>In bytes (exact)</th><th>Note</th></tr>
+<tr><td>Bit</td><td>1 binary digit</td><td>1</td><td>1/8</td><td>0 or 1</td></tr>
+<tr><td>Nibble</td><td>4 bits</td><td>4</td><td>1/2</td><td>Half a byte, one hex digit</td></tr>
+<tr><td>Byte</td><td>8 bits</td><td>8</td><td>1</td><td>One character in ASCII</td></tr>
+<tr><td>Word</td><td>Depends on the CPU (for example 16 bits)</td><td>16 for a 16-bit word</td><td>2 for a 16-bit word</td><td>The unit the CPU handles in one go</td></tr>
+<tr><td>KB (kilobyte)</td><td>2<sup>10</sup> bytes</td><td>8,192</td><td>1,024</td><td>NCERT Table 1.1</td></tr>
+<tr><td>MB (megabyte)</td><td>2<sup>20</sup> bytes</td><td></td><td>1,048,576</td><td>1 MB = 1024 KB</td></tr>
+<tr><td>GB (gigabyte)</td><td>2<sup>30</sup> bytes</td><td></td><td>1,073,741,824</td><td>1 GB = 1024 MB</td></tr>
+<tr><td>TB (terabyte)</td><td>2<sup>40</sup> bytes</td><td></td><td>1,099,511,627,776</td><td>1 TB = 1024 GB</td></tr>
+<tr><td>PB (petabyte)</td><td>2<sup>50</sup> bytes</td><td></td><td>1,125,899,906,842,624</td><td>1 PB = 1024 TB</td></tr>
+<tr><td>EB (exabyte)</td><td>2<sup>60</sup> bytes</td><td></td><td></td><td>1 EB = 1024 PB</td></tr>
+<tr><td>ZB (zettabyte)</td><td>2<sup>70</sup> bytes</td><td></td><td></td><td>1 ZB = 1024 EB</td></tr>
+<tr><td>YB (yottabyte)</td><td>2<sup>80</sup> bytes</td><td></td><td></td><td>1 YB = 1024 ZB</td></tr></table>
+<p class="eq"><span>1 nibble</span> = <b>4 bits</b>, <span>1 byte</span> = <b>2 nibbles = 8 bits</b>, <span>1 KB</span> = <b>2<sup>10</sup> bytes</b>, <span>1 GB</span> = <b>2<sup>30</sup> bytes</b>, <span>1 PB</span> = <b>2<sup>50</sup> bytes</b></p>
+<p>The power of 2 for each unit is the number to learn: bytes 2<sup>0</sup>, KB 2<sup>10</sup>, MB 2<sup>20</sup>, GB 2<sup>30</sup>, TB 2<sup>40</sup>, PB 2<sup>50</sup>, EB 2<sup>60</sup>, ZB 2<sup>70</sup>, YB 2<sup>80</sup>. To convert a unit to a smaller one, multiply by 1024 for each step. To convert to a bigger one, divide.</p>
+<div class="trap"><b>Trap: NIOS 330 has an arithmetic error.</b> NIOS 330, Lesson 1, Section 1.6 says "64 Kilobyte (KB) memory is capable of storing 64 × 1024 = 32,768 bytes." The product is wrong. 64 × 1024 = <b>65,536 bytes</b>. Use 65,536 in the exam. The figure 32,768 is 32 KB.</div>
+<div class="trap"><b>Trap: decimal and binary prefixes.</b> Storage makers often use 1 GB = 10<sup>9</sup> bytes. Exam unit questions use the binary 2<sup>10</sup> steps (1 GB = 2<sup>30</sup> bytes). Use the binary value unless the question says "decimal" or "10 raised to".</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.3.1 and Table 1.1 (p. 5 to 6), where 1 KB = 1024 bytes and 1 PB = 1024 TB; NIOS 330, Lesson 1, Section 1.6 (the 2<sup>10</sup> table; the 64 KB example is corrected above).</p>
+<h2>Types of memory</h2>
+<p>Memory is classified by where it sits (primary or secondary), whether it keeps data without power (volatile or non-volatile), and what it is used for (main memory, cache, storage, swap).</p>
+<h3>Primary memory</h3>
+<div class="cards">
+<div><h3>RAM (Random Access Memory)</h3><p>Read and write memory. Any location can be used directly. It is <b>volatile</b>: data is lost when the power goes off. It holds the programs and data in use. Two kinds: <b>SRAM</b> (static, faster, costlier, used for cache) and <b>DRAM</b> (dynamic, needs refreshing, cheaper, used as main memory). DRAM = Dynamic Random Access Memory.</p></div>
+<div><h3>ROM (Read Only Memory)</h3><p>Data is read, not normally changed. It is <b>non-volatile</b>: data stays with the power off. It holds the start-up program (boot loader and BIOS) (NCERT p. 6; NIOS 330, Lesson 1).</p></div>
+<div><h3>PROM</h3><p>Programmable ROM. It can be written once by the user. The program then cannot be changed.</p></div>
+<div><h3>EPROM</h3><p>Erasable Programmable ROM. It can be erased with ultraviolet light and reprogrammed. Only reading is done while it is in use.</p></div>
+<div><h3>EEPROM</h3><p>Electrically Erasable Programmable ROM. Electrical signals erase it, and only part of it needs to be changed.</p></div>
+</div>
+<h3>Cache memory</h3>
+<div class="def"><b>Cache memory</b> A small, very fast memory between the CPU and main memory. It holds the data and instructions the CPU uses most often. Its access time is close to the CPU's speed. It is very costly per bit, so it is kept small (NIOS 330, Lesson 1, Section 1.6.2; NCERT p. 7).</div>
+<p>The cache is either inside the CPU chip (L1, L2) or on the motherboard (L3). When the CPU needs data, it looks in the cache first. If the data is there (a <b>hit</b>), it saves a trip to RAM. If not (a <b>miss</b>), it goes to RAM.</p>
+<h3>Secondary memory (storage)</h3>
+<p>Used to keep data and programs for a long time. It is slower than RAM and cheaper per bit. Examples: hard disk (HDD), solid-state drive (SSD), CD and DVD, pen drive, magnetic tape (used with mainframes) and floppy disk (old). Data is copied from secondary memory to RAM before the CPU can use it (NCERT p. 6).</p>
+<h3>Virtual memory and swap space</h3>
+<div class="def"><b>Swap space</b> An area on the hard disk that the operating system uses to hold inactive programs or pages of memory when RAM is full. It sits in secondary memory, so it is slower than RAM. "Swapping" moves a whole program between RAM and the disk.</div>
+<p class="src">Source: NCERT CS Class 11, Ch 1, Section 1.3.2 (Types of Memory), pp. 6 to 7; NIOS 330, Lesson 1, Section 1.6.1 to 1.6.3 (Primary memory, RAM and ROM, Cache and Secondary memory); NIOS 330, Lesson 1, Section 1.6.1 (PROM, EPROM and EEPROM).</p>
+<h2>Memory hierarchy</h2>
+<p>Memory is arranged in levels. The levels nearest the CPU are the fastest and the smallest. Moving down, the memory is bigger and slower.</p>
+<div class="cards">
+<div><h3>Upper levels</h3><p>Registers and cache. Fastest, smallest, costliest per bit. Volatile.</p></div>
+<div><h3>Middle level</h3><p>Main memory (RAM). Medium speed and size. Volatile.</p></div>
+<div><h3>Lower levels</h3><p>Hard disk, SSD, optical disc and tape. Slowest, largest, cheapest per bit. Non-volatile.</p></div>
+</div>
+<p>A level "optimised for holding intermediate ALU results" means the registers.</p>
+<p class="src">Source: NIOS 330, Lesson 1, Sections 1.6.2 and 1.6.3 (cache is faster than RAM; secondary storage is cheaper per bit and slower); NCERT CS Class 11, Ch 1, Section 1.3.2.</p>
+<h2>Operating-system memory functions</h2>
+<h3>FAT, NTFS and formatting</h3>
+<div class="def"><b>FAT</b> File Allocation Table. A table kept on the disk that records which clusters belong to which file. FAT32 is a 32-bit version. <b>NTFS</b> (New Technology File System) is the file system used by modern Windows.</div>
+<div class="def"><b>Formatting</b> Preparing a disk or drive with a file system (such as FAT32 or NTFS) so that files can be stored on it. A format writes the table that the file system uses.</div>
+<div class="trap"><b>Trap</b> Defragmentation rearranges the clusters of files for speed. It does not create a file system. Scanning and antivirus check for faults and viruses. Booting starts the operating system.</div>
+<h3>Swapping and paging</h3>
+<p>When RAM is full, the operating system moves inactive pages or programs to the swap space on disk. This is <b>swapping</b>. A <b>page</b> is a fixed-size block of memory. When a program asks for a page that is not in RAM, a <b>page fault</b> happens. The operating system then brings the page in and may replace another page. A <b>page hit</b> is when the page is already in RAM.</p>
+<p class="src">Source: standard operating-system textbook content for FAT, NTFS and swapping.</p>
+<h2>Motherboard, buses, ports and expansion cards</h2>
+<p>The <b>motherboard</b> (system board) is the large printed circuit board that holds the CPU, memory and slots. Its <b>form factor</b> is its shape, size, layout and power needs (AT, Baby AT, ATX, micro-ATX).</p>
+<div class="trap"><b>Baby AT</b> A police question asked for a "Baby AT motherboard example" and took <b>Pentium III</b>. In real history Baby AT boards were mostly used with Pentium and Pentium MMX machines; Pentium III usually used ATX.</div>
+<table>
+<tr><th>Bus</th><th>Carries</th></tr>
+<tr><td><mark class="hi">Data bus</mark></td><td>Data between CPU and memory (the data lines together)</td></tr>
+<tr><td>Address bus</td><td>The address to read or write</td></tr>
+<tr><td>Control bus</td><td>Timing and command signals</td></tr>
+<tr><td><mark class="hi">System bus</mark></td><td>Connects all three parts: CPU, memory and I/O devices (the three above together)</td></tr>
+<tr><td>External (expansion) bus</td><td>Connects peripherals, expansion slots, ports and drives to the rest</td></tr>
+</table>
+<table>
+<tr><th>Port</th><th>Use</th></tr>
+<tr><td><mark class="hi">Serial port</mark></td><td>Sends one bit at a time; old mouse and modem; good for long distances, slow</td></tr>
+<tr><td><mark class="hi">Parallel port</mark></td><td>Sends many bits at once; old printers</td></tr>
+<tr><td><mark class="hi">Game port</mark></td><td>Joystick</td></tr>
+<tr><td>USB</td><td>Modern common port for almost everything</td></tr>
+<tr><td>VGA / HDMI</td><td>Monitor</td></tr>
+<tr><td>Ethernet (LAN)</td><td>Network cable</td></tr>
+<tr><td>PS/2</td><td>Old keyboard and mouse</td></tr>
+</table>
+<table>
+<tr><th>Card or slot</th><th>Meaning</th></tr>
+<tr><td>Expansion card</td><td>A board plugged into a slot: sound, graphics, network card, modem card</td></tr>
+<tr><td><mark class="hi">AGP</mark></td><td><b>Accelerated Graphics Port</b>, an old slot for the video card</td></tr>
+<tr><td>PCI / PCIe</td><td>Expansion slots; PCIe is today's</td></tr>
+<tr><td><mark class="hi">SCSI</mark></td><td><b>Small Computer System Interface</b>, for disks, scanners and other devices</td></tr>
+<tr><td><mark class="hi">PCMCIA</mark></td><td><b>Personal Computer Memory Card International Association</b> (cards for laptops)</td></tr>
+<tr><td><mark class="hi">Modem</mark></td><td>Modulator-demodulator: lets computers talk over ordinary phone lines</td></tr>
+</table>
+<p>The <b>CMOS</b> chip (Complementary Metal Oxide Semiconductor) keeps the date, time and setup settings with a small battery. It is <b>not</b> an expansion card. A question asking for its full form and giving only wrong ones expects "None of these".</p>
+<h2>BIOS, controllers and power</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td><mark class="hi">BIOS</mark></td><td><b>Basic Input Output System</b>: start-up routines stored in ROM</td></tr>
+<tr><td><mark class="hi">POST</mark></td><td>Power-On Self Test, run by the BIOS to check that hardware works</td></tr>
+<tr><td>Firmware</td><td>A program permanently kept in ROM</td></tr>
+<tr><td><mark class="hi">SMPS</mark></td><td><b>Switched Mode Power Supply</b>: turns AC from the wall into DC for the parts</td></tr>
+<tr><td>Hard disk controller</td><td>Lets the computer read and write the hard drive</td></tr>
+<tr><td><mark class="hi">DMA controller</mark></td><td>Direct Memory Access: a device moves data to memory without the CPU doing every step</td></tr>
+<tr><td>Device controller</td><td>The electronic unit between a device and the computer</td></tr>
+</table>
+<div class="ex"><b>In simple words</b> Press power. The SMPS gives electricity, the BIOS runs the POST, and then it loads the operating system from disk.</div>
+<h2>Memory chips: extra names</h2>
+<table>
+<tr><th>Name</th><th>Point</th></tr>
+<tr><td><mark class="hi">DRAM</mark></td><td>Must be <b>refreshed</b> again and again, or it loses data; used as main memory</td></tr>
+<tr><td><mark class="hi">SDRAM</mark></td><td><b>Synchronous Dynamic RAM</b>: works in step with the system clock</td></tr>
+<tr><td>SRAM</td><td>No refresh; fast; used for cache</td></tr>
+<tr><td><mark class="hi">SIMM</mark></td><td>Single In-line Memory Module; a <b>30-pin SIMM</b> carries <b>1 byte</b> (8 bits) at a time; 72-pin carries 4 bytes</td></tr>
+<tr><td>Memory bank</td><td>The group of slots in which system memory is arranged on the board</td></tr>
+<tr><td>PRAM</td><td><b>Parameter RAM</b> (stored settings in Apple computers); in the police list of RAM types it was the odd one out</td></tr>
+<tr><td>Cache levels</td><td>L1, L2, L3. There is no "<b>Level 0</b>" built-in chip in that question's list</td></tr>
+<tr><td>Registers</td><td>Fastest and smallest storage, inside the CPU</td></tr>
+<tr><td>Secondary memory</td><td>Also called <b>external</b> or auxiliary memory</td></tr>
+<tr><td>Virtual memory</td><td>Makes main memory look larger than it is</td></tr>
+</table>
+<p>A CPU works on <b>discrete</b> (digital) data: separate 0s and 1s.</p>
+<h2>Screens and display</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td><mark class="hi">Pixel</mark></td><td>Smallest dot of a picture</td></tr>
+<tr><td><mark class="hi">Resolution</mark></td><td>Number of pixels across and down, for example 1920 x 1080</td></tr>
+<tr><td><mark class="hi">DPI</mark></td><td>Dots per inch: how densely dots are packed</td></tr>
+<tr><td><mark class="hi">Dot pitch</mark></td><td>Gap between dots; <b>smaller pitch, sharper image</b></td></tr>
+<tr><td><mark class="hi">Refresh rate</mark></td><td>Times per second the screen is redrawn, in hertz</td></tr>
+<tr><td><mark class="hi">Aspect ratio</mark></td><td>Width to height, such as 16:9</td></tr>
+<tr><td><mark class="hi">Raster scan</mark></td><td>The electron beam sweeps one row at a time, top to bottom</td></tr>
+<tr><td>Random (vector) scan</td><td>The beam draws only the lines needed</td></tr>
+<tr><td><mark class="hi">Beam penetration</mark></td><td>Colour method used with random scan displays</td></tr>
+<tr><td>Shadow mask</td><td>Colour method used with raster displays</td></tr>
+<tr><td><mark class="hi">LCD</mark></td><td><b>Liquid Crystal Display</b></td></tr>
+<tr><td>Soft copy / hard copy</td><td>On screen or in memory / printed on paper</td></tr>
+<tr><td>Interactive whiteboard types</td><td>Resistive, electromagnetic, optical, ultrasonic. "Flat bed" is not one (that is a scanner type)</td></tr>
+</table>
+<h2>Printers and other output</h2>
+<table>
+<tr><th>Device</th><th>Fact</th></tr>
+<tr><td><mark class="hi">Dot matrix</mark></td><td><b>Impact</b> printer; the oldest type here; prints one character at a time; works with carbon copies</td></tr>
+<tr><td>Daisy wheel, line printer</td><td>Impact too</td></tr>
+<tr><td>Inkjet and <mark class="hi">laser</mark></td><td><b>Non-impact</b>; laser gives the best text and picture quality</td></tr>
+<tr><td>Multifunction (all-in-one)</td><td>Printer, scanner, copier and fax in one. A police question's key calls it a "Hydra printer"</td></tr>
+<tr><td><mark class="hi">Plotter</mark></td><td>Pen-based output for large line drawings (vector graphics)</td></tr>
+<tr><td><mark class="hi">COM</mark></td><td><b>Computer Output Microfilm</b>: records output straight onto tiny film</td></tr>
+<tr><td><mark class="hi">CMYK</mark></td><td><b>Cyan, Magenta, Yellow, Black</b> (K = key, black): the printing colours. Screens use RGB</td></tr>
+</table>
+<h2>Input devices and auto-identification</h2>
+<table>
+<tr><th>Device</th><th>Fact</th></tr>
+<tr><td>Keyboard</td><td>Main input device. Layouts: QWERTY, DVORAK, AZERTY. <b>QDZERT</b> is not one</td></tr>
+<tr><td><mark class="hi">Caps Lock</mark></td><td>Switch it on to type capitals</td></tr>
+<tr><td>Mouse</td><td>Pointing device; the old kind has a rubber ball underneath</td></tr>
+<tr><td><mark class="hi">Joystick</mark></td><td>Stick that moves in all directions to control the cursor or a game</td></tr>
+<tr><td>Touch screen, light pen</td><td>Point directly at the screen</td></tr>
+<tr><td>Scanner</td><td>Turns a paper document into a file</td></tr>
+<tr><td><mark class="hi">MICR</mark></td><td><b>Magnetic Ink Character Recognition</b> (reader): cheques in banks</td></tr>
+<tr><td><mark class="hi">Bar code</mark></td><td>Parallel lines of different widths read by a scanner</td></tr>
+<tr><td>QR code</td><td>Square code read by a camera</td></tr>
+<tr><td><mark class="hi">RFID</mark></td><td><b>Radio Frequency Identification</b>: a tag (chip with antenna) and a reader, no contact needed</td></tr>
+<tr><td><mark class="hi">Smart card</mark></td><td>Pocket card with a chip that stores data</td></tr>
+<tr><td><mark class="hi">POS</mark></td><td><b>Point of Sale</b> terminal used by shop workers for sales</td></tr>
+<tr><td><mark class="hi">BCI</mark></td><td><b>Brain Computer Interface</b></td></tr>
+<tr><td><mark class="hi">MIDI</mark></td><td><b>Musical Instrument Digital Interface</b></td></tr>
+</table>
+<h2>History names that are asked</h2>
+<table>
+<tr><th>Name</th><th>Why</th></tr>
+<tr><td>Charles Babbage</td><td>Father of the computer (Analytical Engine)</td></tr>
+<tr><td>Ada Lovelace</td><td>First programmer</td></tr>
+<tr><td><mark class="hi">J. Presper Eckert</mark> and John Mauchly</td><td>Built <b>ENIAC</b>, the first general electronic computer (1946)</td></tr>
+<tr><td><mark class="hi">John von Neumann</mark></td><td><b>Stored program</b> concept</td></tr>
+<tr><td>Joseph Marie Jacquard</td><td>Punched card loom</td></tr>
+<tr><td><mark class="hi">RISC</mark></td><td><b>Reduced Instruction Set Computer</b> (CISC: Complex)</td></tr>
+</table>
+<h2>Diagrams</h2>
+<p>Three pictures: the block diagram of a computer, the fetch-decode-execute cycle, and the five generations on one timeline.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 380" role="img" aria-label="Block diagram: input devices feed the CPU, which holds the ALU, CU and registers and links to primary memory, secondary storage and output devices"><rect class="bx" x="20" y="100" width="150" height="60" rx="10"/><text x="95" y="126" text-anchor="middle" font-weight="600">Input devices</text><text class="m" x="95" y="146" text-anchor="middle" font-size="12">keyboard, scanner</text><line class="al" x1="170" y1="130" x2="218" y2="130"/><polyline class="al" points="210,124 218,130 210,136"/><rect class="bx" x="220" y="20" width="280" height="240" rx="12"/><text x="360" y="46" text-anchor="middle" font-weight="600">CPU (microprocessor)</text><rect class="ab" x="245" y="60" width="230" height="50" rx="8"/><text x="360" y="82" text-anchor="middle" font-weight="600">ALU</text><text class="m" x="360" y="100" text-anchor="middle" font-size="12">arithmetic and logic</text><rect class="ab" x="245" y="125" width="230" height="50" rx="8"/><text x="360" y="147" text-anchor="middle" font-weight="600">CU</text><text class="m" x="360" y="165" text-anchor="middle" font-size="12">control and sequencing</text><rect class="bx" x="245" y="190" width="230" height="52" rx="8"/><text x="360" y="212" text-anchor="middle" font-weight="600">Registers</text><text class="m" x="360" y="230" text-anchor="middle" font-size="12">small, fast storage inside the CPU</text><line class="al" x1="500" y1="130" x2="588" y2="130"/><polyline class="al" points="580,124 588,130 580,136"/><rect class="bx" x="590" y="100" width="150" height="60" rx="10"/><text x="665" y="126" text-anchor="middle" font-weight="600">Output devices</text><text class="m" x="665" y="146" text-anchor="middle" font-size="12">monitor, printer</text><line class="al" x1="360" y1="260" x2="360" y2="300"/><text class="m" x="372" y="284" font-size="12">data and instructions</text><rect class="bx" x="220" y="300" width="280" height="50" rx="8"/><text x="360" y="330" text-anchor="middle" font-weight="600">Primary memory (RAM, ROM)</text><line class="ln" x1="170" y1="325" x2="218" y2="325"/><rect class="bx" x="20" y="300" width="150" height="50" rx="8"/><text x="95" y="322" text-anchor="middle" font-weight="600">Secondary storage</text><text class="m" x="95" y="340" text-anchor="middle" font-size="12">HDD, SSD, pen drive</text></svg><figcaption>Figure 1. Block diagram of a computer system (NCERT Figure 1.1; NIOS 330, Lesson 1, Fig. 1.1). Arrows show the direction of data flow. The CPU holds the ALU, the CU and the registers.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 200" role="img" aria-label="Fetch, decode, execute and store cycle with a loop back to fetch"><rect class="bx" x="20" y="50" width="150" height="70" rx="10"/><text x="95" y="78" text-anchor="middle" font-weight="600">1. Fetch</text><text class="m" x="95" y="98" text-anchor="middle" font-size="12">CU reads the</text><text class="m" x="95" y="112" text-anchor="middle" font-size="12">instruction</text><line class="al" x1="170" y1="85" x2="208" y2="85"/><polyline class="al" points="200,79 208,85 200,91"/><rect class="bx" x="210" y="50" width="150" height="70" rx="10"/><text x="285" y="78" text-anchor="middle" font-weight="600">2. Decode</text><text class="m" x="285" y="98" text-anchor="middle" font-size="12">CU works out</text><text class="m" x="285" y="112" text-anchor="middle" font-size="12">the meaning</text><line class="al" x1="360" y1="85" x2="398" y2="85"/><polyline class="al" points="390,79 398,85 390,91"/><rect class="ab" x="400" y="50" width="150" height="70" rx="10"/><text x="475" y="78" text-anchor="middle" font-weight="600">3. Execute</text><text class="m" x="475" y="98" text-anchor="middle" font-size="12">ALU does the</text><text class="m" x="475" y="112" text-anchor="middle" font-size="12">operation</text><line class="al" x1="550" y1="85" x2="588" y2="85"/><polyline class="al" points="580,79 588,85 580,91"/><rect class="bx" x="590" y="50" width="150" height="70" rx="10"/><text x="665" y="78" text-anchor="middle" font-weight="600">4. Store</text><text class="m" x="665" y="98" text-anchor="middle" font-size="12">result is kept in</text><text class="m" x="665" y="112" text-anchor="middle" font-size="12">register or memory</text><path class="ln" d="M665,120 V160 H95 V120"/><polyline class="al" points="89,128 95,120 101,128"/><text class="m" x="380" y="186" text-anchor="middle" font-size="12">repeat for the next instruction</text></svg><figcaption>Figure 2. The fetch, decode, execute and store cycle. The CU fetches and decodes, the ALU executes, and the result is stored before the next instruction starts.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 230" role="img" aria-label="Timeline of five computer generations: vacuum tubes, transistors, integrated circuits, microprocessors, and AI and parallel processing"><line class="ln" x1="40" y1="110" x2="720" y2="110"/><circle class="a" cx="95" cy="110" r="7"/><text x="95" y="84" text-anchor="middle" font-weight="600">1940-1956</text><text x="95" y="140" text-anchor="middle" font-weight="600">1st generation</text><text class="m" x="95" y="160" text-anchor="middle" font-size="12">Vacuum tubes</text><text class="m" x="95" y="176" text-anchor="middle" font-size="12">machine code</text><circle class="a" cx="235" cy="110" r="7"/><text x="235" y="84" text-anchor="middle" font-weight="600">1956-1964</text><text x="235" y="140" text-anchor="middle" font-weight="600">2nd generation</text><text class="m" x="235" y="160" text-anchor="middle" font-size="12">Transistors</text><text class="m" x="235" y="176" text-anchor="middle" font-size="12">assembly</text><circle class="a" cx="375" cy="110" r="7"/><text x="375" y="84" text-anchor="middle" font-weight="600">1964-1971</text><text x="375" y="140" text-anchor="middle" font-weight="600">3rd generation</text><text class="m" x="375" y="160" text-anchor="middle" font-size="12">ICs</text><text class="m" x="375" y="176" text-anchor="middle" font-size="12">high-level</text><circle class="a" cx="515" cy="110" r="7"/><text x="515" y="84" text-anchor="middle" font-weight="600">1971-present</text><text x="515" y="140" text-anchor="middle" font-weight="600">4th generation</text><text class="m" x="515" y="160" text-anchor="middle" font-size="12">Microprocessor</text><text class="m" x="515" y="176" text-anchor="middle" font-size="12">PCs, GUI</text><circle class="a" cx="655" cy="110" r="7"/><text x="655" y="84" text-anchor="middle" font-weight="600">Present</text><text x="655" y="140" text-anchor="middle" font-weight="600">5th generation</text><text class="m" x="655" y="160" text-anchor="middle" font-size="12">AI, parallel</text><text class="m" x="655" y="176" text-anchor="middle" font-size="12">multi-core</text></svg><figcaption>Figure 3. The five generations of computers, by main technology. Dates are approximate. The 4th generation includes the microprocessor, which is a CPU on one VLSI chip.</figcaption></figure>
+</div>
+<p>Two pictures: the memory hierarchy as a pyramid, and the unit ladder from bit to YB.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 350" role="img" aria-label="Memory hierarchy pyramid: registers, cache, main memory, secondary storage, and offline storage from top to bottom"><rect class="ab" x="270" y="20" width="120" height="52" rx="6"/><text x="330" y="42" text-anchor="middle" font-weight="600">Registers</text><text class="m" x="330" y="60" text-anchor="middle" font-size="12">inside the CPU</text><rect class="ab" x="220" y="80" width="220" height="52" rx="6"/><text x="330" y="102" text-anchor="middle" font-weight="600">Cache (L1, L2, L3)</text><text class="m" x="330" y="120" text-anchor="middle" font-size="12">KB to MB, near the CPU</text><rect class="bx" x="170" y="140" width="320" height="52" rx="6"/><text x="330" y="162" text-anchor="middle" font-weight="600">Main memory (RAM)</text><text class="m" x="330" y="180" text-anchor="middle" font-size="12">GB, volatile</text><rect class="bx" x="120" y="200" width="420" height="52" rx="6"/><text x="330" y="222" text-anchor="middle" font-weight="600">Secondary storage</text><text class="m" x="330" y="240" text-anchor="middle" font-size="12">HDD, SSD, pen drive, TB, non-volatile</text><rect class="bx" x="70" y="260" width="520" height="52" rx="6"/><text x="330" y="282" text-anchor="middle" font-weight="600">Offline and archive storage</text><text class="m" x="330" y="300" text-anchor="middle" font-size="12">magnetic tape, optical disc</text><line class="al" x1="640" y1="290" x2="640" y2="46"/><polyline class="al" points="634,54 640,46 646,54"/><text class="a" x="654" y="170" font-size="13">Up: faster,</text><text class="a" x="654" y="186" font-size="13">smaller, costlier</text><text class="a" x="654" y="202" font-size="13">per bit</text><text class="m" x="330" y="338" text-anchor="middle" font-size="12">Going down: slower, larger, cheaper per bit</text></svg><figcaption>Figure 1. The memory hierarchy (NIOS 330, Lesson 1, Sections 1.6.2 and 1.6.3; NCERT CS Class 11, Ch 1, Section 1.3.2). Speed and cost per bit fall, and capacity rises, as you go down.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 150" role="img" aria-label="Unit ladder from bit to YB, each step multiplied by 1024"><rect class="bx" x="4" y="30" width="62" height="54" rx="6"/><text x="35" y="54" text-anchor="middle" font-weight="600">bit</text><text class="m" x="35" y="72" text-anchor="middle" font-size="11">1 bit</text><rect class="bx" x="72" y="30" width="62" height="54" rx="6"/><text x="103" y="54" text-anchor="middle" font-weight="600">nibble</text><text class="m" x="103" y="72" text-anchor="middle" font-size="11">4 bits</text><rect class="bx" x="140" y="30" width="62" height="54" rx="6"/><text x="171" y="54" text-anchor="middle" font-weight="600">byte</text><text class="m" x="171" y="72" text-anchor="middle" font-size="11">8 bits</text><rect class="ab" x="208" y="30" width="62" height="54" rx="6"/><text x="239" y="54" text-anchor="middle" font-weight="600">KB</text><text class="m" x="239" y="72" text-anchor="middle" font-size="11">2^10</text><rect class="ab" x="276" y="30" width="62" height="54" rx="6"/><text x="307" y="54" text-anchor="middle" font-weight="600">MB</text><text class="m" x="307" y="72" text-anchor="middle" font-size="11">2^20</text><rect class="ab" x="344" y="30" width="62" height="54" rx="6"/><text x="375" y="54" text-anchor="middle" font-weight="600">GB</text><text class="m" x="375" y="72" text-anchor="middle" font-size="11">2^30</text><rect class="ab" x="412" y="30" width="62" height="54" rx="6"/><text x="443" y="54" text-anchor="middle" font-weight="600">TB</text><text class="m" x="443" y="72" text-anchor="middle" font-size="11">2^40</text><rect class="ab" x="480" y="30" width="62" height="54" rx="6"/><text x="511" y="54" text-anchor="middle" font-weight="600">PB</text><text class="m" x="511" y="72" text-anchor="middle" font-size="11">2^50</text><rect class="ab" x="548" y="30" width="62" height="54" rx="6"/><text x="579" y="54" text-anchor="middle" font-weight="600">EB</text><text class="m" x="579" y="72" text-anchor="middle" font-size="11">2^60</text><rect class="ab" x="616" y="30" width="62" height="54" rx="6"/><text x="647" y="54" text-anchor="middle" font-weight="600">ZB</text><text class="m" x="647" y="72" text-anchor="middle" font-size="11">2^70</text><rect class="ab" x="684" y="30" width="62" height="54" rx="6"/><text x="715" y="54" text-anchor="middle" font-weight="600">YB</text><text class="m" x="715" y="72" text-anchor="middle" font-size="11">2^80</text><line class="al" x1="208" y1="110" x2="746" y2="110"/><polyline class="al" points="740,104 746,110 740,116"/><text x="477" y="132" text-anchor="middle" font-size="12">each step up is × 1024 (2^10 times)</text></svg><figcaption>Figure 2. The memory unit ladder. Each step multiplies by 1024. The shaded units (KB to YB) are the 2<sup>10</sup> steps. Bit, nibble and byte are the small units before them.</figcaption></figure>
+</div>
+<h2>Numericals</h2>
+<p>Every numerical below was checked by a computer program. Work from the easy ones upward.</p>
+<div class="nqs">
+<div class="nq"><p class="q">How many bits are in 1 byte, and how many nibbles are in 1 byte?</p>
+<dl><dt>Given</dt><dd>1 nibble = 4 bits</dd><dt>Find</dt><dd>bits in a byte, nibbles in a byte</dd></dl>
+<ol class="steps"><li>A byte is two nibbles, so 2 × 4 = 8 bits.</li><li>Nibbles in a byte = 8 ÷ 4 = 2.</li></ol>
+<p class="ans">Answer: 8 bits; 2 nibbles.</p></div>
+<div class="nq"><p class="q">Convert 2 KB to bytes and to bits.</p>
+<dl><dt>Given</dt><dd>1 KB = 1024 bytes</dd><dt>Find</dt><dd>bytes, bits</dd></dl>
+<ol class="steps"><li>2 × 1024 = 2048 bytes.</li><li>2048 × 8 = 16,384 bits.</li></ol>
+<p class="ans">Answer: 2048 bytes; 16,384 bits.</p></div>
+<div class="nq"><p class="q">How many bytes can 64 KB store?</p>
+<dl><dt>Given</dt><dd>64 KB, 1 KB = 1024 bytes</dd><dt>Find</dt><dd>bytes</dd></dl>
+<ol class="steps"><li>64 × 1024 = 65,536 bytes.</li><li>The NIOS 330 text states 32,768; that is wrong (see the trap above).</li></ol>
+<p class="ans">Answer: 65,536 bytes.</p></div>
+<div class="nq"><p class="q">How many MB are in 1 TB?</p>
+<dl><dt>Given</dt><dd>1 TB = 2<sup>40</sup> bytes, 1 MB = 2<sup>20</sup> bytes</dd><dt>Find</dt><dd>MB</dd></dl>
+<ol class="steps"><li>2<sup>40</sup> ÷ 2<sup>20</sup> = 2<sup>20</sup> = 1,048,576 MB.</li><li>Check: 1 TB = 1024 GB, and 1 GB = 1024 MB, so 1024 × 1024 = 1,048,576 MB.</li></ol>
+<p class="ans">Answer: 1,048,576 MB.</p></div>
+<div class="nq"><p class="q">2<sup>30</sup> bytes and 2<sup>50</sup> bytes are respectively equal to how many units?</p>
+<dl><dt>Given</dt><dd>2<sup>30</sup> bytes and 2<sup>50</sup> bytes</dd><dt>Find</dt><dd>the unit for each</dd></dl>
+<ol class="steps"><li>2<sup>30</sup> bytes = 1 GB (gigabyte).</li><li>2<sup>50</sup> bytes = 1 PB (petabyte).</li></ol>
+<p class="ans">Answer: 1 Gigabyte and 1 Petabyte.</p></div>
+<div class="nq"><p class="q">A disk is sold as 500 GB, where 1 GB = 10<sup>9</sup> bytes. How many binary GB does the operating system show?</p>
+<dl><dt>Given</dt><dd>500 × 10<sup>9</sup> bytes; 1 binary GB = 2<sup>30</sup> bytes</dd><dt>Find</dt><dd>binary GB</dd></dl>
+<ol class="steps"><li>500 × 10<sup>9</sup> ÷ 2<sup>30</sup> = 500,000,000,000 ÷ 1,073,741,824.</li><li>The result is about 465.66.</li></ol>
+<p class="ans">Answer: about 465.7 GB (binary).</p></div>
+<div class="nq"><p class="q">How many address lines does a CPU need to address 4 GB of memory, one byte per address?</p>
+<dl><dt>Given</dt><dd>4 GB = 4 × 2<sup>30</sup> = 2<sup>32</sup> bytes</dd><dt>Find</dt><dd>number of address lines n with 2<sup>n</sup> = 2<sup>32</sup></dd></dl>
+<ol class="steps"><li>4 GB = 2<sup>2</sup> × 2<sup>30</sup> = 2<sup>32</sup> bytes.</li><li>n = 32 address lines.</li></ol>
+<p class="ans">Answer: 32 address lines.</p></div>
+</div>
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Look for the key word first.</b> "Calculations and decisions" means ALU. "Coordinates all the units" means CU. "Holds data during processing" means registers.</li>
+<li><b>Check the full form.</b> Many questions test OCR, OMR, MICR, VGA, VDU, DRAM and EPROM. Learn one clear expansion per term.</li>
+<li><b>Eliminate the wrong class.</b> In an input or output set, one wrong device rules out the option.</li>
+<li><b>Match generation to technology.</b> Tubes first, then transistors, then IC, then VLSI microprocessor.</li>
+<li><b>Numbers:</b> each memory unit is 1024 of the one before.</li>
+</ol>
+<ol class="steps">
+<li><b>Units first.</b> Write the power of 2 for each unit (KB 10, MB 20, GB 30, TB 40, PB 50). Then compare exponents. 230 bytes is 2<sup>30</sup>, so it is 1 GB.</li>
+<li><b>Full forms.</b> DRAM (Dynamic RAM), EPROM (Erasable Programmable ROM), FAT (File Allocation Table), NTFS (New Technology File System).</li>
+<li><b>Type of memory.</b> "Holds the boot program" is ROM. "Temporarily removes inactive programs" is swapping. "Fast, small, between CPU and main memory" is cache.</li>
+</ol>
+<h2>Look-alike pairs</h2>
+<table><tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>CU vs ALU</td><td>CU controls and sends signals. ALU does the arithmetic and logic. Decisions come from the ALU's comparison results, but the CU directs the next step.</td></tr>
+<tr><td>Input vs output</td><td>Input gives data to the computer (keyboard, scanner, MICR). Output gives results to the user (printer, monitor, plotter).</td></tr>
+<tr><td>OCR vs OMR vs MICR</td><td>OCR reads printed or typed characters. OMR reads marks (tick and pencil marks on sheets). MICR reads magnetic ink characters on cheques (banks).</td></tr>
+<tr><td>VDU vs VGA</td><td>VDU (Visual Display Unit) is the monitor, an output device. VGA (Video Graphics Array) is a display standard and adapter.</td></tr>
+<tr><td>Vacuum tube vs transistor vs IC</td><td>Tube (1st gen), transistor (2nd gen), IC (3rd gen, many transistors on one chip), VLSI microprocessor (4th gen).</td></tr>
+<tr><td>Analog vs digital</td><td>Analog works on continuous values. Digital works on 0 and 1.</td></tr>
+<tr><td>Mainframe vs supercomputer</td><td>Mainframe: large data processing for organisations. Supercomputer: the fastest machines for scientific calculation.</td></tr>
+<tr><td>Microprocessor vs CPU</td><td>The CPU is the processing part. The microprocessor is the CPU built on one chip (NCERT).</td></tr>
+</table>
+<table><tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>RAM vs ROM</td><td>RAM: read and write, volatile. ROM: read only (normally), non-volatile, holds the boot program.</td></tr>
+<tr><td>SRAM vs DRAM</td><td>SRAM: faster, no refresh, costlier, used for cache. DRAM: needs refresh, cheaper, main memory.</td></tr>
+<tr><td>PROM vs EPROM vs EEPROM</td><td>PROM: written once. EPROM: erased by ultraviolet light. EEPROM: erased electrically, part of it can change.</td></tr>
+<tr><td>Cache vs RAM</td><td>Cache is smaller, much faster and costlier per bit. RAM is the main memory the CPU uses for programs.</td></tr>
+<tr><td>Primary vs secondary</td><td>Primary: directly used by the CPU, faster, costlier. Secondary: storage, slower, cheaper, non-volatile.</td></tr>
+<tr><td>Byte vs bit vs nibble</td><td>Bit = 1. Nibble = 4 bits. Byte = 8 bits.</td></tr>
+<tr><td>FAT vs NTFS</td><td>FAT is the older table-based file system (FAT32 is a 32-bit version). NTFS is the modern Windows file system.</td></tr>
+</table>
+<h2>Haryana Police past questions</h2>
+<p>Every question asked on this topic in the 2021 and 2024 papers. Tap an option to answer; the solution opens.</p>
+<h2>Recap</h2>
+<div class="recap"><ul>
+<li>A computer accepts input, processes it, stores data, and gives output. Its parts: input, CPU (ALU, CU, registers), primary memory, secondary storage, output.</li>
+<li>CU controls and fetches and decodes instructions. ALU calculates and compares. Registers hold values during processing.</li>
+<li>Generations: 1st vacuum tubes (machine language), 2nd transistors (assembly), 3rd integrated circuits (high-level languages), 4th microprocessor (VLSI), 5th AI and parallel or multi-core processing.</li>
+<li>Characteristics: speed, accuracy, diligence, versatility, storage, automation. Limitations: no intelligence, depends on the data and instructions, no feelings.</li>
+<li>Types by principle: analog, digital, hybrid. By purpose: general, special. By size: supercomputer, mainframe, minicomputer, microcomputer, workstation, server.</li>
+<li>Input: keyboard, scanner, OCR, OMR, MICR, BCR. Output: monitor (VDU), printer, plotter, speaker, headphone.</li>
+<li>8086: 20-bit address bus, 2<sup>20</sup> = 1 MB; physical address = segment × 16 + offset.</li>
+</ul></div>
+<div class="recap"><ul>
+<li>1 nibble = 4 bits; 1 byte = 8 bits = 2 nibbles.</li>
+<li>KB = 2<sup>10</sup>, MB = 2<sup>20</sup>, GB = 2<sup>30</sup>, TB = 2<sup>40</sup>, PB = 2<sup>50</sup>, EB = 2<sup>60</sup>, ZB = 2<sup>70</sup>, YB = 2<sup>80</sup> bytes. Each step is × 1024.</li>
+<li>RAM: volatile, read and write; DRAM = Dynamic RAM, SRAM = static RAM.</li>
+<li>ROM: non-volatile, holds boot code. PROM (written once), EPROM (erased by UV light), EEPROM (electrically erased).</li>
+<li>Cache: small, very fast, between CPU and RAM; hit or miss.</li>
+<li>Secondary storage: HDD, SSD, pen drive, tape, optical. Slower, cheaper per bit.</li>
+<li>Pyramid: registers, cache, RAM, secondary, offline. Going down: slower, larger, cheaper per bit.</li>
+<li>Swap space is on disk. Swapping moves inactive programs out of RAM.</li>
+<li>FAT = File Allocation Table; NTFS = Windows file system; formatting sets up a file system.</li>
+<li>Page: fixed-size block of memory; a page fault means the page is not yet in RAM. BIOS and POST at start; SMPS gives DC power.</li>
+</ul></div>
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. Which part of the CPU decides the order in which instructions are carried out and sends control signals?</summary><p>Answer: Control Unit (CU). The ALU does arithmetic and logic.</p></details>
+<details class="quiz"><summary>2. Which of these is an input device?</summary><p>Answer: MICR (or OCR, OMR, BCR). Printer, plotter and VDU are output devices.</p></details>
+<details class="quiz"><summary>3. VDU stands for:</summary><p>Answer: Visual Display Unit (the monitor).</p></details>
+<details class="quiz"><summary>4. The 1st generation of computers used:</summary><p>Answer: Vacuum tubes and machine language.</p></details>
+<details class="quiz"><summary>5. The 3rd generation of computers was the first to use:</summary><p>Answer: Integrated circuits (ICs).</p></details>
+<details class="quiz"><summary>6. The 4th generation is based on:</summary><p>Answer: The microprocessor (VLSI chips).</p></details>
+<details class="quiz"><summary>8. A computer can think on its own, without a program. True or false?</summary><p>Answer: False. A computer has no intelligence of its own. It only follows the instructions of a program.</p></details>
+<details class="quiz"><summary>9. Which component holds data temporarily inside the CPU during processing?</summary><p>Answer: Registers.</p></details>
+<details class="quiz"><summary>10. MICR is used in:</summary><p>Answer: Banks, to read magnetic-ink characters on cheques.</p></details>
+
+<p class="src">Sources, in full: NCERT Computer Science Class 11, Chapter 1 (Computer System), Sections 1.1, 1.2 and 1.3 (pp. 1 to 9, including Table 1.2); NIOS 330 (Computer Science), Lesson 1 (Working of a Computer), Sections 1.1 to 1.6.</p>
+<details class="quiz"><summary>1. How many bytes are in 1 MB?</summary><p>Answer: 2<sup>20</sup> = 1,048,576 bytes.</p></details>
+<details class="quiz"><summary>2. How many bits are in one nibble?</summary><p>Answer: 4 bits.</p></details>
+<details class="quiz"><summary>3. 2<sup>50</sup> bytes is equal to:</summary><p>Answer: 1 PB (petabyte).</p></details>
+<details class="quiz"><summary>4. The memory that is volatile and used as main memory is:</summary><p>Answer: RAM (DRAM as the usual type).</p></details>
+<details class="quiz"><summary>5. The ROM that can be erased with ultraviolet light is:</summary><p>Answer: EPROM.</p></details>
+<details class="quiz"><summary>6. The memory between the CPU and RAM that holds frequently used data is:</summary><p>Answer: Cache memory.</p></details>
+<details class="quiz"><summary>8. Which of these is the best description of FAT?</summary><p>Answer: File Allocation Table, a table of clusters on disk.</p></details>
+<details class="quiz"><summary>9. The operating system moves inactive programs out of RAM to the disk. This is called:</summary><p>Answer: Swapping.</p></details>
+<details class="quiz"><summary>10. How many address lines are needed to address 4 GB with one byte per address?</summary><p>Answer: 32 (2<sup>32</sup> = 4 GB).</p></details>
+
+<p class="src">Sources, in full: NCERT Computer Science Class 11, Chapter 1 (Computer System), Section 1.3 and Table 1.1 (pp. 5 to 7); NIOS 330 (Computer Science), Lesson 1 (Working of a Computer), Section 1.6 (Memory). Operating-system topics (FAT, NTFS, swapping): standard textbook content, not in the local copies.</p>

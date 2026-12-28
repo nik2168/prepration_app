@@ -1,0 +1,491 @@
+<figure class="cover"><img src="revise/img/cs-inet.webp" alt="A computer with a red handwritten notice on its glass door saying do not power down" loading="lazy"><figcaption>A machine with a handwritten "do not power down" notice on its glass door. Photo: <a href="https://commons.wikimedia.org/wiki/File%3AFirst-server-cern-computer-center.jpg" target="_blank" rel="noopener">Zuzanna K. Filutowska, CC BY-SA 3.0, Wikimedia Commons</a></figcaption></figure>
+<p class="key"><b>What the 27 papers asked:</b> a big topic, about 3 or 4 questions a paper. They test <b>full forms and protocols</b>, <b>e-mail words</b>, <b>web and browser words</b>, <b>malware and cyber crime</b>, and <b>security ideas</b> such as digital signature and the IT Act.</p>
+<h2>Introduction: what is the Internet?</h2>
+<div class="def"><b>Definition</b> The <b>Internet</b> is a global network of networks. Computers, networks and servers around the world are joined using a common set of rules, the <b>TCP/IP protocols</b>. No single organisation runs it. In the NIOS words: "No one but still everyone runs the Internet" (NIOS 330, Lesson 6, section 6.1).</div>
+<p>The Internet is the network. The <b>World Wide Web (WWW)</b> is one service that runs on it: a set of web pages linked by hyperlinks. Email, chat, video calls and file transfer are other services on the same network. A common mistake is to use "Internet" and "web" as the same word. They are not the same.</p>
+<p>To connect a personal computer to the Internet, NIOS lists four things: (i) a <b>web browser</b> on the computer, (ii) a <b>modem</b>, (iii) a <b>telephone connection</b> (or another line), and (iv) a connection from an <b>Internet Service Provider (ISP)</b>, such as the ISPs named in the NIOS text (NIOS 330, Lesson 6, section 6.1). Today, broadband and Wi-Fi often replace the dial-up modem, but the idea is the same: a line to an ISP.</p>
+<p class="src">Source: NIOS 330, Lesson 6 (Internet), sections 6.1 and 6.2; NCERT CS Class 12, Ch 10 (Computer Networks), section 10.7.</p>
+<h2>Core idea: history of the Internet</h2>
+<div class="cards">
+<div><h3>ARPANET (first network)</h3><p>The US Department of Defence created ARPANET (Advanced Research Projects Agency Network) to keep government communication working even after a military strike. At first it linked only contractors, military staff and university researchers. ARPANET is treated as the first network that started the Internet (NIOS 330, Lesson 6, section 6.1.1).</p></div>
+<div><h3>NSFNet</h3><p>The National Science Foundation (USA) launched NSFNet, which linked several high-speed computers. Thousands of networks had joined the Internet by the late 1980s, and it grew into the public Internet (NIOS 330, Lesson 6, section 6.1.1).</p></div>
+<div><h3>World Wide Web</h3><p>Tim Berners-Lee led the development of HTTP at CERN in 1989 with the IETF and the W3C (NCERT CS Class 12, Ch 11, section 11.8.2). The Web is a system on the Internet that serves HTML documents linked by hyperlinks (NIOS 330, Lesson 6, section 6.2).</p></div>
+</div>
+<div class="ex"><b>Worked example.</b> "Which network is considered the first that started the Internet?" Steps: (1) The first network was built for defence and research, not for the public. (2) The name of that network is ARPANET. Answer: ARPANET.</div>
+<div class="ex"><b>Worked example.</b> "Initially the Internet was used for ..." Steps: (1) ARPANET was built by the US Department of Defence. (2) Its first purpose was military communication and defence research. Answer: military intelligence.</div>
+<div class="ex"><b>Worked example.</b> "Which is the best description of the word Internet?" Steps: (1) The Internet connects many networks, not just one network. (2) It is not a personal, corporate or government system. Answer: a large network of networks.</div>
+<h2>Core idea: how the Internet works</h2>
+<p>NIOS 330, Lesson 6, section 6.4 explains the working. Every computer on the network is a <b>host</b>. Hosts are joined by telephone lines, fibre optic cables, microwaves and satellites. The TCP/IP protocol carries the data.</p>
+<ol class="steps">
+<li>A personal computer connects to its <b>ISP server</b> through a modem or broadband line.</li>
+<li>The LAN of a small organisation or university connects its server to the ISP server through a high-speed line.</li>
+<li>Each ISP connects to a <b>regional ISP</b>, and regional ISPs connect to larger <b>world ISPs</b>, using fibre optics or satellites.</li>
+<li>Data is cut into packets. Each packet carries the <b>IP address</b> of the destination. Routers pass it along until it reaches the right host (NCERT Ch 10, section 10.6.2).</li>
+</ol>
+<p>No single body controls the Internet. Each ISP is a private company or a government agency (NIOS, section 6.2 ISP entry).</p>
+<div class="def"><b>DNS (Domain Name System)</b> is the system that converts a domain name (for example <i>ncert.nic.in</i>) into its IP address. The browser asks a <b>DNS server</b> for the IP address, then sends the request to that IP. NCERT compares DNS to a phone book (NCERT Ch 10, section 10.8 and 10.8.1).</div>
+<h2>Web terms: every word you must know</h2>
+<div class="cards">
+<div><h3>Webpage</h3><p>A document that can be viewed in a web browser. It may contain text, graphics, audio, video and hyperlinks (NIOS, section 6.2).</p></div>
+<div><h3>Website</h3><p>A collection of web pages linked to each other by hyperlinks. The first page of a website is its <b>home page</b> (NIOS, section 6.2).</p></div>
+<div><h3>World Wide Web (WWW)</h3><p>A system of Internet servers that support documents written in HTML. Users move from one page to another by following links (NIOS, section 6.2).</p></div>
+<div><h3>Web browser</h3><p>Free software that displays web pages. It converts HTML and XML into a readable document. Examples in NIOS: Internet Explorer, Firefox, Google Chrome, Netscape Navigator, Safari. Opera and Mosaic are browsers too.</p></div>
+<div><h3>Web server</h3><p>A server on the Web that answers the requests sent by web browsers, by sending back the page asked for (NIOS, section 6.2).</p></div>
+<div><h3>Web portal</h3><p>A website that gives one entry point to information and services from many sources, such as news, email, search and shopping, on one page. A portal is a gateway for the user, not a server that stores the pages.</p></div>
+<div><h3>Search engine</h3><p>A program that searches the Web and lists pages that match the words you type. Examples: Google, Yahoo, Bing, Lycos. A browser displays pages; a search engine finds them.</p></div>
+<div><h3>HTML and XML</h3><p>HTML (Hyper Text Markup Language) defines how a page is laid out with tags. XML (Extensible Markup Language) is a meta-language to describe and share structured data. XML is not a markup language itself (NIOS, section 6.2).</p></div>
+</div>
+
+<h3>Inside a web page: the HTML structure</h3>
+<p>A web page is written in HTML. NIOS 330, Lesson 6, section 6.2 gives the basic structure: a document with a head and a body, each inside its own tag. HTML is <b>not</b> a word processor, not desktop publishing software, and not a programming language. It is a markup language: tags tell the browser how to lay out text, pictures, tables and links.</p>
+<pre><code>&lt;HTML&gt;
+&lt;HEAD&gt;
+  ... title and other information about the page ...
+&lt;/HEAD&gt;
+&lt;BODY&gt;
+  ... the text, pictures, tables and links shown on screen ...
+&lt;/BODY&gt;
+&lt;/HTML&gt;</code></pre>
+<div class="trap"><b>Trap: HTML is not a programming language.</b> If a question asks "which of these is not a programming language?" and lists HTML with C++ and Python, the answer is HTML, because it is a markup language that only describes layout and links.</div>
+
+<h3>How a search engine finds pages</h3>
+<ol class="steps">
+<li><b>Crawl.</b> Programs visit web pages and follow the hyperlinks they find.</li>
+<li><b>Index.</b> The words on each page are stored, with the page address, so they can be looked up fast.</li>
+<li><b>Rank and answer.</b> When you type a query, the engine finds matching pages and orders them by relevance.</li>
+</ol>
+<p class="src">Standard textbook description of search engines (not in the local NIOS or NCERT text). NIOS 330 does not describe how search engines work; exam questions only test what they are.</p>
+
+<h3>Website, portal, search engine and browser compared</h3>
+<table>
+<tr><th>Term</th><th>What it is</th><th>Example</th></tr>
+<tr><td>Website</td><td>Linked pages owned by one person or organisation</td><td>A school site with home page and notices</td></tr>
+<tr><td>Web portal</td><td>One page that brings together news, mail, search and links from many sources</td><td>Yahoo or MSN start pages</td></tr>
+<tr><td>Search engine</td><td>Finds web pages that match your words</td><td>Google, Yahoo, Bing, Lycos</td></tr>
+<tr><td>Web browser</td><td>Software on your computer that shows web pages</td><td>Chrome, Firefox, Safari, Opera</td></tr>
+<tr><td>Web server</td><td>Computer that stores pages and answers requests</td><td>The computer that hosts a website</td></tr>
+</table>
+<h2>URL, domain name and IP address</h2>
+<div class="def"><b>URL (Uniform Resource Locator)</b> is the unique address of a web resource (a page, video, image or song). Format: <b>type://address/path</b>. Example: http://www.airindia.in/travel-info.htm. Here <i>http</i> is the protocol, <i>www.airindia.in</i> is the server name, and <i>travel-info.htm</i> is the file on the server (NIOS, section 6.2).</div>
+<p>A <b>domain name</b> is the name that stands for an IP address. Server names begin with <b>www</b> for World Wide Web. Common endings (NIOS, section 6.2 table):</p>
+<table>
+<tr><th>Ending</th><th>Used by</th></tr>
+<tr><td>.com</td><td>Commercial firms and organisations</td></tr>
+<tr><td>.edu</td><td>Educational organisations</td></tr>
+<tr><td>.gov</td><td>Government organisations</td></tr>
+<tr><td>.mil</td><td>Military bodies</td></tr>
+<tr><td>.net</td><td>Network bodies and organisations</td></tr>
+<tr><td>.org</td><td>Non-profit organisations</td></tr>
+<tr><td>.biz</td><td>Business firms</td></tr>
+<tr><td>Two-letter country code (for example .in)</td><td>Country, for example .in = India (www.yahoo.co.in)</td></tr>
+</table>
+<div class="def"><b>IP address</b> is a unique number for each device on the network. It is a four-part number (IPv4) written with dots, for example 212.30.0.220. Every device that uses the Internet has at least one (NIOS, section 6.2; NCERT Ch 10, section 10.6.2).</div>
+<div class="trap"><b>Trap: URL, domain and IP are different.</b> The URL is the full address of a page. The domain name is the server name inside it (www.airindia.in). The IP address is the number behind the domain name (the browser looks it up with DNS). Questions often ask for one of the three; read the word in the question.</div>
+<p class="src">Source: NIOS 330, Lesson 6, section 6.2 (URL, domain names, IP address); NCERT CS Class 12, Ch 10, sections 10.6.2 and 10.8.</p>
+<h2>Firewalls and security</h2>
+<div class="def"><b>Firewall</b> is a hardware device or a software application installed at the border of a secured network. It examines and controls incoming and outgoing network traffic, and protects the network from outside attacks (NIOS 330, Lesson 5, section 5.8).</div>
+<p>A firewall applies rules to each packet: which sources, destinations and ports are allowed. Traffic that matches an allowed rule passes; the rest is blocked. A firewall guards the <b>border</b>. It does not stop malicious files that come in through an allowed route, so it is used together with antivirus software (NIOS, section 5.8 item 2).</p>
+<p>A firewall can be a separate hardware box, or software on a computer. Gateways and routers in a network are also places where filtering can be done (NIOS, section 5.4.1).</p>
+<div class="ex"><b>Worked example.</b> "Which device protects a network from outside attacks by examining traffic at its border?" Steps: (1) Protection from outside attacks is the job of a firewall. (2) A firewall sits at the border of the secured network. Answer: firewall (NIOS 330, Lesson 5, section 5.8).</div>
+<h2>Email</h2>
+<div class="def"><b>Electronic mail (email)</b> sends a message from one person to another over the Internet. An email address has two parts joined by @: the <b>user name</b> and the <b>domain</b> (NIOS, Lesson 7, section 7.1.1 uses the example Student_nios@gmail.com; the user name is Student_nios and gmail is the domain).</div>
+<p>Email has these steps in practice, as NIOS 330, Lesson 7 shows:</p>
+<ol class="steps">
+<li><b>Create an account</b> with a mail provider (sections 7.1 and 7.1.1).</li>
+<li><b>Send a mail</b> with a recipient, subject, body and optional attachment (section 7.1.2).</li>
+<li><b>Reply or forward</b> a mail you received (section 7.1.3).</li>
+<li><b>Download an attachment</b>: a paperclip icon shows an attachment; click the download icon (section 7.1.4).</li>
+<li><b>Search</b> the inbox by sender, subject or attachment type (section 7.3).</li>
+<li><b>Filter</b> incoming mail with rules, and edit or delete a filter (section 7.4).</li>
+</ol>
+<p>The protocol that sends email is <b>SMTP</b> (Simple Mail Transfer Protocol). It reads the message header (the envelope), keeps mails in an outgoing queue, and delivers each one to the recipient. It is not concerned with the content of the mail (NCERT CS Class 12, Ch 11, section 11.8.5).</p>
+<p class="src">Source: NIOS 330, Lesson 7 (Electronic Mail), sections 7.1 to 7.4; NIOS 330, Lesson 6, section 6.5.1; NCERT Ch 11, section 11.8.5.</p>
+<h2>Internet services: chat, newsgroups, blogs, video conferencing</h2>
+<div class="cards">
+<div><h3>Instant messaging and chat rooms</h3><p>Real-time text messages between users online. A chat room is a place where several people chat at once (NIOS, section 6.5.2).</p></div>
+<div><h3>Newsgroups</h3><p>A newsgroup is a public forum on the Internet. Members post messages to a bulletin board, and any member can read and reply. Unlike a chat room, the messages are not real-time; a member reads and replies when able. One can join a newsgroup at any time (NIOS, section 6.5.3).</p></div>
+<div><h3>Blogs</h3><p>The word <b>blog</b> comes from "Web Log". Peter Merholz coined it in 1999 (NIOS, section 6.5.4). A blog is a website with entries in date order. Writing or editing a blog is <b>blogging</b>. Each article is a <b>blog post</b>. A blog by several authors is a <b>Multi Author Blog (MAB)</b>. Short-message blogging is <b>microblogging</b>, for example on Twitter (NIOS, section 6.5.4).</p></div>
+<div><h3>Video conferencing</h3><p>Two or more people in different places see and hear each other in real time, using a camera, a microphone and the Internet. A group of users around the globe can talk and interact with each other this way (NIOS, section 6.5.5).</p></div>
+<div><h3>Social networking</h3><p>Websites where users create profiles, connect with friends and share messages, photos and videos (NIOS, section 6.5.6).</p></div>
+<div><h3>Cloud computing</h3><p>Covered on the Communication page (cs-comm): software and storage delivered over the Internet.</p></div>
+</div>
+<h2>Cookies</h2>
+<div class="def"><b>Cookie</b> is a small piece of information sent by a web server to the browser. The browser stores it and sends it back each time it requests a page from the same server. It lets the server recognise a user who returns to a website. The name comes from "magic cookies" in UNIX (NIOS, section 6.6).</div>
+<p>Example: when you enter your name, address or hobbies on a site, the information can be packed into a cookie. The next time you visit, the browser sends the cookie and the site shows you customised pages (NIOS, section 6.6). A cookie is therefore the answer to "which tokens identify a returning user".</p>
+<p class="src">Source: NIOS 330, Lesson 6, section 6.6.</p>
+<h2>Connecting a home or office to the Internet</h2>
+<p>Put the pieces in order: the computer (with a browser), the line (telephone, cable or wireless), the ISP that gives the connection, and the Internet behind the ISP. In a larger office, a LAN sits behind a router or gateway, and a firewall sits at the border (NIOS 330, Lesson 5, sections 5.4.1 and 5.8; NCERT Ch 10, section 10.4.8).</p>
+<div class="ex"><b>Worked example.</b> "A company wants all its computers to share one Internet line, and wants outside attacks blocked. Which two devices?" Steps: (1) Sharing one line between computers and linking to the outside needs a router or gateway. (2) Blocking outside attacks needs a firewall at the border. Answer: a router (or gateway) and a firewall.</div>
+<h2>Introduction</h2>
+<div class="def"><b>Definition</b> Network security protects a device and its data from illegitimate access or misuse. A threat is any way to exploit a weakness in a network or communication system in order to cause harm or damage one's reputation (NCERT CS Class 12, Ch 12, p. 223).</div>
+<p>A computer with no link to any other device is safe from network threats, but the world is now fully connected, so security must be managed, not avoided. The chapter's rule: prevention is better than cure.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 223–224 (threats and prevention).</p>
+<h2>Malware: the big family</h2>
+<div class="def"><b>Definition</b> Malware is short for MALicious softWARE. It is any software made to damage hardware, steal data, or cause other trouble to the user. Viruses, worms, ransomware, Trojans and spyware are the main kinds (NCERT CS Class 12, Ch 12, p. 224).</div>
+<p>Malware causes financial damage worth billions of dollars every year. New kinds keep appearing even after old ones are identified and countered.</p>
+
+<h3>Virus</h3>
+<div class="def"><b>Definition</b> A virus is a piece of code that performs malicious activity and drains resources such as CPU time, memory, personal files or sensitive information. The term "computer virus" was coined by Fred Cohen in 1985, borrowing the idea from biology (NCERT CS Class 12, Ch 12, p. 224).</div>
+<ol class="steps">
+<li><b>Infection:</b> the virus copies or inserts its code into a program or executable file on a system it comes into contact with.</li>
+<li><b>Dormancy:</b> it stays dormant on the system.</li>
+<li><b>Activation:</b> it runs when a user opens or executes the infected file. A virus needs human triggering to replicate.</li>
+</ol>
+<p>Motives include stealing passwords or data, corrupting files, spamming the user's contacts and taking control of the machine. Named examples in NCERT: CryptoLocker, ILOVEYOU, MyDoom, Sasser, Netsky, Slammer and Stuxnet.</p>
+
+<h3>Worm</h3>
+<div class="def"><b>Definition</b> A worm is malware that does damage to an infected system and can spread on its own. It does not need a host program.</div>
+<p>The key difference from a virus: a worm is a standalone program. It replicates on its own and spreads to other computers through the network. A virus needs a user to open the infected file. Examples in NCERT: Storm Worm, Sobig, MSBlast, Code Red, Nimda and Morris Worm.</p>
+<div class="ex"><b>Worked example: virus or worm?</b><ol class="steps">
+<li>Does it need a host file or program to attach to? If yes, it is a <b>virus</b>. If no, go on.</li>
+<li>Does it spread across the network without a user opening anything? If yes, it is a <b>worm</b>.</li>
+<li>Example: a file that spreads when someone opens an email attachment is a virus. A program that scans the network and copies itself to other computers is a worm (Code Red is a worm).</li>
+</ol></div>
+
+<h3>Trojan</h3>
+<div class="def"><b>Definition</b> A Trojan is malware that looks like legitimate software. Once it tricks the user into installing it, it acts like a virus or a worm. It does not self-replicate or infect other files. It spreads through user action, such as opening an email attachment or running a downloaded file. Some Trojans create a backdoor that gives the attacker access to the system (NCERT CS Class 12, Ch 12, pp. 225–226).</div>
+<p>The name comes from the Trojan horse of the Greek story: a gift with soldiers hidden inside.</p>
+
+<h3>Spyware</h3>
+<div class="def"><b>Definition</b> Spyware spies on a person or organisation. It gathers information without the user's knowledge, and records and sends it to an outside party without consent. It usually tracks internet usage data and sells it to advertisers. It can also capture card, bank, login and password details (NCERT CS Class 12, Ch 12, p. 226).</div>
+
+<h3>Keylogger</h3>
+<div class="def"><b>Definition</b> A keylogger records the keys pressed on a keyboard. It can be malware or a hardware device. A thin transparent keyboard can be placed on top of a real keyboard to record keystrokes (NCERT CS Class 12, Ch 12, p. 226–227).</div>
+<p>Protection: type passwords on an <b>online virtual keyboard</b>, which randomises the key layout each time. A fixed <b>on-screen keyboard</b> uses the same QWERTY layout, which a keylogger can learn.</p>
+
+<h3>Adware</h3>
+<div class="def"><b>Definition</b> Adware is malware made to earn money for its developer. It shows advertisements through pop-ups, web pages or installation screens. It earns money by displaying ads or by pay-per-click, charged against the number of clicks on its ads (NCERT CS Class 12, Ch 12, p. 226).</div>
+<p>Adware is usually annoying but harmless, but it often opens the way for other malware by showing unsafe links as adverts.</p>
+
+<h3>Ransomware</h3>
+<div class="def"><b>Definition</b> Ransomware targets user data. It blocks access to the data or threatens to publish it, and demands a ransom. Some ransomware only blocks access; others encrypt the data so it is very hard to open (NCERT CS Class 12, Ch 12, p. 225).</div>
+<p>Example from NCERT: WannaCry infected almost 200,000 computers in 150 countries in May 2017. It encrypted data and demanded payment in the Bitcoin cryptocurrency. Ransomware is also a cyber crime, and it reaches a computer through malicious websites, doubtful downloads, spam email attachments and malicious advertisements (NCERT CS Class 11, Ch 11, p. 241).</p>
+
+<h3>Modes of distribution and signs of infection</h3>
+<ul>
+<li><b>Downloads from the internet</b>: free software and files are the usual route; malware can be disguised.</li>
+<li><b>Spam email</b>: links or attachments in unsolicited mail.</li>
+<li><b>Removable storage</b>: pen drives, memory cards, phones and music players can carry replicating malware.</li>
+<li><b>Network propagation</b>: worms spread from computer to computer over a network.</li>
+</ul>
+<p>Signs of infection: frequent pop-ups, a changed home page, mass emails sent from your account, an unusually slow computer with crashes, unknown programs starting at boot, and files that appear or disappear.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 224–229 (malware kinds, distribution, signs).</p>
+<h2>Antivirus and how it finds malware</h2>
+<div class="def"><b>Definition</b> Antivirus software, also called anti-malware, detects, prevents and removes malware. It started as software that removed only viruses, which is why it has that name (NCERT CS Class 12, Ch 12, p. 230).</div>
+<div class="cards">
+<div><h3>Signature-based detection</h3><p>The antivirus checks files against a <b>Virus Definition File (VDF)</b>, a database of virus signatures updated in real time. A <b>virus signature</b> is a fixed sequence of bytes found in a malware sample. An outdated VDF is as bad as having no antivirus. This method misses polymorphic malware (malware that changes its signature) and encrypted code.</p></div>
+<div><h3>Sandbox detection</h3><p>A new file runs in a virtual environment (the sandbox), and its behaviour is watched. It is slower, but very safe, because the unknown file never touches real resources.</p></div>
+<div><h3>Data mining and machine learning</h3><p>These methods classify a file's behaviour as benign or malicious.</p></div>
+<div><h3>Heuristics</h3><p>A suspected program's code is compared with a heuristic database of known viruses. If most of the code matches known malicious code, the program is flagged as a possible threat.</p></div>
+<div><h3>Real-time protection</h3><p>The anti-malware runs in the background and watches an application while it is in the main memory. This catches malware that stays dormant or wakes up later.</p></div>
+</div>
+<div class="trap"><b>Antivirus is not a firewall:</b> antivirus finds and removes malware on a machine. A firewall filters traffic between networks. The chapter lists both as defences, so do not swap their names in a question.</div>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 230–231 (antivirus and its detection methods).</p>
+<h2>Spam</h2>
+<div class="def"><b>Definition</b> Spam is unwanted bulk messages on platforms such as email, forums, chat and advertising. The widely known form is email spam, sent in bulk to mailing lists, often with links that can carry malware (NCERT CS Class 12, Ch 12, p. 231).</div>
+<p>Email services such as Gmail and Hotmail use automatic spam detection. A user can mark a message as spam so that similar mail is kept out of the inbox in future. The rule from NCERT: do not reply to or open attachments from spam (NCERT CS Class 11, Ch 11, p. 233).</p>
+<h2>Hackers and crackers</h2>
+<div class="def"><b>Definition</b> A hacker has deep knowledge of computer systems, operating systems, networks and programming, and uses it to find loopholes and gain access to information. The word is used for all skilled people in this group, and the intent decides whether they are good or bad (NCERT CS Class 12, Ch 12, p. 234).</div>
+<div class="cards">
+<div><h3>White hat (ethical hacker)</h3><p>Uses skill to find and help fix security flaws. Organisations hire them to check their systems. They work against black hats.</p></div>
+<div><h3>Black hat (cracker)</h3><p>Breaks the law by exploiting flaws for identity theft, money, to harm a rival, or to leak information.</p></div>
+<div><h3>Grey hat</h3><p>In between. Exploits flaws, but not for money or politics. They hack for the challenge of it.</p></div>
+</div>
+<p>A <b>hacktivist</b> is a hacker who acts to bring about political or social change (NCERT, p. 234). Keep the key terms apart: in the NCERT text, a cracker is the black hat, and an ethical hacker is the white hat.</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, p. 234 (hackers and crackers); NCERT CS Class 11, Ch 11, p. 239 (ethical and non-ethical hacking).</p>
+<h2>Network security threats</h2>
+<h3>Denial of service (DoS) and DDoS</h3>
+<div class="def"><b>Definition</b> A DoS attack stops or limits an authorised user's access to a service, device or resource by overloading it with illegitimate requests. The web server becomes too busy to serve real users (NCERT CS Class 12, Ch 12, p. 235).</div>
+<p>In a <b>distributed denial of service (DDoS)</b> attack, the flood comes from many compromised machines, called <b>zombies</b>. The attacker installs a malicious program called a <b>bot</b> on them, and the network of zombies is a <b>botnet</b>. A simple DoS can be stopped by blocking one source. A DDoS cannot, because it comes from many places.</p>
+<h3>Intrusion problems</h3>
+<p><b>Network intrusion</b> is any unauthorised activity on a network. It can be unauthorised use of resources (DoS) or a threat to the network and its data. Trojans and worms are intrusion attacks too. NCERT also describes asymmetric routing (intrusion packets sent along several paths to avoid detection) and URL snooping (software that saves a web stream as a file).</p>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 235–236 (DoS, DDoS, intrusion).</p>
+<h2>Firewall</h2>
+<div class="def"><b>Definition</b> A firewall is a network security system that protects a trusted private network from unauthorised access or traffic from an untrusted outside network, such as the internet. It can be software, hardware or both (NCERT CS Class 12, Ch 12, p. 232).</div>
+<p>A firewall acts as a network filter. Using set security rules, it monitors and controls incoming and outgoing traffic. NCERT's example: a rule in a school LAN firewall stops a student from reaching the finance server, while the accountant can. Because a worm can move across networks, the firewall is the first barrier against malware.</p>
+<div class="cards">
+<div><h3>Network firewall</h3><p>Placed between two or more networks, it monitors the traffic between them.</p></div>
+<div><h3>Host-based firewall</h3><p>Placed on one computer, it monitors the traffic to and from that computer.</p></div>
+</div>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 232–233 (firewall and types).</p>
+<h2>Identity protection, passwords and confidentiality</h2>
+<div class="def"><b>Sensitive data</b> is data that can cause substantial harm, embarrassment or unfairness if breached. Examples: biometric, health and financial information, and personal documents, images, audio or video (NCERT CS Class 11, Ch 11, p. 235).</div>
+<ol class="steps">
+<li><b>Keep confidential data private:</b> use encryption and authentication, so only the authorised user can access it for a legitimate purpose.</li>
+<li><b>Protect your identity:</b> identity thieves use stolen details (email, banking credentials, PAN, Aadhaar, passport) to commit fraud. Never send these to an unknown site or person.</li>
+<li><b>Use passwords properly:</b> use strong passwords with letters, digits and special characters; ignore common words or names; change the password regularly; never use the same password on all sites; never share your password or PIN with anyone.</li>
+<li><b>On shared computers:</b> do not let the browser save passwords or auto-fill data, and use a private browser window.</li>
+<li><b>Protect your home network:</b> secure your wireless network with a strong password and change it regularly.</li>
+</ol>
+<p>NCERT's quote for this part of the chapter: "Treat your password like your toothbrush. Don't let anybody else use it, and get a new one every six months" (Clifford Stoll, NCERT CS Class 12, Ch 12, p. 223).</p>
+<p class="src">Source: NCERT CS Class 11, Ch 11, pp. 235, 236, 241–242 (sensitive data, passwords, identity theft and safety); NCERT CS Class 12, Ch 12, p. 223 (quote).</p>
+<h2>Safety measures: the NCERT checklist</h2>
+<p>These are the measures the chapter lists against malware. Learn them as a list, because the exam often asks "which is a safety measure".</p>
+<ul>
+<li>Use antivirus and anti-malware software, and update it regularly.</li>
+<li>Apply software updates and patches from the manufacturer, and back up important data regularly.</li>
+<li>Use only licensed software. Use free and open source software (FOSS) instead of pirated software.</li>
+<li>Check for the lock icon and https before any payment; enforce firewall protection on the network.</li>
+<li>Do not enter passwords or PINs on unknown or public computers or networks.</li>
+<li>Do not click links or download attachments from unsolicited email.</li>
+<li>Scan every removable storage device before transferring data.</li>
+<li>Close pop-ups with the X on the top-right, not a "close" button inside the ad; cancel any installation you did not start.</li>
+</ul>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 229–230 (preventive measures); NCERT CS Class 11, Ch 11, p. 241 (combating cyber crime).</p>
+<h2>HTTP and HTTPS</h2>
+<div class="def"><b>Definition</b> HTTP (Hyper Text Transfer Protocol) and HTTPS (its secure form) are the rules by which browsers and servers communicate on the web. HTTP sends data as it is. HTTPS <b>encrypts</b> the data before transmission and decrypts it at the receiver. HTTPS sites need an SSL digital certificate (NCERT CS Class 12, Ch 12, pp. 231–232).</div>
+<p>HTTP is enough for public information such as news or blogs. For banking, passwords and personal data, use HTTPS. Always look for "https://" in the address bar.</p>
+<h2>Cookies</h2>
+<div class="def"><b>Definition</b> A cookie is a small file or data packet that a website stores on the user's computer, to record browsing information. Only the website that created it can edit it. The name comes from the "magic cookie" of Unix programmers (NCERT CS Class 12, Ch 12, p. 233).</div>
+<p>Cookies store the items in an online cart, login details, language preference and search history. Types named in NCERT: <b>session cookies</b> (track the current session and end it on timeout, as on a banking site) and <b>authentication cookies</b> (check whether you are already logged in). Auto-fill of forms is also done with cookies.</p>
+<div class="trap"><b>Cookie threats:</b> cookies do not infect the computer, but some malware can disguise itself as a cookie (for example a "supercookie"). A "zombie cookie" is recreated after deletion. Third-party cookies can share your data for advertising. Be careful before you allow a site to store cookies.</div>
+<p class="src">Source: NCERT CS Class 12, Ch 12, pp. 233–234 (cookies and threats).</p>
+<h2>Networks and ways to connect</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>Network</td><td>Computers joined to share data and devices</td></tr>
+<tr><td>LAN, MAN, WAN</td><td>Local (room or building), Metropolitan (city), Wide (countries). The Internet is the largest WAN</td></tr>
+<tr><td>The year 1969</td><td>Foundation of the Internet (ARPANET, <b>Advanced Research Projects Agency Network</b>)</td></tr>
+<tr><td>The word Internet</td><td>From <b>inter connection and networks</b></td></tr>
+<tr><td><mark class="hi">ISP</mark></td><td><b>Internet Service Provider</b>: connects subscribers to the Internet</td></tr>
+<tr><td><mark class="hi">Modem</mark></td><td><b>Modulator-demodulator</b>; internal or external</td></tr>
+<tr><td><mark class="hi">NIC</mark></td><td><b>Network Interface Card</b>: connects the computer directly to a network</td></tr>
+<tr><td><mark class="hi">Dial-up</mark></td><td>Phone-line connection; was the most common way for home users</td></tr>
+<tr><td><mark class="hi">Leased line</mark></td><td>A fixed line between two sites for a fixed monthly charge</td></tr>
+<tr><td>Broadband, DSL, fibre</td><td>Faster always-on connections</td></tr>
+<tr><td>Dial-up networking entry</td><td>The ISP gives the settings (dial-up connection) that tell the modem which number to dial and who the user is</td></tr>
+<tr><td>Fax</td><td>Sends images of pages over telephone lines</td></tr>
+<tr><td><mark class="hi">IoT</mark></td><td><b>Internet of Things</b>: everyday devices connected to the net</td></tr>
+<tr><td><mark class="hi">IPTV</mark></td><td>TV over Internet Protocol: live TV, video on demand, pause and rewind. Paying bills online is not one of its special advantages</td></tr>
+<tr><td><mark class="hi">WML</mark></td><td><b>Wireless Markup Language</b>, for mobile (WAP) pages</td></tr>
+</table>
+<p>An <b>IPv4 address</b> is a <mark class="hi">32-bit</mark> number written as four numbers (octets) with dots, such as 192.168.1.1. IPv6 is 128 bits.</p>
+<h2>Protocols</h2>
+<p>A <b>protocol</b> is a set of rules for communication.</p>
+<table>
+<tr><th>Protocol</th><th>Full form and job</th></tr>
+<tr><td><mark class="hi">HTTP / HTTPS</mark></td><td>HyperText Transfer Protocol (Secure): web pages</td></tr>
+<tr><td><mark class="hi">FTP</mark></td><td><b>File Transfer Protocol</b>: moves files between systems</td></tr>
+<tr><td><mark class="hi">SMTP</mark></td><td><b>Simple Mail Transfer Protocol</b>: <b>sends</b> e-mail</td></tr>
+<tr><td><mark class="hi">POP</mark></td><td><b>Post Office Protocol</b>: <b>receives</b> e-mail</td></tr>
+<tr><td>IMAP</td><td>Reads mail that stays on the server</td></tr>
+<tr><td>TCP/IP</td><td>The basic rules of the Internet</td></tr>
+</table>
+<div class="easy"><b>Remember it</b> <b>SMTP Sends; POP Picks up.</b></div>
+<h2>More web and browser words</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>Home page</td><td>First page, the doorway to a website</td></tr>
+<tr><td>Hyperlink and hypertext</td><td>Clickable link; <b>hypertext</b> is the system that organises the web's data</td></tr>
+<tr><td>Content area</td><td>Part of the browser window that shows the page of the current tab</td></tr>
+<tr><td>Refresh (reload)</td><td>Loads the current page again</td></tr>
+<tr><td>Plug-in</td><td>Small program added to a browser, such as an audio player</td></tr>
+<tr><td>Back end</td><td>Server-side software that serves client computers</td></tr>
+<tr><td>Search engine indexer</td><td>Reads pages, notes their words and links, and stores them in the database; the search software then ranks results</td></tr>
+<tr><td>Domain name</td><td>In http://www.xyz.com/tutor/start/main.htm the domain name is <b>www.xyz.com</b></td></tr>
+<tr><td>Domain endings</td><td>.com company, .org organisation, .net network, .edu education, .gov government, <mark class="hi">.mil</mark> US military, .in India</td></tr>
+<tr><td>Cybersquatting</td><td>Grabbing a domain name or using another's trademark to profit</td></tr>
+<tr><td>Netiquette</td><td>Polite behaviour on the Internet</td></tr>
+<tr><td>Online</td><td>Connected to the network</td></tr>
+<tr><td>Not an Internet language</td><td>COBOL is a business programming language, unlike HTML, XML and Java</td></tr>
+</table>
+<h2>E-mail details</h2>
+<table>
+<tr><th>Field or action</th><th>Meaning</th></tr>
+<tr><td>To</td><td>Main receiver</td></tr>
+<tr><td><mark class="hi">CC</mark></td><td>Carbon copy: more receivers, all can see them</td></tr>
+<tr><td><mark class="hi">BCC</mark></td><td><b>Blind Carbon Copy</b>: receivers that others cannot see</td></tr>
+<tr><td>Subject</td><td>Short title</td></tr>
+<tr><td>Attachment</td><td>A file sent with the mail</td></tr>
+<tr><td>Compose</td><td>Write a new mail</td></tr>
+<tr><td>Inbox</td><td>Where new mail arrives</td></tr>
+<tr><td>Webmail</td><td>Reading and sending mail in a browser</td></tr>
+<tr><td>Address</td><td>Has the <b>@</b> sign: name@domain, usually written in lower case</td></tr>
+</table>
+<p>An e-mail client gives: send and receive, address book, folders, attachments.</p>
+<h2>Cyber crime words</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td><mark class="hi">Phishing</mark></td><td>Fake mail or site to steal passwords and card numbers; spam is a key tool to spread it</td></tr>
+<tr><td><mark class="hi">Vishing</mark></td><td><b>Voice</b> phishing by phone</td></tr>
+<tr><td><mark class="hi">Spoofing</mark></td><td>Pretending to be an authorised sender or user; <b>e-mail spoofing</b> makes mail look as if it came from another source</td></tr>
+<tr><td><mark class="hi">Cyberstalking</mark></td><td>Harassing a person or group through the Internet</td></tr>
+<tr><td>Hacker who means no harm</td><td><b>White hat</b></td></tr>
+<tr><td><mark class="hi">Logic bomb</mark></td><td>Code that stays asleep until a certain condition</td></tr>
+<tr><td><mark class="hi">Boot sector virus</mark></td><td>Infects the master boot record</td></tr>
+<tr><td>Polymorphic virus</td><td>Changes its own code each time it copies, to escape detection</td></tr>
+<tr><td><mark class="hi">Back Orifice</mark></td><td>A remote control hacking tool; its name is a play on Microsoft's BackOffice</td></tr>
+<tr><td>Antivirus</td><td>A protection program, <b>not</b> a type of virus</td></tr>
+<tr><td><mark class="hi">DoS / DDoS</mark></td><td>(Distributed) <b>Denial of Service</b>: flood a server so real users cannot use it</td></tr>
+<tr><td>Checksum</td><td>A number (often shown in hexadecimal) calculated from a file's content, to detect changes</td></tr>
+<tr><td>Backup</td><td>A copy kept on tape, CD, DVD or pen drive; <b>online backup</b> keeps it on a remote computer over the Internet</td></tr>
+</table>
+<h2>Security ideas</h2>
+<table>
+<tr><th>Goal</th><th>Meaning</th></tr>
+<tr><td><mark class="hi">Confidentiality</mark></td><td>Only authorised people see the information</td></tr>
+<tr><td>Integrity</td><td>It is not changed wrongly</td></tr>
+<tr><td>Availability</td><td>It is there when needed</td></tr>
+<tr><td><mark class="hi">Identification</mark></td><td>Saying who you are; the base for access control and accountability</td></tr>
+<tr><td>Authentication</td><td>Proving it: password, token, <b>biometric</b> (fingerprint, iris, face, voice)</td></tr>
+</table>
+<p>A <b>smart token</b> is a memory token with one or more chips built in.</p>
+<h3>Cryptography</h3>
+<table>
+<tr><th>Type</th><th>Keys</th></tr>
+<tr><td><mark class="hi">Symmetric</mark> (secret key)</td><td>The same key locks and opens</td></tr>
+<tr><td><mark class="hi">Asymmetric</mark> (public key)</td><td>A <b>public</b> key and a <b>private</b> key pair</td></tr>
+<tr><td><mark class="hi">Hash function</mark></td><td>One-way; no key; cannot be turned back</td></tr>
+</table>
+<p>Cryptography depends on the <b>algorithm</b> and the <b>key</b>.</p>
+<h3>Digital signature</h3>
+<p>A <mark class="hi">digital signature</mark> uses <b>asymmetric (public key) cryptography</b>: the sender signs with the <b>private key</b> and anyone checks it with the <b>public key</b>. It shows who sent the data and that it was not changed. India gives it legal value under the <b>Information Technology Act, 2000</b>.</p>
+<table>
+<tr><th>IT Act section</th><th>About</th></tr>
+<tr><td>43</td><td>Damage to computer systems (compensation)</td></tr>
+<tr><td>66</td><td>Computer-related offences</td></tr>
+<tr><td>66C</td><td>Identity theft</td></tr>
+<tr><td>66D</td><td>Cheating by impersonation using computer</td></tr>
+<tr><td><mark class="hi">66E</mark></td><td><mark class="hi">Violation of privacy</mark></td></tr>
+<tr><td>67</td><td>Publishing obscene material electronically</td></tr>
+</table>
+<p>The police helpline for cyber fraud is <b>1930</b>, and complaints go to cybercrime.gov.in.</p>
+<h2>E-commerce</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>E-commerce</td><td>Buying and selling online</td></tr>
+<tr><td><mark class="hi">EFT</mark></td><td><b>Electronic Funds Transfer</b></td></tr>
+<tr><td><mark class="hi">EDI</mark></td><td><b>Electronic Data Interchange</b>: business documents between computers</td></tr>
+<tr><td>Payment modes</td><td>Cards, net banking, UPI, e-wallets, e-cash</td></tr>
+<tr><td>Trademark law</td><td>Covers domain names, meta tags, mirroring, framing and linking</td></tr>
+</table>
+<p>Advantages of e-commerce do <b>not</b> include higher prices.</p>
+<div class="trap"><b>Trap: two loose keys.</b> A person looking for weak points to break in without permission is strictly a <b>cracker</b>, but HP 2 Nov 2021 S1 P3 Q46 keys it as <b>Hacker</b>. A "static program copied from file to file" describes a <b>file infecting virus</b>, but HP 2 Nov 2021 S2 P1 Q39 keys it as <b>polymorphic virus</b>. A real polymorphic virus changes its code as it spreads.</div>
+<h2>Diagrams</h2>
+<p>Three figures: the path of a web request, the parts of a URL, and a firewall between the Internet and a local network.</p>
+<div class="figs">
+<figure class="wide"><svg viewBox="0 0 760 270" role="img" aria-label="Flow: the browser asks DNS for the IP of the domain name, then sends an HTTP request to the web server and receives the page"><rect class="ab" x="10" y="80" width="150" height="70" rx="6"/><text x="85.0" y="113.0" font-size="15" text-anchor="middle">Client</text><text class="m" x="85.0" y="130.0" font-size="12" text-anchor="middle">web browser</text><rect class="bx" x="300" y="10" width="150" height="60" rx="6"/><text x="375.0" y="38.0" font-size="15" text-anchor="middle">DNS server</text><text class="m" x="375.0" y="55.0" font-size="12" text-anchor="middle">name to IP</text><rect class="bx" x="600" y="80" width="150" height="70" rx="6"/><text x="675.0" y="113.0" font-size="15" text-anchor="middle">Web server</text><text class="m" x="675.0" y="130.0" font-size="12" text-anchor="middle">hosts the site</text><line class="al" x1="160" y1="100" x2="300" y2="50"/><polyline class="al" points="293.3,57.4 300,50 290.1,48.5"/><text class="a" x="168" y="36" font-size="13" text-anchor="start">1. www.example.in</text><line class="al" x1="300" y1="60" x2="160" y2="118"/><polyline class="al" points="166.4,110.3 160,118 170.0,119.0"/><text class="a" x="225" y="132" font-size="13" text-anchor="middle">2. IP address</text><line class="al" x1="160" y1="168" x2="600" y2="168"/><polyline class="al" points="591.2,172.7 600,168 591.2,163.3"/><text class="a" x="380" y="160" font-size="13" text-anchor="middle">3. HTTP request to that IP</text><line class="al" x1="600" y1="200" x2="160" y2="200" stroke-dasharray="6 5"/><polyline class="al" points="168.8,195.3 160,200 168.8,204.7"/><text class="m" x="380" y="224" font-size="13" text-anchor="middle">4. web page (HTML) comes back</text><text class="m" x="10" y="258" font-size="13" text-anchor="start">The browser uses the IP address; the name is only for people.</text></svg><figcaption>Figure 1. What happens when you open a web page: the browser asks DNS for the IP address (steps 1 and 2), then sends an HTTP request to the web server (step 3), and the page comes back (step 4). Source: NCERT Ch 10, section 10.8.1; NIOS 330, Lesson 6, section 6.3.3.</figcaption></figure>
+<figure><svg viewBox="0 0 760 170" role="img" aria-label="Anatomy of a URL: protocol type, server address and path of the file"><text class="a" x="10" y="30" font-size="18" text-anchor="start">http://www.airindia.in/travel-info.htm</text><rect class="bx" x="10" y="60" width="160" height="40" rx="6"/><text x="90.0" y="85.0" font-size="14" text-anchor="middle">http://</text><text class="m" x="90.0" y="124" font-size="13" text-anchor="middle">type: protocol</text><rect class="ab" x="170" y="60" width="290" height="40" rx="6"/><text x="315.0" y="85.0" font-size="14" text-anchor="middle">www.airindia.in</text><text class="m" x="315.0" y="124" font-size="13" text-anchor="middle">address: server name (DNS)</text><rect class="bx" x="460" y="60" width="290" height="40" rx="6"/><text x="605.0" y="85.0" font-size="14" text-anchor="middle">/travel-info.htm</text><text class="m" x="605.0" y="124" font-size="13" text-anchor="middle">path: file on the server</text><text class="m" x="10" y="160" font-size="13" text-anchor="start">NIOS 330, Lesson 6, section 6.2: type://address/path</text></svg><figcaption>Figure 2. Anatomy of a URL: type (protocol), address (server name) and path (file). Example from NIOS 330, Lesson 6, section 6.2.</figcaption></figure>
+<figure><svg viewBox="0 0 760 240" role="img" aria-label="Firewall placed between the Internet and the local network, examining traffic in both directions"><rect class="bx" x="10" y="70" width="170" height="70" rx="6"/><text x="95.0" y="110.0" font-size="15" text-anchor="middle">Internet</text><rect class="ab" x="260" y="40" width="170" height="130" rx="6"/><text x="345.0" y="103.0" font-size="15" text-anchor="middle">Firewall</text><text class="m" x="345.0" y="120.0" font-size="12" text-anchor="middle">hardware or software</text><rect class="bx" x="560" y="70" width="180" height="70" rx="6"/><text x="650.0" y="103.0" font-size="15" text-anchor="middle">Local network</text><text class="m" x="650.0" y="120.0" font-size="12" text-anchor="middle">computers, LAN</text><line class="al" x1="180" y1="105" x2="260" y2="105"/><polyline class="al" points="251.2,109.7 260,105 251.2,100.3"/><line class="al" x1="430" y1="105" x2="560" y2="105"/><polyline class="al" points="551.2,109.7 560,105 551.2,100.3"/><text class="m" x="220" y="96" font-size="12" text-anchor="middle">in</text><text class="m" x="500" y="96" font-size="12" text-anchor="middle">out</text><text class="m" x="10" y="52" font-size="13" text-anchor="start">Checks each packet against rules:</text><text class="m" x="10" y="200" font-size="13" text-anchor="start">Allow permitted traffic; block the rest (outside attacks).</text><text class="m" x="10" y="224" font-size="13" text-anchor="start">NIOS 330, Lesson 5, section 5.8: firewall guards the border of a secured network.</text></svg><figcaption>Figure 3. A firewall checks traffic at the border of a secured network (NIOS 330, Lesson 5, section 5.8).</figcaption></figure>
+</div>
+<p>Two diagrams: the malware family tree groups malware by what it does, and the firewall sits between a LAN and the WAN. Learn the groups, and you can place any malware name in the exam.</p>
+<div class="figs"><figure class="wide"><svg viewBox="0 0 760 380" role="img" aria-label="Malware family tree: four groups with their members"><rect class="ab" x="255" y="10" width="230" height="50" rx="10"/><text x="370" y="32" text-anchor="middle" font-size="16" font-weight="600"><tspan x="370" dy="0">Malware</tspan></text><text class="m" x="370" y="50" text-anchor="middle" font-size="12"><tspan x="370" dy="0">malicious software</tspan></text><path class="ln" d="M370 60 L370 84 M100 84 L640 84"/><path class="ln" d="M100 84 L100 110"/><rect class="ab" x="20" y="110" width="160" height="56" rx="10"/><text x="100" y="132" text-anchor="middle" font-size="14" font-weight="600"><tspan x="100" dy="0">Self-replicating</tspan></text><text class="m" x="100" y="151" text-anchor="middle" font-size="11"><tspan x="100" dy="0">copies itself</tspan></text><rect class="bx" x="34" y="186" width="140" height="80" rx="8"/><text x="104" y="205" text-anchor="middle" font-size="13" font-weight="600"><tspan x="104" dy="0">Virus</tspan></text><text x="104" y="222" text-anchor="middle" font-size="11"><tspan x="104" dy="0">Needs a host file.</tspan><tspan x="104" dy="14">Runs when its host</tspan><tspan x="104" dy="14">file is opened.</tspan></text><rect class="bx" x="34" y="278" width="140" height="80" rx="8"/><text x="104" y="297" text-anchor="middle" font-size="13" font-weight="600"><tspan x="104" dy="0">Worm</tspan></text><text x="104" y="314" text-anchor="middle" font-size="11"><tspan x="104" dy="0">No host file needed.</tspan><tspan x="104" dy="14">Spreads across the</tspan><tspan x="104" dy="14">network by itself.</tspan></text><path class="ln" d="M27 166 L27 300"/><path class="ln" d="M27 208 L34 208"/><path class="ln" d="M27 300 L34 300"/><path class="ln" d="M280 84 L280 110"/><rect class="ab" x="200" y="110" width="160" height="56" rx="10"/><text x="280" y="132" text-anchor="middle" font-size="14" font-weight="600"><tspan x="280" dy="0">Disguised</tspan></text><text class="m" x="280" y="151" text-anchor="middle" font-size="11"><tspan x="280" dy="0">user must install it</tspan></text><rect class="bx" x="214" y="186" width="140" height="80" rx="8"/><text x="284" y="205" text-anchor="middle" font-size="13" font-weight="600"><tspan x="284" dy="0">Trojan</tspan></text><text x="284" y="222" text-anchor="middle" font-size="11"><tspan x="284" dy="0">Looks legitimate;</tspan><tspan x="284" dy="14">user installs it.</tspan><tspan x="284" dy="14">Does not self-copy.</tspan></text><path class="ln" d="M207 166 L207 208"/><path class="ln" d="M207 208 L214 208"/><path class="ln" d="M460 84 L460 110"/><rect class="ab" x="380" y="110" width="160" height="56" rx="10"/><text x="460" y="132" text-anchor="middle" font-size="14" font-weight="600"><tspan x="460" dy="0">Steals data</tspan></text><text class="m" x="460" y="151" text-anchor="middle" font-size="11"><tspan x="460" dy="0">spies on the user</tspan></text><rect class="bx" x="394" y="186" width="140" height="66" rx="8"/><text x="464" y="205" text-anchor="middle" font-size="13" font-weight="600"><tspan x="464" dy="0">Spyware</tspan></text><text x="464" y="222" text-anchor="middle" font-size="11"><tspan x="464" dy="0">Secretly records use</tspan><tspan x="464" dy="14">and sends it out.</tspan></text><rect class="bx" x="394" y="264" width="140" height="80" rx="8"/><text x="464" y="283" text-anchor="middle" font-size="13" font-weight="600"><tspan x="464" dy="0">Keylogger</tspan></text><text x="464" y="300" text-anchor="middle" font-size="11"><tspan x="464" dy="0">Records every key</tspan><tspan x="464" dy="14">pressed; software or</tspan><tspan x="464" dy="14">hardware.</tspan></text><path class="ln" d="M387 166 L387 286"/><path class="ln" d="M387 208 L394 208"/><path class="ln" d="M387 286 L394 286"/><path class="ln" d="M640 84 L640 110"/><rect class="ab" x="560" y="110" width="160" height="56" rx="10"/><text x="640" y="132" text-anchor="middle" font-size="14" font-weight="600"><tspan x="640" dy="0">Extortion or ads</tspan></text><text class="m" x="640" y="151" text-anchor="middle" font-size="11"><tspan x="640" dy="0">earns money</tspan></text><rect class="bx" x="574" y="186" width="140" height="66" rx="8"/><text x="644" y="205" text-anchor="middle" font-size="13" font-weight="600"><tspan x="644" dy="0">Ransomware</tspan></text><text x="644" y="222" text-anchor="middle" font-size="11"><tspan x="644" dy="0">Locks or encrypts</tspan><tspan x="644" dy="14">data; asks a ransom.</tspan></text><rect class="bx" x="574" y="264" width="140" height="80" rx="8"/><text x="644" y="283" text-anchor="middle" font-size="13" font-weight="600"><tspan x="644" dy="0">Adware</tspan></text><text x="644" y="300" text-anchor="middle" font-size="11"><tspan x="644" dy="0">Pop-up ads; earns</tspan><tspan x="644" dy="14">pay per click.</tspan><tspan x="644" dy="14">Usually harmless.</tspan></text><path class="ln" d="M567 166 L567 286"/><path class="ln" d="M567 208 L574 208"/><path class="ln" d="M567 286 L574 286"/></svg><figcaption>Figure 1. Malware grouped by behaviour (NCERT CS Class 12, Ch 12, sections 12.2.1 to 12.2.7). Virus and worm copy themselves; a Trojan does not. Spyware and keyloggers steal; ransomware and adware earn money.</figcaption></figure><figure class="wide"><svg viewBox="0 0 760 245" role="img" aria-label="Firewall between a LAN and the WAN"><rect class="bx" x="20" y="70" width="170" height="90" rx="10"/><text x="105" y="102" text-anchor="middle" font-size="15" font-weight="600"><tspan x="105" dy="0">LAN</tspan></text><text class="m" x="105" y="122" text-anchor="middle" font-size="11"><tspan x="105" dy="0">trusted private network</tspan></text><rect class="ab" x="285" y="40" width="190" height="150" rx="10"/><text x="380" y="72" text-anchor="middle" font-size="15" font-weight="600"><tspan x="380" dy="0">Firewall</tspan></text><text x="380" y="96" text-anchor="middle" font-size="12"><tspan x="380" dy="0">Checks every packet</tspan><tspan x="380" dy="16">in and out against</tspan><tspan x="380" dy="16">set rules.</tspan><tspan x="380" dy="16">Software or hardware.</tspan></text><rect class="bx" x="570" y="70" width="170" height="90" rx="10"/><text x="655" y="102" text-anchor="middle" font-size="15" font-weight="600"><tspan x="655" dy="0">WAN / Internet</tspan></text><text class="m" x="655" y="122" text-anchor="middle" font-size="11"><tspan x="655" dy="0">untrusted, outside</tspan></text><path class="al" d="M190 100 L278 100 M272 94 L280 100 L272 106"/><path class="al" d="M568 150 L480 150 M486 144 L478 150 L486 156"/><path class="al" d="M480 100 L568 100 M562 94 L570 100 L562 106"/><path class="al" d="M284 150 L192 150 M200 144 L192 150 L200 156"/><text class="m" x="380" y="214" text-anchor="middle" font-size="12"><tspan x="380" dy="0">Incoming and outgoing traffic both pass through the firewall.</tspan></text><text class="m" x="380" y="232" text-anchor="middle" font-size="12"><tspan x="380" dy="0">Example rule: a student cannot reach the finance server.</tspan></text></svg><figcaption>Figure 2. A firewall sits between a trusted network (LAN) and an untrusted one (WAN or Internet), and filters traffic both ways (NCERT CS Class 12, Ch 12, Figure 12.5).</figcaption></figure></div>
+<h2>Numericals</h2>
+<p>IPv4 uses 32 bits, written as four decimal numbers (octets) from 0 to 255 (NCERT Ch 10, section 10.6.2). The <b>class</b> of an address is found from its first octet (RFC 791, the IPv4 specification).</p>
+<table>
+<tr><th>Class</th><th>First octet</th><th>Use</th></tr>
+<tr><td>A</td><td>0 to 127 (1 to 126 usable; 127 is loopback)</td><td>Very large networks</td></tr>
+<tr><td>B</td><td>128 to 191</td><td>Medium networks</td></tr>
+<tr><td>C</td><td>192 to 223</td><td>Small networks</td></tr>
+<tr><td>D</td><td>224 to 239</td><td>Multicast (a group of receivers)</td></tr>
+<tr><td>E</td><td>240 to 255</td><td>Reserved for experimental use</td></tr>
+</table>
+<div class="nqs">
+<div class="nq"><p class="q">Identify the class of 172.16.5.4.</p>
+<dl><dt>Given</dt><dd>172.16.5.4</dd><dt>Find</dt><dd>Class</dd></dl>
+<ol class="steps"><li>First octet = 172.</li><li>172 lies between 128 and 191, so the class is B.</li></ol>
+<p class="ans">Answer: Class B. (172.16.0.0 to 172.31.255.255 is a private range, which is used inside an organisation.)</p></div>
+
+<div class="nq"><p class="q">Identify the class of each address: 10.0.0.1, 192.168.1.1, 224.0.0.1, 240.0.0.1, 127.0.0.1, 8.8.8.8.</p>
+<dl><dt>Given</dt><dd>Six addresses</dd><dt>Find</dt><dd>Class of each</dd></dl>
+<ol class="steps"><li>10 is under 128: class A.</li><li>192 is between 192 and 223: class C.</li><li>224 is between 224 and 239: class D (multicast).</li><li>240 is 240 or above: class E.</li><li>127 is class A, but 127.x.x.x is the loopback address (the computer talking to itself).</li><li>8 is under 128: class A.</li></ol>
+<p class="ans">Answer: A, C, D, E, A (loopback), A.</p></div>
+
+<div class="nq"><p class="q">How many usable hosts are there in a class C network?</p>
+<dl><dt>Given</dt><dd>Class C: 24 bits for the network part, 8 bits for the host part</dd><dt>Find</dt><dd>Usable hosts</dd></dl>
+<ol class="steps"><li>Host bits = 8. Total addresses = 2<sup>8</sup> = 256.</li><li>Remove the network address (all host bits 0) and the broadcast address (all host bits 1): 256 − 2 = 254.</li></ol>
+<p class="ans">Answer: 254 usable hosts. (Class B: 2<sup>16</sup> − 2 = 65,534. Class A: 2<sup>24</sup> − 2 = 16,777,214.)</p></div>
+
+<div class="nq"><p class="q">How many different addresses does IPv4 offer in total?</p>
+<dl><dt>Given</dt><dd>32 bits per address</dd><dt>Find</dt><dd>Total addresses</dd></dl>
+<ol class="steps"><li>2<sup>32</sup> = 4,294,967,296.</li></ol>
+<p class="ans">Answer: 4,294,967,296 (just under 4.3 billion, as NCERT says). This is why IPv6 with 128 bits was proposed (NCERT Ch 10, section 10.6.2).</p></div>
+
+<div class="nq"><p class="q">A class B address is 172.16.5.4. Which part is the network and which is the host, under the default class B split?</p>
+<dl><dt>Given</dt><dd>Class B: first 2 octets are network, last 2 are host</dd><dt>Find</dt><dd>Network part and host part</dd></dl>
+<ol class="steps"><li>Network part: 172.16 (the first two octets).</li><li>Host part: 5.4 (the last two octets).</li></ol>
+<p class="ans">Answer: network 172.16.0.0; host 5.4.</p></div>
+</div>
+<h2>MCQ method</h2>
+<ol class="steps">
+<li><b>Name the word type.</b> Is it a network, a tool (browser, search engine, portal), a service (email, chat, newsgroup), or an address (URL, IP, domain)?</li>
+<li><b>Match the function.</b> Shows pages: browser. Finds pages: search engine. Serves pages: web server. Gives access: ISP. Filters traffic: firewall.</li>
+<li><b>Expand the abbreviation.</b> URL = Uniform Resource Locator. ARPANET = Advanced Research Projects Agency Network. ISP = Internet Service Provider.</li>
+<li><b>Check the odd one out.</b> Several wrong options are real Internet products. Remove the ones from the same group first.</li>
+<li><b>Look for a date or a first.</b> "First network" = ARPANET. "Word coined in 1999" = blog.</li>
+</ol>
+<ol class="steps">
+<li><b>Read the behaviour first, not the name.</b> Does it attach to a file, copy itself, disguise itself, record, lock, or show ads?</li>
+<li><b>Ask the two key questions:</b> does it need a host file? does it copy itself?</li>
+<li><b>Match to the table above.</b> Attach to a file means virus. Standalone and network-spreading means worm. Disguised, no copying means Trojan.</li>
+<li><b>For odd-one-out questions, sort the options first.</b> Malware names go in one group; a company or a tool goes in the other.</li>
+<li><b>Check the wording of the key.</b> Keys use the NCERT words: "does not perform any destructive action directly", "consumes system resources".</li>
+</ol>
+<h2>Look-alike pairs</h2>
+<div class="cards">
+<div><h3>Web browser vs search engine</h3><p>Browser: software that shows a page (Chrome, Safari). Search engine: a service that finds pages (Google, Yahoo). Internet Explorer is a browser, so it is not a search engine.</p></div>
+<div><h3>Webpage vs website vs home page</h3><p>Webpage: one document. Website: a set of linked pages. Home page: the first page of a website.</p></div>
+<div><h3>Internet vs WWW</h3><p>The Internet is the network. The WWW is one service on it, using HTTP and HTML.</p></div>
+<div><h3>ISP vs web server</h3><p>ISP: a company that gives you access to the Internet. Web server: a computer that answers page requests from browsers.</p></div>
+<div><h3>Chat vs newsgroup vs blog</h3><p>Chat: real-time, between people online. Newsgroup: a public forum, read and reply later. Blog: a website written by an author, with dated posts.</p></div>
+<div><h3>Firewall vs antivirus</h3><p>Firewall: controls traffic at the border of a network. Antivirus: checks files for virus signatures and removes them.</p></div>
+<div><h3>Cookie vs IP address</h3><p>A cookie is stored by the browser for a website. An IP address identifies a device on the network.</p></div>
+</div>
+<table>
+<tr><th>Pair</th><th>How to tell them apart</th></tr>
+<tr><td>Virus and worm</td><td>A virus needs a host file and a user to run it. A worm is standalone and spreads over the network by itself.</td></tr>
+<tr><td>Virus and Trojan</td><td>A virus copies itself into other files. A Trojan does not copy itself; it disguises itself as useful software.</td></tr>
+<tr><td>Spyware and keylogger</td><td>Spyware collects many kinds of information about use. A keylogger records only what is typed (keystrokes).</td></tr>
+<tr><td>Ransomware and adware</td><td>Ransomware blocks or encrypts your data and asks for a ransom. Adware shows ads and earns per click, and is usually harmless.</td></tr>
+<tr><td>Hacker and cracker</td><td>A hacker is skilled, and can be good or bad. A cracker is the black hat who uses skill for illegal or harmful purposes (NCERT).</td></tr>
+<tr><td>Virus signature and virus definition file</td><td>A signature is a byte sequence in one malware. The VDF is the database of all signatures, updated regularly.</td></tr>
+<tr><td>DoS and DDoS</td><td>DoS comes from one source. DDoS comes from many compromised zombies, controlled through a botnet.</td></tr>
+<tr><td>HTTP and HTTPS</td><td>HTTP sends plain data. HTTPS encrypts it and needs an SSL certificate.</td></tr>
+<tr><td>Firewall and antivirus</td><td>A firewall filters traffic between networks. Antivirus finds and removes malware on a machine.</td></tr>
+<tr><td>Session cookie and zombie cookie</td><td>A session cookie ends when the session times out. A zombie cookie comes back after you delete it.</td></tr>
+</table>
+<h2>Haryana Police past questions</h2>
+<p>Every question asked on this topic in the 2021 and 2024 papers. Tap an option to answer; the solution opens.</p>
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>ARPANET was the first network (US Defence, then NSFNet). The Internet is a network of networks. WWW runs on it, using HTTP and HTML.</li>
+<li>Browser shows pages. Search engine finds pages. Web server answers requests. Web portal is a single entry point. ISP connects users to the Internet.</li>
+<li>URL = Uniform Resource Locator = type://address/path. Domain names end in .com, .edu, .gov, .mil, .net, .org, .biz, or a country code.</li>
+<li>IP address: 32-bit IPv4; class from the first octet: A 0 to 127, B 128 to 191, C 192 to 223, D 224 to 239 (multicast), E 240 to 255.</li>
+<li>Firewall: hardware or software at the border of a network; controls traffic; protects from outside attacks.</li>
+<li>Email: user@domain; SMTP sends. Blog coined in 1999 by Peter Merholz. Newsgroups are public forums. Cookies identify returning users.</li>
+</ul>
+</div>
+<div class="recap">
+<ul>
+<li>Malware: software to damage, steal data or trouble the user. Virus: needs a host and a run; worm: standalone and network-spreading; Trojan: disguised, does not copy itself.</li>
+<li>Spyware collects and sends data; keylogger records keystrokes; ransomware blocks or encrypts data for ransom; adware shows ads for pay-per-click income.</li>
+<li>Antivirus detects by signature (VDF), sandbox, data mining, heuristics and real-time watch.</li>
+<li>Hackers: white hat (ethical), black hat (cracker), grey hat (neither). Hacktivist: for political or social change.</li>
+<li>DoS overloads a resource; DDoS uses zombies and a botnet. Firewall filters traffic at a network or host.</li>
+<li>HTTPS encrypts data and needs an SSL certificate. Cookies store browsing data; zombie cookies come back after deletion.</li>
+<li>Passwords: strong, unique, changed often, never shared. Keep sensitive and personal data confidential with encryption and authentication.</li>
+</ul>
+</div>
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. The first network that started the Internet was: (A) NSFNet (B) ARPANET (C) Ethernet (D) AOL</summary><p><b>Answer: (B)</b> ARPANET, built by the US Department of Defence.</p></details>
+<details class="quiz"><summary>2. Which is the full form of URL? (A) Universal Resource Locator (B) Uniform Resource Locator (C) Universal Reference Link (D) Uniform Reference Locator</summary><p><b>Answer: (B)</b> Uniform Resource Locator.</p></details>
+<details class="quiz"><summary>3. The software that displays web pages is called a: (A) Search engine (B) Web browser (C) Web server (D) Portal</summary><p><b>Answer: (B)</b> Web browser.</p></details>
+<details class="quiz"><summary>4. Which is not a search engine? (A) Google (B) Yahoo (C) Lycos (D) Firefox</summary><p><b>Answer: (D)</b> Firefox is a browser.</p></details>
+<details class="quiz"><summary>5. A small text sent by a web server and stored by the browser is a: (A) Cookie (B) Blog (C) Newsgroup (D) Portal</summary><p><b>Answer: (A)</b> Cookie, used to recognise a returning user.</p></details>
+<details class="quiz"><summary>6. A firewall is used to: (A) speed up the Internet (B) protect a network from outside attacks (C) store web pages (D) send email</summary><p><b>Answer: (B)</b> Firewall examines and controls traffic at the border.</p></details>
+<details class="quiz"><summary>7. The word blog comes from: (A) Big Log (B) Web Log (C) Blog Link (D) Board Log</summary><p><b>Answer: (B)</b> "Web Log", coined in 1999 (NIOS section 6.5.4).</p></details>
+<details class="quiz"><summary>8. A computer that answers page requests from browsers is a: (A) Web server (B) ISP (C) Portal (D) Browser</summary><p><b>Answer: (A)</b> Web server.</p></details>
+<details class="quiz"><summary>9. The IP address 192.168.1.1 belongs to which class? (A) A (B) B (C) C (D) D</summary><p><b>Answer: (C)</b> First octet 192 is in the range 192 to 223.</p></details>
+<details class="quiz"><summary>10. How many usable hosts does a class C network have? (A) 254 (B) 256 (C) 65,534 (D) 128</summary><p><b>Answer: (A)</b> 2<sup>8</sup> − 2 = 254.</p></details>
+<details class="quiz"><summary>1. Which malware needs no host file and spreads through the network by itself? (A) Virus (B) Worm (C) Trojan (D) Adware</summary><p><b>Answer: (B) Worm.</b> Worms are standalone and replicate over the network (NCERT CS Class 12, Ch 12, p. 225).</p></details>
+<details class="quiz"><summary>2. Malware that looks legitimate, does not copy itself and needs the user to install it is a: (A) Worm (B) Trojan (C) Virus (D) Keylogger</summary><p><b>Answer: (B) Trojan.</b> It spreads through user action (NCERT, p. 226).</p></details>
+<details class="quiz"><summary>3. Which malware records every key pressed on the keyboard? (A) Spyware (B) Keylogger (C) Adware (D) Ransomware</summary><p><b>Answer: (B) Keylogger.</b> It can be malware or hardware (NCERT, p. 226).</p></details>
+<details class="quiz"><summary>4. Which malware blocks access to user data and demands a ransom, often in Bitcoin? (A) Ransomware (B) Adware (C) Worm (D) Firewall</summary><p><b>Answer: (A) Ransomware.</b> WannaCry (2017) is the NCERT example (NCERT, p. 225).</p></details>
+<details class="quiz"><summary>5. The antivirus method that compares a file against a database of byte sequences is: (A) Sandbox detection (B) Signature-based detection (C) Real-time protection (D) Heuristics</summary><p><b>Answer: (B) Signature-based detection.</b> It uses the Virus Definition File (NCERT, p. 230).</p></details>
+<details class="quiz"><summary>6. A DoS attack that comes from many zombie machines controlled through a botnet is called: (A) DoS (B) DDoS (C) Spam (D) Phishing</summary><p><b>Answer: (B) DDoS.</b> The flood comes from many distributed sources (NCERT, p. 235).</p></details>
+<details class="quiz"><summary>7. A hacker who uses skill to find and help fix security flaws is a: (A) Black hat (B) White hat (C) Grey hat (D) Cracker</summary><p><b>Answer: (B) White hat.</b> The ethical hacker (NCERT, p. 234).</p></details>
+<details class="quiz"><summary>8. Which protocol encrypts data before it is sent over the web? (A) HTTP (B) HTTPS (C) FTP (D) Telnet</summary><p><b>Answer: (B) HTTPS.</b> It needs an SSL certificate (NCERT, p. 232). FTP and Telnet are not named in the chapter.</p></details>
+<details class="quiz"><summary>9. A cookie that gets recreated after you delete it is called: (A) Session cookie (B) Authentication cookie (C) Zombie cookie (D) Auto-fill cookie</summary><p><b>Answer: (C) Zombie cookie.</b> NCERT, p. 234.</p></details>
+<details class="quiz"><summary>10. Which is a safety measure against password theft? (A) Use one password for all sites (B) Enter passwords on public computers (C) Change passwords regularly and never share them (D) Let the browser save passwords on shared computers</summary><p><b>Answer: (C).</b> Strong, changed and unshared passwords (NCERT CS Class 11, Ch 11, p. 236; Class 12, Ch 12, p. 230).</p></details>

@@ -11,6 +11,18 @@ Use **Settings → Study workspace** to open Interview Prep or choose what opens
 - The server issues a short-lived Live token and the browser streams audio directly to Google. Study progress and feedback are saved in this browser. Interview audio and transcripts are kept out of app storage and HTET sync.
 - Checks: `node --test test/interview.test.js`, `node htet/test.js`, and `node test/sync.test.js`.
 
+## Haryana Police Constable (GD) (`police/`)
+Page: `public/police.html`, built from the same `htet/src/*.js` screens as HTET with its own data (`D.exam` in `police/exam.json` holds the name, marks, time and pass mark). Open it from Settings -> Study workspace.
+- **Papers** (`papers.json`, 27 of 100 questions, English): the 24 papers of 31 Oct, 1 Nov and 2 Nov 2021 (2 shifts a day, 4 different papers a shift), the 2 cancelled papers of 7 Aug 2021, and 25 Aug 2024. Each paper of 31 Oct to 2 Nov was printed as 6 shuffled booklets: a set is a question order and a key in `sets.json`, so answers are saved against the same question whichever set is open.
+- **Questions** `questions/<paper>.json`, **explanations** `explain/<paper>.json`, tags in `tags.json`, topics in `syllabus.json`, Learn pages `revise/<topic>.html` (rules in `WRITING.md`; typing rules in `TYPING.md`).
+- **Figures**: hard-to-redraw question figures are crops of the booklet in `figs/<paper>_<question>.webp`, made by `crop.py`; the build embeds them.
+- **Keys**: HSSC's published keys, except the 2 papers of 7 Aug 2021, whose keys come from an exam website (`key: site` in `papers.json`). A key we think is wrong is kept, with a `Note:` in the explanation, and appears in Doubtful keys.
+- **Storage**: progress is saved as `hpmock` in the browser and as its own document (`hp`) by `api/sync.js`, apart from HTET.
+- **Build**: `cd police && python3 build.py` (`--draft` allows gaps). It fails on a missing explanation, Learn page or tag, a wrong label, or leftover HTET wording.
+- **Checks**: `python3 check.py <paper>` (typed answers against the official key), `python3 lintpage.py <topic>` (Learn page rules).
+- **Dated facts** (office holders, awards, repo rate, schemes) are as of 28 December 2026, mostly in `in-cur`, `in-eco`, `in-pol` and the `hr-*` pages. Refresh them before the exam.
+- Booklet scans live in `police/work/` and are not committed.
+
 ## HTET PGT Computer Science mock (`htet/`)
 - Page: `public/index.html` (self-contained, ~0.4 MB, questions are plain text, no paper images or PDFs). Progress is saved in the browser (localStorage), per address:
   use Settings -> Export / Import to move it between the local file and the Vercel URL.
@@ -25,6 +37,8 @@ Use **Settings → Study workspace** to open Interview Prep or choose what opens
 - Checks: `node htet/test.js`; `uv run --with playwright python test/past_questions.py` (cards, saved answers, header); UI test: `htet/ui_test.py <scratch dir>`.
 - Papers are named by HTET edition: "2024" was held in July 2025 (code 5321). July 2026 (code 7319) is complete but unofficial: Q1-90 (the common part) are typed into `htet/fixed/2026.json` from the PGT Hindi Set B booklet of the same shift, keyed by our own solutions in `keys.json["2026"]` (BSEH's final key needs a candidate login); Q91-150 come from the CS Set A booklet via a YouTube video (`htet/2026_questions.txt`, the video instructor's answers). Swap in the official key when it is available.
 - Question text: `htet/text.json` (auto-extracted English) overridden by `htet/fixed/<year>.json` (checked/typed, incl. Hindi); 2024 Q51-60 poem in `htet/passages.json`. `htet/crops/` (page images, used only to check text) is not committed.
+- 26 December 2026 (`2026d`): all 150 questions, typed in `htet/fixed/2026d.json`. The key is our own checked one (unofficial), because BSEH had not published one by 28 December 2026. It differs from the coaching site's key on Q6, Q31, Q36 and Q88; doubtful answers have a `Note:`. The key is the `a` field of each question in that file: replace it when the official key is out.
+- Sets: `htet/sets.json` (made by `setkeys.py`) holds the official keys of the other sets. A set can be taken in its own question order only when its booklet was found; the rest show the key alone.
 - Re-cropping questions (`seg.py`, `crop.py`) needs the source PDFs in `~/Downloads/HTET/Question_Papers/`.
 - Deploy: import the repo in Vercel, framework "Other", no build command, output directory `public` (already in `vercel.json`).
 

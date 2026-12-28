@@ -27,4 +27,4 @@ function sheet(h){const d=$('#dlg');d.oncancel=null;d.onclick=e=>{if(e.target===
 function closeSide(){const p=$('#side');if(!p||p.hidden)return;p.hidden=true;document.body.classList.remove('side-open')}
 function ask(msg,bs){return new Promise(r=>{const d=$('#dlg');if(d.open)d.close();d.innerHTML=`<h2 style="margin-bottom:18px">${esc(msg)}</h2><div class="row">${bs.map((b,i)=>`<button type="button" class="btn ${b[1]||'l'} grow" data-i="${i}">${esc(b[0])}</button>`).join('')}</div>`;d.onclick=e=>{const b=e.target.closest('[data-i]');if(b){d.close();r(+b.dataset.i)}};d.oncancel=()=>r(-1);d.showModal()})}
 const CSAREAS=Object.keys(D.subj).filter(isCS),OTHERS=Object.keys(D.subj).filter(s=>!isCS(s));
-const subjOpts=all=>[...all,{g:'Computer Science areas',o:CSAREAS.map(s=>[s,sn(s)])},{g:'Other subjects',o:OTHERS.map(s=>[s,sn(s)])}];
+const subjOpts=all=>!CSAREAS.length?[...all,...OTHERS.map(s=>[s,sn(s)])]:[...all,{g:'Computer Science areas',o:CSAREAS.map(s=>[s,sn(s)])},{g:'Other subjects',o:OTHERS.map(s=>[s,sn(s)])}];

@@ -21,6 +21,9 @@ assert.deepStrictEqual(merge({attempts:[]},{attempts:[],cleared:0}).done,{});   
  assert.strictEqual((await call({...body,done:{a:'x'}})).code,400);
  assert.deepStrictEqual(ids((await call(body)).out),[1]);
  assert.deepStrictEqual(ids((await call({...body,attempts:[t(2,20)]})).out),[1,2]);
+ // Haryana Police: its own document; HTET's is untouched, with or without ws
+ assert.deepStrictEqual(ids((await call({...body,ws:'hp',attempts:[t(7,70)]})).out),[7]);assert.deepStrictEqual(db.hp.attempts.map(a=>a.id),[7]);
+ assert.deepStrictEqual(ids((await call({...body,ws:'htet',attempts:[]})).out),[1,2]);assert.deepStrictEqual(db.cs.attempts.map(a=>a.id),[1,2]);
  console.error=()=>{};assert.strictEqual((await call(body,'k',async()=>{throw Error('down')})).code,500);
  // Interview Prep: document 'iv'
  const iv=(x={})=>({ws:'iv',cleared:0,done:{},star:{},del:{},srs:{},days:{},mocks:[],...x}),mk=(id,date,x)=>({id,date,scope:'kafka',...x});

@@ -1,0 +1,410 @@
+<figure class="cover"><img src="revise/img/cs-win.webp" alt="Microsoft Edge browser window showing a web page, from a screenshot of the Edge desktop app" loading="lazy"><figcaption>A screenshot of the Microsoft Edge browser showing a web page. Photo: Fatemi, CC BY-SA 4.0, Wikimedia Commons (file title: "MicrosoftEdge Desktop Screenshot")</figcaption></figure>
+<p class="key"><b>What the 27 papers asked:</b> the biggest computer topic, about 3 or 4 questions a paper. Most are <b>MS Office 2003 words</b> (Word, Excel, PowerPoint: menus, views, shortcuts, file extensions), then <b>operating system ideas</b> (scheduling, memory, processes, full forms), and a few on <b>languages, databases and Python basics</b>.</p>
+<h2>Start here: in simple words</h2>
+<p><b>Software</b> is the set of programs. Without it the hardware does nothing. There are two big families.</p>
+<div class="cards"><div><h3>System software</h3><p>Runs the computer itself: the <b>operating system</b>, device drivers, utility programs and language translators.</p></div><div><h3>Application software</h3><p>Does your work: <mark class="hi">word processing, spreadsheet and photo editing</mark>, browser, games.</p></div></div>
+<div class="def"><b>Operating system (OS)</b> <mark class="hi">A collection of system programs that together controls the operation of a computer system</mark>. It manages the processor, memory, files and devices and gives the user a way to work. Examples: Windows, Linux, macOS, Android.</div>
+<div class="def"><b>Firmware</b> A program stored permanently in ROM as part of the hardware.</div>
+<h2>Operating system types</h2>
+<table>
+<tr><th>Type</th><th>Meaning</th></tr>
+<tr><td>Batch processing</td><td>Jobs are collected and run one after another, <mark class="hi">one program at a time</mark>, without the user interacting</td></tr>
+<tr><td>Multiprogramming</td><td>Several programs stay in memory; the CPU switches when one waits</td></tr>
+<tr><td>Time sharing (multitasking)</td><td>Each task gets a small time slice in turn</td></tr>
+<tr><td>Real Time (<mark class="hi">RTOS</mark>)</td><td>Must answer within a strict time limit: missiles, medical devices</td></tr>
+<tr><td><mark class="hi">Embedded OS</mark></td><td>Self-contained in a device and resident in ROM: washing machine, ATM</td></tr>
+<tr><td>Distributed</td><td>Many computers work as one</td></tr>
+<tr><td>Network OS</td><td>Runs a server for other computers</td></tr>
+</table>
+<p>On one computer you can <b>install</b> several operating systems, but <b>only one runs at a time</b> (virtual machines are an exception).</p>
+<h3>What the OS manages</h3>
+<table>
+<tr><th>Job</th><th>Meaning</th></tr>
+<tr><td>Process management</td><td>Creating, scheduling and ending processes</td></tr>
+<tr><td>Memory management</td><td>Giving and taking back main memory</td></tr>
+<tr><td><mark class="hi">Device management</mark></td><td>Managing the devices connected to the computer</td></tr>
+<tr><td>File management</td><td>Creating, storing, naming and protecting files</td></tr>
+<tr><td>Security</td><td>Passwords and permissions</td></tr>
+</table>
+<h3>Ways to talk to the OS</h3>
+<p><b>CLI (Command Line Interface)</b>: you type commands, as in MS-DOS. <b>GUI (Graphical User Interface)</b>: icons, windows, menus and a mouse, as in Windows. <b>Menu driven</b>: you pick from lists.</p>
+<h2>Processes and CPU scheduling</h2>
+<div class="def"><b>Process</b> A <mark class="hi">program (or part of it) in some stage of execution</mark>.</div>
+<p>To run, a process is brought from secondary storage into main memory; this is <mark class="hi">process loading</mark>. The OS keeps a <mark class="hi">process table</mark> to track all processes.</p>
+<figure class="inl"><svg viewBox="0 0 640 380" role="img" aria-label="Figure: the life of a process.">
+<rect class="ab" x="90" y="10" width="460" height="52" rx="6"/><text x="320" y="32" font-size="14" text-anchor="middle">New</text><text x="320" y="52" font-size="13" text-anchor="middle" class="m">process is created</text>
+<rect class="bx" x="90" y="86" width="460" height="52" rx="6"/><text x="320" y="108" font-size="14" text-anchor="middle">Ready</text><text x="320" y="128" font-size="13" text-anchor="middle" class="m">waiting for the CPU</text>
+<line class="al" x1="320" y1="62" x2="320" y2="86"/>
+<rect class="ab" x="90" y="162" width="460" height="52" rx="6"/><text x="320" y="184" font-size="14" text-anchor="middle">Running</text><text x="320" y="204" font-size="13" text-anchor="middle" class="m">CPU is executing it</text>
+<line class="al" x1="320" y1="138" x2="320" y2="162"/>
+<rect class="bx" x="90" y="238" width="460" height="52" rx="6"/><text x="320" y="260" font-size="14" text-anchor="middle">Waiting</text><text x="320" y="280" font-size="13" text-anchor="middle" class="m">waiting for input, output or an event</text>
+<line class="al" x1="320" y1="214" x2="320" y2="238"/>
+<rect class="ab" x="90" y="314" width="460" height="52" rx="6"/><text x="320" y="336" font-size="14" text-anchor="middle">Terminated</text><text x="320" y="356" font-size="13" text-anchor="middle" class="m">finished</text>
+<line class="al" x1="320" y1="290" x2="320" y2="314"/>
+</svg><figcaption>Figure: the life of a process.</figcaption></figure>
+<table>
+<tr><th>Scheduling method</th><th>Rule</th></tr>
+<tr><td><mark class="hi">FCFS</mark> (First Come First Served)</td><td>In the order of arrival</td></tr>
+<tr><td>SJF (Shortest Job First)</td><td>Smallest job first</td></tr>
+<tr><td><mark class="hi">Round Robin</mark></td><td>Each gets an equal <mark class="hi">time slice</mark> in turn</td></tr>
+<tr><td>Priority</td><td>Highest priority first</td></tr>
+</table>
+<table>
+<tr><th>Scheduler</th><th>Job</th></tr>
+<tr><td>Long-term (job)</td><td>Picks jobs to load into memory</td></tr>
+<tr><td>Short-term (CPU)</td><td>Picks the next ready process for the CPU</td></tr>
+<tr><td><mark class="hi">Medium-term</mark></td><td>Removes a process from memory for a while (swapping), <mark class="hi">reducing the degree of multiprogramming</mark></td></tr>
+</table>
+<div class="def"><b>Deadlock</b> Processes wait for an event that will <mark class="hi">never happen</mark>, for example two processes each holding what the other needs.</div>
+<p><mark class="hi">SPOOL</mark> means <b>Simultaneous Peripheral Operation On-Line</b>. <b>Spooling</b> stores jobs (such as print jobs) in a buffer on disk so that the CPU is used well.</p>
+<h2>Memory management and files</h2>
+<table>
+<tr><th>Scheme</th><th>Idea</th></tr>
+<tr><td><mark class="hi">Paging</mark></td><td>A process is cut into fixed-size pages that can sit in <mark class="hi">non-contiguous</mark> places</td></tr>
+<tr><td>Segmentation</td><td>Cut into logical parts of different sizes</td></tr>
+<tr><td>First fit</td><td>Use the first free block that is big enough</td></tr>
+<tr><td>Best fit</td><td>Use the smallest block that is big enough</td></tr>
+<tr><td><mark class="hi">Worst fit</mark></td><td>Place the process in the <mark class="hi">largest</mark> free block</td></tr>
+<tr><td>Virtual memory</td><td>Use part of the disk as if it were extra RAM</td></tr>
+</table>
+<div class="def"><b>File</b> <mark class="hi">A named location on secondary storage</mark> that holds data. A group of files is kept in a <mark class="hi">folder</mark> (directory).</div>
+<p>A file saved in pieces scattered over the disk (non-contiguous clusters) is a <mark class="hi">fragmented file</mark>. <b>Defragmentation</b> joins the pieces. <b>Unicode</b> can represent the characters of <mark class="hi">almost all languages</mark>; ASCII covers mainly English.</p>
+<h2>Windows basics</h2>
+<table>
+<tr><th>Part</th><th>What it does</th></tr>
+<tr><td>Desktop</td><td>Screen with icons</td></tr>
+<tr><td>Taskbar</td><td>Start button, open apps, system tray, clock</td></tr>
+<tr><td>Recycle Bin</td><td>Holds deleted files; <b>Restore</b> brings them back</td></tr>
+<tr><td>My Computer (This PC)</td><td>Shows drives</td></tr>
+<tr><td>Windows Explorer (File Explorer)</td><td>Manages files and folders</td></tr>
+<tr><td>Control Panel / Settings</td><td>Change computer settings</td></tr>
+</table>
+<table>
+<tr><th>Keys</th><th>Action</th></tr>
+<tr><td>Ctrl+C, <mark class="hi">Ctrl+X</mark>, Ctrl+V</td><td>Copy, cut, paste</td></tr>
+<tr><td>Ctrl+Z, Ctrl+Y</td><td>Undo, redo</td></tr>
+<tr><td><mark class="hi">Ctrl+A</mark></td><td>Select all</td></tr>
+<tr><td><mark class="hi">F1</mark></td><td>Help</td></tr>
+<tr><td>F2</td><td>Rename</td></tr>
+<tr><td>F5</td><td>Refresh</td></tr>
+<tr><td>Alt+Tab</td><td>Switch windows</td></tr>
+<tr><td>Alt+F4</td><td>Close the window</td></tr>
+<tr><td>Shift+Delete</td><td>Delete permanently</td></tr>
+<tr><td>Windows+D</td><td>Show desktop</td></tr>
+<tr><td>Windows+E</td><td>Open File Explorer</td></tr>
+</table>
+<figure class="wide"><svg viewBox="0 0 760 210" role="img" aria-label="Deleting a file: Delete key sends it to Recycle Bin, Restore returns it, Empty Recycle Bin or Shift plus Delete removes it permanently">
+<rect class="bx" x="20" y="70" width="160" height="60" rx="6"/><text x="100" y="106" font-size="13" text-anchor="middle">File on the desktop</text>
+<rect class="ab" x="260" y="70" width="180" height="60" rx="6"/><text x="350" y="106" font-size="13" text-anchor="middle">Recycle Bin</text>
+<rect class="bx" x="520" y="20" width="220" height="60" rx="6"/><text x="630" y="56" font-size="12" text-anchor="middle">Restore: back to original folder</text>
+<rect class="bx" x="520" y="130" width="220" height="60" rx="6"/><text x="630" y="166" font-size="12" text-anchor="middle">Empty bin: deleted for good</text>
+<line class="al" x1="180" y1="100" x2="258" y2="100" stroke-width="2"/><text x="219" y="90" font-size="12" text-anchor="middle" class="m">Delete</text>
+<line class="al" x1="440" y1="92" x2="518" y2="56" stroke-width="2"/><text x="455" y="40" font-size="12" class="m">Restore</text>
+<line class="al" x1="440" y1="108" x2="518" y2="150" stroke-width="2"/><text x="455" y="176" font-size="12" class="m">Empty bin</text>
+<text x="100" y="170" font-size="12" text-anchor="middle" class="m">Shift + Delete: skips the bin</text>
+<text x="100" y="188" font-size="12" text-anchor="middle" class="m">and deletes for good</text>
+</svg><figcaption>Figure 2. Delete moves a file to the Recycle Bin. From there it can be restored or emptied for good. Shift + Delete skips the bin.</figcaption></figure>
+<p><mark class="hi">Save</mark> writes over the same file. <mark class="hi">Save As</mark> saves a copy with a new name, place or file type.</p>
+<h2>Microsoft Office in one table</h2>
+<p>Police questions often use <b>Office 2003</b>. Learn the old names beside the new ones.</p>
+<table>
+<tr><th>Program</th><th>Use</th><th>2003 extension</th><th>New extension</th></tr>
+<tr><td>Word</td><td>Documents</td><td><mark class="hi">.doc</mark></td><td>.docx</td></tr>
+<tr><td>Excel</td><td>Spreadsheets</td><td>.xls</td><td>.xlsx</td></tr>
+<tr><td>PowerPoint</td><td>Presentations</td><td><mark class="hi">.ppt</mark></td><td>.pptx</td></tr>
+<tr><td>Access</td><td>Database</td><td>.mdb</td><td>.accdb</td></tr>
+<tr><td>Outlook</td><td>E-mail client</td><td>.pst</td><td>.pst</td></tr>
+</table>
+<p>In Office 2003 there are <b>menus and toolbars</b>; from Office 2007 there is the <b>Ribbon</b> with tabs.</p>
+<h2>Word</h2>
+<p>The window has a title bar, menu bar or Ribbon, toolbars, ruler, document area and status bar.</p>
+<table>
+<tr><th>Word</th><th>Meaning</th></tr>
+<tr><td><mark class="hi">Formatting</mark></td><td>Changing how text looks</td></tr>
+<tr><td>Character formatting</td><td>Font, size, bold, italic, underline, colour</td></tr>
+<tr><td><mark class="hi">Paragraph formatting</mark></td><td><mark class="hi">Alignment and indentation</mark>, line spacing</td></tr>
+<tr><td><mark class="hi">Superscript / subscript</mark></td><td>Raised above the baseline / lowered below it</td></tr>
+<tr><td><mark class="hi">Symbol</mark></td><td>A special character not on the keyboard</td></tr>
+<tr><td><mark class="hi">WordArt</mark></td><td>Fancy text: curved, angled, upside down</td></tr>
+<tr><td>AutoShapes</td><td>Lines, basic shapes, block arrows, flowchart shapes, stars, callouts</td></tr>
+<tr><td><mark class="hi">Table</mark></td><td>Grid of rows and columns of cells</td></tr>
+<tr><td><mark class="hi">Mail merge</mark></td><td>Type a letter once and send it to many names; <b>labels</b> make addresses for a group mailing</td></tr>
+<tr><td>Spelling and grammar</td><td>F7</td></tr>
+<tr><td>Thesaurus</td><td>Words of similar meaning, Shift+F7</td></tr>
+<tr><td><mark class="hi">Print preview</mark></td><td>See the page before printing</td></tr>
+<tr><td>Undo</td><td>Take back a deletion or change</td></tr>
+<tr><td>Footer</td><td>Text at the bottom of every page; it is a page element, <mark class="hi">not a text formatting command</mark></td></tr>
+</table>
+<table>
+<tr><th>Shortcut</th><th>Action</th></tr>
+<tr><td><mark class="hi">Ctrl+N</mark></td><td>New document</td></tr>
+<tr><td>Ctrl+O</td><td>Open</td></tr>
+<tr><td>Ctrl+S</td><td>Save</td></tr>
+<tr><td>F12</td><td>Save As</td></tr>
+<tr><td>Ctrl+P</td><td>Print</td></tr>
+<tr><td>Ctrl+B, I, U</td><td>Bold, italic, underline</td></tr>
+<tr><td>Ctrl+L, E, R, J</td><td>Left, centre, right, justify</td></tr>
+<tr><td>Ctrl+F, Ctrl+H</td><td>Find, replace</td></tr>
+<tr><td>Ctrl+=, Ctrl+Shift+=</td><td>Subscript, superscript</td></tr>
+<tr><td>Shift+F3</td><td>Change case</td></tr>
+<tr><td>Ctrl+Enter</td><td>Page break</td></tr>
+</table>
+<p>Alignment has four types: left, centre, right, justify. <b>Middle</b> is a vertical alignment word, not one of these four.</p>
+<p>To select <b>multiple rows</b> of a table, click outside the table to the left of a row and drag down.</p>
+<h3>Word views</h3>
+<table>
+<tr><th>View (2003)</th><th>Shows</th></tr>
+<tr><td><mark class="hi">Normal view</mark></td><td>Character and paragraph formatting, but <mark class="hi">not headers and footers</mark></td></tr>
+<tr><td>Print Layout</td><td>The page as it prints</td></tr>
+<tr><td>Web Layout</td><td>As a web page</td></tr>
+<tr><td>Outline</td><td>Headings in levels</td></tr>
+<tr><td>Reading Layout</td><td>For reading on screen</td></tr>
+</table>
+<figure class="wide"><svg viewBox="0 0 760 170" role="img" aria-label="Mail merge flow: data source and main document are combined into merged documents">
+<rect class="bx" x="20" y="60" width="200" height="60" rx="6"/><text x="120" y="92" font-size="13" text-anchor="middle">Data source</text>
+<text x="120" y="110" font-size="11" text-anchor="middle" class="m">names, addresses (table)</text>
+<rect class="bx" x="20" y="10" width="200" height="30" rx="6"/><text x="120" y="30" font-size="12" text-anchor="middle">Main document</text>
+<rect class="ab" x="290" y="45" width="180" height="90" rx="6"/><text x="380" y="88" font-size="13" text-anchor="middle">Mail Merge</text>
+<text x="380" y="108" font-size="11" text-anchor="middle" class="m">merge fields</text>
+<rect class="bx" x="540" y="60" width="200" height="60" rx="6"/><text x="640" y="92" font-size="13" text-anchor="middle">Merged documents</text>
+<text x="640" y="110" font-size="11" text-anchor="middle" class="m">one letter per recipient</text>
+<line class="al" x1="220" y1="90" x2="288" y2="90" stroke-width="2"/>
+<line class="al" x1="220" y1="25" x2="250" y2="25" stroke-width="2"/><line class="al" x1="250" y1="25" x2="250" y2="60" stroke-width="2"/>
+<line class="al" x1="470" y1="90" x2="538" y2="90" stroke-width="2"/>
+</svg><figcaption>Figure 3. Mail merge: the data source and the main document go into Mail Merge, which produces one merged document per recipient (NIOS 330, Lesson 8, 8.19).</figcaption></figure>
+<h2>Excel</h2>
+<p>A <b>workbook</b> is the file; it has <b>worksheets</b>. Columns are letters, rows are numbers. The meeting of a row and column is a <mark class="hi">cell</mark>, the basic unit. A <b>column</b> is the vertical space from top to bottom; a row is horizontal.</p>
+<figure class="wide"><svg viewBox="0 0 760 340" role="img" aria-label="Excel window with Name Box, formula bar, cell pointer and sheet tabs"><rect class="bx" x="8" y="8" width="744" height="324" rx="10"/><text class="m" x="380" y="28" text-anchor="middle" font-size="13">Book1 - Excel</text><text class="m" x="24" y="52" text-anchor="start" font-size="12">File</text><text class="m" x="74" y="52" text-anchor="start" font-size="12">Home</text><text class="m" x="124" y="52" text-anchor="start" font-size="12">Insert</text><text class="m" x="188" y="52" text-anchor="start" font-size="12">Page Layout</text><text class="m" x="287" y="52" text-anchor="start" font-size="12">Formulas</text><text class="m" x="365" y="52" text-anchor="start" font-size="12">Data</text><text class="m" x="415" y="52" text-anchor="start" font-size="12">Review</text><text class="m" x="479" y="52" text-anchor="start" font-size="12">View</text><rect class="ab" x="20" y="64" width="86" height="26" rx="5"/><text x="63" y="82" text-anchor="middle" font-size="14" font-weight="600">B3</text><text class="a" x="124" y="82" text-anchor="start" font-size="14" font-weight="600">fx</text><rect class="bx" x="150" y="64" width="590" height="26" rx="5"/><text x="160" y="82" text-anchor="start" font-size="14">=SUM(B1:B2)</text><rect class="on" x="20" y="100" width="40" height="22"/><rect class="bx" x="60" y="100" width="100" height="22"/><text class="m" x="110" y="116" text-anchor="middle" font-size="13">A</text><rect class="bx" x="160" y="100" width="100" height="22"/><text class="m" x="210" y="116" text-anchor="middle" font-size="13">B</text><rect class="bx" x="260" y="100" width="100" height="22"/><text class="m" x="310" y="116" text-anchor="middle" font-size="13">C</text><rect class="bx" x="360" y="100" width="100" height="22"/><text class="m" x="410" y="116" text-anchor="middle" font-size="13">D</text><rect class="bx" x="20" y="122" width="40" height="28"/><text class="m" x="40" y="141" text-anchor="middle" font-size="13">1</text><rect class="bx" x="60" y="122" width="100" height="28"/><rect class="bx" x="160" y="122" width="100" height="28"/><rect class="bx" x="260" y="122" width="100" height="28"/><rect class="bx" x="360" y="122" width="100" height="28"/><rect class="bx" x="20" y="150" width="40" height="28"/><text class="m" x="40" y="169" text-anchor="middle" font-size="13">2</text><rect class="bx" x="60" y="150" width="100" height="28"/><rect class="bx" x="160" y="150" width="100" height="28"/><rect class="bx" x="260" y="150" width="100" height="28"/><rect class="bx" x="360" y="150" width="100" height="28"/><rect class="bx" x="20" y="178" width="40" height="28"/><text class="m" x="40" y="197" text-anchor="middle" font-size="13">3</text><rect class="bx" x="60" y="178" width="100" height="28"/><rect class="bx" x="160" y="178" width="100" height="28"/><rect class="bx" x="260" y="178" width="100" height="28"/><rect class="bx" x="360" y="178" width="100" height="28"/><rect class="bx" x="20" y="206" width="40" height="28"/><text class="m" x="40" y="225" text-anchor="middle" font-size="13">4</text><rect class="bx" x="60" y="206" width="100" height="28"/><rect class="bx" x="160" y="206" width="100" height="28"/><rect class="bx" x="260" y="206" width="100" height="28"/><rect class="bx" x="360" y="206" width="100" height="28"/><rect class="bx" x="20" y="234" width="40" height="28"/><text class="m" x="40" y="253" text-anchor="middle" font-size="13">5</text><rect class="bx" x="60" y="234" width="100" height="28"/><rect class="bx" x="160" y="234" width="100" height="28"/><rect class="bx" x="260" y="234" width="100" height="28"/><rect class="bx" x="360" y="234" width="100" height="28"/><rect class="ab" x="160" y="178" width="100" height="28" stroke-width="3"/><rect class="a" x="256" y="202" width="7" height="7"/><text x="66" y="141" text-anchor="start" font-size="14">Item</text><text x="254" y="141" text-anchor="end" font-size="14">10</text><text x="254" y="169" text-anchor="end" font-size="14">20</text><text x="254" y="197" text-anchor="end" font-size="14">30</text><text x="66" y="169" text-anchor="start" font-size="14">Pen</text><text x="66" y="197" text-anchor="start" font-size="14">Total</text><rect class="ab" x="20" y="272" width="70" height="24" rx="4"/><text x="55" y="289" text-anchor="middle" font-size="13">Sheet1</text><rect class="bx" x="96" y="272" width="70" height="24" rx="4"/><text class="m" x="131" y="289" text-anchor="middle" font-size="13">Sheet2</text><text class="m" x="182" y="289" text-anchor="middle" font-size="16">+</text><rect class="on" x="20" y="304" width="720" height="20"/><text class="m" x="28" y="318" text-anchor="start" font-size="12">Ready</text><circle class="ab" cx="106" cy="62" r="9"/><text class="a" x="106" y="66" text-anchor="middle" font-size="11" font-weight="600">1</text><circle class="ab" cx="734" cy="62" r="9"/><text class="a" x="734" y="66" text-anchor="middle" font-size="11" font-weight="600">2</text><circle class="ab" cx="262" cy="180" r="9"/><text class="a" x="262" y="184" text-anchor="middle" font-size="11" font-weight="600">3</text><circle class="ab" cx="272" cy="214" r="9"/><text class="a" x="272" y="218" text-anchor="middle" font-size="11" font-weight="600">4</text><circle class="ab" cx="456" cy="100" r="9"/><text class="a" x="456" y="104" text-anchor="middle" font-size="11" font-weight="600">5</text><circle class="ab" cx="14" cy="136" r="9"/><text class="a" x="14" y="140" text-anchor="middle" font-size="11" font-weight="600">6</text><circle class="ab" cx="92" cy="272" r="9"/><text class="a" x="92" y="276" text-anchor="middle" font-size="11" font-weight="600">7</text><circle class="ab" cx="496" cy="120" r="9"/><text class="a" x="496" y="124" text-anchor="middle" font-size="11" font-weight="600">1</text><text x="514" y="124" text-anchor="start" font-size="13">Name Box: address of active cell</text><circle class="ab" cx="496" cy="144" r="9"/><text class="a" x="496" y="148" text-anchor="middle" font-size="11" font-weight="600">2</text><text x="514" y="148" text-anchor="start" font-size="13">Formula bar: content or formula</text><circle class="ab" cx="496" cy="168" r="9"/><text class="a" x="496" y="172" text-anchor="middle" font-size="11" font-weight="600">3</text><text x="514" y="172" text-anchor="start" font-size="13">Cell pointer: active cell border</text><circle class="ab" cx="496" cy="192" r="9"/><text class="a" x="496" y="196" text-anchor="middle" font-size="11" font-weight="600">4</text><text x="514" y="196" text-anchor="start" font-size="13">Fill handle: small corner square</text><circle class="ab" cx="496" cy="216" r="9"/><text class="a" x="496" y="220" text-anchor="middle" font-size="11" font-weight="600">5</text><text x="514" y="220" text-anchor="start" font-size="13">Column headers: A, B, C, D</text><circle class="ab" cx="496" cy="240" r="9"/><text class="a" x="496" y="244" text-anchor="middle" font-size="11" font-weight="600">6</text><text x="514" y="244" text-anchor="start" font-size="13">Row headers: 1, 2, 3 ...</text><circle class="ab" cx="496" cy="264" r="9"/><text class="a" x="496" y="268" text-anchor="middle" font-size="11" font-weight="600">7</text><text x="514" y="268" text-anchor="start" font-size="13">Sheet tabs: Sheet1, Sheet2 ...</text></svg><figcaption>Figure 1. The Excel window. Active cell B3 shows 30; the formula bar shows =SUM(B1:B2).</figcaption></figure>
+<p>Excel 2003 had 65,536 rows and 256 columns (last IV). Excel 2007 and later have 1,048,576 rows and 16,384 columns (last XFD).</p>
+<table>
+<tr><th>Idea</th><th>Detail</th></tr>
+<tr><td>Formula</td><td>Starts with =</td></tr>
+<tr><td><mark class="hi">Functions</mark></td><td>Built-in formulas</td></tr>
+<tr><td><mark class="hi">AutoSum</mark></td><td>Toolbar button that inserts SUM</td></tr>
+<tr><td><mark class="hi">SUM(C1:C10)</mark></td><td>Adds cells C1 to C10; the colon means a range</td></tr>
+<tr><td><mark class="hi">Logical functions</mark></td><td>IF, AND, OR, NOT: take decisions on results</td></tr>
+<tr><td><mark class="hi">LOWER(text)</mark></td><td>Makes capital letters small; UPPER and PROPER do the others</td></tr>
+<tr><td>AVERAGE, MAX, MIN, COUNT</td><td>Mean, biggest, smallest, how many numbers</td></tr>
+<tr><td><mark class="hi">Relative referencing</mark></td><td>Referring to cells by column and row labels (A1); changes when copied</td></tr>
+<tr><td>Absolute</td><td>$A$1 stays fixed when copied</td></tr>
+<tr><td>Mixed</td><td>$A1 or A$1</td></tr>
+<tr><td><mark class="hi">Sort</mark></td><td>Default order is <mark class="hi">ascending</mark></td></tr>
+<tr><td><mark class="hi">Line chart</mark></td><td>Comparing trends; a column or bar chart compares values; a pie chart shows parts of a whole</td></tr>
+<tr><td>Scaling (Page tab)</td><td>Make the print bigger or smaller</td></tr>
+<tr><td><mark class="hi">Selection</mark></td><td>Print only the selected part</td></tr>
+<tr><td>Find Next</td><td>Finds the next (first) match</td></tr>
+<tr><td><mark class="hi">Protection tab</mark></td><td>Lock a cell (works when the sheet is protected)</td></tr>
+<tr><td><mark class="hi">Shift cells right</mark></td><td>Insert a cell and push the active cell to the right</td></tr>
+<tr><td>Drag to another sheet</td><td>Hold <mark class="hi">Alt</mark> and drag onto the sheet tab</td></tr>
+<tr><td>Fill colour</td><td>Background shading of a cell</td></tr>
+</table>
+<table>
+<tr><th>Error</th><th>Meaning</th></tr>
+<tr><td>##### </td><td>Column too narrow</td></tr>
+<tr><td>#DIV/0!</td><td>Divide by zero</td></tr>
+<tr><td>#NAME?</td><td>Unknown name</td></tr>
+<tr><td>#VALUE!</td><td>Wrong type of value</td></tr>
+<tr><td><b>#REF!</b></td><td><mark class="hi">Invalid cell reference</mark></td></tr>
+<tr><td>#N/A</td><td>Value not found</td></tr>
+</table>
+<div class="ex"><b>Order of working</b> =2+3*4 gives 14 (multiply first). =(2+3)*4 gives 20.</div>
+<h2>Worked Excel examples</h2>
+<p>Cells A1 to A5 hold 10, 20, 30, 40, 50.</p>
+<table>
+<tr><th>Formula</th><th>Result</th><th>Why</th></tr>
+<tr><td>=SUM(A1:A5)</td><td>150</td><td>Adds all five</td></tr>
+<tr><td>=AVERAGE(A1:A5)</td><td>30</td><td>150 divided by 5</td></tr>
+<tr><td>=MAX(A1:A5)</td><td>50</td><td>Biggest</td></tr>
+<tr><td>=MIN(A1:A5)</td><td>10</td><td>Smallest</td></tr>
+<tr><td>=COUNT(A1:A5)</td><td>5</td><td>Cells holding numbers</td></tr>
+<tr><td>=IF(A1>20,"Big","Small")</td><td>Small</td><td>10 is not above 20</td></tr>
+</table>
+<table>
+<tr><th>Function</th><th>Counts</th></tr>
+<tr><td>COUNT</td><td>Cells with numbers</td></tr>
+<tr><td>COUNTA</td><td>Cells that are not empty</td></tr>
+<tr><td>COUNTBLANK</td><td>Empty cells</td></tr>
+<tr><td>COUNTIF</td><td>Cells that meet a condition</td></tr>
+</table>
+<p><b>VLOOKUP</b> searches down the first column of a table and returns a value from the same row; <b>HLOOKUP</b> searches across the top row. <b>Freeze Panes</b> keeps headings visible while scrolling. <b>Filter</b> hides rows that do not match; <b>Sort</b> rearranges them. <b>Conditional formatting</b> colours cells that meet a rule, and <b>data validation</b> limits what can be typed. A <b>pivot table</b> summarises large data.</p>
+<h2>Word page setup and extras</h2>
+<table>
+<tr><th>Item</th><th>Meaning</th></tr>
+<tr><td>Portrait / Landscape</td><td>Tall page / wide page</td></tr>
+<tr><td>Margins</td><td>Blank edges; <b>gutter</b> is extra margin for binding</td></tr>
+<tr><td>Header and footer</td><td>Repeat on every page: page numbers, titles</td></tr>
+<tr><td>Watermark</td><td>Faded text behind the page</td></tr>
+<tr><td>Hanging indent</td><td>First line stays at the margin, the others move in (Ctrl+T)</td></tr>
+<tr><td>Line spacing</td><td>1.0, 1.5, 2.0</td></tr>
+<tr><td>Bullets and numbering</td><td>Lists</td></tr>
+<tr><td>Format Painter</td><td>Copies formatting from one text to another</td></tr>
+<tr><td>Track changes</td><td>Shows edits for review</td></tr>
+</table>
+<h2>Utility programs and system words</h2>
+<table>
+<tr><th>Word</th><th>Meaning</th></tr>
+<tr><td>Utility</td><td>A program that maintains the computer: antivirus, disk cleanup, backup, file compression</td></tr>
+<tr><td>Device driver</td><td>Lets the OS talk to a device</td></tr>
+<tr><td>Booting</td><td>Starting the computer and loading the OS; <b>cold boot</b> from off, <b>warm boot</b> is a restart</td></tr>
+<tr><td>Kernel</td><td>The core of the OS, always in memory</td></tr>
+<tr><td>Shell</td><td>The part that takes your commands</td></tr>
+<tr><td>Multiprocessing</td><td>More than one CPU or core working</td></tr>
+<tr><td>Buffer</td><td>Temporary storage between a fast and a slow part</td></tr>
+<tr><td>Open source</td><td>The source code is free to see and change (Linux); proprietary is owned (Windows)</td></tr>
+<tr><td>Freeware and shareware</td><td>Free to use; try first, pay later</td></tr>
+</table>
+<h2>PowerPoint</h2>
+<p>A presentation is a set of <b>slides</b>.</p>
+<table>
+<tr><th>Item (2003)</th><th>Meaning</th></tr>
+<tr><td><mark class="hi">AutoContent wizard</mark></td><td>Leads you through basic steps to make a presentation</td></tr>
+<tr><td><mark class="hi">Template</mark></td><td>A presentation with masters, fonts, colour scheme, placeholders, graphics</td></tr>
+<tr><td><mark class="hi">Slide master</mark></td><td>Controls background, fonts, colours, bullets and positions for all slides</td></tr>
+<tr><td><mark class="hi">Handout master</mark></td><td>Sets printed handouts; what you add there is not seen while editing but appears on print</td></tr>
+<tr><td>Notes master</td><td>Layout of speaker notes pages</td></tr>
+<tr><td><mark class="hi">Transitions</mark></td><td>Effects between slides; they also mark a new section or stress a slide</td></tr>
+<tr><td><mark class="hi">Animation effects</mark></td><td>Effects on objects inside a slide to grab attention</td></tr>
+<tr><td><mark class="hi">Fill effects</mark></td><td>Gradient, texture, pattern or picture on the background</td></tr>
+<tr><td>Background</td><td>Format menu, then Background</td></tr>
+<tr><td>Slide size</td><td>Page Setup: on-screen show, A4, overheads and others</td></tr>
+<tr><td>Orientation</td><td>Slides are <mark class="hi">landscape</mark> by default</td></tr>
+<tr><td><mark class="hi">Footer box</mark></td><td>Company or department name on slides</td></tr>
+<tr><td><mark class="hi">Package for CD</mark></td><td>Run a presentation on a computer without PowerPoint</td></tr>
+<tr><td>Slide Show pointer</td><td><mark class="hi">Pointer options</mark>: pen to write on a slide during the show</td></tr>
+<tr><td>Crop (picture toolbar)</td><td>Cuts off outer parts of a picture</td></tr>
+<tr><td>"Look in" list</td><td>Find a file's location in the Open box</td></tr>
+</table>
+<table>
+<tr><th>View</th><th>Shows</th></tr>
+<tr><td><mark class="hi">Normal view</mark></td><td>The default view: outline and slides tabs, slide pane, notes pane</td></tr>
+<tr><td><mark class="hi">Slide sorter</mark></td><td>All slides as thumbnails, to reorder</td></tr>
+<tr><td>Notes page</td><td>A slide with its notes</td></tr>
+<tr><td>Slide show</td><td>Full screen presentation</td></tr>
+</table>
+<p>Command: <b>F5</b> starts the show from the first slide; Shift+F5 from the current slide; Esc ends it. <b>Format AutoShape</b> has tabs such as Colors and Lines, Size, Layout; "Callouts" is a shape group, not a tab.</p>
+<h2>Browser and e-mail buttons</h2>
+<p>An <b>e-mail client</b> is a program for mail: Outlook, Outlook Express, Thunderbird. A browser's <b>command bar</b> has buttons such as Home, Print and Tools; <b>Refresh</b> sits by the address bar.</p>
+<h2>Languages and translators</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>Machine language</td><td>0s and 1s; the only language the CPU runs directly</td></tr>
+<tr><td>Assembly language</td><td>Short codes such as ADD; needs an <b>assembler</b></td></tr>
+<tr><td>High-level language</td><td>Near English: C, Java, Python</td></tr>
+<tr><td><mark class="hi">Compiler</mark></td><td>Turns a whole high-level program into machine language</td></tr>
+<tr><td>Interpreter</td><td>Translates and runs line by line</td></tr>
+<tr><td><mark class="hi">FORTRAN</mark></td><td>A <b>scientific</b> language (FORmula TRANslation)</td></tr>
+<tr><td>COBOL</td><td>Business language</td></tr>
+<tr><td><mark class="hi">Inheritance</mark></td><td>In object oriented programming, a class passes its features to its <mark class="hi">subclasses</mark></td></tr>
+</table>
+<h2>Python basics</h2>
+<table>
+<tr><th>Item</th><th>Fact</th></tr>
+<tr><td><mark class="hi">#</mark></td><td>Starts a comment</td></tr>
+<tr><td><mark class="hi">break</mark></td><td>Ends the loop at once</td></tr>
+<tr><td>continue</td><td>Skips to the next round of the loop</td></tr>
+<tr><td><mark class="hi">Nested loop</mark></td><td>A loop inside another loop</td></tr>
+<tr><td><mark class="hi">Functions</mark></td><td>Named blocks of code; main benefit: <mark class="hi">code is reused</mark></td></tr>
+<tr><td>for and while</td><td>The two loops</td></tr>
+<tr><td>print() and input()</td><td>Show output; read input</td></tr>
+</table>
+<pre><code># add the numbers 1 to 3
+total = 0
+for i in range(1, 4):
+    total += i
+print(total)   # 6</code></pre>
+<h2>Databases and diagrams</h2>
+<div class="def"><b>Database (DBMS)</b> Software that stores, searches and updates data. <mark class="hi">The most widely used type is the relational database</mark>, which keeps data in tables of rows (records) and columns (fields). A <b>primary key</b> identifies each row. SQL is its query language. Examples: MySQL, Oracle, MS Access.</div>
+<p>In a <mark class="hi">Data Flow Diagram (DFD)</mark>: a <mark class="hi">circle</mark> is a <b>process (transformation)</b>, an arrow is a data flow, two parallel lines are a data store, and a rectangle is an external entity.</p>
+<h2>Diagrams</h2>
+<figure class="wide"><svg viewBox="0 0 760 360" role="img" aria-label="Word window anatomy: title bar with Quick Access Toolbar, Ribbon tabs and groups, horizontal ruler, vertical ruler, document area, scroll bar, navigation pane and status bar with view buttons and zoom">
+<rect class="bx" x="20" y="10" width="720" height="34" rx="4"/>
+<text x="330" y="32" font-size="12" text-anchor="middle">Title bar: document name and app name</text>
+<rect class="ab" x="500" y="16" width="120" height="22" rx="3"/>
+<text x="560" y="32" font-size="11" text-anchor="middle">Minimise Max Close</text>
+<rect class="ab" x="28" y="14" width="150" height="24" rx="3"/>
+<text x="103" y="30" font-size="11" text-anchor="middle">Quick Access Toolbar</text>
+<rect class="bx" x="20" y="50" width="720" height="60" rx="4"/>
+<text x="40" y="72" font-size="12">Ribbon: tabs (Home, Insert, Design, Layout, References, Mailings, Review, View)</text>
+<text x="40" y="96" font-size="11" class="m">Each tab has groups, and each group has buttons</text>
+<rect class="bx" x="20" y="118" width="720" height="26" rx="3"/>
+<text x="40" y="136" font-size="11">Horizontal ruler: indent markers and left and right margins</text>
+<rect class="bx" x="20" y="150" width="26" height="170" rx="3"/>
+<text x="33" y="235" font-size="11" text-anchor="middle" transform="rotate(-90 33 235)">Vertical ruler</text>
+<rect class="on" x="60" y="150" width="650" height="170" rx="3"/>
+<text x="385" y="235" font-size="13" text-anchor="middle">Document area: typing area, insertion point</text>
+<rect class="bx" x="712" y="150" width="28" height="170" rx="3"/>
+<text x="726" y="235" font-size="10" text-anchor="middle" transform="rotate(-90 726 235)">Vertical scroll</text>
+<rect class="bx" x="20" y="326" width="720" height="26" rx="3"/>
+<text x="40" y="344" font-size="11">Status bar: page 1 of 3, word count, language, view buttons, zoom slider</text>
+</svg><figcaption>Figure 1. Word window anatomy: title bar, Quick Access Toolbar, Ribbon, rulers, document area, scroll bars and status bar.</figcaption></figure>
+<figure class="wide"><svg viewBox="0 0 760 238" role="img" aria-label="Figure: Office words in pairs.">
+<rect class="ab" x="4" y="6" width="372" height="66" rx="6"/><text x="190" y="33" font-size="14" text-anchor="middle" class="a">Ctrl+N</text><text x="190" y="56" font-size="13" text-anchor="middle">New file</text>
+<rect class="bx" x="384" y="6" width="372" height="66" rx="6"/><text x="570" y="33" font-size="14" text-anchor="middle" class="a">Ctrl+X</text><text x="570" y="56" font-size="13" text-anchor="middle">Cut</text>
+<rect class="bx" x="4" y="84" width="372" height="66" rx="6"/><text x="190" y="111" font-size="14" text-anchor="middle" class="a">.doc</text><text x="190" y="134" font-size="13" text-anchor="middle">Word 2003</text>
+<rect class="ab" x="384" y="84" width="372" height="66" rx="6"/><text x="570" y="111" font-size="14" text-anchor="middle" class="a">.ppt</text><text x="570" y="134" font-size="13" text-anchor="middle">PowerPoint 2003</text>
+<rect class="ab" x="4" y="162" width="372" height="66" rx="6"/><text x="190" y="189" font-size="14" text-anchor="middle" class="a">#REF!</text><text x="190" y="212" font-size="13" text-anchor="middle">Bad reference</text>
+<rect class="bx" x="384" y="162" width="372" height="66" rx="6"/><text x="570" y="189" font-size="14" text-anchor="middle" class="a">Slide sorter</text><text x="570" y="212" font-size="13" text-anchor="middle">All thumbnails</text>
+</svg><figcaption>Figure: Office words in pairs.</figcaption></figure>
+<figure class="inl"><svg viewBox="0 0 640 228" role="img" aria-label="Figure: from your code to the result.">
+<rect class="ab" x="90" y="10" width="460" height="52" rx="6"/><text x="320" y="32" font-size="14" text-anchor="middle">Source code</text><text x="320" y="52" font-size="13" text-anchor="middle" class="m">written in a high-level language</text>
+<rect class="bx" x="90" y="86" width="460" height="52" rx="6"/><text x="320" y="108" font-size="14" text-anchor="middle">Compiler or interpreter</text><text x="320" y="128" font-size="13" text-anchor="middle" class="m">translates it</text>
+<line class="al" x1="320" y1="62" x2="320" y2="86"/>
+<rect class="ab" x="90" y="162" width="460" height="52" rx="6"/><text x="320" y="184" font-size="14" text-anchor="middle">Machine code</text><text x="320" y="204" font-size="13" text-anchor="middle" class="m">runs on the CPU</text>
+<line class="al" x1="320" y1="138" x2="320" y2="162"/>
+</svg><figcaption>Figure: from your code to the result.</figcaption></figure>
+<h2>MCQ method</h2>
+<ol class="steps">
+<li>Name the program first: Windows, Word, Excel, PowerPoint or the OS.</li>
+<li>For a full form, check every word; SPOOL ends in "On-Line".</li>
+<li>In Office questions think of the 2003 menus and extensions.</li>
+<li>For "not" questions, remove the items you know belong.</li>
+<li>For OS words: time slice means Round Robin; never ending wait means deadlock; non-contiguous means paging.</li>
+</ol>
+<h2>Look-alike pairs</h2>
+<table>
+<tr><th>Pair</th><th>Difference</th></tr>
+<tr><td>Compiler vs interpreter</td><td>Whole program; line by line</td></tr>
+<tr><td>Save vs Save As</td><td>Same file; new copy</td></tr>
+<tr><td>Header vs footer</td><td>Top; bottom</td></tr>
+<tr><td>Transition vs animation</td><td>Between slides; inside a slide</td></tr>
+<tr><td>Slide master vs handout master</td><td>All slides; printed handouts</td></tr>
+<tr><td>Normal view vs slide sorter</td><td>Edit one slide; see all thumbnails</td></tr>
+<tr><td>Paging vs segmentation</td><td>Fixed size; logical parts</td></tr>
+<tr><td>FCFS vs Round Robin</td><td>Arrival order; time slices</td></tr>
+<tr><td>Delete vs Shift+Delete</td><td>Goes to Recycle Bin; permanent</td></tr>
+<tr><td>Relative vs absolute</td><td>A1 changes; $A$1 stays</td></tr>
+</table>
+<h2>Haryana Police past questions</h2>
+<p>Every question asked on this topic in the 2021 and 2024 papers. Tap an option to answer; the solution opens.</p>
+<h2>Recap</h2>
+<div class="recap">
+<ul>
+<li>System software runs the machine; application software does your work.</li>
+<li>OS: batch (one at a time), Round Robin (time slice), deadlock, paging, worst fit (largest block), spooling.</li>
+<li>Office 2003: .doc, .ppt; Ctrl+N, Ctrl+A, F1; AutoContent wizard; slide sorter; handout master.</li>
+<li>Excel: cell, AutoSum, #REF!, ascending sort, Alt-drag to another sheet, $ for absolute.</li>
+<li>Python: # comment, break ends a loop; relational database is most used; DFD circle is a process.</li>
+</ul>
+</div>
+<h2>Practice MCQs</h2>
+<details class="quiz"><summary>1. Which OS type must respond within a fixed time?</summary><p>Real time operating system.</p></details>
+<details class="quiz"><summary>2. In which scheduling does each process get a time slice?</summary><p>Round Robin.</p></details>
+<details class="quiz"><summary>3. Which scheme places a process in the largest free block?</summary><p>Worst fit.</p></details>
+<details class="quiz"><summary>4. What does FCFS mean?</summary><p>First Come First Served.</p></details>
+<details class="quiz"><summary>5. Which is the default orientation of a PowerPoint slide?</summary><p>Landscape.</p></details>
+<details class="quiz"><summary>6. Which view shows all slides as thumbnails?</summary><p>Slide sorter.</p></details>
+<details class="quiz"><summary>7. Which key opens Help?</summary><p>F1.</p></details>
+<details class="quiz"><summary>8. Which error shows an invalid cell reference?</summary><p>#REF!</p></details>
+<details class="quiz"><summary>9. Which shortcut starts a new document?</summary><p>Ctrl+N.</p></details>
+<details class="quiz"><summary>10. Which function makes text small letters?</summary><p>LOWER.</p></details>
+<details class="quiz"><summary>11. What is mail merge used for?</summary><p>One letter for many receivers.</p></details>
+<details class="quiz"><summary>12. Which language is known for scientific work?</summary><p>FORTRAN.</p></details>
+<details class="quiz"><summary>13. Which function counts non-empty cells?</summary><p>COUNTA.</p></details>
+<details class="quiz"><summary>14. What is the core part of an OS called?</summary><p>Kernel.</p></details>
+<details class="quiz"><summary>15. What is a restart of a running computer called?</summary><p>Warm boot.</p></details>
+<details class="quiz"><summary>16. Which lookup function searches down the first column?</summary><p>VLOOKUP.</p></details>
+<details class="quiz"><summary>17. What controls the look of all slides?</summary><p>Slide master.</p></details>
+<details class="quiz"><summary>18. What does a circle mean in a DFD?</summary><p>A process that changes data.</p></details>
+<details class="quiz"><summary>19. What is the file extension of a Word 2003 document?</summary><p>.doc</p></details>
+<details class="quiz"><summary>20. Which Python statement ends a loop early?</summary><p>break.</p></details>
+<p class="src">Books: NCERT Computer Science Class 11; NIOS Computer Science (330), Windows, word processing and spreadsheet lessons; Microsoft Office help. Office 2003 names are used where the police papers use them.</p>

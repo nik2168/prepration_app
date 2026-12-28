@@ -11,7 +11,7 @@ const kpi=(ic,l,v)=>`<div class="kpi"><span class="ico">${icon(ic)}</span><span>
 const mcover=m=>m.img?`<figure class="cover"><img src="${m.img}" alt="" loading="lazy">${m.credit?`<figcaption>${m.credit}</figcaption>`:''}</figure>`:'';
 V.rev=()=>`<div class="stack"><div><h1>Learn</h1><p class="mut" style="margin-top:4px">${esc(D.sylsrc)}</p></div>${contCard()}
 <div class="mods">${D.mods.map(m=>{const L=mtop(m),d=L.filter(t=>isDone(t.id)).length;return `<button type="button" class="mod" data-act="mod" data-v="${m.id}">${m.img?`<img src="${m.img}" alt="" loading="lazy">`:`<span class="ph">${icon('book')}</span>`}<span class="mb"><b>${esc(m.name)}</b><span class="sm mut">${m.marks} marks, ${L.length} topics</span>${bar(100*d/L.length)}<span class="sm mut num">${d} of ${L.length} done</span></span></button>`}).join('')}</div>
-<div class="grid"><button type="button" class="card paper tint" data-act="glance" data-v="${D.mods[0].id}"><b>Quick glance</b><span class="sm">Most asked topics with answers, plus formulas and key facts.</span></button><button type="button" class="card paper tint" data-go="guide"><b>Exam guide</b><span class="sm">Dates, pass marks, cutoffs and the 30-day plan.</span></button><button type="button" class="card paper tint" data-go="rep"><b>What repeats</b><span class="sm">Which topics gave the most marks in past papers.</span></button></div></div>`;
+<div class="grid"><button type="button" class="card paper tint" data-act="glance" data-v="${D.mods[0].id}"><b>Quick glance</b><span class="sm">Most asked topics with answers, plus formulas and key facts.</span></button><button type="button" class="card paper tint" data-go="guide"><b>Exam guide</b><span class="sm">${esc(X.guide)}</span></button><button type="button" class="card paper tint" data-go="rep"><b>What repeats</b><span class="sm">Which topics gave the most marks in past papers.</span></button></div></div>`;
 // heat level of a share of past questions: chips and bars in Learn and Quick glance
 // level is against the average share, so a 32-topic subject still shows its hot topics
 const heat=(n,avg)=>n>=2*avg?3:n>=1.2*avg?2:n?1:0,hchip=(p,n,avg)=>`<span class="heat h${heat(n,avg)} num" title="${n} past question${n===1?'':'s'}, ${Math.round(p)}%">${Math.round(p)}% · ${n}Q</span>`;
@@ -32,7 +32,7 @@ ${has?`<div class="row bet"><span class="sm mut">Tap a section to open it</span>
 <article class="notes">${has?n:'<p class="mut">Notes for this topic are coming. Practise its past questions meanwhile.</p>'}</article>
 <p class="sm mut" id="unc" hidden></p>
 <div class="row">${btn(`Practise ${Q.length} past question${Q.length===1?'':'s'}`,'tprac',t.id,'p',!Q.length)}${btn(icon('back')+'Back to '+esc(t.m.name),'mod',t.m.id,'l')}</div>
-${G.length?`<section class="card"><h2>Asked again</h2>${G.map(([g,i])=>`<div class="li"><span class="b y" style="width:40px;height:40px">${g.length}×</span><p class="grow sm num">${g.map(x=>Qm[x].y+' Q'+Qm[x].n).join(', ')}</p>${btn('Try','grp',i,'s')}</div>`).join('')}</section>`:''}</div>`};
+${G.length?`<section class="card"><h2>Asked again</h2>${G.map(([g,i])=>`<div class="li"><span class="b y" style="width:40px;height:40px">${g.length}×</span><p class="grow sm num">${g.map(x=>yt(Qm[x].y)+' Q'+Qm[x].n).join(', ')}</p>${btn('Try','grp',i,'s')}</div>`).join('')}</section>`:''}</div>`};
 // wrap each top-level h2 and what follows it in a numbered <details>; open ones are remembered per topic, since ticking done re-renders
 const OPEN={},secLbl=()=>{const b=$('[data-act=secall]');if(b)b.textContent=[...document.querySelectorAll('.notes .sec')].every(d=>d.open)?'Collapse all':'Expand all'};
 function wrapNoteTables(root){
@@ -49,12 +49,12 @@ function wrapNoteTables(root){
 }
 // Past questions. Notes label them in several ways (<div class="ex"><b>HTET 2020 Q74, <h3>HTET 2020 Q41</h3> + text, <p><b>..., .nq, .def); every one becomes the same card:
 // question, options to tap, and the note's own solution. A tap is saved as a practice attempt (learnAns), so it syncs and counts in Progress.
-const PQH=/HTET (past )?questions|HTET के प्रश्न|past questions/i,QLAB=/^\s*HTET (20\d\d) Q(\d+)(?!\d)/,qlab=x=>{const m=/^(H3|P|DIV)$/.test(x.tagName)&&x.textContent.match(QLAB);return m&&Qm[m[1]+'_'+m[2]]};
+const PQH=/(HTET|HP) (past )?questions|HTET के प्रश्न|past questions/i,PLAB=Object.fromEntries(D.papers.flatMap(p=>[[''+p[0],p[0]],[p[4],p[0]]])),QLAB=new RegExp(`^\\s*${X.short} (${Object.keys(PLAB).sort((a,b)=>b.length-a.length).join('|')}) Q(\\d+)(?!\\d)`),qlab=x=>{const m=/^(H3|P|DIV)$/.test(x.tagName)&&x.textContent.match(QLAB);return m&&Qm[PLAB[m[1]]+'_'+m[2]]};
 const pqHead=a=>[...a.querySelectorAll(':scope>h2')].find(h=>PQH.test(h.textContent));
 // the topic's past-questions section: group each label with what follows it, up to the next label or heading, into one .ex block for exq; questions the note leaves out get their checked explanation
 function pastQs(a,t){const h=pqHead(a),Q=tq(t);if(!h||!Q.length)return;const have=new Set();let x=h.nextElementSibling,last=h,g=null;
  while(x&&x.tagName!=='H2'){const n=x.nextElementSibling,q=qlab(x);
-  if(q&&!have.has(q.i)){have.add(q.i);g=document.createElement('div');g.className='ex';x.before(g);g.innerHTML=`<b>HTET ${q.y} Q${q.n}</b> `;last=g}
+  if(q&&!have.has(q.i)){have.add(q.i);g=document.createElement('div');g.className='ex';x.before(g);g.innerHTML=`<b>${X.short} ${q.y} Q${q.n}</b> `;last=g}
   else if(q||/^H[34]$/.test(x.tagName))g=null;
   if(g){if(x.tagName==='H3'){x.innerHTML=x.innerHTML.replace(QLAB,'').trim();if(x.textContent.replace(/[\s.:()]/g,''))g.insertAdjacentHTML('beforeend',`<p>${x.innerHTML}</p>`)}
     else if(x.classList.contains('nq')){x.querySelector('.q')?.remove();const d=x.querySelector('dl');if(d&&/^Options/.test(d.textContent.trim()))d.remove();g.append(...x.childNodes)}
@@ -64,13 +64,13 @@ function pastQs(a,t){const h=pqHead(a),Q=tq(t);if(!h||!Q.length)return;const hav
    if(x.parentElement!==g)x.remove()}
   else last=x;
   x=n}
- for(const q of Q.filter(q=>!have.has(q.i)).sort((x,y)=>x.y-y.y||x.n-y.n)){const e=document.createElement('div');last.after(e);last=e;
+ for(const q of Q.filter(q=>!have.has(q.i)).sort((x,y)=>yi(x.y)-yi(y.y)||x.n-y.n)){const e=document.createElement('div');last.after(e);last=e;
   pqcard(e,q,exSol(q))}
  h.insertAdjacentHTML('afterend','<div class="qprog"></div>')}
 // the checked explanation (htet/explain), without its answer line: the card already ticks the key
-const exSol=q=>md((D.ex[q.i]||'').replace(/^\*\*(Answer|उत्तर): [A-D][^\n]*\*\*\n?/,''));
+const exSol=q=>md((D.ex[q.i]||'').replace(/^\*\*(Answer|उत्तर): [A-E][^\n]*\*\*\n?/,''));
 const WQ=x=>x.replace(/<[^>]+>/g,' ').toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu)||[];
-function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChild:f,m=b?.tagName==='B'&&b.textContent.match(QLAB),q=m&&Qm[m[1]+'_'+m[2]];if(!q)return;
+function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChild:f,m=b?.tagName==='B'&&b.textContent.match(QLAB),q=m&&Qm[PLAB[m[1]]+'_'+m[2]];if(!q)return;
  let s=e.innerHTML,k=s.indexOf(b.outerHTML);s=s.slice(k+b.outerHTML.length).replace(/<p>([^]*?)<\/p>/g,'<br>$1<br>');
  const QW=new Set(WQ(q.x+' '+q.o.join(' ')));
  // drop the restated question and key line: everything up to the bold key ("<b>Key: C</b>", "Key: <b>B ...</b>", "<b>C, ...</b>")
@@ -88,14 +88,14 @@ function exq(e){const f=e.firstElementChild,b=f?.tagName==='P'?f.firstElementChi
  pqcard(e,q,WQ(sol).length>3?sol:exSol(q))}
 // Card state: an answer given in Learn shows again with its solution (QA, from the saved attempts); FRESH: "Try again" pressed, SHOWN: answer opened without answering (both last while the page is open).
 // An answer from a mock only shows as "last time", so the card can still be tried.
-const SHOWN=new Set(),FRESH=new Set(),LQ='HTET questions: ';let QA={};
+const SHOWN=new Set(),FRESH=new Set(),LQ=X.short+' questions: ';let QA={};
 const lastAns=()=>{const m={};for(const t of [...S.attempts].sort((a,b)=>a.date-b.date))for(const i in t.ans)if(t.ans[i])m[i]={a:t.ans[i],l:t.label.startsWith(LQ)};return m};
-const yq=q=>`HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}`;
+const yq=q=>esc(`${X.short} ${yt(q.y)} · Q${q.n}`);
 function pqcard(e,q,sol){e.className='ex exq';e.dataset.q=q.i;
  e.draw=()=>{const last=QA[q.i],a=last?.l&&!FRESH.has(q.i)?last.a:0,on=!!a||SHOWN.has(q.i),ok=last&&C.ok(q,last.a),
    cls=k=>!on?'':q.a==='*'?(a===k?'ok':''):q.a.includes(k)?'ok':a===k?'bad':'';
-  e.innerHTML=`<div class="row bet"><span class="row" style="gap:6px"><span class="tag">${yq(q)}</span>${last?`<span class="tag ${ok?'good':'bad'}">${ok?'✓ Right':'✗ Wrong'}${a?'':' last time'}</span>`:''}</span><span class="row" style="gap:6px">${starBtn('q:'+q.i)}${a?btn('Try again','qagain',q.i,'s l'):`<button type="button" class="btn s ${on?'p':'l'} eye" data-act="qeye" data-v="${q.i}" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for ${q.y} question ${q.n}">${icon(on?'eye':'eyeoff')}<span>${on?'Hide answer':'Show answer'}</span></button>`}</span></div>${qhtml(q)}
-<div class="opts t" role="group" aria-label="Answer">${[1,2,3,4].map(k=>`<button type="button" class="ob ${cls(k)}" data-act="qpick" data-v="${q.i}:${k}" ${on?'disabled':''} aria-label="Option ${'ABCD'[k-1]} ${esc(q.o[k-1])}${cls(k)==='ok'?', correct':cls(k)==='bad'?', your answer, wrong':''}"><span class="omr">${cls(k)==='ok'?'✓':cls(k)==='bad'?'✗':'ABCD'[k-1]}</span><span>${fm(q.o[k-1])}</span></button>`).join('')}</div>${on?(q.a==='*'?'<p class="sm mut">Mark given to everyone.</p>':'')+(q.note?`<p class="sm mut">${esc(q.note)}</p>`:'')+(sol?`<p class="sol">Solution</p>${sol}`:''):''}`;
+  e.innerHTML=`<div class="row bet"><span class="row" style="gap:6px"><span class="tag">${yq(q)}</span>${last?`<span class="tag ${ok?'good':'bad'}">${ok?'✓ Right':'✗ Wrong'}${a?'':' last time'}</span>`:''}</span><span class="row" style="gap:6px">${starBtn('q:'+q.i)}${a?btn('Try again','qagain',q.i,'s l'):`<button type="button" class="btn s ${on?'p':'l'} eye" data-act="qeye" data-v="${q.i}" aria-pressed="${on}" aria-label="${on?'Hide':'Show'} answer for ${esc(yt(q.y))} question ${q.n}">${icon(on?'eye':'eyeoff')}<span>${on?'Hide answer':'Show answer'}</span></button>`}</span></div>${qhtml(q)}
+<div class="opts t" role="group" aria-label="Answer">${oks(q).map(k=>`<button type="button" class="ob ${cls(k)}" data-act="qpick" data-v="${q.i}:${k}" ${on?'disabled':''} aria-label="Option ${AB[k-1]} ${esc(q.o[k-1])}${cls(k)==='ok'?', correct':cls(k)==='bad'?', your answer, wrong':''}"><span class="omr">${cls(k)==='ok'?'✓':cls(k)==='bad'?'✗':AB[k-1]}</span><span>${ohx(q,k)}</span></button>`).join('')}</div>${on?(q.a==='*'?'<p class="sm mut">Mark given to everyone.</p>':'')+(q.note?`<p class="sm mut">${esc(q.note)}</p>`:'')+(sol?`<p class="sol">Solution</p>${sol}`:''):''}`;
   wrapNoteTables(e)};
  e.draw()}
 const qredraw=i=>document.querySelectorAll(`.exq[data-q="${i}"]`).forEach(e=>e.draw());
@@ -150,5 +150,5 @@ ${F.length?`<details class="card gl" open><summary><h2 class="grow">Formulas and
 <h2>Most asked topics</h2><p class="sm mut" style="margin-top:-8px">${nq} past questions. Open a topic for its questions with answers.</p>
 ${L.map(([t,Q])=>`<details class="card gl"><summary><div class="grow"><b>${esc(t.name)}</b>${bar(100*Q.length/L[0][1].length)}</div>${hchip(100*Q.length/nq,Q.length,nq/L.length)}${icon('dn')}</summary><div class="stack" data-t="${t.id}"></div></details>`).join('')||'<p class="mut">No past questions in this subject.</p>'}</div>`};
 A.glance=()=>document.querySelectorAll('.gl [data-t]').forEach(b=>{const d=b.parentElement;d.ontoggle=()=>{if(!d.open||b.childElementCount)return;
- b.innerHTML=tq(TM[b.dataset.t]).sort((x,y)=>y.y-x.y||x.n-y.n).map(q=>`<div class="gq"><div class="row"><span class="tag">HTET ${q.y===2026?'July 2026':q.y} · Q${q.n}</span>${RP[q.i]?`<span class="tag bad">Asked ${RP[q.i]}×</span>`:''}<span class="grow"></span>${starBtn('q:'+q.i)}</div>${qhtml(q)}${optsHtml(q,1)}</div>`).join('')+btn('Open notes','topen',b.dataset.t,'l s')}});
+ b.innerHTML=tq(TM[b.dataset.t]).sort((x,y)=>yi(y.y)-yi(x.y)||x.n-y.n).map(q=>`<div class="gq"><div class="row"><span class="tag">${yq(q)}</span>${RP[q.i]?`<span class="tag bad">Asked ${RP[q.i]}×</span>`:''}<span class="grow"></span>${starBtn('q:'+q.i)}</div>${qhtml(q)}${optsHtml(q,1)}</div>`).join('')+btn('Open notes','topen',b.dataset.t,'l s')}});
 Object.assign(act,{sprac(v){const[ids,h]=SQ[+v];prac(ids,'Practice: '+h)},rsort(v){U.rsort=v;saveUI();render()},glance(v){go('glance',v)}});
